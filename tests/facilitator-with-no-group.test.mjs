@@ -53,6 +53,8 @@ const guidesPage = (await loadTs(join("app", "(app)", "learn", "facilitator-guid
 
 /** The member who holds no role anywhere: the standing is all they have. */
 const WAITING = "nobody";
+/** Their name, should the world not hold their account already. */
+const WAITING_NAME = "Wren Halloway";
 const ADDED = new Date("2026-11-10T10:00:00Z");
 const standingPath = (uid, runId = RUN.agi) => `courseFacilitating/${runId}__standing__${uid}`;
 
@@ -86,7 +88,7 @@ function savedWeek(at) {
 beforeEach(async () => {
   reset();
   await seedGuide();
-  if (!world.db.read(`users/${WAITING}`)) world.db.seed(`users/${WAITING}`, account(WAITING, "Nell Carter"));
+  if (!world.db.read(`users/${WAITING}`)) world.db.seed(`users/${WAITING}`, account(WAITING, WAITING_NAME));
   world.db.seed(standingPath(WAITING), standing(WAITING));
 });
 
@@ -135,7 +137,7 @@ describe("1. the gate's fourth door", () => {
       const said = await gate(WAITING);
       reset();
       await seedGuide();
-      if (!world.db.read(`users/${WAITING}`)) world.db.seed(`users/${WAITING}`, account(WAITING, "Nell Carter"));
+      if (!world.db.read(`users/${WAITING}`)) world.db.seed(`users/${WAITING}`, account(WAITING, WAITING_NAME));
       return said;
     };
     assert.equal(await asked({ endedAt: new Date("2026-11-12T10:00:00Z"), endedByUid: "claudia" }), null, "ended");
@@ -239,7 +241,7 @@ describe("3. the menu's Facilitator guide and the list of guides", () => {
     assert.deepEqual(await menuRead.coursesWithNoGroupYet(db(), sessionFor(WAITING), []), []);
     reset();
     await seedGuide();
-    if (!world.db.read(`users/${WAITING}`)) world.db.seed(`users/${WAITING}`, account(WAITING, "Nell Carter"));
+    if (!world.db.read(`users/${WAITING}`)) world.db.seed(`users/${WAITING}`, account(WAITING, WAITING_NAME));
     world.db.seed(standingPath(WAITING), standing(WAITING, { endedAt: new Date("2026-11-12T10:00:00Z") }));
     assert.deepEqual(await menuRead.coursesWithNoGroupYet(db(), sessionFor(WAITING), []), []);
   });
@@ -317,5 +319,65 @@ describe("4. a card on Home for each course they facilitate with no group", () =
     world.db.seed(standingPath(WAITING), standing(WAITING, { endedAt: new Date("2026-11-12T10:00:00Z"), endedByUid: "claudia" }));
     assert.deepEqual(await cards.noGroupYetCardsFor(db(), sessionFor(WAITING)), []);
     assert.equal(drawCards([]), "");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 5. One rule for which runs a standing counts on, at every door
+// ---------------------------------------------------------------------------
+
+describe("5. the guide's own door, the menu, the list of guides and Home open and shut together", () => {
+  /** Each state a run can be in, and whether the menu shows its groups (`runCountsForMenu`). */
+  const STATES = [
+    ["applications open", { status: "applications-open" }, true],
+    ["applications closed", { status: "applications-closed" }, true],
+    ["running", { status: "running" }, true],
+    ["a draft", { status: "draft" }, false],
+    ["completed", { status: "completed" }, false],
+    ["cancelled", { status: "cancelled" }, false],
+    ["archived", { status: "running", archived: true }, false],
+    ["being destroyed", { status: "running", destroying: true }, false],
+  ];
+
+  /** What each of the four doors answers the standing's holder. */
+  async function doors() {
+    const list = await draw(guidesPage, WAITING, {});
+    return {
+      guide: (await gate(WAITING)) === "standing",
+      menu: (await writers.menuAnswerOf(db(), sessionFor(WAITING), NOW)).noGroupYet?.length === 1,
+      list: list.text.includes(words.NO_GROUP_YET),
+      home: (await cards.noGroupYetCardsFor(db(), sessionFor(WAITING))).length === 1,
+    };
+  }
+
+  test("each state of a run, each of the four doors, the same answer: the menu's own rule", async () => {
+    const menu = await loadTs(join("lib", "courses", "facilitatingMenu.ts"));
+    for (const [name, over, open] of STATES) {
+      reset();
+      await seedGuide();
+      if (!world.db.read(`users/${WAITING}`)) world.db.seed(`users/${WAITING}`, account(WAITING, WAITING_NAME));
+      world.db.seed(standingPath(WAITING), standing(WAITING));
+      world.db.poke(`courseRuns/${RUN.agi}`, over);
+      const run = world.db.read(`courseRuns/${RUN.agi}`);
+      // The rule the menu asks of a group's run says the same of this one.
+      assert.equal(
+        menu.runCountsForMenu({ status: run.status, archived: run.archived === true, destroying: run.destroying === true, courseId: run.courseId }),
+        open,
+        name,
+      );
+      assert.deepEqual(await doors(), { guide: open, menu: open, list: open, home: open }, name);
+      // And a group's facilitator on the same run is shown its group by the menu exactly then.
+      const theirs = await writers.menuAnswerOf(db(), sessionFor("rahul"), NOW);
+      assert.equal(theirs.facilitating.some((group) => group.runId === RUN.agi), open, `${name}: a group's facilitator`);
+    }
+  });
+
+  test("the guide's address shuts with the menu: its route and its course page refuse a standing on a run the menu no longer shows", async () => {
+    world.db.poke(`courseRuns/${RUN.agi}`, { status: "completed" });
+    const route = await index(WAITING);
+    assert.notEqual(route.status, 200);
+    const course = await coursePage(WAITING);
+    holdsNobody(course.html, "the refused course page");
+    assert.doesNotMatch(course.html, new RegExp(`/learn/facilitator-guide/${COURSE.agi}/`), "the refused page links the guide's documents");
   });
 });

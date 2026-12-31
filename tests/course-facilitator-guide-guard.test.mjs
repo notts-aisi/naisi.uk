@@ -448,7 +448,12 @@ describe("2. every page and route that reaches the guide asks the gate first", (
       /standing\.role === "facilitator"/,
       /standingHolds\(standing\)/,
       /isNamedWithStanding\(user, "courseFacilitating\.uid", standing\.uid\)/,
-      /if \(!raw \|\| raw\.destroying === true\) continue;/,
+      // CHANGED ON PURPOSE: the run is held to the menu's own rule (there,
+      // not being destroyed, not archived, neither a draft nor completed nor
+      // cancelled), so this door and the menu's Facilitator guide open and
+      // shut together. Was: a run there and not being destroyed, alone.
+      /if \(!raw\) continue;/,
+      /runCountsForMenu\(\{ status: run\.status, archived: run\.archived, destroying: raw\.destroying === true, courseId: run\.courseId \}\)/,
       /held\.run\.courseId === courseId/,
     ]) {
       assert.match(door, bar, String(bar));

@@ -75,11 +75,11 @@ export async function facilitatingGroupsOf(
 
 /**
  * THE COURSES THIS PERSON FACILITATES WITH NO GROUP YET, for the menu's
- * "Facilitator guide" and the short list of guides: a standing on a run that
- * counts for the menu (the groups' own rule, `runCountsForMenu`), as
- * `heldStandingsOf` counts one, on a course none of `groups` (the person's
- * listed groups) is on. Each course once, by title. Only the course's id and
- * title leave, the guide being all a standing opens.
+ * "Facilitator guide" and the short list of guides: a standing as
+ * `heldStandingsOf` counts one (which asks the groups' own rule,
+ * `runCountsForMenu`, of its run, for every door alike), on a course none of
+ * `groups` (the person's listed groups) is on. Each course once, by title.
+ * Only the course's id and title leave, the guide being all a standing opens.
  *
  * Reads: their own standings by one equality on their uid, then those runs
  * by id in one read. Nothing else.
@@ -92,7 +92,6 @@ export async function coursesWithNoGroupYet(
   const grouped = new Set(groups.map((group) => group.courseId));
   const out = new Map<string, FacilitatingCourse>();
   for (const { run } of await heldStandingsOf(db, user)) {
-    if (!runCountsForMenu({ status: run.status, archived: run.archived, destroying: false, courseId: run.courseId })) continue;
     if (grouped.has(run.courseId) || out.has(run.courseId)) continue;
     out.set(run.courseId, { courseId: run.courseId, courseTitle: run.courseTitle.replace(/\s+/g, " ").trim() });
   }

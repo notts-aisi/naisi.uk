@@ -5,7 +5,6 @@ import { freeConfirmPath } from "@/lib/applications/intakes/apply/placing";
 import { readTraining } from "@/lib/courses/facilitatorAsks/read";
 import { trainingLine, trainingText, trainingWords } from "@/lib/courses/facilitatorAsks/words";
 import { facilitatorGuidePath } from "@/lib/courses/facilitatorGuide/model";
-import { runCountsForMenu } from "@/lib/courses/facilitatingMenu";
 import { facilitatingGroupsOf } from "@/lib/courses/facilitatingMenuRead";
 import { readRunLead } from "@/lib/courses/programmeLead";
 import type { SessionUser } from "@/lib/firebase/session";
@@ -17,9 +16,9 @@ import { readAvailabilityOf } from "./standingStore";
 /**
  * THE CARDS ON A FACILITATOR'S HOME FOR EACH COURSE THEY FACILITATE WITH NO
  * GROUP YET (`./noGroupCard.ts` is the shape): one a course, for a standing
- * as `heldStandingsOf` counts one, on a run that counts for the menu
- * (`runCountsForMenu`, the groups' own rule), on a course none of their live
- * groups is on (the menu's own read of their groups). A facilitator of a
+ * as `heldStandingsOf` counts one (its run counting for the menu by the
+ * groups' own rule, asked there for every door alike), on a course none of
+ * their live groups is on (the menu's own read of their groups). A facilitator of a
  * group on the course is drawn the Home that group gives, and no card.
  *
  * Each card: the course's name; Availability needed, worked out as the
@@ -42,7 +41,6 @@ export async function noGroupYetCardsFor(db: Firestore, user: SessionUser): Prom
   const chosen = new Map<string, HeldStanding>();
   for (const each of held) {
     const { run } = each;
-    if (!runCountsForMenu({ status: run.status, archived: run.archived, destroying: false, courseId: run.courseId })) continue;
     if (grouped.has(run.courseId) || chosen.has(run.courseId)) continue;
     chosen.set(run.courseId, each);
   }

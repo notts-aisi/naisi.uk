@@ -21,11 +21,12 @@ import { guideGroupOf, type GuideGroup } from "./nextSession";
  *  - the lead of a programme that names a run of the course, while they still
  *    stand as one (`programmeLedBy`, the one answer to who leads a run);
  *  - somebody who facilitates the course with NO LIVE GROUP of it yet: a
- *    standing as a facilitator on a live run of the course, not ended, the
- *    account still standing behind it (`standsOnCourse`,
- *    `src/lib/courses/facilitating/noGroup.ts`). Asked last, so it never
- *    narrows the three above: it opens the facilitators' side and nothing a
- *    group gives, and its reader carries no groups.
+ *    standing as a facilitator on a run of the course that counts for the
+ *    menu (the menu's own rule, so this door opens and shuts with the menu's
+ *    Facilitator guide), not ended, the account still standing behind it
+ *    (`standsOnCourse`, `src/lib/courses/facilitating/noGroup.ts`). Asked
+ *    last, so it never narrows the three above: it opens the facilitators'
+ *    side and nothing a group gives, and its reader carries no groups.
  *
  * Nobody else: not a run's track lead, reviewer or run-level facilitator, not
  * a facilitator of another course, and never anybody taking part, whose

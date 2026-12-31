@@ -2,6 +2,7 @@ import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { isAddressableId } from "@/lib/addressableId";
 import { isNamedWithStanding } from "@/lib/firebase/eligibility";
+import { runCountsForMenu } from "@/lib/courses/facilitatingMenu";
 import type { SessionUser } from "@/lib/firebase/session";
 import { normalizeCourseRun, type CourseRunDoc } from "@/lib/firestore/courses";
 import { standingHolds, type FacilitatorStanding } from "./standing";
@@ -29,8 +30,13 @@ import { readStandingsOf } from "./standingStore";
  *
  * WHICH STANDINGS COUNT: the "facilitator" role (the co-facilitator role is
  * not a door here), not ended, the account still standing behind it
- * (`isNamedWithStanding`, "courseFacilitating.uid"), on a run that is there
- * and not being destroyed, whose course id is one. The run is read by its id
+ * (`isNamedWithStanding`, "courseFacilitating.uid"), on a run that counts for
+ * the menu by the menu's own rule (`runCountsForMenu`: there, not being
+ * destroyed, not archived, neither a draft nor completed nor cancelled, its
+ * course id one). That rule is asked here and nowhere else for a standing, so
+ * the guide's door, the menu, the list of guides and Home open and shut
+ * together: a run the menu does not show yet, or no longer shows, opens
+ * nothing to a standing on it, by any of the four. The run is read by its id
  * and its course is taken from the run, never from the standing. However the
  * standing was made (by hand, an invitation, an application), it is read the
  * same way.
@@ -56,9 +62,11 @@ export async function heldStandingsOf(db: Firestore, user: SessionUser): Promise
   const runs = new Map<string, CourseRunDoc>();
   for (const snap of snaps) {
     const raw = snap.exists ? (snap.data() ?? {}) : null;
-    if (!raw || raw.destroying === true) continue;
+    if (!raw) continue;
     const run = normalizeCourseRun(snap.id, raw);
-    if (isAddressableId(run.courseId)) runs.set(snap.id, run);
+    if (runCountsForMenu({ status: run.status, archived: run.archived, destroying: raw.destroying === true, courseId: run.courseId })) {
+      runs.set(snap.id, run);
+    }
   }
   return standings.flatMap((standing) => {
     const run = runs.get(standing.runId);
