@@ -31,9 +31,13 @@ reads a document asks it first (the store takes nothing else):
 - the lead of a programme that names a run of the course, while they still
   stand as one (`programmeLedBy`);
 - somebody who facilitates the course with no live group of it yet: a
-  standing as a facilitator (role "facilitator", not ended) on a live run of
-  the course, their account still approved (`standsOnCourse`,
-  `src/lib/courses/facilitating/noGroup.ts`). Asked after the other three, so
+  standing as a facilitator (role "facilitator", not ended) on a run of the
+  course that counts for the menu (the menu's own rule, `runCountsForMenu`:
+  not a draft, completed, cancelled, archived or being destroyed), their
+  account still approved (`standsOnCourse`,
+  `src/lib/courses/facilitating/noGroup.ts`). The rule is asked in that one
+  reader, so this door, the menu's Facilitator guide, the short list of guides
+  and their Home card open and shut together. Asked after the other three, so
   it never narrows one. Its reader (`as: "standing"`) carries no groups, so
   every page draws for them as it does for a lead who facilitates nothing:
   no "Your next session", no register, no group, nobody's name.
