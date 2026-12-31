@@ -1357,8 +1357,8 @@ const NOT_COVERED = {
   },
   "/api/courses/groups/[groupId]/attendance/line": {
     reason:
-      "Course hub: one line of a register on an intake's course, saved with one of six answers, a note on a line, held online for everybody or everyone else is here. No page draws it yet, so no browser can press it; tests/course-register-line.test.mjs executes it as every kind of caller on an intake's course, with a register of the combined form beside it.",
-    coverWhen: "When the register's page on an intake's course draws the six answers: its emulator journey takes a register through this route.",
+      "Course hub: one line of a register on an intake's course, saved with one of six answers, a note on a line, held online for everybody or everyone else is here. The register's page on an intake's course draws it (src/features/courses/sessionRegister/), but no browser journey takes that register yet: the emulator world has no course under way, with groups, people placed and told and a session that has started, for a journey to take a register in. tests/course-register-line.test.mjs executes the route as every kind of caller on an intake's course, with a register of the combined form beside it, and tests/session-register.test.mjs holds what the page sends it.",
+    coverWhen: "When the emulator world has an intake's course under way (its groups, people placed and told, a session that has started): the register's journey then takes a register through this route.",
   },
   "/api/courses/groups/[groupId]/cant-make-it": {
     reason:

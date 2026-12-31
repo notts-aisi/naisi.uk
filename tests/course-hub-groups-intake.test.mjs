@@ -894,8 +894,13 @@ describe("4b. the register, its notes, the report, a session change and the rout
     // CHANGED ON PURPOSE: the mark is the older save's, on a register taken that way before (`takenWeekOne`).
     inTerm({ [REGISTER_W1]: takenWeekOne() });
     const autumn = beyondSpring();
+    // The run id is the save's to write: the seed's is taken away first, so the check after the save is the write's.
+    const { runId: seededRun, ...unnamed } = world.db.read(REGISTER_W1);
+    assert.equal(seededRun, SPRING);
+    world.db.seed(REGISTER_W1, unnamed);
+    assert.equal(world.db.read(REGISTER_W1)?.runId, undefined);
     assert.equal((await course("tess", C.attendance.POST, { groupId: SPRING_GROUP }, { body: { weekNumber: 1, marks: [{ uid: "mo", status: "present" }] } })).status, 200);
-    assert.equal(world.db.read(REGISTER_W1)?.runId, SPRING);
+    assert.equal(world.db.read(REGISTER_W1)?.runId, SPRING, "the save wrote the intake's run id");
     assert.equal(world.db.read(REGISTER_W1)?.records?.mo?.status ?? world.db.read(REGISTER_W1)?.records?.mo, "present");
     assert.equal((await course("tess", C.change.POST, { groupId: SPRING_GROUP }, { body: { reason: "Fern is away.", week: 2, dateKey: "2027-02-16", kind: "cancel", tell: false } })).status, 200);
     assert.equal(world.db.read(`courseGroups/${SPRING_GROUP}`).sessionChanges?.w02?.kind, "cancelled", "the change is on the intake's group");
