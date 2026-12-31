@@ -100,7 +100,7 @@ export function askedLinePhone(answered: number, of: number): string {
   return `${answered} of the ${of} ${of === 1 ? "person" : "people"} asked answered. Whoever runs a session isn’t asked.`;
 }
 
-/** "Read the 4 reports", or "Read the report" for one. */
+/** "Read the 3 reports", or "Read the report" for one. */
 export function readReportsWords(count: number): string {
   return count === 1 ? "Read the report" : `Read the ${count} reports`;
 }
@@ -143,7 +143,7 @@ export function ratingPointWords(point: number, label: string): string {
   return label ? `${point} · ${label}` : String(point);
 }
 
-/** "What could have gone better? · 5", a written question's heading on a phone. */
+/** "What could have gone better? · 6", a written question's heading on a phone. */
 export function questionCountWords(title: string, count: number): string {
   return `${title} · ${count}`;
 }
@@ -175,7 +175,7 @@ export function inForWeekWords(reports: number, of: number, weekNumber: number):
   return `${reports} of ${of} in for week ${weekNumber}`;
 }
 
-/** Home's card: "Week 2 check-in". */
+/** Home's card: "Week 4 check-in". */
 export function homeCheckInWords(weekNumber: number): string {
   return `Week ${weekNumber} check-in`;
 }
