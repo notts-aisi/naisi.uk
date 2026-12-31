@@ -9,7 +9,8 @@ import { isMemberRole } from "@/lib/societyFeedback/model";
 
 /**
  * SEND THE TEAM A MESSAGE, from Ask the team (`/ask-the-team`):
- * `POST { topic, words }`, the topic one the form offers ("site" or "else").
+ * `POST { topic, words, course? }`, the topic one the form offers ("site" or
+ * "else"), and `course` the run an "asked again" card's link carried.
  *
  * THE CALLER'S OWN: the sender and the person it is about are the session's
  * uid, and nothing in the body names anybody. ORDER: a view-as session is
@@ -20,6 +21,11 @@ import { isMemberRole } from "@/lib/societyFeedback/model";
  * refusal writes nothing. On success one message is written, belonging to no
  * programme, and the admins who switched it on are emailed after the commit,
  * never what was written. Nobody else is emailed.
+ *
+ * A COURSE IS KEPT only for a sender the card is for, decided from their own
+ * records (`src/lib/courses/teamAsk/course.ts`): then that course's standing
+ * lead reads the message too. Any other course is no course, and the answer
+ * is the same either way. An access ask never carries one.
  */
 
 export type TeamAskAnswer = { ok: true; request: { id: string; askedAt: string } };

@@ -11,8 +11,9 @@ import { send, type Answer } from "../courses/excused/api";
 
 export type { Answer };
 
-export function sendTeamMessage(topic: string, words: string): Promise<Answer> {
-  return send("/api/courses/requests/ask", { topic, words });
+/** A message; `course` is the run an "asked again" card's link carried, which the route decides on again. */
+export function sendTeamMessage(topic: string, words: string, course: string | null = null): Promise<Answer> {
+  return send("/api/courses/requests/ask", course ? { topic, words, course } : { topic, words });
 }
 
 /** An access ask: what would help, and the tick (off unless ticked). */

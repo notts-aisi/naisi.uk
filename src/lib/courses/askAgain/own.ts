@@ -22,6 +22,7 @@ import { londonDateKey } from "../weekPlan";
 import { ownSessionSource } from "../weekWork/own";
 import { weekDueOf } from "../weekWork/sessionDue";
 import { answerAsLastSent, readPieceFacts, versionAbout } from "../weekWork/versions";
+import { askTheTeamAboutHref } from "../teamAsk/words";
 import { askedAgainCardOf, type AskedAgainCardView, type VersionWords } from "./card";
 import { leadNameForThePerson } from "./lead";
 import { asksFactsOf, latestAskOf, readAsks, remindOnOf, type AskEntry } from "./model";
@@ -188,7 +189,8 @@ export async function askedAgainCardsFor(db: Firestore, input: OwnCardsInput): P
           leadName,
           ownWork,
           remind: remindersRun && ask.remindedAt === null && remindOn > londonDateKey(ask.at) && londonDateKey(now) <= remindOn,
-          askTheTeamHref: "/ask-the-team",
+          // The course rides along, so the message reaches its lead as well as the admins (`teamAsk/course.ts` decides again).
+          askTheTeamHref: askTheTeamAboutHref(run.id),
         }),
       });
     }

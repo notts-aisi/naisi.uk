@@ -6,6 +6,7 @@ import type { SessionUser } from "@/lib/firebase/session";
 import { COURSE_REQUESTS_COLLECTION } from "@/lib/firestore/courseRequests";
 import { ACCESS_NEEDS_KIND, ACCESS_TOPIC, TEAM_MESSAGE_KIND, TEAM_MESSAGE_LIMITS } from "@/lib/firestore/courseTeamAsks";
 import { ADMIN_EMAILS_A_DAY, adminsToldTodayIn, askerNameForAdmins, emailAdminsWords } from "../excused/alert";
+import { courseTheSenderMayName } from "./course";
 import type { AskPress } from "./model";
 import { ASK_REFUSAL, accessNeedsEmailWords, newMessageEmailWords } from "./words";
 
@@ -23,6 +24,15 @@ import { ASK_REFUSAL, accessNeedsEmailWords, newMessageEmailWords } from "./word
  *
  * WHAT IT WRITES: one `courseRequests` document of kind `team-message` that
  * belongs to no run (`src/lib/firestore/courseTeamAsks.ts`).
+ *
+ * THE COURSE A CARD NAMED: a message sent from an "asked again" card carries
+ * the course in the body (`course`), and it is kept, in a field of its own
+ * (`aboutRunId`, never `runId`), only for a sender that card is for
+ * (`courseTheSenderMayName`, `./course.ts`, decided here from their own
+ * records before anything is written). Then that course's standing lead
+ * reads it too. Any other course, and every message with none, is stored
+ * exactly as before, with no such field, and reaches the admins alone; the
+ * answer is the same either way. An access ask never carries one.
  *
  * WHO IS TOLD: each admin who switched on "Email me about messages to the
  * team" (`requestEmails.team`, off unless a stored true), never the sender,
@@ -50,6 +60,9 @@ const READ_FOR_LIMIT = TEAM_MESSAGE_LIMITS.aDay + 1;
 export async function sendTeamMessage(db: Firestore, user: SessionUser, press: AskPress, now: Date): Promise<TeamAskOutcome> {
   const requestRef = db.collection(COURSE_REQUESTS_COLLECTION).doc();
   const todayKey = londonDateKey(now);
+  // The course a card named, kept only for a sender that card is for; an access ask carries none.
+  const aboutRunId =
+    press.topic !== ACCESS_TOPIC && press.course !== null && (await courseTheSenderMayName(db, user.uid, press.course)) !== null ? press.course : null;
   let tellsAdmins = false;
   const outcome = await db.runTransaction(async (tx): Promise<TeamAskOutcome> => {
     tellsAdmins = false;
@@ -82,6 +95,7 @@ export async function sendTeamMessage(db: Firestore, user: SessionUser, press: A
           ? { words: press.words, tellFacilitator: press.tellFacilitator, replies: [] }
           : { topic: press.topic, words: press.words, replies: [] },
       ...(tellsAdmins ? { adminsToldOn: todayKey } : {}),
+      ...(aboutRunId !== null ? { aboutRunId } : {}),
       status: "waiting",
       handlingUid: null,
       handlingAt: null,

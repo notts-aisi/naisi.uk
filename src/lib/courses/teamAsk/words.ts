@@ -20,6 +20,15 @@ import type { TeamTopic } from "@/lib/firestore/courseTeamAsks";
 /** The page's address. */
 export const ASK_THE_TEAM_PATH = "/ask-the-team";
 
+/**
+ * The page's address from an "asked again" card: the course (its run's id)
+ * rides along, and the page and the send route decide on it again
+ * (`./course.ts`), so the address alone lets nobody reach a lead.
+ */
+export function askTheTeamAboutHref(runId: string): string {
+  return `${ASK_THE_TEAM_PATH}?course=${encodeURIComponent(runId)}`;
+}
+
 /** The foot of every signed-in page, before "Anonymous feedback". */
 export const ASK_THE_TEAM = "Ask the team";
 
@@ -52,6 +61,35 @@ export const PAGE_WORDS = {
   programmePageLine: "Requests about your sessions and your group are on your programme page.",
   openProgrammePage: "Open your programme page",
 } as const;
+
+/** The intro's second sentence, said wherever the form was opened from. */
+const REPLY_HERE_AND_BY_EMAIL = "You’ll get a reply here and by email.";
+
+/** "Ines", "Ines and Ola", "Ines, Ola and Bo". */
+function andList(names: readonly string[]): string {
+  return names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+/**
+ * WHO A MESSAGE SENT FROM AN "ASKED AGAIN" CARD GOES TO, as the form opened
+ * from the card says it, true of who reads it (`./course.ts`): NAISI's
+ * admins and the course's standing lead. "Goes to NAISI’s admins and Ines,
+ * who leads {course}."; with no lead standing, "Goes to NAISI’s admins."
+ * A lead whose account holds no name is "the lead of {course}". Several
+ * leads, once a course can have them, are named together and "lead".
+ */
+export function goesToWords(input: { leadFirstNames: readonly string[]; course: string }): string {
+  const course = input.course.trim() || "the course";
+  const leads = input.leadFirstNames.map((name) => name.trim());
+  if (leads.length === 0) return "Goes to NAISI’s admins.";
+  if (leads.some((name) => name === "")) return `Goes to NAISI’s admins and the ${leads.length === 1 ? "lead" : "leads"} of ${course}.`;
+  return `Goes to NAISI’s admins and ${andList(leads)}, who ${leads.length === 1 ? "leads" : "lead"} ${course}.`;
+}
+
+/** The form's intro when it was opened from an "asked again" card: who it goes to, then where the reply comes. */
+export function cardIntroWords(goesTo: string): string {
+  return `${goesTo} ${REPLY_HERE_AND_BY_EMAIL}`;
+}
 
 /** Each written topic, as the form offers it. */
 export const TOPIC_WORDS: Record<TeamTopic, string> = {
