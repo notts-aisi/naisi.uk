@@ -48,7 +48,7 @@ const personRows = (page) => page.locator("table tbody tr").filter({ has: page.l
 async function showCount(page, label) {
   const link = page.getByRole("navigation", { name: "Show", exact: true }).getByRole("link", { name: new RegExp(`^${label} \\d+$`) });
   await link.waitFor({ timeout: WAIT });
-  return { link, count: Number((await link.innerText()).trim().split(/\s+/).pop()) };
+  return { link, count: Number((await link.textContent()).trim().split(/\s+/).pop()) };
 }
 
 test("coursework: the grid of a course under way, for its lead and an admin, sends nothing", async (t) => {
@@ -63,7 +63,7 @@ test("coursework: the grid of a course under way, for its lead and an admin, sen
       await page.goto(`${origin}${COURSEWORK}`, { waitUntil: "domcontentloaded" });
       const head = page.locator("#grid-head");
       await head.waitFor({ timeout: WAIT });
-      const line = (await head.innerText()).trim();
+      const line = (await head.textContent()).trim();
       const match = /^Week 1: 0 of (\d+) read$/.exec(line);
       assert.ok(match, `the head does not name week 1 as the reading list's week with nothing read: ${JSON.stringify(line)}`);
       assert.ok(Number(match[1]) >= ALL_SENT.length, `the head counts ${match[1]} people, fewer than sent anything`);
@@ -72,12 +72,13 @@ test("coursework: the grid of a course under way, for its lead and an admin, sen
       // A row a group, each with its count of week 1's work to read in the week 1 column.
       const table = page.locator("table");
       await table.waitFor({ timeout: WAIT });
-      const weekColumn = (await table.locator("thead th").allInnerTexts()).findIndex((text) => text.trim().startsWith("Week 1"));
+      // Read as written, not as drawn: the column heads are set in capitals by the stylesheet.
+      const weekColumn = (await table.locator("thead th").allTextContents()).findIndex((text) => /^Week 1(?!\d)/.test(text.trim()));
       assert.ok(weekColumn > 0, "the grid has no week 1 column");
       for (const [group, sent] of Object.entries(SENT)) {
         const row = table.locator("tbody tr").filter({ has: page.getByRole("button", { name: new RegExp(`^${group}`) }) });
         await row.waitFor({ timeout: WAIT });
-        const cells = await row.locator("th, td").allInnerTexts();
+        const cells = await row.locator("th, td").allTextContents();
         assert.equal(cells[weekColumn].trim(), `${sent.length} to read`, `${group}'s row does not count its week 1 work to read`);
       }
       // Every group with something to read is drawn open, so everybody who sent is a row.
@@ -91,7 +92,7 @@ test("coursework: the grid of a course under way, for its lead and an admin, sen
       await page.waitForURL((url) => url.pathname === COURSEWORK && url.searchParams.get("show") === "to-read", { timeout: WAIT });
       await page.getByRole("navigation", { name: "Show", exact: true }).locator('a[aria-current="page"]').filter({ hasText: /^To read/ }).waitFor({ timeout: WAIT });
       await personRows(page).first().waitFor({ timeout: WAIT });
-      const names = (await personRows(page).locator('th[scope="row"] a').allInnerTexts()).map((name) => name.trim()).sort();
+      const names = (await personRows(page).locator('th[scope="row"] a').allTextContents()).map((name) => name.trim()).sort();
       assert.deepEqual(names, ALL_SENT.map((who) => who.displayName).sort(), "the rows To read leaves are not the people it counts");
       // A group's link leaves that group alone, and the filter's count is that group's.
       const alder = page.getByRole("navigation", { name: "Group", exact: true }).getByRole("link", { name: "Alder", exact: true });
@@ -101,7 +102,7 @@ test("coursework: the grid of a course under way, for its lead and an admin, sen
       await page.getByRole("navigation", { name: "Group", exact: true }).locator('a[aria-current="page"]').filter({ hasText: /^Alder$/ }).waitFor({ timeout: WAIT });
       const inAlder = await showCount(page, "To read");
       assert.equal(inAlder.count, SENT.Alder.length);
-      const alderNames = (await personRows(page).locator('th[scope="row"] a').allInnerTexts()).map((name) => name.trim()).sort();
+      const alderNames = (await personRows(page).locator('th[scope="row"] a').allTextContents()).map((name) => name.trim()).sort();
       assert.deepEqual(alderNames, SENT.Alder.map((who) => who.displayName).sort(), "a group's link leaves people of another group");
     });
 
@@ -110,7 +111,7 @@ test("coursework: the grid of a course under way, for its lead and an admin, sen
       await page.goto(`${origin}${COURSEWORK}`, { waitUntil: "domcontentloaded" });
       const week = page.locator("#grid-week");
       await week.waitFor({ state: "visible", timeout: WAIT });
-      assert.equal((await week.innerText()).trim(), "Week 1", "the one-week view is not the reading list's week");
+      assert.equal((await week.textContent()).trim(), "Week 1", "the one-week view is not the reading list's week");
       assert.equal(await page.locator("table").isVisible(), false, "the wide grid is drawn at phone width");
       const oneWeek = page.locator('section[aria-labelledby="grid-week"]');
       for (const group of Object.keys(SENT)) {
@@ -127,7 +128,7 @@ test("coursework: the grid of a course under way, for its lead and an admin, sen
       const card = page.locator('section[aria-labelledby="work-to-read"]');
       await card.getByRole("heading", { name: "Work to read" }).waitFor({ timeout: WAIT });
       await card.getByText(`Week 1’s work. 0 of`, { exact: false }).waitFor({ timeout: WAIT });
-      const numbers = (await card.locator("li").allInnerTexts()).map((text) => text.replace(/\s+/g, " ").trim());
+      const numbers = (await card.locator("li").allTextContents()).map((text) => text.replace(/\s+/g, " ").trim());
       assert.ok(numbers.includes(`${ALL_SENT.length} to read`), `Home's card does not say ${ALL_SENT.length} to read: ${JSON.stringify(numbers)}`);
       const start = card.getByRole("link", { name: "Start reading" });
       await start.waitFor({ timeout: WAIT });
