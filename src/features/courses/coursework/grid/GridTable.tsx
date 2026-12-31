@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useHydrated } from "@/hooks/useHydrated";
 import type { GridCell, GridSection, GridView } from "@/lib/courses/coursework/gridLoad";
 import Word from "./Word";
 import styles from "./grid.module.css";
@@ -25,12 +26,12 @@ function Cell({ cell }: { cell: GridCell }) {
   );
 }
 
-function Section({ section, columns, open, onToggle }: { section: GridSection; columns: GridView["columns"]; open: boolean; onToggle: () => void }) {
+function Section({ section, columns, open, live, onToggle }: { section: GridSection; columns: GridView["columns"]; open: boolean; live: boolean; onToggle: () => void }) {
   return (
     <tbody>
       <tr className={styles.groupRow}>
         <th scope="rowgroup" className={`${styles.nameCol} ${styles.groupHead}`}>
-          <button type="button" className={styles.groupButton} aria-expanded={open} onClick={onToggle}>
+          <button type="button" className={styles.groupButton} aria-expanded={open} disabled={!live} onClick={onToggle}>
             <svg className={open ? `${styles.chevron} ${styles.chevronOpen}` : styles.chevron} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
               <path d="M6 9l6 6 6-6" />
             </svg>
@@ -70,6 +71,8 @@ function Section({ section, columns, open, onToggle }: { section: GridSection; c
 
 /** Handed the columns and the sections alone: nothing else of the view crosses to the browser twice. */
 export default function GridTable({ columns, sections, label, nameHead }: { columns: GridView["columns"]; sections: GridSection[]; label: string; nameHead: string }) {
+  // Before the page is live a press would reach no handler, so the group rows wait for it.
+  const live = useHydrated();
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(sections.filter((section) => section.open).map((section) => section.key)));
   const toggle = (key: string) =>
     setOpen((current) => {
@@ -96,7 +99,7 @@ export default function GridTable({ columns, sections, label, nameHead }: { colu
           </tr>
         </thead>
         {sections.map((section) => (
-          <Section key={section.key} section={section} columns={columns} open={open.has(section.key)} onToggle={() => toggle(section.key)} />
+          <Section key={section.key} section={section} columns={columns} open={open.has(section.key)} live={live} onToggle={() => toggle(section.key)} />
         ))}
       </table>
     </div>

@@ -572,6 +572,16 @@
   outline-offset: -3px;
 }
 
+/* Until the page is live, a press would reach nothing. */
+.groupButton:disabled,
+.secondaryButton:disabled {
+  cursor: default;
+}
+
+.secondaryButton:disabled {
+  opacity: 0.6;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .chevron {
     transition: none;
