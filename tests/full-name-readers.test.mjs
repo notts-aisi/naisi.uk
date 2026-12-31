@@ -784,6 +784,11 @@ const READERS = new Map([
     proof: ['nameForViewer(viewer, accountNamesOf(account.data() ?? {}), "That person")'],
     why: "the person named in the refusal to give somebody a group while their availability is needed, through `nameForViewer` for the session's own viewer: an admin, the intake's lead or a run's track lead, each of whom staffs the run's groups",
   }],
+  ["src/lib/courses/askAgain/email.ts", {
+    who: "rule",
+    proof: ['const askerName = asker?.exists ? nameForViewer(viewer, accountNamesOf(asker.data() ?? {}), "") : "";'],
+    why: "the ask's email to the person asked: who on the team asked, named for that person by their own account's role",
+  }],
   ["src/lib/scheduler/jobs/askedAgainReminders.ts", {
     who: "rule",
     proof: ['const askerName = asker?.exists ? nameForViewer(viewer, accountNamesOf(asker.data() ?? {}), "") : "";'],

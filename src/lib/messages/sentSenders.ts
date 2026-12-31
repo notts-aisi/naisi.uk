@@ -73,6 +73,7 @@ export const SENT_KINDS: Record<EmailSendKind, SentEntry> = {
       "Somebody taken off a run by staff: one email to them saying their place has ended and, when they had been told their group, one to each of its facilitators saying they have left it. Never a reason.",
   },
   "course-feedback": { notListed: "One email to each person saying feedback on their own week is waiting." },
+  "course-asked-again": { notListed: "One email to the person asked for a piece of their own work again." },
   "course-certificate": { notListed: "One email to each person with their own certificates." },
   "course-added-by-hand": { notListed: "One email to somebody given a place on a course by hand, about their own place." },
   "course-join-link": { notListed: "A link to make an account, to one address somebody running a course typed, so its owner can be added once they join." },

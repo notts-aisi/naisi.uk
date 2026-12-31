@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { isAddressableId } from "@/lib/addressableId";
 import { runNamedByIntake } from "@/lib/applications/intakes/placing/intakeRun";
 import { mayAskAgain } from "@/lib/courses/askAgain/access";
+import { sendAskEmail } from "@/lib/courses/askAgain/email";
 import {
   ASK_LIMITS,
   askIsOpen,
@@ -72,6 +73,10 @@ import { exerciseResponseId } from "@/lib/firestore/courseExercises";
  * the day before the day wanted (none when that day is today). Nothing is
  * written to the site's task system: course work lives on the course's
  * pages.
+ *
+ * After the commit, outside it, the ask's email goes to the person alone
+ * (`sendAskEmail`, transactional, kind `course-asked-again`); a failed send
+ * never fails the press, and `emailed` says whether it went.
  *
  * It answers `{ ok: true, ask: { id, at, wantedBy }, emailed }`.
  */
@@ -210,7 +215,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ runId: string 
       return entry;
     });
 
-    const answer: AskedAgainAnswer = { ok: true, ask: { id: made.id, at: made.at.toISOString(), wantedBy: made.wantedBy }, emailed: false };
+    // The email to the person alone, after the write and outside it: a failed send never fails the press.
+    const emailed = await sendAskEmail(db, { runId, uid: asked.uid, weekNumber, title: piece.title, ask: made });
+    const answer: AskedAgainAnswer = { ok: true, ask: { id: made.id, at: made.at.toISOString(), wantedBy: made.wantedBy }, emailed };
     return NextResponse.json(answer);
   } catch (err) {
     if (err instanceof AskRefusal) {

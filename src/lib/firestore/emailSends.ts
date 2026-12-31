@@ -96,6 +96,10 @@ export type EmailSendKind =
   // admissions mail. Its `referenceId` is the RUN id; its test goes as
   // `course-test`.
   | "course-feedback"
+  // A piece of somebody's work asked for again: one email to that person
+  // alone, by the press (`src/lib/courses/askAgain/email.ts`). Its
+  // `referenceId` is the RUN id.
+  | "course-asked-again"
   // A programme's certificates: one email a person, with a
   // button to each certificate they are sent, from the lead's or an admin's
   // press. Its own kind so "did everybody who finished get their

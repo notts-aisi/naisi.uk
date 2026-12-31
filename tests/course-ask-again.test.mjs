@@ -605,7 +605,7 @@ describe("5. the guards on the tree", () => {
 
   test("nothing the team keeps reaches the person: the card's reader reaches the marks through the one door alone, and no rating, note or reading of anybody's writing", () => {
     const door = join(SRC, "lib", "courses", "coursework", "newVersionRead.ts");
-    const entries = [join(ASK_DIR, "own.ts"), join(ASK_DIR, "card.ts"), join(SRC, "features", "courses", "askAgain", "AskedAgainCard.tsx")];
+    const entries = [join(ASK_DIR, "own.ts"), join(ASK_DIR, "card.ts"), join(ASK_DIR, "email.ts"), join(SRC, "features", "courses", "askAgain", "AskedAgainCard.tsx")];
     const problems = (overrides = new Map()) => {
       const walked = walkEachFrom(entries, { stopAt: (file) => file === door, overrides });
       assert.deepEqual([...walked.unresolved], [], "the walk could not place an import");
@@ -802,6 +802,7 @@ describe("7. the one reminder, the day before the day wanted", () => {
     w.reset(intakeSeed());
     mock.timers.setTime(NOW.getTime());
     assert.equal((await askAs("rahul", askBody("chloe", "k3-tk"))).status, 200);
+    w.world.mail.length = 0;
     const taskAsk = record("chloe").askedAgain["k3-tk"][0].id;
     w.world.db.poke(`courseEnrolments/${RUN.agi}__chloe`, { status: "withdrawn" });
     mock.timers.setTime(new Date("2026-11-19T10:00:00Z").getTime());
@@ -823,5 +824,43 @@ describe("7. the one reminder, the day before the day wanted", () => {
     // The person's own week records go whole, the asks on them included.
     await accountDeletion.deleteCourseWeekWork(w.world.courseDb, "chloe");
     assert.equal(record("chloe"), null);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 8. The ask's email
+// ---------------------------------------------------------------------------
+
+describe("8. the ask's email: to the person alone, transactional, and never failing the press", () => {
+  test("a facilitator's ask emails the person alone, in the approved words", async () => {
+    w.world.mail.length = 0;
+    const out = await askAs("rahul", askBody("chloe"));
+    assert.equal(out.status, 200);
+    assert.equal(out.body.emailed, true);
+    assert.equal(w.world.mail.length, 1);
+    const [mail] = w.world.mail;
+    assert.equal(mail.to, w.world.db.read("users/chloe").email);
+    assert.equal(mail.kind, "course-asked-again");
+    assert.equal(mail.surface, undefined, "the ask is transactional: no notice surface");
+    assert.equal(mail.subject, "Week 3: please write your written answer again");
+    const html = renderToStaticMarkup(mail.react);
+    const rahul = w.world.db.read("users/rahul").profile.preferredName;
+    assert.ok(html.includes(`${rahul}, your group’s facilitator, has asked you to write your written answer for week 3 again, because it doesn’t show you’ve done the readings.`.replace(/’/g, "’")), html);
+    assert.ok(html.includes("Please send a new version by Fri 20 Nov."));
+    assert.ok(html.includes("Your earlier version is kept. Only you, the people running your group and NAISI’s admins can see this."));
+    assert.ok(!html.includes("Sent as an important notice"));
+  });
+
+  test("a failed send never fails the press, and says so", async () => {
+    w.world.mail.length = 0;
+    w.world.mailFate = () => "fail";
+    try {
+      const out = await askAs("rahul", askBody("chloe"));
+      assert.equal(out.status, 200);
+      assert.equal(out.body.emailed, false);
+      assert.equal(record("chloe").askedAgain["k3-wa"].length, 1);
+    } finally {
+      w.world.mailFate = null;
+    }
   });
 });
