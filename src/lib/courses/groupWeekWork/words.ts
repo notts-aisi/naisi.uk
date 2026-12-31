@@ -170,12 +170,14 @@ export function facilitatorRowName(name: string): string {
 /**
  * Under a facilitator's own week, for the programme's lead and admins only:
  * "Rahul’s own week 1: done late. Claudia and admins only." `leadFirstName`
- * is null when the programme has no lead.
+ * is null when the programme has no lead; to one of several leads it starts
+ * with "you" ("You, Tess and admins only.").
  */
 export function ownWeekLine(input: { firstName: string; weekNumber: number; text: string; leadFirstName: LeadNames }): string {
   const whose = input.firstName ? `${input.firstName}’s` : "Their";
   // Every lead reads it: "Claudia, Tess and admins only." where an intake has co-leads.
-  const readers = leadNamesOf(input.leadFirstName).length > 0 ? `${leadsAndAdminsWords(input.leadFirstName)} only.` : "Admins only.";
+  const said = leadsAndAdminsWords(input.leadFirstName);
+  const readers = leadNamesOf(input.leadFirstName).length > 0 ? `${said.charAt(0).toUpperCase()}${said.slice(1)} only.` : "Admins only.";
   return `${whose} own week ${input.weekNumber}: ${input.text.toLowerCase()}. ${readers}`;
 }
 

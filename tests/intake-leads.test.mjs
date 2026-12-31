@@ -1145,9 +1145,14 @@ describe("9. every lead is named in the lines the review found naming one, and a
     assert.equal(own("Tess"), "Kai’s own week 2: done late. Tess and admins only.");
     assert.equal(own(["Tess", "Odile"]), "Kai’s own week 2: done late. Tess, Odile and admins only.");
     assert.equal(own(null), "Kai’s own week 2: done late. Admins only.");
+    // To one of several leads, "you" first, as every staff line says it.
+    assert.equal(own(names.leadsSaidTo([{ uid: "tess", firstName: "Tess" }, { uid: "odile", firstName: "Odile" }], "odile")), "Kai’s own week 2: done late. You, Tess and admins only.");
+    assert.equal(own(names.leadsSaidTo([{ uid: "tess", firstName: "Tess" }, { uid: "odile", firstName: "Odile" }], "tess")), "Kai’s own week 2: done late. You, Odile and admins only.");
     const load = readFileSync(join(SRC, "lib", "courses", "groupPage", "load.ts"), "utf8");
     assert.match(load, /readRunLeads\(db, run\.id, found\)/);
-    assert.equal(load.match(/leadFirstName: leadNameSlotOf\(leads\) \|\| null/g)?.length, 2, "the view and the facilitators' own weeks");
+    // CHANGED ON PURPOSE: the facilitators' own weeks say "you" to one of several leads; the view still names each.
+    assert.equal(load.match(/leadFirstName: leadNameSlotOf\(leads\) \|\| null/g)?.length, 1, "the view");
+    assert.match(load, /leadFirstName: leads\.length > 1 \? leadsSaidTo\(leads, viewerUid\) : leadNameSlotOf\(leads\) \|\| null/, "the facilitators' own weeks");
   });
 
   test("the staff lines: one lead as before, every lead to an admin, \"you\" then the others to a co-lead", () => {

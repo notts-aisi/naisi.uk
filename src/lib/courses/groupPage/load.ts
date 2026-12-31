@@ -2,6 +2,7 @@ import "server-only";
 import { isDueAt } from "@/lib/courses/dueAt/rule";
 import { joinsLaterOf } from "@/lib/courses/staffMove/joins";
 import type { Firestore } from "firebase-admin/firestore";
+import { leadsSaidTo } from "@/lib/courses/leadNames";
 import { firstNameOfUser, leadNameSlotOf, readNamingProgramme, readRunLeads, standingUserOf } from "@/lib/courses/programmeLead";
 import { displayNameOf } from "@/lib/courses/registerAccess";
 import { resolveSessions, sessionInstants } from "@/lib/courses/sessions";
@@ -503,7 +504,9 @@ export async function loadGroupPage(
               }))
               .filter((person) => person.name)
           : [],
-        leadFirstName: leadNameSlotOf(leads) || null,
+        // Who reads a facilitator's own week. To one of several leads, "you" and then the other leads, as every staff
+        // line says it (`leadsSaidTo`); one lead reads their own name there, as that line has always said it.
+        leadFirstName: leads.length > 1 ? leadsSaidTo(leads, viewerUid) : leadNameSlotOf(leads) || null,
         now,
       })
     : null;
