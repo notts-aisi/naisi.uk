@@ -2,6 +2,7 @@ import { countsFromArchivedGroup } from "@/lib/courses/archivedWeeks";
 import { peopleDueAt, placesLeft } from "@/lib/courses/dueAt/roster";
 import { countsInFigures, weekLineOf, type LinePlace, type LineReads, type WeekLine } from "@/lib/courses/dueAt/line";
 import { weekHasSession } from "@/lib/courses/dueAt/noSession";
+import { registerOwed } from "@/lib/courses/groupArchive/restored";
 import { resolveSessions, sessionInstants, type ResolvedSession } from "@/lib/courses/sessions";
 import { addDaysToKey, londonDateKey } from "@/lib/courses/weekPlan";
 import { attendanceDocId, joinedOnline, type CourseAttendanceDoc } from "@/lib/firestore/courseAttendance";
@@ -55,6 +56,13 @@ import {
  * Every taught week of the run's plan, and of a group's own calendar. Weeks
  * the plan says have no session (`weekHasSession`), where no group meets
  * either, are project weeks, and weeks of them side by side are one column.
+ *
+ * ── A REGISTER NOT OWED ──────────────────────────────────────────────────────
+ * A session that ended with no finished register is "Not finished" only when
+ * a register is owed for it (`registerOwed`, the question every reader of an
+ * unfinished register asks): one that passed while its group was archived is
+ * "Not held", as the Overview says it, for its cell and for everybody's week.
+ * Nobody met, and nobody is asked for it; it counts for nobody either way.
  *
  * Everything the page hands on is plain data: strings, numbers and booleans.
  */
@@ -300,6 +308,10 @@ export function buildSessionsTab(input: SessionsTabInput, now: Date): SessionsTa
       } else if (finished) {
         const counted = due.map((place) => lineOf(place, weekNumber)).filter((line) => line.groupId === group.id && countsInFigures(line.kind));
         facts = { state: "finished", came: counted.filter((line) => line.kind === "in-room" || line.kind === "online").length, of: counted.length };
+      } else if (ended && !registerOwed(group, startsAt)) {
+        // It passed while the group was archived: nobody met, and nobody is asked for its register.
+        facts = { state: "not-held" };
+        tone = "quiet";
       } else if (ended || (startsAt === null && register !== null)) {
         facts = { state: "not-finished", set: due.filter((place) => register?.records[place.uid]).length, due: due.length, dateKey: session.dateKey };
         tone = "warn";
@@ -409,10 +421,13 @@ function personWeekFactsOf(
       break;
   }
   // The register is not finished, or nobody has opened it: nothing counts yet.
+  const { startsAt, endsAt } = session ? sessionInstants(session) : { startsAt: null, endsAt: null };
+  const ended = endsAt !== null && endsAt.getTime() <= clock.now.getTime();
+  // A session that passed while its group was archived did not happen for anybody, as its cell says.
+  if (session && group && ended && !registerOwed(group, startsAt)) return [{ state: "not-held" }, "quiet"];
   if (line.status === "excused") return [{ state: "not-coming" }, "warn"];
   if (!session) return [{ state: "to-come" }, null];
-  const { startsAt, endsAt } = sessionInstants(session);
-  if (endsAt !== null && endsAt.getTime() <= clock.now.getTime()) return [{ state: "not-finished" }, "warn"];
+  if (ended) return [{ state: "not-finished" }, "warn"];
   const when = startsAt === null ? null : soonOf(session, clock);
   if (when === null) return [{ state: "to-come" }, null];
   if (line.how === "visiting" && group) return [{ state: "visiting", groupName: group.name, dateKey: session.dateKey }, "away"];

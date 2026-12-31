@@ -13,7 +13,8 @@
  *     a session tonight and one tomorrow, one later this week, weeks to come,
  *     two project weeks drawn as one column, a one-week visit this week, a
  *     move from a week, a late joiner, a session that did not happen, a
- *     full group, and weeks spent in groups archived since. Every count is the line's (`weekLineOf`): a register not
+ *     full group, weeks spent in groups archived since, and a group restored
+ *     after a week passed, which owes no register for it. Every count is the line's (`weekLineOf`): a register not
  *     finished counts nothing, and a person counts once a week at the session
  *     they were due at. Who is counted is who the loader says the register
  *     lists for the reader; somebody who left is nobody's row.
@@ -343,6 +344,26 @@ describe("1. the model, by the one rule", () => {
     assert.equal(without.people.find((each) => each.uid === "p12").soFar, "0 of 0");
     const load = readFileSync(join(REPO_ROOT, "src", "lib", "courses", "sessionsTab", "load.ts"), "utf8");
     assert.match(load, /archivedGroups: records\.archivedGroups \?\? \[\],/);
+  });
+
+  test("a group restored after its week 2 passed: that week owes nobody a register, so it is not held for the cell and for each person, and counts for nobody", () => {
+    // Yew was archived over its week 2 and restored on the Monday of week 3; its week 2 has no register.
+    const restored = GROUPS.map((group) => (group.id === "yew" ? { ...group, restoredAt: new Date("2026-10-19T09:00:00Z") } : group));
+    const model = buildSessionsTab(
+      { run, groups: restored, enrolments: PLACES, shown: LEAD.shown, notTold: LEAD.notTold, registers: REGISTERS, accounts: ACCOUNTS, facilitators: FACILITATORS, base: BASE, viewer: { role: LEAD.role }, thisWeek: 3 },
+      NOW,
+    );
+    const yew = model.groups.find((group) => group.id === "yew");
+    assert.deepEqual([yew.cells[1].head, yew.cells[1].detail, yew.cells[1].tone], ["Not held", null, "quiet"]);
+    // Its week to come is as before, and it still opens its register.
+    assert.deepEqual([yew.cells[2].head, yew.cells[2].href], ["Fri 23 Oct", reg("yew", 3)]);
+    const row = (uid) => model.people.find((each) => each.uid === uid);
+    assert.deepEqual(row("p9").weeks.map((week) => [week.word, week.tone]).slice(0, 2), [["Here", null], ["Not held", "quiet"]]);
+    assert.equal(row("p9").soFar, "1 of 1");
+    // A group never archived still says a register is not finished, with a warning.
+    const oak = model.groups.find((group) => group.id === "oak");
+    assert.deepEqual([oak.cells[2].head, oak.cells[2].tone], ["Not finished", "warn"]);
+    assert.deepEqual(row("p1").weeks[2], { word: "Not finished", tone: "warn", href: reg("oak", 3) });
   });
 
   test("everything it hands on is plain data: no function, Date or Map reaches the person list", () => {
