@@ -32,7 +32,9 @@
  *     reading, asked about, once anybody is; a restore brings it all back; a
  *     group's own copy is never touched.
  *  4. REFUSED, ONE WEEK ALONE: a list that changed since the yes, no yes, a
- *     week changed since the read, a week somebody else has open, a sent
+ *     week changed since the read (and, past the check before the save,
+ *     inside it), a source week that is what the week holds, a source week
+ *     the Save would not store, a week somebody else has open, a sent
  *     answer's due rule, a written answer reshaped, a week written the older
  *     way; the rest of the press is written.
  *  5. START HERE AND THE GLOSSARY: offered where both have words (to the
@@ -619,6 +621,39 @@ describe("4. refused, one week alone, and the rest written", () => {
     const read = await readWith("tess", [1]);
     world.db.poke(spring("w01"), { title: "A title typed meanwhile" });
     refusedAlone(await press("tess", { replace: asksFrom(read, [1]) }), REPLACE_REFUSAL.changedNow, JSON.stringify(world.db.read(spring("w01"))));
+  });
+
+  test("the week changed after the press read it and before its save: refused inside the save by its mark, the check before it having passed", async () => {
+    const asks = asksFrom(await readWith("tess", [1]), [1]);
+    // The press's own read of everything, as the PUT makes it; then a change lands before the save's transaction.
+    const read = await startFrom.readStartFrom(world.courseDb, w.sessionOf("tess"), SPRING, AUTUMN_TERM());
+    world.db.poke(spring("w01"), { title: "A title typed meanwhile" });
+    const w01 = JSON.stringify(world.db.read(spring("w01")));
+    const filled = await startFrom.fillFromSource(world.courseDb, w.sessionOf("tess"), read, new Date(), { replace: asks, pages: [] });
+    assert.deepEqual([filled.replaced, filled.notReplaced], [[], [{ weekNumber: 1, why: REPLACE_REFUSAL.changedNow }]]);
+    assert.deepEqual(filled.filled, [3], "the rest is written");
+    assert.equal(JSON.stringify(world.db.read(spring("w01"))), w01);
+    assert.deepEqual(historyOf("w01"), []);
+  });
+
+  test("a source week that is exactly what the week holds: said under its row, and refused, nothing changed", async () => {
+    world.db.seed(spring("w01"), sectioned(1));
+    const read = await readWith("tess", [1]);
+    assert.deepEqual(rowOf(read, 1).replace, { ok: false, why: REPLACE_REFUSAL.same });
+    const w01 = JSON.stringify(world.db.read(spring("w01")));
+    refusedAlone(await press("tess", { replace: [{ weekNumber: 1, mark: markOf("w01"), confirm: null }] }), REPLACE_REFUSAL.same, w01);
+  });
+
+  test("a source week the editor's Save would not store (it holds facilitator material): said under its row, and refused in the Save's words", async () => {
+    const week = sectioned(1);
+    week.blocks.find((block) => block.type === "part").title = "An answer key for the made-up check";
+    world.db.seed(autumn("w01"), week);
+    const read = await readWith("tess", [1]);
+    const why = rowOf(read, 1).replace.why ?? "";
+    assert.equal(rowOf(read, 1).replace.ok, false);
+    assert.match(why, /Facilitator material never goes in a week/);
+    const w01 = JSON.stringify(world.db.read(spring("w01")));
+    refusedAlone(await press("tess", { replace: [{ weekNumber: 1, mark: markOf("w01"), confirm: null }] }), why, w01);
   });
 
   test("somebody else has it open: said under its row before the press, and refused by it, in the lock's own words", async () => {
