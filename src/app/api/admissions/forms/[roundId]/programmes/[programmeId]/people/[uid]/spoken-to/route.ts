@@ -8,7 +8,7 @@ import { LEAD_LINE_REFUSALS, LEAD_LINE_WORDS } from "@/lib/courses/facilitatorNo
 import { forLeadOrAdmin, type NotesReader } from "@/lib/courses/facilitatorNotes/reader";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
-import { getCurrentUser } from "@/lib/firebase/session";
+import { getCurrentUser, type SessionUser } from "@/lib/firebase/session";
 
 /**
  * "MARK AS SPOKEN TO" ABOUT ONE PERSON ON AN INTAKE'S COURSE, after a second
@@ -36,11 +36,9 @@ import { getCurrentUser } from "@/lib/firebase/session";
 
 type Ctx = { params: Promise<{ roundId: string; programmeId: string; uid: string }> };
 
-/** The reader minted for the course, and the person, or the refusal. */
-async function readerFor(ctx: Ctx): Promise<{ reader: NotesReader; uid: string } | { refused: Response }> {
+/** The reader minted for the course, and the person, or the refusal, for a signed-in caller. */
+async function readerFor(user: SessionUser, ctx: Ctx): Promise<{ reader: NotesReader; uid: string } | { refused: Response }> {
   const refuse = (error: string, status: number) => ({ refused: NextResponse.json({ error }, { status }) });
-  const user = await getCurrentUser();
-  if (!user) return refuse("Not signed in", 401);
   const { roundId, programmeId, uid } = await ctx.params;
   if (!isId(roundId) || !isId(programmeId) || !uid || !isAddressableId(uid)) return refuse(LEAD_LINE_REFUSALS.noCourse, 404);
   const db = getAdminDb();
@@ -60,7 +58,9 @@ async function readerFor(ctx: Ctx): Promise<{ reader: NotesReader; uid: string }
 export async function POST(_req: Request, ctx: Ctx) {
   const blocked = await assertNotImpersonating();
   if (blocked) return blocked;
-  const gated = await readerFor(ctx);
+  const user = await getCurrentUser();
+  if (!user) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
+  const gated = await readerFor(user, ctx);
   if ("refused" in gated) return gated.refused;
   try {
     await markSpokenTo(gated.reader, gated.uid);
@@ -74,7 +74,9 @@ export async function POST(_req: Request, ctx: Ctx) {
 export async function DELETE(req: Request, ctx: Ctx) {
   const blocked = await assertNotImpersonating();
   if (blocked) return blocked;
-  const gated = await readerFor(ctx);
+  const user = await getCurrentUser();
+  if (!user) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
+  const gated = await readerFor(user, ctx);
   if ("refused" in gated) return gated.refused;
   let body: unknown;
   try {

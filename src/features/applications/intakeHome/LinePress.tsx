@@ -8,7 +8,8 @@ import styles from "./LinePress.module.css";
 /**
  * ONE PRESS ON A LINE STAFF READ: sends one request to the site's own route
  * the server named (`action`, built from ids, never from anything typed),
- * with an optional JSON body, then draws the page again from the server, so
+ * with the one field an undo carries (`at`, the time of the press it takes
+ * back) or an empty JSON body, then draws the page again from the server, so
  * the line says what is true now. Used by an intake's Home (Needs you's
  * "Mark as spoken to" and "Done") and by the card "From facilitators" on a
  * person's panel ("Mark as spoken to", "Undo"). A refusal shows the route's
@@ -30,7 +31,8 @@ export default function LinePress({
   failed: string;
   action: string;
   method: "POST" | "DELETE";
-  body?: Record<string, string>;
+  /** The time of the press an undo takes back; nothing else is ever sent. */
+  body?: { at: string };
   className?: string;
 }) {
   const router = useRouter();

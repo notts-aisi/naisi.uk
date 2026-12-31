@@ -472,6 +472,12 @@ const FETCHES_IT_CANNOT_READ = new Map([
     "Removing an empty group through one helper (call(path, method)): whether it would go for good and the delete, each " +
       "addressed by the group's id. Neither lists a run's groups.",
   ],
+  // ADDED: a press on a line the course's leads and admins read (Home's Needs you, and From facilitators on a panel).
+  [
+    "src/features/applications/intakeHome/LinePress.tsx",
+    "One press on a line staff read: a POST or DELETE to the route the server named (`action`, built there from the term's, " +
+      "the intake's and a person's or a report's ids), then the page drawn again from the server. It lists no run's groups.",
+  ],
   // ADDED (December 2026), with an intake's Settings tab and the guided page that starts it.
   [
     "src/features/courses/intakeMutations.ts",
