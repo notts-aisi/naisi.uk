@@ -33,9 +33,28 @@ gate, keyed by the course, that the card, the page and its Save ask:
   through neither.
 
 Never a facilitator, a reviewer, the lead of another course, or the lead of a
-programme on a combined form, which is no intake. A course of the older
-combined form, and Autumn 2026's courses, change only when an admin, or the
-lead of an intake of the same course, saves them.
+programme on a combined form, which is no intake.
+
+## Who writes these fields today
+
+Two surfaces, each with its own writers:
+
+- THIS PAGE (`PUT /api/courses/[courseId]/details`): an admin, and the lead
+  of an intake of the course that the gate above admits; the name an admin's
+  only. A course of the older combined form, Autumn 2026's among them, is
+  changed here too when an intake of a per-course term runs the same course.
+- THE OLDER COURSE PAGE (`/admin/courses/<course>`), its writers unchanged:
+  its client-direct save of the name, tagline, hours and line, under the
+  `courses` update rule in `firestore.rules` (an admin, an `approveCourse`
+  holder, the course's collaborators, and a `draftCourse` holder on their own
+  course), and the admins' crest and kind and colour routes
+  (`/api/courses/[courseId]/crest`, `/api/courses/[courseId]/kind-and-colour`).
+
+So on the older page the name is not an admin's alone, and here the lead
+sets the crest and the colour, which before were an admin's alone. The older
+page's save sends the name, tagline, hours and line as it read them when it
+was opened, and its kind and colour card sends the colour with the kind, so a
+save there from a tab opened before a Save here puts the older values back.
 
 `tests/course-details-editor.test.mjs` holds the gate as every reader, a
 table that it admits exactly whom `programmeIsOver` does not call over on a

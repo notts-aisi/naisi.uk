@@ -117,8 +117,10 @@ export type CourseDoc = {
   /**
    * The programme crest this course carries (one of the four keys in
    * `src/components/ProgrammeCrest.tsx`), or null for none, which shows the
-   * NAISI emblem in its place. An admin's to set, through
-   * `/api/courses/[courseId]/crest` and nothing else. Which crest a page
+   * NAISI emblem in its place. Set by an admin through
+   * `/api/courses/[courseId]/crest`, and by an admin or the lead of an intake
+   * of the course through `/api/courses/[courseId]/details` (Course details
+   * in the editor). Which crest a page
    * shows is `src/lib/crests/resolve.ts`'s to say: a programme's own crest
    * wins over its course's.
    */
