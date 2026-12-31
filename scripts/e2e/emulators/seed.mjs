@@ -524,9 +524,9 @@ export function autumnDocuments(now = new Date()) {
  * A this week: Juno said "joining online" and Cass "can't make it", the
  * day before, as their own presses write them on the session's register; Wynn
  * goes to B's session instead, as the one-week swap stores it on the place;
- * Ottilie was placed yesterday morning, so her place runs from week 2. A's
+ * Ottilie was placed yesterday morning, so Ottilie's place runs from week 2. A's
  * week 2 register is FINISHED by Tobin: Rhys, Juno (online) and Ottilie came,
- * Cass is excused on her own word.
+ * Cass is excused on Cass's own word.
  *
  * D this week: Fenna said "joining online" and Lowen "can't make it",
  * the day before; Hollis, of C, goes to D's session instead of C's, arranged
@@ -637,7 +637,7 @@ export function runningDates(now = new Date()) {
     weeksReadyAt: at(-8, "10:00"),
     /** When the six week 1 answers were sent: after the groups went out, before any of week 1's sessions. */
     answersSentAt: at(-2, "12:00"),
-    /** When Ottilie was placed and told: week 2's first morning, so her place runs from week 2. */
+    /** When Ottilie was placed and told: week 2's first morning, so that place runs from week 2. */
     lateJoinerAt: londonInstant(yesterday, "09:00"),
     /** When Juno, Cass, Wynn, Hollis, Fenna and Lowen said what they would do this week: the day before. */
     saidAt: londonInstant(addDays(yesterday, -1), "12:00"),

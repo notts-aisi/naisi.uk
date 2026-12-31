@@ -1,8 +1,8 @@
 /**
  * A SESSION REPORT IN TWO PARTS, on the seed's running course (`RUNNING`):
  * group A met yesterday for week 2, and its register is finished, taken by
- * its facilitator, Tobin. Rhys, Juno (online) and Ottilie came; Cass said she
- * couldn't make it; Wynn went to group B's session instead.
+ * its facilitator, Tobin. Rhys, Juno (online) and Ottilie came; Cass said
+ * they couldn't make it; Wynn went to group B's session instead.
  *
  * On a phone-sized window, Tobin opens the register for that session and goes
  * on from it to the report. Part one lists only the people the register has
@@ -13,11 +13,15 @@
  * there; then the three questions are answered and "Send my report" sends it.
  * Then the intake's lead reads on the course's reports page how it went, the
  * hand asked for and the note beside Rhys's name; and Rhys, signed in, finds
- * nothing of the note on any of his course pages or in anything they send.
+ * nothing of the note on any of Rhys's course pages or in anything they send,
+ * each page read only once it is the page asked for and has drawn what it
+ * loads (the course's title, the week's title, the progress figures).
  *
  * It writes one thing: Tobin's report on A's week 2 session, which the seed's
- * header gives this journey alone. Nothing here emails anybody: the mailbox is
- * counted at the start and at the end and must not grow.
+ * header gives this journey alone. (The coursework journey, which runs before
+ * it, writes only the first-read time of Cass's week 1 answer, which nothing
+ * here reads.) Nothing here emails anybody: the mailbox is counted at the start
+ * and at the end and must not grow.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -35,8 +39,13 @@ const REPORT = `${GROUP}/report`;
 /** The one route both parts of the report are saved through. */
 const SAVE = `/api/courses/groups/${RUNNING.groups.a}/session-report`;
 const REPORTS = `/admin/admissions/forms/${RUNNING.term}/programmes/${RUNNING.intake}/surveys/reports`;
-/** Rhys's course pages. */
-const COURSE_PAGES = [`/learn/${RUNNING.run}`, `/learn/${RUNNING.run}/weeks/1`, `/learn/${RUNNING.run}/weeks/2`, `/learn/${RUNNING.run}/progress`];
+/** Rhys's course pages, each with something it draws only once its own data has loaded. */
+const COURSE_PAGES = [
+  { path: `/learn/${RUNNING.run}`, drawn: (page) => page.getByRole("heading", { level: 1, name: RUNNING.title, exact: true }) },
+  { path: `/learn/${RUNNING.run}/weeks/1`, drawn: (page) => page.getByRole("heading", { level: 1, name: RUNNING.weekTitle(1), exact: true }) },
+  { path: `/learn/${RUNNING.run}/weeks/2`, drawn: (page) => page.getByRole("heading", { level: 1, name: RUNNING.weekTitle(2), exact: true }) },
+  { path: `/learn/${RUNNING.run}/progress`, drawn: (page) => page.getByRole("heading", { level: 2, name: "Everything so far", exact: true }) },
+];
 
 const NOT_READ = "Hadn’t done the reading";
 const NOTE = "Came without the made-up reading and said so at the start.";
@@ -174,9 +183,11 @@ test("session: a report in two parts from a finished register, read by the lead 
         await stubRecaptchaOnLoopback(own, origin);
         const received = recordEverythingReceived(own);
         await signInAs(own, PEOPLE.runRhys);
-        for (const path of COURSE_PAGES) {
+        for (const { path, drawn } of COURSE_PAGES) {
           await own.goto(`${origin}${path}`, { waitUntil: "domcontentloaded" });
-          await own.locator("main :is(h1, h2)").first().waitFor({ state: "visible", timeout: WAIT });
+          // The page asked for, drawn with its own data, before anything is read: not a redirect, not a page still loading.
+          await drawn(own).waitFor({ state: "visible", timeout: WAIT });
+          assert.equal(new URL(own.url()).pathname, path, `${path} sent the person somewhere else`);
           assert.equal(await own.getByText("Something went wrong").count(), 0, `${path} draws the error page`);
           const text = await own.locator("body").innerText();
           for (const words of [NOTE, NOT_READ, FOR_LEAD, HAND]) assert.ok(!text.includes(words), `${path} shows the report's words to the person noted`);

@@ -14,8 +14,12 @@
  * feedback emails. Then an admin opens the feedback emails' list, finds its
  * test to yourself first, and closes it again without sending.
  *
- * It changes nothing: every press is a link or opens and closes a list. The
- * mailbox is counted at the start and at the end and must not grow.
+ * It changes one thing: opening the reading view at Cass records when Cass's
+ * week 1 answer was first read (`firstReadAt` on Cass's week 1 record), as
+ * the view does whenever it puts an answer in front of the team. The grid
+ * counts the team's read marks, not that, so nothing a journey counts moves.
+ * Every press is a link or opens and closes a list. The mailbox is counted at
+ * the start and at the end and must not grow.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -64,9 +68,8 @@ test("coursework: the grid of a course under way, for its lead and an admin, sen
       const head = page.locator("#grid-head");
       await head.waitFor({ timeout: WAIT });
       const line = (await head.textContent()).trim();
-      const match = /^Week 1: 0 of (\d+) read$/.exec(line);
-      assert.ok(match, `the head does not name week 1 as the reading list's week with nothing read: ${JSON.stringify(line)}`);
-      assert.ok(Number(match[1]) >= ALL_SENT.length, `the head counts ${match[1]} people, fewer than sent anything`);
+      // Its "of" is what has been read and what is to read: the six who sent, nothing read, and nobody not started.
+      assert.equal(line, `Week 1: 0 of ${ALL_SENT.length} read`, "the head does not name week 1 as the reading list's week, with the six sent and nothing read");
       await page.getByText(`${ALL_SENT.length} to read: ${ALL_SENT.length} sent in time.`, { exact: true }).waitFor({ timeout: WAIT });
       await page.getByRole("link", { name: "Start reading" }).first().waitFor({ timeout: WAIT });
       // A row a group, each with its count of week 1's work to read in the week 1 column.

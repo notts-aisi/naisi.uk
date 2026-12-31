@@ -737,14 +737,15 @@ test("the running course's places are told and on the run's list, Ottilie's runs
  */
 const RUNNING_CLOCKS = {
   "the real clock": new Date(),
-  "a minute before London midnight in winter": new Date("2027-01-19T23:59:00Z"),
-  "a minute after London midnight in winter": new Date("2027-01-20T00:01:00Z"),
+  "a minute before London midnight in winter": new Date("2028-01-11T23:59:00Z"),
+  "a minute after London midnight in winter": new Date("2028-01-12T00:01:00Z"),
   "a minute before London midnight in summer": new Date("2027-06-15T22:59:00Z"),
   "a minute after London midnight in summer": new Date("2027-06-15T23:01:00Z"),
   "a Sunday": new Date("2027-02-14T12:00:00Z"),
   "the Sunday the clocks go forward": new Date("2027-03-28T12:00:00Z"),
+  // Forced by the calendar: the clocks go forward on Sunday 28 March 2027, so the day after is the 29th.
   "the day after the clocks go forward": new Date("2027-03-29T08:00:00Z"),
-  "a week after the clocks go forward, week 1 before it and week 2 after": new Date("2027-04-01T12:00:00Z"),
+  "a week after the clocks go forward, week 1 before it and week 2 after": new Date("2027-03-31T12:00:00Z"),
   "the Sunday the clocks go back": new Date("2027-10-31T12:00:00Z"),
   "the day after the clocks go back": new Date("2027-11-01T08:00:00Z"),
   "a week after the clocks go back, week 1 before it and week 2 after": new Date("2027-11-05T12:00:00Z"),
@@ -800,7 +801,7 @@ for (const [name, now] of Object.entries(RUNNING_CLOCKS)) {
     // A's week 2 report is open now, as the report page decides it, and stays open until A's week 3 session.
     const windowOfA = reportModel.reportWindowOf(sessions.resolveSessions(run, groupOf("a")), "w02");
     assert.equal(reportModel.windowStateAt(windowOfA, now), "open", "A's week 2 report is not open");
-    // Ottilie's place runs from the week the site gives somebody placed when she was.
+    // Ottilie's place runs from the week the site gives somebody placed at the moment Ottilie was.
     assert.equal(calendars.joinedWeekFor(run, groupOf("a"), dates.lateJoinerAt), RUNNING.currentWeek, "a place made when Ottilie's was would not run from the week under way");
     // Wynn's swap was made before the earlier of the two sessions, as the swap requires, and Hollis's before D's.
     assert.ok(dates.saidAt.getTime() < sessionOf("a", RUNNING.currentWeek).startsAt.getTime());
