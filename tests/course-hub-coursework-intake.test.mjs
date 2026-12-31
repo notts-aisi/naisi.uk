@@ -1748,8 +1748,8 @@ describe("11. the grid's rules", () => {
 
   test("Start reading opens at a new version first, then whoever has waited longest", () => {
     const at = (day) => new Date(`2031-05-0${day}T10:00:00Z`);
-    assert.equal(grid.firstToRead([{ uid: "a", name: "Ana", newVersion: false, since: at(1) }, { uid: "b", name: "Bo", newVersion: true, since: at(5) }]), "b");
-    assert.equal(grid.firstToRead([{ uid: "a", name: "Ana", newVersion: false, since: at(4) }, { uid: "c", name: "Cy", newVersion: false, since: at(2) }]), "c");
+    assert.equal(grid.firstToRead([{ uid: "a", name: "Ide", newVersion: false, since: at(1) }, { uid: "b", name: "Bo", newVersion: true, since: at(5) }]), "b");
+    assert.equal(grid.firstToRead([{ uid: "a", name: "Ide", newVersion: false, since: at(4) }, { uid: "c", name: "Cy", newVersion: false, since: at(2) }]), "c");
     assert.equal(grid.firstToRead([{ uid: "z", name: "Zed", newVersion: false, since: at(2) }, { uid: "y", name: "Abe", newVersion: false, since: at(2) }]), "y");
     assert.equal(grid.firstToRead([{ uid: "n", name: "Nia", newVersion: false, since: null }, { uid: "m", name: "Ola", newVersion: false, since: at(3) }]), "m");
     assert.equal(grid.firstToRead([]), null);
@@ -1766,7 +1766,7 @@ describe("11. the grid's rules", () => {
 
   test("the head's words: a part with nothing in it is left out, a new version has words of its own, and nothing to read says nothing", () => {
     const parts = (over) => ({ toRead: 0, sent: 0, late: 0, changed: 0, newVersion: 0, ...over });
-    assert.equal(gridWords.headToReadWords(parts({ toRead: 9, sent: 5, late: 2, changed: 2 })), "9 to read: 5 sent in time, 2 sent late and 2 changed after feedback.");
+    assert.equal(gridWords.headToReadWords(parts({ toRead: 9, sent: 5, late: 1, changed: 3 })), "9 to read: 5 sent in time, 1 sent late and 3 changed after feedback.");
     assert.equal(gridWords.headToReadWords(parts({ toRead: 4, sent: 3, newVersion: 1 })), "4 to read: 3 sent in time and 1 new version in.");
     assert.equal(gridWords.headToReadWords(parts({ toRead: 2, newVersion: 2 })), "2 to read: 2 new versions in.");
     assert.equal(gridWords.headToReadWords(parts({})), null);

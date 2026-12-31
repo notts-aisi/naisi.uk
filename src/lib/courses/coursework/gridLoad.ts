@@ -103,7 +103,7 @@ export type GridCell = {
   /** The week's one word; null for a week that asks nothing, or one not begun for them with nothing in. */
   word: WeekWord | null;
   label: string | null;
-  /** What the cell's link says to a screen reader: "Priya Shah, week 2: Late". */
+  /** What the cell's link says to a screen reader: "Wren Talbot, week 2: Late". */
   aria: string | null;
   /** The reading view at this person and week; null where this reader reads nothing of theirs. */
   href: string | null;
@@ -137,7 +137,7 @@ export type GridHead =
   | { weekNumber: number; line: string; toRead: string | null; read: number; of: number; startHref: string | null };
 
 export type GridFeedback = {
-  /** "8 people have feedback waiting that they haven’t been told about.", or the batch's own line with nobody waiting. */
+  /** "5 people have feedback waiting that they haven’t been told about.", or the batch's own line with nobody waiting. */
   line: string;
   /** An admin's: the button's words, and the list, the test and the send it opens. */
   send: { label: string; model: FeedbackBatchModel; runId: string } | null;

@@ -33,7 +33,7 @@ function joined(parts: readonly string[]): string {
 }
 
 /**
- * "11 to read: 6 sent in time, 3 sent late and 2 changed after feedback.";
+ * "11 to read: 7 sent in time, 1 sent late and 3 changed after feedback.";
  * a part with nothing in it is left out; null with nothing to read.
  */
 export function headToReadWords(parts: ToReadParts): string | null {
@@ -81,7 +81,7 @@ export function groupRowNoteWords(everybody: number): string {
 
 export const FEEDBACK_EMAILS = "Feedback emails";
 
-/** "8 people have feedback waiting that they haven’t been told about." */
+/** "5 people have feedback waiting that they haven’t been told about." */
 export function feedbackWaitingWords(people: number): string {
   return people === 1
     ? "1 person has feedback waiting that they haven’t been told about."

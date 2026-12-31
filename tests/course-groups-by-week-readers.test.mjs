@@ -582,6 +582,10 @@ const READERS = {
     kinds: ["week", "own"],
     why: "the person's own swap, a writer of a one-week visit: the two registers of the week as written, the host's (groupForWeek) and their own group's (ownGroupForWeek), as the staff visit's save names them",
   },
+  "lib/courses/coursework/gridLoad.ts": {
+    kinds: ["week", "own", "now"],
+    why: "an intake's Coursework grid lists each person under the group their place names now (who reads whose work is the group they are in now); each week is read on the copy of the group their place belonged to that week (readsGroupIdFor, made of ownGroupForWeek), and its Late told against the session they were due at that week (sessionSourceFor, the host's for a visit's week), as the reading views and the read marks' route tell it; the reading list's week is the last session of every live group, of no person",
+  },
 };
 
 describe("the tree: every reader of a week's group says which group it means", () => {
