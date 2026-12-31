@@ -8,7 +8,7 @@ import type { CantMakeItView } from "../cantMakeIt/model";
 import { cantMakeItFor } from "../cantMakeIt/seat";
 import type { ExcusedOwnView } from "../excused/own";
 import { excusedFor } from "../excused/own";
-import { hasTheChoices, readIntakeOfRun, type RunIntake } from "../fourChoices/intake";
+import { KIND_UNKNOWN, hasTheChoices, readCourseKind, type CourseKind, type RunIntake } from "../fourChoices/intake";
 import { fourChoicesFor } from "../fourChoices/load";
 import { ACCEPT_GROUP_FIRST } from "../fourChoices/words";
 import type { FourChoicesView } from "../fourChoices/model";
@@ -43,7 +43,7 @@ import { anotherSessionFor, type AnotherSessionView } from "../visitRequest/own"
  *    included (nobody there is asked to accept a group).
  *  - `onIntake`: whether the course is an intake's, on a term whose courses
  *    each take their own applications, from the one read of the terms the
- *    two answers above make (`readIntakeOfRun`). The card chooses between
+ *    two answers above make (`readCourseKind`). The card chooses between
  *    the four choices and the older requests by THIS, never by whether the
  *    four choices came back: after the course's last session, or when the
  *    four choices could not be read, a participant there is offered nothing
@@ -52,9 +52,13 @@ import { anotherSessionFor, type AnotherSessionView } from "../visitRequest/own"
  *
  * Only for somebody taking part (`takesPart`: a live learner's place, the
  * page gate's `isEnrolled`); nobody else is answered anything. Each read that
- * fails draws nothing, as the programme page always has; when the course's
- * kind itself cannot be read, every answer is nothing (`NO_ANSWERS`), so
- * neither the four choices nor a request is offered on a guess.
+ * fails draws nothing, as the programme page always has. When the terms
+ * cannot be read, the combined forms are read alone: a run one of them names
+ * is answered exactly what a combined form's course is answered, every other
+ * answer read as it always was. Only when the kind cannot be known (no
+ * combined form names the run, or that read fails too) is every answer
+ * nothing (`NO_ANSWERS`), so neither the four choices nor a request is
+ * offered on a guess.
  */
 export type NextSessionAnswers = {
   cantMakeIt: CantMakeItView | null;
@@ -98,12 +102,10 @@ export async function nextSessionAnswersFor(
   if (!db || !input.takesPart) return NO_ANSWERS;
   const asked = { user: input.user, run: input.run, enrolment: input.enrolment, groups: input.groups, now: input.now };
   // The course's kind, read once for a place in a group and handed to the two
-  // answers that ask it. It never throws: a read that failed says so.
-  const kind = (input.enrolment?.groupId ? readIntakeOfRun(db, input.run.id) : Promise.resolve(null)).then(
-    (intake) => ({ read: true, intake }),
-    () => ({ read: false, intake: null }),
-  );
-  const intake = kind.then((each) => each.intake);
+  // answers that ask it (`readCourseKind`, which never throws: with the terms
+  // unread, a run a combined form names is a combined form's, as always).
+  const kind: Promise<CourseKind> = input.enrolment?.groupId ? readCourseKind(db, input.run.id) : Promise.resolve(null);
+  const intake = kind.then((each) => (each === KIND_UNKNOWN ? null : each));
   // Four reads that do not depend on each other, asked together; the four
   // choices take the card's own "Joining online" answer, so the two agree
   // (or, for a week asked about, that week's own answer).
@@ -118,6 +120,6 @@ export async function nextSessionAnswersFor(
     acceptFirstFor(asked, intake).catch(() => null),
   ]);
   const read = await kind;
-  if (!read.read) return NO_ANSWERS;
-  return { cantMakeIt, joiningOnline, excused, anotherSession, fourChoices, acceptGroupFirst, onIntake: read.intake !== null };
+  if (read === KIND_UNKNOWN) return NO_ANSWERS;
+  return { cantMakeIt, joiningOnline, excused, anotherSession, fourChoices, acceptGroupFirst, onIntake: read !== null };
 }

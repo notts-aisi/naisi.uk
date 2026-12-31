@@ -8131,10 +8131,11 @@ const PER_COURSE_READERS = new Map([
   [
     "src/lib/courses/fourChoices/intake.ts",
     {
-      doors: ["intakeOfRunIn", "readIntakeOfRun"],
+      doors: ["intakeOfRunIn", "readIntakeOfRun", "readCourseKind"],
       why:
         "whether a run is an intake's course, from every term of either kind (listTermsForHub) and the naming term's own kind; " +
-        "hands on the intake's two ids and the naming programme, and reads the intake's settings for where its sessions are held",
+        "hands on the intake's two ids and the naming programme, and reads the intake's settings for where its sessions are held; " +
+        "when the terms cannot be read, readCourseKind asks whether a combined form names the run (runNamedByIntakeIfKnown) and hands on only that, or not known",
     },
   ],
   [

@@ -1,7 +1,7 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { runProgrammeOf } from "@/lib/applications/handover/runProgramme";
-import { readIntakeOfRun } from "@/lib/courses/fourChoices/intake";
+import { KIND_UNKNOWN, readCourseKind } from "@/lib/courses/fourChoices/intake";
 import { nextSessionAnswersFor, type NextSessionAnswers } from "@/lib/courses/nextSession/answers";
 import { isMoveWeek } from "@/lib/courses/groupsByWeek";
 import { getImpersonator, markerIsLive } from "@/lib/firebase/impersonation";
@@ -22,11 +22,12 @@ type PageAccess = { isEnrolled: boolean; user: SessionUser; run: CourseRunDoc; e
  * the member; and the course's short name for the bar.
  *
  * Null for a run no intake of a per-course term names: a combined form's
- * pages are what they always were. `KIND_UNREAD` when the terms could not be
- * read, so which kind of course it is is not known: a page then offers
- * nothing to press, never today's request on a guess (on an intake's course
- * nobody would decide it). Only for somebody taking part (`isEnrolled`); the
- * pages send everybody else away first.
+ * pages are what they always were, and with the terms unread a run a
+ * combined form names is still one (`readCourseKind` reads the combined
+ * forms alone). `KIND_UNREAD` when which kind of course it is cannot be
+ * known: a page then offers nothing to press, never today's request on a
+ * guess (on an intake's course nobody would decide it). Only for somebody
+ * taking part (`isEnrolled`); the pages send everybody else away first.
  */
 export type IntakePageData = {
   answers: NextSessionAnswers;
@@ -48,11 +49,8 @@ export function weekAsked(raw: string | string[] | undefined): number | undefine
 
 export async function intakePageData(db: Firestore, access: PageAccess, weekNumber?: number): Promise<IntakePageData | typeof KIND_UNREAD | null> {
   if (!access.isEnrolled) return null;
-  const intake = await readIntakeOfRun(db, access.run.id).then(
-    (found) => found,
-    () => KIND_UNREAD,
-  );
-  if (intake === KIND_UNREAD) return KIND_UNREAD;
+  const intake = await readCourseKind(db, access.run.id);
+  if (intake === KIND_UNKNOWN) return KIND_UNREAD;
   if (!intake) return null;
   const now = new Date();
   const [answers, programme, marker] = await Promise.all([

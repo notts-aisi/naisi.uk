@@ -37,6 +37,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { SPRING, TERM, INTAKE, TUESDAYS, THURSDAYS, intakeHubSeed } from "./lib/intakeHubWorld.mjs";
 import { makeWeeksTabWorld, NOW, RUN, textOf } from "./lib/weeksTabWorld.mjs";
+import { B } from "./lib/hubAttendanceWorld.mjs";
 import { FIELD_VALUE_STUB } from "./lib/applicationsStore.mjs";
 
 /** Mon 8 Feb 2027, noon in London: the first day of the Spring run's first week. */
@@ -62,6 +63,13 @@ const pages = {
   sessions: (await loadTs(join(LEARN, "sessions", "page.tsx"))).default,
 };
 const { nextSessionAnswersFor } = await loadTs(join("lib", "courses", "nextSession", "answers.ts"));
+// The card's four older readers, as the card asked them before it read the course's kind: what a combined form's card is answered today.
+const older = {
+  cantMakeIt: (await loadTs(join("lib", "courses", "cantMakeIt", "seat.ts"))).cantMakeItFor,
+  joiningOnline: (await loadTs(join("lib", "courses", "joiningOnline", "seat.ts"))).joiningOnlineFor,
+  excused: (await loadTs(join("lib", "courses", "excused", "own.ts"))).excusedFor,
+  anotherSession: (await loadTs(join("lib", "courses", "visitRequest", "own.ts"))).anotherSessionFor,
+};
 const { normalizeCourseRun } = await loadTs(join("lib", "firestore", "courses.ts"));
 const { normalizeCourseGroup } = await loadTs(join("lib", "firestore", "courseGroups.ts"));
 const { normalizeCourseEnrolment } = await loadTs(join("lib", "firestore", "courseEnrolments.ts"));
@@ -77,6 +85,7 @@ const routes = {
   overview: await w.courseRoute("runs", "[runId]", "overview"),
   nextSession: await w.courseRoute("runs", "[runId]", "next-session"),
   swap: await w.courseRoute("runs", "[runId]", "swap"),
+  excused: await w.courseRoute("groups", "[groupId]", "excused"),
   staffVisit: (await loadTs(join("app", "api", "admissions", "forms", "[roundId]", "programmes", "[programmeId]", "people", "[uid]", "visit", "route.ts"))),
 };
 
@@ -577,5 +586,117 @@ describe("12. the sheet's rows: only what the answer offers, each with its line"
     const { fourChoices: view } = await answersFor("mo");
     assert.equal(view.visiting.groupId, THURSDAYS);
     assert.deepEqual(rows(view).map(([value]) => value), ["move"]);
+  });
+});
+
+describe("13. the terms unread: a combined form's course is drawn today's, read from the combined forms alone", () => {
+  /**
+   * While `run` runs, the per-course terms cannot be read (`all`: nor the
+   * combined forms), in both handles the code is given. Restored after.
+   */
+  async function termsUnread(run, { all = false } = {}) {
+    const stores = [...new Set([world.db, world.courseDb].filter(Boolean))];
+    const real = stores.map((store) => store.collection);
+    stores.forEach((store, index) => {
+      store.collection = function (name, ...rest) {
+        const collection = real[index].call(this, name, ...rest);
+        if (name !== "admissionRounds") return collection;
+        return new Proxy(collection, {
+          get(target, key) {
+            if (key === "where") {
+              return (field, op, value) =>
+                field === "formVersion" && (all || value === 3)
+                  ? { get: async () => Promise.reject(new Error("the terms could not be read")), limit: () => ({ get: async () => Promise.reject(new Error("the terms could not be read")) }) }
+                  : target.where(field, op, value);
+            }
+            const value = Reflect.get(target, key);
+            return typeof value === "function" ? value.bind(target) : value;
+          },
+        });
+      };
+    });
+    const logged = mock.method(console, "error", () => {});
+    try {
+      return await run();
+    } finally {
+      stores.forEach((store, index) => (store.collection = real[index]));
+      logged.mock.restore();
+    }
+  }
+  const CONFIRMED = { inPerson: true, ownOnline: true, otherOnline: true };
+  const nextAs = async (who, runId) => (await w.call(who, routes.nextSession.GET, { runId }, { course: true })).body;
+
+  /** What the card's four older readers answer `uid` on `runId` right now, each failed read nothing: the card's answers before it read the course's kind. */
+  async function todays(uid, runId) {
+    const db = world.courseDb;
+    const run = normalizeCourseRun(runId, world.db.read(`courseRuns/${runId}`));
+    const snap = await db.collection("courseEnrolments").doc(`${runId}__${uid}`).get();
+    const enrolment = normalizeCourseEnrolment(snap.id, snap.data());
+    const groups = world.db
+      .paths()
+      .filter((path) => path.startsWith("courseGroups/") && world.db.read(path)?.runId === runId)
+      .map((path) => normalizeCourseGroup(path.split("/")[1], world.db.read(path)));
+    const asked = { user: w.sessionFor(uid), run, enrolment, groups, now: new Date() };
+    const out = {};
+    for (const [key, reader] of Object.entries(older)) out[key] = await reader(db, asked).catch(() => null);
+    return JSON.parse(JSON.stringify(out));
+  }
+  const fourOf = (answers) => JSON.parse(JSON.stringify(Object.fromEntries(Object.keys(older).map((key) => [key, answers[key]]))));
+
+  test("Home: Chloe's card is answered exactly what the card's own readers answer today, and keeps today's request to be excused", async () => {
+    mock.timers.setTime(NOW.getTime());
+    const { today, unread } = await termsUnread(async () => ({ today: await todays("chloe", RUN.agi), unread: await nextAs("chloe", RUN.agi) }));
+    assert.deepEqual(fourOf(unread), today);
+    assert.notEqual(unread.excused, null, "her sessions and requests are read: they ask no term");
+    assert.equal(unread.onIntake, false);
+    assert.equal(unread.fourChoices, null);
+    assert.equal(unread.acceptGroupFirst, null);
+    const card = await termsUnread(() => homeCard("chloe", { runId: RUN.agi, answers: unread }));
+    assert.match(card.html, /data-testid="excuse-open"/, "today's request to be excused");
+    assert.doesNotMatch(card.html, /data-four-choices/);
+  });
+
+  test("the course page: the same answers, handed as a combined form's, and today's request to be excused", async () => {
+    mock.timers.setTime(NOW.getTime());
+    const { today, unread } = await termsUnread(async () => ({ today: await todays("chloe", RUN.agi), unread: await courseHome("chloe", RUN.agi) }));
+    assert.deepEqual(fourOf(unread.props), today);
+    assert.equal(unread.props.onIntake, undefined);
+    assert.equal(unread.props.fourChoices, undefined);
+    assert.match(unread.html, /data-testid="excuse-open"/);
+    assert.doesNotMatch(unread.html, /data-four-choices/);
+  });
+
+  test("Go to another session this week: today's page, with her requests under it", async () => {
+    mock.timers.setTime(NOW.getTime());
+    const asked = await w.call("chloe", routes.excused.POST, { groupId: B }, { body: { ...CONFIRMED, sessionKeys: ["w04"], reason: "A clash I can't move." }, course: true });
+    assert.equal(asked.status, 200, JSON.stringify(asked.body));
+    const page = await termsUnread(() => draw("chloe", pages.swap, { runId: RUN.agi }));
+    assert.equal(page.to, null, page.to);
+    assert.match(page.text, /Another session this week/);
+    assert.match(page.text, /Your requests Excused for week 4/, "today's list of her requests");
+    assert.doesNotMatch(page.html, /data-session=/, "no swap list of an intake's course");
+  });
+
+  test("Mo on an intake's course: no combined form names it, so nothing is offered on a guess", async () => {
+    const answers = await termsUnread(() => nextAs("mo", SPRING));
+    for (const key of ["cantMakeIt", "joiningOnline", "excused", "anotherSession", "fourChoices", "acceptGroupFirst"]) assert.equal(answers[key], null, key);
+    assert.equal(answers.onIntake, false);
+    const page = await termsUnread(() => draw("mo", pages.swap));
+    assert.match(page.text, /Another session this week/);
+    assert.doesNotMatch(page.html, /<button|<textarea|<input/);
+    for (const each of [pages.miss, pages.sessions]) assert.equal((await termsUnread(() => draw("mo", each))).to, home());
+  });
+
+  test("both unread: nothing is offered to Chloe either", async () => {
+    mock.timers.setTime(NOW.getTime());
+    const answers = await termsUnread(() => nextAs("chloe", RUN.agi), { all: true });
+    for (const key of ["cantMakeIt", "joiningOnline", "excused", "anotherSession", "fourChoices", "acceptGroupFirst"]) assert.equal(answers[key], null, key);
+    assert.equal(answers.onIntake, false);
+    // The course's overview cannot be read either then (its week rule throws), so the card is drawn from one read before.
+    const card = await homeCard("chloe", { runId: RUN.agi, answers });
+    assert.doesNotMatch(card.html, /data-testid="excuse-open"|data-four-choices/);
+    const page = await termsUnread(() => draw("chloe", pages.swap, { runId: RUN.agi }), { all: true });
+    assert.match(page.text, /Another session this week/);
+    assert.doesNotMatch(page.html, /<button|<textarea|<input/);
   });
 });

@@ -48,10 +48,11 @@ import { getImpersonator, markerIsLive } from "@/lib/firebase/impersonation";
  * `?week=N`, from the card's own answer; somebody asked to accept their group
  * who has not reads the one sentence the routes answer; anybody the four
  * choices say nothing to for that week goes back to the course's home. A
- * combined form's page is everything above, unchanged. When the course's
- * kind could not be read, the page offers nothing to press, as its own read
- * that fails draws nothing under the title: never the request, which on an
- * intake's course nobody would decide.
+ * combined form's page is everything above, unchanged, also when the terms
+ * cannot be read and the combined forms say one names the course. When the
+ * course's kind cannot be known, the page offers nothing to press, as its
+ * own read that fails draws nothing under the title: never the request,
+ * which on an intake's course nobody would decide.
  */
 
 export const dynamic = "force-dynamic";
