@@ -6,7 +6,7 @@ import GroupNotesCard from "@/features/courses/facilitator/GroupNotesCard";
 import JoiningOnlineBox from "@/features/courses/facilitator/JoiningOnlineBox";
 import NotForYou from "@/features/courses/facilitator/NotForYou";
 import ArchivedGroupNotice from "@/features/courses/facilitator/ArchivedGroupNotice";
-import { leadFirstNamesOf, readRunLead, readRunLeads } from "@/lib/courses/programmeLead";
+import { leadFirstNamesOf, leadNameSlotOf, readRunLead, readRunLeads } from "@/lib/courses/programmeLead";
 import { londonDayLabel } from "@/lib/courses/londonLabels";
 import { isAddressableId } from "@/lib/addressableId";
 import {
@@ -653,7 +653,9 @@ export default async function GroupHomePage({
       model={drawCard}
       groupId={groupId}
       groupName={groupName}
-      leadFirstName={programme?.leadFirstName ?? null}
+      // Who to ask to change the week: every lead who stands, the lead first (the week editor admits each); one lead,
+      // as a combined form's page has always named them.
+      leadFirstName={leadNameSlotOf(runLeads) || null}
       todayKey={londonDateKey(now)}
     />
   ) : null;

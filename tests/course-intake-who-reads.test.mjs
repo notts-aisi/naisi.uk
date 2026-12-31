@@ -73,6 +73,7 @@ const sharedNotesWords = await loadTs(join("lib", "courses", "sharedNotes", "wor
 const facilitatorPageWords = await loadTs(join("lib", "courses", "facilitatorPageWords.ts"));
 const facilitatorWeekWords = await loadTs(join("lib", "courses", "facilitatorWeek", "words.ts"));
 const guideWords = await loadTs(join("lib", "courses", "guide", "words.ts"));
+const drawWords = await loadTs(join("lib", "courses", "drawCard", "words.ts"));
 
 /** The term's other intake's run: one group, Wednesdays at 6pm. */
 const WEDNESDAYS = "alignment-spring-2027-wednesdays__grp00012";
@@ -477,6 +478,30 @@ describe("5. with a co-lead, every line on a member's and a facilitator's pages 
       ownAnswers: ["Only Tess, Odile and admins read these. They’re never read out."],
     });
     readsCleanly(pages);
+  });
+
+  test("the group page's pathways and cases card asks every lead, or an admin, to change the week", async () => {
+    const drawCardLead = async () => {
+      mock.timers.setTime(DURING_TUESDAY.getTime());
+      try {
+        const cards = findElements(await serverPage("fern", PAGES.group, { runId: SPRING, groupId: TUESDAYS }), "DrawCard");
+        assert.equal(cards.length, 1, "the card is on the page");
+        return cards[0].props.leadFirstName;
+      } finally {
+        mock.timers.setTime(MONDAY.getTime());
+      }
+    };
+    // One lead: their name, as a combined form's card has always said it.
+    assert.equal(await drawCardLead(), "Tess");
+    assert.equal(drawWords.casesNotSetWords(2, "Tess").split(". ").pop(), "To give them out, ask Tess or an admin to change the week.");
+    // Two: both, the lead first.
+    await withCoLeads(["odile"]);
+    const two = await drawCardLead();
+    assert.deepEqual(two, ["Tess", "Odile"]);
+    assert.equal(drawWords.casesNotSetWords(2, two).split(". ").pop(), "To give them out, ask Tess, Odile or an admin to change the week.");
+    // A co-lead below the bar changes no week, so is not named.
+    world.db.poke("users/odile", { suRecognised: false });
+    assert.equal(await drawCardLead(), "Tess");
   });
 
   test("a co-lead below the lead's bar is named on none of those pages", async () => {
