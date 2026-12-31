@@ -544,18 +544,31 @@ describe("5. the facts the card draws", () => {
     assert.match(card, /arrangedByUid && arrangedByUid !== place\.uid \?/, "a swap of their own names nobody as its arranger");
   });
 
-  test("a session somebody covers names them; a week asked about gives that week's choices", async () => {
-    // Iris is given Tuesdays' first session to cover, until the end of that day.
-    world.db.seed(registerPath(TUESDAYS, 1), {
-      runId: SPRING,
-      groupId: TUESDAYS,
-      weekNumber: 1,
-      occurrence: 1,
-      records: {},
-      cover: { kind: "given", byUid: "iris", at: MONDAY, covering: ["fern"], grantedByUid: "tess", grantedAt: MONDAY, until: new Date("2027-02-10T00:00:00Z") },
-    });
-    world.db.seed("users/iris", { ...read("users/fern"), uid: "iris", displayName: "Iris Okafor", email: "iris@example.invalid", profile: { ...read("users/fern").profile, preferredName: "Iris Okafor" } });
-    assert.equal((await choicesOf("mo")).own.covering, "Iris Okafor");
+  test("a session GIVEN to somebody names them while it is theirs; an admin or the lead who took the register themselves is never named", async () => {
+    const coverOn = (groupId, cover) =>
+      world.db.seed(registerPath(groupId, 1), { runId: SPRING, groupId, weekNumber: 1, occurrence: 1, records: {}, cover });
+    world.db.seed("users/quill", { ...read("users/fern"), uid: "quill", displayName: "Quill Ashdown", email: "quill@example.invalid", profile: { ...read("users/fern").profile, preferredName: "Quill Ashdown" } });
+    // Quill is given Tuesdays' and Thursdays' first sessions, until the end of each one's day.
+    const given = (until) => ({ kind: "given", byUid: "quill", at: MONDAY, covering: ["fern"], grantedByUid: "tess", grantedAt: MONDAY, until });
+    coverOn(TUESDAYS, given(new Date("2027-02-10T00:00:00Z")));
+    coverOn(THURSDAYS, { ...given(new Date("2027-02-12T00:00:00Z")), covering: ["kai"] });
+    const view = await choicesOf("mo");
+    assert.equal(view.own.covering, "Quill Ashdown");
+    assert.equal(view.swap.sessions.find((each) => each.groupId === THURSDAYS).covering, "Quill Ashdown");
+    // A given session that is over is no longer theirs.
+    coverOn(TUESDAYS, given(new Date("2027-02-08T11:00:00Z")));
+    assert.equal((await choicesOf("mo")).own.covering, null, "a given cover that has ended");
+    // An admin, and the course's lead, who took a register themselves: never named.
+    for (const byUid of ["zach", "tess"]) {
+      coverOn(TUESDAYS, { kind: "self", byUid, at: MONDAY, covering: ["fern"] });
+      coverOn(THURSDAYS, { kind: "self", byUid, at: MONDAY, covering: ["kai"] });
+      const selfView = await choicesOf("mo");
+      assert.equal(selfView.own.covering, null, byUid);
+      assert.equal(selfView.swap.sessions.find((each) => each.groupId === THURSDAYS).covering, null, byUid);
+    }
+  });
+
+  test("a week asked about gives that week's choices", async () => {
     // "Your sessions" asks for week 2: that week's own session and the week's other sessions.
     const run = normalizeCourseRun(SPRING, read(`courseRuns/${SPRING}`));
     const groups = listed("courseGroups").filter(([, data]) => data.runId === SPRING).map(([id, data]) => normalizeCourseGroup(id, data));

@@ -8,7 +8,7 @@ import { readRunLead, standingUserOf } from "@/lib/courses/programmeLead";
 import { sessionInstants, type ResolvedSession } from "@/lib/courses/sessions";
 import { clockWords, dayWords } from "@/lib/courses/sessionChange/words";
 import { placeTakesMove } from "@/lib/courses/staffMove/plan";
-import { coverIsLive } from "@/lib/courses/registerCover/model";
+import { holdsGivenCover } from "@/lib/courses/registerCover/model";
 import { cameToOwnSession, cancelDeadline, dbReader, planVisit, readVisitFacts, swapSizedGroup, visitRecipients, type VisitFacts } from "@/lib/courses/visit/plan";
 import { placesLeftInWeek } from "@/lib/courses/visit/places";
 import { isNamedWithStanding } from "@/lib/firebase/eligibility";
@@ -70,12 +70,18 @@ function whenOf(session: ResolvedSession): SessionWhen {
   return { dateKey: session.dateKey, startsAt: startsAt ? startsAt.toISOString() : null, endsAt: endsAt ? endsAt.toISOString() : null };
 }
 
-/** Who holds a cover on a session's register that still holds at `now` (one taken, or one given and not yet over); null with none. */
+/**
+ * Who is covering a session, as a participant is told it: somebody GIVEN
+ * that session on its register who still holds it at `now`; null with none.
+ * An admin or the course's lead who took the register themselves ("I'm
+ * covering it", or the first line they saved) is never named: nobody was
+ * told of a cover of that kind.
+ */
 function coverUidOf(registers: ReadonlyMap<string, Record<string, unknown>>, run: CourseRunDoc, group: CourseGroupDoc, session: ResolvedSession, now: Date): string | null {
   const id = attendanceDocId(run.id, group.id, session.weekNumber, session.occurrence);
   const data = registers.get(id);
   const cover = data ? normalizeCourseAttendance(id, data).cover : null;
-  return cover && coverIsLive(cover, now) ? cover.byUid : null;
+  return cover && holdsGivenCover(cover, cover.byUid, now) ? cover.byUid : null;
 }
 
 function hasStarted(session: ResolvedSession, now: Date): boolean {

@@ -48,7 +48,11 @@ export type SwapSessionView = SessionWhen & {
    * by, to a participant); empty: "Facilitator to be confirmed".
    */
   facilitators: string[];
-  /** Somebody covering that session (a cover on its register that still holds), named the same way; null with none. */
+  /**
+   * Somebody GIVEN that session to cover who still holds it, named the same
+   * way; null with none, and null for an admin or the course's lead who took
+   * the register themselves (nobody is told of that kind).
+   */
   covering: string | null;
   /** Places left this week, or null for no limit. Below 0 is full. */
   placesLeft: number | null;
