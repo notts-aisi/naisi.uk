@@ -5,6 +5,7 @@ import { useId, useState } from "react";
 import ChoiceCards from "@/components/ui/ChoiceCards";
 import CountedTextarea from "@/components/ui/CountedTextarea";
 import { HydratedUiButton } from "@/components/ui/Hydrated";
+import { useHydrated } from "@/hooks/useHydrated";
 import type { FacilitatorDecision } from "@/lib/courses/facilitating/application";
 import * as D from "@/lib/courses/facilitating/decideWords";
 import styles from "./facilitatorDecide.module.css";
@@ -43,6 +44,7 @@ async function post(url: string, body: unknown): Promise<{ ok: boolean; data: Re
 
 export default function FacilitatorDecidePanel({ termId, intakeId, uid, first, tested: testedAtFirst, closed }: Props) {
   const router = useRouter();
+  const hydrated = useHydrated();
   const noteId = useId();
   const [choice, setChoice] = useState<FacilitatorDecision | null>(null);
   const [note, setNote] = useState("");
@@ -103,7 +105,8 @@ export default function FacilitatorDecidePanel({ termId, intakeId, uid, first, t
               setChoice(value);
               setSaid(null);
             }}
-            disabled={busy}
+            // Shut until the page is live: a choice made before it is would be lost.
+            disabled={busy || !hydrated}
           />
           {chosen?.note ? (
             <label className={styles.field} htmlFor={noteId}>
