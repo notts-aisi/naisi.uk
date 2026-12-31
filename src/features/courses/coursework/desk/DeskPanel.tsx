@@ -13,6 +13,7 @@ import { ASK_NOT_SAVED, askEmailWords } from "@/lib/courses/askAgain/words";
 import type { DeskAsk, DeskPanel as DeskPanelModel } from "@/lib/courses/coursework/deskLoad";
 import { ASK_WHY_WORDS, DESK_WORDS, askButtonWords, everybodyReadWords, feedbackLineWords, modifierWords, ratingMenuWords, readsWords } from "@/lib/courses/coursework/deskWords";
 import { POINT_OUT_WORDS } from "@/lib/courses/coursework/pieceStateWords";
+import { changedSinceRatingWords } from "@/lib/courses/workRatings/words";
 import type { HandedInKind } from "@/lib/courses/coursework/pieceState";
 import { leftToSave, saveAndNext, type PointOutChoice, type SaveAndNextInput } from "../saveAndNext";
 import styles from "./desk.module.css";
@@ -76,7 +77,8 @@ export function deskKeyOf(event: DeskKeyPress): "save" | "next" | "previous" | n
 const subscribe = () => () => {};
 const isMac = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent);
 
-type Baseline = { text: string; feedbackId: string | null; rating: number | null; note: string; point: PointOutChoice | null };
+/** What is saved now. `stale`: the reader's rating is of words since changed, so the same number saved again confirms it. */
+type Baseline = { text: string; feedbackId: string | null; rating: number | null; note: string; point: PointOutChoice | null; stale: boolean };
 
 export default function DeskPanel(props: Props) {
   const { runId, uid, weekId, weekNumber, firstName, team, feedback, pointOut, ask, read, next, previous } = props;
@@ -97,8 +99,18 @@ export default function DeskPanel(props: Props) {
   const [why, setWhy] = useState<AskReason | null>(null);
   const [wanted, setWanted] = useState("");
   const [wantedBy, setWantedBy] = useState("");
+  const [needsRating, setNeedsRating] = useState(false);
+  // The reader's rating of words since changed has been saved again, so it is of these words now.
+  const [confirmed, setConfirmed] = useState(false);
   // What is saved now, so a press sends only what changed; after a refusal, the press it follows less what it saved.
-  const base = useRef<Baseline>({ text: feedback?.own?.text ?? "", feedbackId: feedback?.own?.id ?? null, rating: team?.mine?.rating ?? null, note: team?.mine?.comment ?? "", point: pointOut?.value ?? null });
+  const base = useRef<Baseline>({
+    text: feedback?.own?.text ?? "",
+    feedbackId: feedback?.own?.id ?? null,
+    rating: team?.mine?.rating ?? null,
+    note: team?.mine?.comment ?? "",
+    point: pointOut?.value ?? null,
+    stale: team?.mine?.changedSince === true,
+  });
   const pending = useRef<SaveAndNextInput | null>(null);
   const press = useRef<() => void>(() => {});
 
@@ -121,7 +133,7 @@ export default function DeskPanel(props: Props) {
       else if (words) feedbackChange = feedback.on.kind === "writtenAnswer" ? { kind: "create", on: "writtenAnswer", itemId: feedback.on.itemId, text: words } : { kind: "create", on: "week", text: words };
     }
     let ratingChange: SaveAndNextInput["rating"] = null;
-    if (team && (rating !== was.rating || note.trim() !== was.note.trim())) {
+    if (team && (rating !== was.rating || note.trim() !== was.note.trim() || (was.stale && rating !== null))) {
       if (rating !== null) ratingChange = { kind: "save", itemId: team.itemId, rating, comment: note.trim() };
       else if (was.rating !== null) ratingChange = { kind: "clear" };
     }
@@ -149,6 +161,8 @@ export default function DeskPanel(props: Props) {
     if (saved.rating) {
       base.current.rating = saved.rating.kind === "save" ? saved.rating.rating : null;
       base.current.note = saved.rating.kind === "save" ? saved.rating.comment : "";
+      base.current.stale = false;
+      setConfirmed(true);
     }
     if (!outcome.ok) {
       // The next press sends only what this one did not save.
@@ -175,8 +189,20 @@ export default function DeskPanel(props: Props) {
     }
   }
 
+  /**
+   * A NOTE FOR THE TEAM IS NEVER LOST WITHOUT A WORD: words in the note and no
+   * rating chosen, and the press saves nothing at all and says so beside the
+   * scale. Taking a rating off leaves its note in the box, so a note is
+   * deleted only when the reader clears it.
+   */
+  function noteWithoutRating(): boolean {
+    const refused = team !== null && rating === null && note.trim() !== "";
+    setNeedsRating(refused);
+    return refused;
+  }
+
   async function saveAndMove() {
-    if (busy) return;
+    if (busy || noteWithoutRating()) return;
     setBusy(true);
     setError([]);
     try {
@@ -189,7 +215,7 @@ export default function DeskPanel(props: Props) {
   async function askAndMove() {
     if (busy || !ask) return;
     const piece = ask.pieces.find((each) => each.id === askPiece);
-    if (!piece || !why || !wanted.trim() || !wantedBy) return;
+    if (!piece || !why || !wanted.trim() || !wantedBy || noteWithoutRating()) return;
     setBusy(true);
     setError([]);
     try {
@@ -259,6 +285,9 @@ export default function DeskPanel(props: Props) {
         )
       : null;
   const rate = (value: number) => setRating((was) => (was === value ? null : value));
+  // Said until a number is chosen or the note is cleared.
+  const refusing = needsRating && rating === null && note.trim() !== "";
+  const confirming = team?.mine?.changedSince === true && !confirmed;
   const save1 = DESK_WORDS.saveAndNext;
   const off = !hydrated || busy;
 
@@ -275,7 +304,13 @@ export default function DeskPanel(props: Props) {
               {DESK_WORDS.ratingHint}
             </p>
             <RatingScale value={rating} onChange={rate} label={DESK_WORDS.ratingLabel} keys describedBy={`${ids}-rating-hint`} disabled={off} />
+            {confirming && <p className={styles.hint}>{changedSinceRatingWords(firstName)}</p>}
           </div>
+        )}
+        {refusing && (
+          <p className={styles.error} role="alert" id={`${ids}-needs-rating`}>
+            {DESK_WORDS.noteNeedsRating}
+          </p>
         )}
         {(team || pointOut) && (
           <section className={styles.field} aria-label={DESK_WORDS.forTheTeam}>
@@ -432,7 +467,13 @@ export default function DeskPanel(props: Props) {
 
       <div className={styles.phoneBar}>
         {team && (
-          <Select aria-label={DESK_WORDS.ratingLabel} value={rating === null ? "" : String(rating)} onChange={(event) => setRating(event.target.value ? Number(event.target.value) : null)} disabled={off}>
+          <Select
+            aria-label={DESK_WORDS.ratingLabel}
+            aria-describedby={refusing ? `${ids}-needs-rating` : undefined}
+            value={rating === null ? "" : String(rating)}
+            onChange={(event) => setRating(event.target.value ? Number(event.target.value) : null)}
+            disabled={off}
+          >
             <option value="">{ratingMenuWords(null)}</option>
             {RATING_SCALE_NUMBERS.map((value) => (
               <option key={value} value={String(value)}>

@@ -31,6 +31,8 @@ export const DESK_WORDS = {
   ratingHint: "1 is weak, 10 is exceptional. Only the lead and admins see this.",
   teamSaid: "What the team said",
   noteForTheTeam: "Note for the team",
+  // A note for the team is kept with its rating: Save and next saves neither without a number.
+  noteNeedsRating: "Choose a rating to save the note for the team, or clear the note.",
   saveAndNext: "Save and next",
   keysPeople: "next person, or back",
   keysRate: "rate it: 0 is 10",

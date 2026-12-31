@@ -2290,3 +2290,101 @@ describe("14. another week of the same person opens the desk afresh", () => {
     assert.deepEqual(sent.map((each) => [each.method, each.body.id ?? null]), [["PATCH", "spring-mo-1"]]);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 15. A note for the team is never lost without a word
+// ---------------------------------------------------------------------------
+
+const NOTE_NEEDS_RATING = "Choose a rating to save the note for the team, or clear the note.";
+const noteBox = (r) => r.elements().find((el) => el.type === "textarea" && String(el.props.id).endsWith("-note"));
+const ratingButton = (r, n) => r.elements().find((el) => el.type === "button" && "aria-pressed" in el.props && el.children.join("") === String(n));
+const alertsOf = (r) => r.elements().filter((el) => el.props?.role === "alert").map((el) => el.children.join(""));
+
+/** The desk drawn by hand, every press recorded and answered as saved. */
+async function deskByHand(desk) {
+  const sent = [];
+  globalThis.fetch = async (url, init) => {
+    sent.push({ url, method: init.method, body: JSON.parse(init.body) });
+    return { ok: true, json: async () => ({ ok: true, read: [], notSaved: [], pointedOut: {} }) };
+  };
+  const restore = withDocument();
+  const r = makeHandRenderer(DESK_HAND);
+  await r.mount(createElement(HandDeskView, { desk }));
+  const act = async (fn) => {
+    fn();
+    await r.settle();
+  };
+  return { r, sent, act, restore };
+}
+
+describe("15. a note for the team is never lost without a word", () => {
+  test("an admin writes a note about Dev and chooses no rating: Save and next saves nothing and says why where a screen reader hears it, until a number is chosen", async () => {
+    reset();
+    const desk = deskOf(await programmeDesk("zach", "dev"));
+    assert.equal(desk.panel.team.mine, null);
+    const { r, sent, act, restore } = await deskByHand(desk);
+    try {
+      await act(() => noteBox(r).props.onChange({ target: { value: "Strong on the council's side of it." } }));
+      await act(() => saveButton(r).props.onClick());
+      assert.deepEqual(sent, [], "the press saved something");
+      assert.deepEqual(alertsOf(r), [NOTE_NEEDS_RATING]);
+      assert.equal(noteBox(r).props.value, "Strong on the council's side of it.");
+      await act(() => ratingButton(r, 7).props.onClick());
+      assert.deepEqual(alertsOf(r), [], "the sentence stays once a number is chosen");
+      await act(() => saveButton(r).props.onClick());
+      assert.deepEqual(
+        sent.map((each) => [each.method, each.url.split("/").pop(), each.body.rating ?? null, each.body.comment ?? null]),
+        [
+          ["PUT", "work-ratings", 7, "Strong on the council's side of it."],
+          ["POST", "work-read", null, null],
+        ],
+      );
+    } finally {
+      restore();
+    }
+  });
+
+  test("the lead takes their rating off: the note stays in the box and the press refuses; only clearing the note too clears the rating", async () => {
+    reset();
+    const desk = deskOf(await programmeDesk("tess", "mo"));
+    assert.equal(desk.panel.team.mine.rating, 8);
+    const { r, sent, act, restore } = await deskByHand(desk);
+    try {
+      await act(() => ratingButton(r, 8).props.onClick());
+      assert.equal(ratingButton(r, 8).props["aria-pressed"], false);
+      assert.equal(noteBox(r).props.value, LEAD_RATING, "taking the rating off emptied its note");
+      await act(() => saveButton(r).props.onClick());
+      assert.deepEqual(sent, [], "the rating and its note were deleted while the note was in the box");
+      assert.deepEqual(alertsOf(r), [NOTE_NEEDS_RATING]);
+      await act(() => noteBox(r).props.onChange({ target: { value: "" } }));
+      assert.deepEqual(alertsOf(r), []);
+      await act(() => saveButton(r).props.onClick());
+      assert.deepEqual(sent.map((each) => [each.method, each.url.split("/").pop()]), [["DELETE", "work-ratings"], ["POST", "work-read"]]);
+    } finally {
+      restore();
+    }
+  });
+
+  test("a rating of words since changed is said so beside the scale, and Save and next saves the same number again, about these words", async () => {
+    reset();
+    const desk = deskOf(await programmeDesk("tess", "mo"));
+    const stale = { ...desk, panel: { ...desk.panel, team: { ...desk.panel.team, mine: { ...desk.panel.team.mine, changedSince: true } } } };
+    const { r, sent, act, restore } = await deskByHand(stale);
+    try {
+      assert.ok(r.text().includes("Mo’s answer has changed since this rating."), r.text());
+      await act(() => saveButton(r).props.onClick());
+      assert.deepEqual(sent.map((each) => [each.method, each.url.split("/").pop(), each.body.rating ?? null, each.body.comment ?? null])[0], ["PUT", "work-ratings", 8, LEAD_RATING]);
+      assert.ok(!r.text().includes("has changed since this rating"), "the line stays once the rating is saved again");
+    } finally {
+      restore();
+    }
+    // Words that have not changed: nothing is sent for the rating.
+    const fresh = await deskByHand(desk);
+    try {
+      await fresh.act(() => saveButton(fresh.r).props.onClick());
+      assert.deepEqual(fresh.sent.map((each) => each.url.split("/").pop()), ["work-read"]);
+    } finally {
+      fresh.restore();
+    }
+  });
+});
