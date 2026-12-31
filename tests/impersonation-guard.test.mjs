@@ -1054,6 +1054,14 @@ const MUST_GUARD = [
     "src/app/api/courses/facilitating/invitations/[inviteId]/route.ts",
     "records the person's own answer to an invitation to facilitate, and with a yes makes them one of the course's facilitators, which would read as the viewed member's own",
   ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/applications/[uid]/decide/route.ts",
+    "decides somebody's application to facilitate an intake's course in the caller's name, makes them a facilitator with Facilitator, and emails them once",
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/applications/test/route.ts",
+    "sends a test of a decision's email to the session's own address and records it on the intake's settings in the caller's name",
+  ],
 ];
 
 /**

@@ -352,6 +352,10 @@ const WRITERS = {
     asks: false,
     why: "records a decider's test of the invitation to facilitate: its read of the term asks termRefusesWrites of the term it read, inside the same transaction, and the writer refuses with the answer before it writes",
   },
+  "src/lib/applications/intakes/decide/facilitatorDecisionTest.ts#recordDecisionTest": {
+    asks: false,
+    why: "records a decider's test of an email a decision on an application to facilitate sends: its read of the term asks termRefusesWrites of the term it read, inside the same transaction, and the writer refuses with the answer before it writes",
+  },
 };
 
 function writers() {

@@ -141,7 +141,6 @@ export async function decideFacilitatorApplication(
     note: input.note,
     byUid: actor.uid,
     runId: gate.runId,
-    uid,
   });
   if (fate === "went") {
     await db

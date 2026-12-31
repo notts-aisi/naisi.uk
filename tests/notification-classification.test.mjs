@@ -1037,6 +1037,16 @@ const REGISTRY = {
   "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/invite/test/route.ts#sendInvitationTest": T(
     "The call site of \"Send me the “Would you facilitate” test\" in Invite somebody to facilitate: once per press, after who may, to the caller's own session address alone.",
   ),
+  "src/lib/courses/facilitating/applicationEmails.ts#sendEmail": T(
+    "A decision on somebody's application to facilitate an intake's course: one email to that person, \"You're facilitating …\" (made a facilitator, with a button to their own Home) or \"Your application to facilitate …\" (told no, with the decider's note when there is one), about their own application, once, from the press that wrote the decision, and only once a test of its words for that intake is on record. And its test: to the caller's own address alone, its subject marked as a test. Two calls.",
+    2,
+  ),
+  "src/lib/courses/facilitating/applicationDecide.ts#sendFacilitatorDecisionEmail": T(
+    "The one call site of a decision's email: after the transaction that wrote the decision commits, to the one person whose application it is, at their account's own address.",
+  ),
+  "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/applications/test/route.ts#sendFacilitatorDecisionTest": T(
+    "The call site of \"Send a test to yourself\" on the decision panel: once per press, after who may, to the caller's own session address alone.",
+  ),
 };
 
 // ---------------------------------------------------------------------------

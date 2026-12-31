@@ -807,6 +807,12 @@ const FETCHES_IT_CANNOT_READ = new Map([
       "account, the invitation, its test and a reminder, each addressed by the term's and the intake's ids. It reads no run's " +
       "groups: the people it lists are handed to it by the list of facilitators with no group.",
   ],
+  [
+    "src/features/applications/facilitate/FacilitatorDecidePanel.tsx",
+    "The decision panel on one application to facilitate: its presses through one helper (post(url, body)) to the decide route " +
+      "and the test route, addressed by the term's and the intake's ids and the applicant's uid. It reads nothing back but a " +
+      "sentence, and lists no run's groups.",
+  ],
 ]);
 
 // ---------------------------------------------------------------------------

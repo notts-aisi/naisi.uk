@@ -52,7 +52,6 @@ export async function sendFacilitatorDecisionEmail(input: {
   note: string;
   byUid: string;
   runId: string;
-  uid: string;
 }): Promise<DecisionEmailFate> {
   const link = homeUrl();
   if (input.kind === "yes" && !link) return "not-sent";
@@ -71,7 +70,7 @@ export async function sendFacilitatorDecisionEmail(input: {
     });
     return result.delivered.length > 0 ? "went" : "not-sent";
   } catch (err) {
-    console.error("[facilitator decision] the email did not go", input.runId, input.uid, mailFailureCodes(err));
+    console.error("[facilitator decision] the email did not go", input.runId, input.kind, mailFailureCodes(err));
     if (!mailing || handoverAfter(err) === "not-handed-over") return "not-sent";
     return "may-have-gone";
   }

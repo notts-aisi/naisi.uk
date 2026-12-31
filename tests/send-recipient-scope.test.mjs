@@ -2081,6 +2081,17 @@ const RECIPIENT_SOURCES = new Map([
         "to that one account's own address and to nobody else.",
     },
   ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/applications/test/route.ts#body.email",
+    {
+      reads: 1,
+      origin: "caller",
+      filteredBy: "const kind = D.DECISION_EMAIL_KINDS.find((each) => each === body?.email);",
+      why:
+        "Which of the two emails a decision on an application to facilitate sends is to go as a test: \"yes\" or \"no\", which " +
+        "names nobody. The test goes to the address on the caller's own session and nowhere else.",
+    },
+  ],
 ]);
 
 // ---------------------------------------------------------------------------

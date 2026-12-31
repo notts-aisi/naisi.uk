@@ -818,6 +818,16 @@ const READERS = new Map([
     proof: ["const name = nameForViewer(actor, accountNamesOf(data), W.NO_NAME);"],
     why: "the person invited to facilitate, in the sentences of the invitation and its reminder and the name the invitation keeps as sent to, through `nameForViewer` for the session's own viewer, an admin or an intake's lead (the committee or an admin), who already read the member roster",
   }],
+  ["src/lib/courses/facilitating/applicationRead.ts", {
+    who: "rule",
+    proof: ["nameForViewer(actor, accountNamesOf(account?.exists ? account.data() : {}), fallback);"],
+    why: "the applicant and the decider on an application to facilitate, and each applicant on the Facilitators view's list, named through `nameForViewer` for the session's own viewer: an admin, the intake's lead or its reviewer (the committee or an admin, each held to their bar), who already read the member roster",
+  }],
+  ["src/lib/courses/facilitating/applicationDecide.ts", {
+    who: "rule",
+    proof: ['const shown = nameForViewer(actor, accountNamesOf(data), "");'],
+    why: "the first name a decision's sentences say of the person decided on, through `nameForViewer` for the session's own viewer: an admin or the intake's lead, who already read the member roster",
+  }],
 ]);
 
 const WHO = ["rule", "shape", "own", "committee", "scrub", "viewer", "other"];

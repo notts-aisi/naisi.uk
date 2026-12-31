@@ -5974,6 +5974,34 @@ export const ROUTES = {
         "executed by tests/facilitator-invitation.test.mjs.",
     },
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/applications/[uid]": {
+    GET: {
+      expect: signedIn(404),
+      why:
+        "One sent application to facilitate, for an intake's staff. A view-as session is refused first, then the session (401). " +
+        "Who may (an admin, the intake's lead or its reviewer) is read from the term, and the battery's ids name no per-course " +
+        "term, so every signed-in persona is told \"Not found\". Nothing is written. The real answers are executed by " +
+        "tests/facilitator-decide.test.mjs.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/applications/[uid]/decide": {
+    POST: {
+      expect: signedIn(404),
+      why:
+        "Deciding an application to facilitate. A view-as session is refused first, then the session (401). Who may (an admin " +
+        "or the intake's lead) is read from the term before the body, and the battery's ids name no per-course term, so every " +
+        "signed-in persona is told \"Not found\". The real answers are executed by tests/facilitator-decide.test.mjs.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/applications/test": {
+    POST: {
+      expect: signedIn(404),
+      why:
+        "A test of an email a decision on an application to facilitate sends. A view-as session is refused first, then the " +
+        "session (401). Who may is read from the term before the body, and the battery's ids name no per-course term, so every " +
+        "signed-in persona is told \"Not found\". The real answers are executed by tests/facilitator-decide.test.mjs.",
+    },
+  },
 };
 
 /** Pages under src/app/(app): key -> { expect, why }. */
@@ -7546,6 +7574,15 @@ export const PAGES = {
       "The page an invitation to facilitate opens, under /learn so a stranger is sent to sign in and back by the proxy, a " +
       "pending account to the waiting page and a rejected one home by the layout. Every approved account renders it: for an " +
       "invitation that is not theirs, or none, it says the page is somebody else's and shows nothing of any invitation.",
+  },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/people/facilitate/[uid]": {
+    expect: everyone("dashboard", { anonymous: "login", pending: "pendingApproval", rejected: "home", admin: 200, approveCourse: 200, lead: 200 }),
+    why:
+      "The admissions tree's gate, then the programme layout's and the page's own (readFacilitatorGate, from the term before " +
+      "anybody is read): one application to facilitate is an intake's admin's, lead's and reviewers', so a programme the " +
+      "caller has no role on, a combined form's programme and an address that names nothing are drawn 'there is no " +
+      "programme here', and an application not there, not sent or the caller's own 'not here', each with a 200. Nothing " +
+      "here writes. The lead persona is admitted as an approveCourse holder is (appointing a lead sets the flag the tree reads).",
   },
 };
 
@@ -10511,6 +10548,36 @@ export const REAL_ROUTES = {
       };
     })(),
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/applications/[uid]": {
+    GET: (() => {
+      const why =
+        "One sent application to facilitate, for an intake's staff: the world's programmes are sections of a combined form, which hold no per-course intake, so every signed-in persona gets the one \"Not found\", and the real answers are executed by tests/facilitator-decide.test.mjs.";
+      return {
+        another: { anonymous: c(401, NO_SESSION), "*": c(404, why) },
+        theirs: { lead: c(404, why), facilitator: c(404, why), participant: c(404, why) },
+      };
+    })(),
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/applications/[uid]/decide": {
+    POST: (() => {
+      const why =
+        "Deciding an application to facilitate: the world's programmes are sections of a combined form, which hold no per-course intake, so every signed-in persona gets the one \"Not found\" before the body is read, and the real answers are executed by tests/facilitator-decide.test.mjs.";
+      return {
+        another: { anonymous: c(401, NO_SESSION), "*": c(404, why) },
+        theirs: { lead: c(404, why), facilitator: c(404, why), participant: c(404, why) },
+      };
+    })(),
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/applications/test": {
+    POST: (() => {
+      const why =
+        "A test of an email a decision on an application to facilitate sends: the world's programmes are sections of a combined form, which hold no per-course intake, so every signed-in persona gets the one \"Not found\" before the body is read, and the real answers are executed by tests/facilitator-decide.test.mjs.";
+      return {
+        another: { anonymous: c(401, NO_SESSION), "*": c(404, why) },
+        theirs: { lead: c(404, why), facilitator: c(404, why), participant: c(404, why) },
+      };
+    })(),
+  },
 };
 
 /**
@@ -11046,6 +11113,20 @@ export const REAL_PAGES = {
     },
     theirs: {
       lead: c("programmeAttendance", "The programme's own lead, on a combined form, which keeps its Attendance tab: sent there, after the gate."),
+      facilitator: c("dashboard", "Facilitating one of the run's groups is not a role on the form: the admissions tree sends a plain member to the dashboard."),
+      participant: c("dashboard", "Holding a place is not a role on the form: the admissions tree sends a plain member to the dashboard."),
+    },
+  },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/people/facilitate/[uid]": {
+    another: {
+      ...PAGE_BASE,
+      "*": c("dashboard", "Not an admin, an approveCourse holder or anybody appointed on a form: the admissions tree sends them to the dashboard."),
+      admin: c("noProgramme", "An admin, on a programme of a combined form, which takes no applications to facilitate: the page draws 'there is no programme here'."),
+      approveCourse: c("noProgramme", "Authors application forms, so the admissions tree admits them, but holds no role on this programme: drawn 'there is no programme here'."),
+      lead: c("noProgramme", "Appointed to lead a programme on another form, so admitted, but holds no role on this one: drawn 'there is no programme here'."),
+    },
+    theirs: {
+      lead: c("noProgramme", "The programme's own lead, on a combined form, which takes no applications to facilitate: the page draws 'there is no programme here'."),
       facilitator: c("dashboard", "Facilitating one of the run's groups is not a role on the form: the admissions tree sends a plain member to the dashboard."),
       participant: c("dashboard", "Holding a place is not a role on the form: the admissions tree sends a plain member to the dashboard."),
     },

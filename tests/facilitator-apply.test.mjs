@@ -727,11 +727,13 @@ const WRITES = /\.(?:set|update|create|delete)\s*\(/;
 
 /**
  * THE FILES BESIDE THE STORE THAT TAKE THE RECORD'S REF AND WRITE, with why
- * each may. Empty: only the store writes the record today. The decision's
- * writer goes here when it lands, with a reason saying it writes the
- * decision's fields and nothing else.
+ * each may: the decision's writer, which writes the decision's fields and
+ * nothing else.
  */
-const WRITES_BESIDE_THE_RECORD = {};
+const WRITES_BESIDE_THE_RECORD = {
+  "src/lib/courses/facilitating/applicationDecide.ts":
+    "the one writer of a decision on a sent application: decision, byUid, decidedAt, toldAt and message, in the transaction that reads the record and refuses one decided already, and toldAt once its email went; nothing of the person's own",
+};
 
 /** THE FILES THAT NAME THE FORM'S FIELD, with why each may. */
 const NAMES_THE_FORM_FIELD = {
