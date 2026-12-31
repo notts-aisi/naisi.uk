@@ -1,11 +1,11 @@
 /**
- * What waits for the next privacy policy version. Each id, written `PL-<step>-<n>`, names an entry in a list kept outside this repository.
+ * What waits for the next privacy policy version. Each id, written `PL-` and three digits, names an entry in a list kept outside this repository.
  * An entry holds the files under src that a walk of tests/privacy-policy.test.mjs finds on none of its lists, the Firestore collections that are its, and the labels of that test it meets.
  * tests/policy-awaiting.test.mjs holds every entry, and fails a pull request into main while this list holds anything.
  */
 export const AWAITING = [
   {
-    id: "PL-s16-1",
+    id: "PL-001",
     files: [],
     collections: [],
     labels: [
@@ -14,19 +14,19 @@ export const AWAITING = [
     ],
   },
   {
-    id: "PL-s16-2",
+    id: "PL-002",
     files: [],
     collections: [],
     labels: [],
   },
   {
-    id: "PL-s16-3",
+    id: "PL-003",
     files: [],
     collections: [],
     labels: ["an unanswered offer reminded, given more time or withdrawn, and what is recorded"],
   },
   {
-    id: "PL-st23a-1",
+    id: "PL-004",
     files: [],
     collections: [],
     labels: [
@@ -35,25 +35,25 @@ export const AWAITING = [
     ],
   },
   {
-    id: "PL-st23a-2",
+    id: "PL-005",
     files: [],
     collections: [],
     labels: ["the team's ratings of written work, never shown to the person rated"],
   },
   {
-    id: "PL-f4a-1",
+    id: "PL-006",
     files: [],
     collections: [],
     labels: [],
   },
   {
-    id: "PL-f16-1",
+    id: "PL-007",
     files: [],
     collections: [],
     labels: ["written answers"],
   },
   {
-    id: "PL-w3-1",
+    id: "PL-008",
     files: [],
     collections: [],
     labels: [
@@ -62,7 +62,7 @@ export const AWAITING = [
     ],
   },
   {
-    id: "PL-b7a-1",
+    id: "PL-009",
     files: [],
     collections: [],
     labels: [
@@ -71,9 +71,45 @@ export const AWAITING = [
     ],
   },
   {
-    id: "PL-kairos-1",
+    id: "PL-010",
     files: [],
     collections: [],
     labels: ["what goes to Kairos unless you say no"],
+  },
+  {
+    id: "PL-011",
+    files: [],
+    collections: [],
+    labels: ["session reports, who reads them, and asking for what is written about you"],
+  },
+  {
+    id: "PL-012",
+    files: [],
+    collections: [],
+    labels: ["what a conduct record may count for, and that no record decides alone"],
+  },
+  {
+    id: "PL-013",
+    files: [],
+    collections: [],
+    labels: ["attendance registers"],
+  },
+  {
+    id: "PL-014",
+    files: [],
+    collections: [],
+    labels: ["participant notes", "what a programme's lead sees once it is running"],
+  },
+  {
+    id: "PL-015",
+    files: [],
+    collections: [],
+    labels: [],
+  },
+  {
+    id: "PL-016",
+    files: [],
+    collections: [],
+    labels: [],
   },
 ];

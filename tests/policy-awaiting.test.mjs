@@ -508,7 +508,7 @@ function wiringProblems(text) {
 }
 
 describe("3. nothing that waits is promoted", () => {
-  const entry = { id: ["PL", "madeup", "1"].join("-"), files: [], collections: [], labels: [] };
+  const entry = { id: ["PL", "901"].join("-"), files: [], collections: [], labels: [] };
 
   test("a pull request into main fails while the registry holds anything, and says what to do", () => {
     const refusal = promotionRefusal([entry], { GITHUB_BASE_REF: "main" });
@@ -607,12 +607,16 @@ describe("3. nothing that waits is promoted", () => {
 const REGISTRY = "tests/policy-awaiting.registry.mjs";
 const ENTRY_KEYS = ["collections", "files", "id", "labels"];
 
-/** An id: `PL-`, the step's own id, a hyphen and a number. */
-const ID = /^PL-[A-Za-z0-9]+-\d+$/;
-/** A token shaped like an id, not part of a longer word. */
-const ID_TOKEN = /(?<![A-Za-z0-9-])PL-[A-Za-z0-9]+-\d+(?![A-Za-z0-9])/g;
+/** An id: `PL-` and three digits, and nothing else (the step an entry came from is said only in the list outside the repository). */
+const ID = /^PL-\d{3}$/;
+/**
+ * A token that starts as an id does, not part of a longer word: `PL-`, then letters, digits and hyphens. A
+ * well-formed id and every other form (a word or a step's name after `PL-`) are both found, so a pointer
+ * written in any form is read.
+ */
+const ID_TOKEN = /(?<![A-Za-z0-9-])PL-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*/g;
 /** How the registry writes an id, which is what a reader of the file outside the repository looks for. */
-const WRITTEN_ID = /id:\s*"(PL-[A-Za-z0-9]+-\d+)"/g;
+const WRITTEN_ID = /id:\s*"(PL-\d{3})"/g;
 
 const BINARY = /\.(?:png|jpe?g|gif|ico|webp|avif|woff2?|ttf|otf|pdf|mp4|zip)$/i;
 
@@ -678,10 +682,23 @@ describe("4. every id is held", () => {
     assert.deepEqual([...read(REGISTRY).matchAll(WRITTEN_ID)].map((m) => m[1]), ids);
   });
 
-  test("red: a malformed id is refused", () => {
-    for (const bad of ["PL-1", ["pl", "a", "1"].join("-"), ["PL", "a", "b"].join("-"), ["PL", "a-b", "1"].join("-"), ["PL", "", "1"].join("-")]) {
-      assert.doesNotMatch(bad, ID);
-    }
+  test("red: a malformed id is refused, the form with a word in it among them", () => {
+    const bad = [
+      ["PL", "1"],
+      ["PL", "01"],
+      ["PL", "0001"],
+      ["pl", "001"],
+      ["PL", "00a"],
+      ["PL", "old", "1"],
+      ["PL", "a1b", "2"],
+      ["PL", "001", "1"],
+      ["PL", ""],
+    ].map((parts) => parts.join("-"));
+    for (const id of bad) assert.doesNotMatch(id, ID, id);
+    assert.match(["PL", "001"].join("-"), ID);
+    // The form with a word in it, written the way the registry writes an id, is not read as one.
+    const old = `id: "${["PL", "old", "1"].join("-")}"`;
+    assert.deepEqual([...old.matchAll(WRITTEN_ID)], []);
   });
 
   test("every file an entry holds is a file under src", () => {
@@ -707,13 +724,20 @@ describe("4. every id is held", () => {
   });
 
   test("red: a token for an id the registry lacks is found, and one inside a longer word is not", () => {
-    const madeUp = ["PL", "madeup", "7"].join("-");
+    const madeUp = ["PL", "907"].join("-");
     const texts = [
       ["docs/a.md", `see ${madeUp}, and ${madeUp}.`],
-      ["src/b.ts", `const x = "X${madeUp}"; const y = "${madeUp}0a";`],
+      ["src/b.ts", `const x = "X${madeUp}"; const y = "${madeUp}0";`],
     ];
-    assert.deepEqual(danglingIds(texts, []), [`docs/a.md: ${madeUp}`, `docs/a.md: ${madeUp}`]);
-    assert.deepEqual(danglingIds(texts, [madeUp]), []);
+    assert.deepEqual(danglingIds(texts, []), [`docs/a.md: ${madeUp}`, `docs/a.md: ${madeUp}`, `src/b.ts: ${madeUp}0`]);
+    assert.deepEqual(danglingIds(texts, [madeUp]), [`src/b.ts: ${madeUp}0`]);
+  });
+
+  test("red: a pointer in the form with a word in it fails, whatever the registry holds", () => {
+    const old = ["PL", "old", "1"].join("-");
+    const texts = [["tests/a.test.mjs", `// waits for ${old}`]];
+    assert.deepEqual(danglingIds(texts, []), [`tests/a.test.mjs: ${old}`]);
+    assert.deepEqual(danglingIds(texts, AWAITING.map((entry) => entry.id)), [`tests/a.test.mjs: ${old}`]);
   });
 
   test("the registry's header says where its ids come from, and names no path to it", () => {

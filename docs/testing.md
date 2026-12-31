@@ -733,7 +733,8 @@ The privacy policy is not written step by step. A change that newly stores
 something about a person, lets somebody new read it, or sends it somewhere
 adds an entry to a list kept outside this repository (what is stored, who
 reads it, how long it is kept, where it goes), and an entry to
-`tests/policy-awaiting.registry.mjs` whose id, `PL-<step>-<n>`, names it.
+`tests/policy-awaiting.registry.mjs` whose id (`PL-` and three digits)
+names it.
 Before a promotion the next version is written from that list in one pass,
 and the registry is emptied. The registry holds ids, files, collections and
 labels, never a word of what is stored.
@@ -755,8 +756,8 @@ Three things hold it, in `tests/policy-awaiting.test.mjs`:
 - **Nothing that waits is promoted.** A pull request into `main` fails while
   the registry holds anything. The same file proves that the job that runs
   the unit suite runs on such a pull request and hands the suite
-  `GITHUB_BASE_REF`, and that every id is well formed, unique and written
-  `id: "PL-…"`, that its files exist under `src`, that its labels are
+  `GITHUB_BASE_REF`, and that every id is `PL-` and three digits, unique and
+  written on its own `id:` line, that its files exist under `src`, that its labels are
   `MUST_NAME` labels or test titles of the policy test, and that no token
   shaped like an id in `tests`, `src` or `docs` names an id the registry
   lacks.
