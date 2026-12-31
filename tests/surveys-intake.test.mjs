@@ -457,6 +457,35 @@ describe("6. a course's own survey draws no Kairos box, and an answer to one nev
     assert.equal((await call(null, R.answer.POST, {}, { body: { token: row.token, answers, kairos: false } })).status, 200);
     assert.equal(world.db.read(`kairosChoices/${uid}`)?.shared, false, "the combined form's Kairos box no longer keeps the choice");
   });
+
+  // The box is drawn only while the survey's own combined form is found, so a survey left open after its term is
+  // destroyed, of either kind, never draws it again or takes a choice.
+  for (const [kind, roundId, programmeId, first] of [
+    ["a per-course term", TERM, INTAKE, () => "mo"],
+    ["a combined form", ROUND, AGI, (id) => world.db.paths().filter((path) => path.startsWith(`surveyPeople/${id}__`)).map((path) => world.db.read(path).respondent.uid).sort()[0]],
+  ]) {
+    test(`a survey of ${kind} since destroyed: no box on its page, a crafted choice refused with nothing kept, a plain answer keeps no choice`, async () => {
+      const id = await sentTo(roundId, programmeId);
+      const uid = first(id);
+      assert.ok(uid, "the survey reached nobody");
+      await world.db.collection("admissionRounds").doc(roundId).delete();
+      assert.equal(world.db.read(`admissionRounds/${roundId}`), undefined, "the term is still there");
+      const screen = await screenOf(id, uid);
+      assert.equal(screen.state, "open", JSON.stringify(screen));
+      assert.equal(screen.survey.kairos, null, "a survey whose term is gone drew the Kairos box");
+      const row = world.db.read(`surveyPeople/${id}__${uid}`);
+      const answers = withEveryRequired(lib.items, world.db.read(`surveys/${id}`).items, {});
+      const choice = world.db.read(`kairosChoices/${uid}`);
+      const before = everything();
+      for (const kairos of [false, true]) {
+        const crafted = await call(null, R.answer.POST, {}, { body: { token: row.token, answers, kairos } });
+        assert.deepEqual(short(crafted), [400, lib.kairosWords.KAIROS_REFUSAL.notOnSurvey], String(kairos));
+      }
+      assert.equal(everything(), before, "a refused answer wrote something");
+      assert.equal((await call(null, R.answer.POST, {}, { body: { token: row.token, answers } })).status, 200);
+      assert.deepEqual(world.db.read(`kairosChoices/${uid}`), choice, "an answer to a survey whose term is gone changed the Kairos choice");
+    });
+  }
 });
 
 // ---------------------------------------------------------------------------
@@ -649,6 +678,7 @@ describe("8. a course's own survey's card, for the person whose place it is, on 
       assert.deepEqual(await cardsOn.home(uid), [], `Home: a card for ${uid}`);
     }
   });
+
 });
 
 // ---------------------------------------------------------------------------

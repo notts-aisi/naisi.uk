@@ -7487,8 +7487,10 @@ const PER_COURSE_READERS = new Map([
     {
       doors: [],
       why:
-        "reads a survey's own term through loadTermForHub only to ask whether it is a per-course term, so a course's own survey " +
-        "draws no Kairos box and an answer to one never sets the Kairos choice; hands on a yes or a no, never the term",
+        "reads a survey's own term through loadTermForHub only to ask whether it is a per-course term, and through the form's own " +
+        "loader (loadForm), which answers null for a per-course term or a round that is gone, only to ask whether the Kairos box " +
+        "is drawn and a Kairos choice taken, so neither happens on a course's own survey or on one whose term was destroyed; " +
+        "hands on a yes or a no, never the term",
     },
   ],
   [

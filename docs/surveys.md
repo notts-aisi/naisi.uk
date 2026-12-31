@@ -377,7 +377,10 @@ and sponsors, and the person's profile has the same choice.
   routes decide it from the survey's own term (`asksKairosHere` in
   `src/lib/surveys/courseTerm.ts`), and an answer to such a survey that
   sends a choice anyway is refused whole, with nothing kept, so no answer to
-  one ever sets or changes the person's Kairos choice.
+  one ever sets or changes the person's Kairos choice. It fails closed: the
+  box is drawn, and a choice taken, only while the survey's own combined
+  form is found, so a survey still open after its term was destroyed, of
+  either kind, draws no box and refuses a choice.
 - **On the profile**: the same choice, changed by `POST /api/account/kairos`
   on the caller's own record. Refused during view-as.
 - **Saying no** stops only what goes to Kairos with the person's name (the

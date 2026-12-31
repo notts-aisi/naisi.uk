@@ -1,7 +1,7 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
-import { loadTermForHub } from "@/lib/applications/repo";
+import { loadForm, loadTermForHub } from "@/lib/applications/repo";
 import { asksKairos, isEventAudience, programmeOf, type SurveyDoc } from "@/lib/firestore/surveys";
 
 /**
@@ -28,8 +28,18 @@ export async function isCourseSurvey(db: Firestore, survey: Pick<SurveyDoc, "aud
  * a course goes to Kairos (the owner, 26 Dec 2026), so the box's sentence
  * would be untrue there and its tick would change the person's one Kairos
  * choice for nothing they are on.
+ *
+ * IT FAILS CLOSED: the box is drawn, and a choice taken, only while the
+ * survey's own combined form is found (`loadForm`, which answers null for a
+ * per-course term and for a round that is not there). So a survey still open
+ * after its term was destroyed, of whichever kind, draws no box and refuses a
+ * choice, rather than reading as a combined form's because nothing says it
+ * is a course's. A combined form's survey whose form is there answers as it
+ * always did.
  */
 export async function asksKairosHere(db: Firestore, survey: Pick<SurveyDoc, "audience">): Promise<boolean> {
   if (!asksKairos(survey)) return false;
-  return !(await isCourseSurvey(db, survey));
+  const { roundId } = programmeOf(survey.audience);
+  if (!roundId || roundId.includes("/")) return false;
+  return (await loadForm(db, roundId)) !== null;
 }
