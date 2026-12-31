@@ -34,6 +34,13 @@
  * a named list with a reason. A client call whose first argument is neither the
  * database nor a reference this file can see built is unresolved too, because
  * which of its arguments are collections depends on it.
+ *
+ * What it SKIPS, unreported: `.doc(x)` with `x` decided at run time on a
+ * receiver that is not the database itself (`db`, `clientDb`, `adminDb`,
+ * `firestore`, `get…Db()`, `getFirestore()`), because on a collection's
+ * reference, which is every such call in the tree, `x` is a document's id and
+ * names no collection; a path decided at run time handed to some other name
+ * for the database would be missed.
  */
 import ts from "typescript";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";

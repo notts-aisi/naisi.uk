@@ -405,44 +405,70 @@ const NO_LONGER_NAMED_COLLECTIONS = new Map();
 /**
  * The calls whose collection is decided at run time, keyed by file and the
  * call's own text with its white space taken out (no line number, so an edit
- * above it does not move the key), each with where its names come from. Both
- * ways: a new such call with no entry fails, and an entry that matches no call
- * fails. Each name such a call is handed is a name the walk reads elsewhere,
+ * above it does not move the key), each with how many calls of that text the
+ * file makes and where their names come from. Both ways: a new such call with
+ * no entry fails, a further call of a listed text fails on its count, and an
+ * entry that matches no call fails. Each name such a call is handed is a name the walk reads elsewhere,
  * where the record is written, so the walk sees it there.
  */
 const UNRESOLVED_COLLECTION_SITES = new Map([
   [
     "src/lib/applications/intakes/whenFree/read.ts :: db.collection(collection)",
-    "byIds(db, collection, ids) reads documents by id in one read; its two callers in the same file pass the " +
-      "intake's availability and applications collections by their constants.",
+    {
+      sites: 1,
+      why:
+        "byIds(db, collection, ids) reads documents by id in one read; its two callers in the same file pass the " +
+        "intake's availability and applications collections by their constants.",
+    },
   ],
   [
     "src/lib/courses/sendGroups/remove.ts :: db.collection(check.collection)",
-    "removalTraces asks whether anything still names a group before it goes: one read for each entry of " +
-      "REMOVAL_CHECKS in the same file, which names every collection it reads.",
+    {
+      sites: 3,
+      why:
+        "removalTraces asks whether anything still names a group before it goes: one read for each entry of " +
+        "REMOVAL_CHECKS in the same file, which names every collection it reads.",
+    },
   ],
   [
     "src/lib/courses/weekPlanEdit/kept.ts :: db.collection(collection)",
-    "countWeekKept counts a run's rows in each collection of WORK_COLLECTIONS and RECORD_COLLECTIONS in the same " +
-      "file, and in courseApplications.",
+    {
+      sites: 1,
+      why:
+        "countWeekKept counts a run's rows in each collection of WORK_COLLECTIONS and RECORD_COLLECTIONS in the same " +
+        "file, and in courseApplications.",
+    },
   ],
   [
     "src/lib/firestore/accountDeletion.ts :: db.collection(collection)",
-    "The account cascade's two sweeps by collection: deleteOwnedCourseRows (each caller in the file passes a " +
-      "collection constant, or the four names of one literal table) and deleteDocAtUid (savedAnswers and " +
-      "availability, by their constants).",
+    {
+      sites: 2,
+      why:
+        "The account cascade's two sweeps by collection: deleteOwnedCourseRows (each caller in the file passes a " +
+        "collection constant, or the four names of one literal table) and deleteDocAtUid (savedAnswers and " +
+        "availability, by their constants).",
+    },
   ],
   [
     "src/lib/firestore/courseDeletion.ts :: db.collection(collection)",
-    "The run destroy cascade: byRunId(collection) for the stage table beside it, which names every collection " +
-      "it drains, and the count over the anonymous form's three collections, by their constants.",
+    {
+      sites: 2,
+      why:
+        "The run destroy cascade: byRunId(collection) for the stage table beside it, which names every collection " +
+        "it drains, and the count over the anonymous form's three collections, by their constants.",
+    },
   ],
   [
     'src/lib/firestore/courseDeletion.ts :: runRef.collection("weeks").doc(id).collection(subcollection)',
-    "drainWeekSubcollection drains one subcollection under each of a run's weeks; its callers in the same file " +
-      "name the subcollection.",
+    {
+      sites: 1,
+      why:
+        "drainWeekSubcollection drains one subcollection under each of a run's weeks; its callers in the same file " +
+        "name the subcollection.",
+    },
   ],
 ]);
+
 
 /**
  * Where each name stands against the lists of one kind of thing (here the
@@ -470,12 +496,14 @@ function sortNames(found, { baseline, awaiting, holdsNothing, noLongerNamed = []
 }
 const sortCollections = (found, lists) => sortNames(found, lists);
 
-/** Which calls the walk could not read have no entry, and which entries match no call. */
+/** Which calls the walk could not read have no entry, which entries count a different number of calls, and which match none. */
 function sortUnresolved(sites, registered) {
-  const keys = new Set(sites.map((site) => site.key));
+  const counts = new Map();
+  for (const site of sites) counts.set(site.key, (counts.get(site.key) ?? 0) + 1);
   return {
-    unregistered: [...keys].filter((key) => !registered.has(key)).sort(),
-    stale: [...registered.keys()].filter((key) => !keys.has(key)).sort(),
+    unregistered: [...counts.keys()].filter((key) => !registered.has(key)).sort(),
+    miscounted: [...counts].filter(([key, count]) => registered.has(key) && registered.get(key).sites !== count).map(([key, count]) => `${key} (${count})`).sort(),
+    stale: [...registered.keys()].filter((key) => !counts.has(key)).sort(),
   };
 }
 
@@ -533,15 +561,17 @@ describe("2. every collection the code names is on exactly one list", () => {
   });
 
   test("every call whose name is decided at run time is on the list with a reason, and every entry is such a call", () => {
-    const { unregistered, stale } = sortUnresolved(WALK.unresolved, UNRESOLVED_COLLECTION_SITES);
+    const { unregistered, miscounted, stale } = sortUnresolved(WALK.unresolved, UNRESOLVED_COLLECTION_SITES);
     assert.deepEqual(
       unregistered,
       [],
       "the walk cannot read which collection these calls name. Add each to UNRESOLVED_COLLECTION_SITES with " +
         "where its names come from, and make sure each of those names is written somewhere the walk reads.",
     );
+    assert.deepEqual(miscounted, [], "these files make a different number of such calls than their entry says: say where the new call's names come from, and count it.");
     assert.deepEqual(stale, [], "these entries match no call any more. Take them off.");
-    for (const [key, why] of UNRESOLVED_COLLECTION_SITES) {
+    for (const [key, { sites, why }] of UNRESOLVED_COLLECTION_SITES) {
+      assert.ok(Number.isInteger(sites) && sites > 0, `${key} needs its count of calls`);
       assert.ok(why.length > 60, `${key} needs a reason a reader can weigh`);
     }
   });
@@ -578,9 +608,13 @@ describe("2. every collection the code names is on exactly one list", () => {
   test("red: a call the walk cannot read with no entry fails, and so does an entry with no call", () => {
     const sites = [{ key: "src/lib/a.ts :: db.collection(name)" }];
     assert.deepEqual(sortUnresolved(sites, new Map()).unregistered, ["src/lib/a.ts :: db.collection(name)"]);
-    assert.deepEqual(sortUnresolved([], new Map([["src/lib/a.ts :: db.collection(name)", "why"]])).stale, [
+    assert.deepEqual(sortUnresolved([], new Map([["src/lib/a.ts :: db.collection(name)", { sites: 1, why: "why" }]])).stale, [
       "src/lib/a.ts :: db.collection(name)",
     ]);
+    // A further call of the same text in a listed file fails on its count.
+    const listed = new Map([["src/lib/a.ts :: db.collection(name)", { sites: 1, why: "why" }]]);
+    assert.deepEqual(sortUnresolved([...sites, ...sites], listed).miscounted, ["src/lib/a.ts :: db.collection(name) (2)"]);
+    assert.deepEqual(sortUnresolved(sites, listed), { unregistered: [], miscounted: [], stale: [] });
   });
 
   test("the walk reads every way the code names a collection, and reports what it cannot read", () => {
