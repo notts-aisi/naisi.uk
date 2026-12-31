@@ -1916,6 +1916,7 @@ function renderPartChildAlone(child: PartChild, rest: PartChild[], ctx: ChildCon
             onRetry={ctx.ownRows.reload}
             ownBox={ctx.learner}
             canWrite={ctx.canWrite && !ctx.readOnlyPieces?.has(child.id)}
+            readSince={ctx.readOnlyPieces?.has(child.id) ?? false}
             readers={ctx.answer.readers}
             leadName={ctx.answer.leadName}
             feedback={ctx.answer.feedbackOf(child.id)}

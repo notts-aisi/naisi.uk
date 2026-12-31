@@ -16,7 +16,9 @@
  *  2. A PIECE THAT CANNOT BE CHANGED IS NOT OFFERED FOR CHANGE: once read,
  *     the written answer has no Change my answer and no Send, and a link box
  *     read since is drawn read only; a piece asked for again and not read is
- *     still open to change.
+ *     still open to change. A written answer read since while it holds words
+ *     typed after its send says nothing about sending it again, before its
+ *     session or after the session has started.
  *  3. THE COURSE HOME: the asked and new version cards before the week's
  *     card; the read one is not drawn there.
  *
@@ -45,6 +47,7 @@ const R = {
   read: await w.courseRoute("runs", "[runId]", "work-read"),
 };
 const pieceFacts = await w.loadTs(join("lib", "courses", "coursework", "pieceFacts.ts"));
+const weekWords = await w.loadTs(join("lib", "courses", "weekWork", "words.ts"));
 const homePage = (await w.loadTs(join("app", "(app)", "learn", "[runId]", "page.tsx"))).default;
 
 const run = (text) => ({ text });
@@ -227,6 +230,33 @@ describe("2. a piece that cannot be changed is not offered for change", () => {
     // The task, never asked for again, is as it always was.
     assert.doesNotMatch(task, /<input [^>]*readOnly=""/);
     assert.ok(task.includes(CHANGE_LATER));
+  });
+
+  test("a written answer read since while it holds words typed after its send: no line under it says it changed since it was sent, before the session or after", async () => {
+    const lines = [weekWords.changedSinceSentWords(false), weekWords.changedSinceSentWords(true)];
+    const answerText = async () => textOf(piecesOf((await w.weekPage("chloe", 3)).html).answer);
+    assert.equal((await ask("h3-wa")).status, 200);
+    later(10);
+    assert.equal((await course("chloe", R.write.PUT, { answerId: "h3-wa" }, { weekId: "w03", text: "The north end, where the tide undercuts the stones." })).status, 200);
+    later(1);
+    assert.equal((await course("chloe", R.send.POST, { answerId: "h3-wa" }, { weekId: "w03" })).status, 200);
+    later(10);
+    assert.equal((await course("chloe", R.write.PUT, { answerId: "h3-wa" }, { weekId: "w03", text: "Typed after the send, and never sent." })).status, 200);
+    later(1);
+    // Not read yet: the line says the version sent is what they read until it is sent again, as it always has.
+    assert.ok((await answerText()).includes(lines[0]), "the line is not drawn under an answer changed since it was sent");
+    later(10);
+    const read = await course("rahul", R.read.POST, {}, { uid: "chloe", weekId: "w03", read: drawn(["h3-wa"]) });
+    assert.deepEqual([read.status, read.body.notSaved], [200, []]);
+    // Read since: before the session, and an hour after it has started (Group B meets on Tuesdays at 6pm).
+    for (const [when, clock] of [["before the session", null], ["after the session has started", new Date("2026-11-17T19:00:00Z")]]) {
+      if (clock) mock.timers.setTime(clock.getTime());
+      const { html, text } = await w.weekPage("chloe", 3);
+      assert.ok(text.includes("Read: thank you"), `${when}: the card is not in the read state`);
+      const { answer } = piecesOf(html);
+      assert.match(answer, /<textarea [^>]*readOnly=""/, `${when}: the answer is offered for change`);
+      for (const line of lines) assert.ok(!textOf(answer).includes(line), `${when}: ${line}`);
+    }
   });
 });
 
