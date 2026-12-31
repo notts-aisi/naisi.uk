@@ -143,12 +143,14 @@ import { formatRunStart, formatRunStartShort } from "./window";
  *    nor is one whose people this press cannot write to; they are told by the
  *    press that tells somebody there. An archived group's facilitators are
  *    never told: its page refuses them.
- *  - NEVER THE LEAD of the programme that names the run, whatever group they
- *    facilitate. "You’re facilitating" is signed by that lead, so it would be
- *    a letter to themselves from themselves (an incubator's lead facilitates
- *    its one group). They are left out before anything is counted, so the
- *    button, the test, the press and what it reports all leave them out
- *    alike, and no group waits on them.
+ *  - NEVER THE LEAD WHO SIGNS: the lead who pressed, while they stand, or
+ *    with an admin pressing the first lead who stands (`readSigningLead`),
+ *    whatever group they facilitate. "You’re facilitating" is signed by that
+ *    lead, so it would be a letter to themselves from themselves (an
+ *    incubator's lead facilitates its one group). They are left out before
+ *    anything is counted, so the button, the test, the press and what it
+ *    reports all leave them out alike, and no group waits on them. Another
+ *    lead of the intake who facilitates a group is told as any facilitator is.
  *
  *  - A FACILITATOR ALREADY TOLD about a group in which this press tells
  *    somebody new: ONE email for the press naming who has joined, by first
@@ -1542,10 +1544,10 @@ export async function loadPublishPlan(db: Firestore, given: CourseRunDoc, input:
   for (const group of groupById.values()) {
     if (group.archived) continue;
     for (const uid of group.facilitatorUids) {
-      // NEVER THE LEAD of the programme that names the run, while they stand:
-      // the email is theirs to sign. Left out here, before anything is
-      // counted, so no count, test, press or report includes them (see the
-      // note at the top).
+      // NEVER THE LEAD WHO SIGNS (the lead who pressed, or with an admin
+      // pressing the first lead who stands): the email is theirs to sign.
+      // Left out here, before anything is counted, so no count, test, press
+      // or report includes them (see the note at the top).
       if (uid === naming.lead?.uid) continue;
       facilitatorSlots.push({ group, uid, markerId: facilitatingMarkerId(runId, group.id, uid) });
     }
