@@ -57,7 +57,6 @@
 .row {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
   padding: var(--space-3) 0;
   border-bottom: 1px solid var(--color-border);
 }
@@ -85,11 +84,15 @@
 .rowSaid > p {
   margin: 0;
 }
+/* A live region, always drawn: spaced by a margin only when it says something, so an empty one takes no room. */
 .rowSaid {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
   max-width: 40rem;
+}
+.rowSaid:not(:empty) {
+  margin-top: var(--space-2);
 }
 .rowRefused {
   padding-left: var(--space-3);

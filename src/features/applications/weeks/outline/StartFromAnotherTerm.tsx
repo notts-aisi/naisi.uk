@@ -40,6 +40,9 @@ import own from "./startFrom.module.css";
  * Glossary where both have words; marking a week Replace reads again, and the
  * question of what replacing it would take out is under its row before the
  * press can be made. The press is the yes, and carries each question's mark.
+ * Keep mine and Replace are never shut while a read is out (a press then
+ * changes nothing), so focus stays on the one pressed, and each row's line is
+ * a polite live region, so its question is announced when it appears.
  * Afterwards lines say what happened, under the head's buttons, and the tab
  * is read again. Nobody is emailed. What it decides (the choice, the press,
  * the lines) is `src/lib/courses/weeksTab/startFromDialog.ts`.
@@ -151,7 +154,9 @@ export default function StartFromAnotherTerm({ runId }: { runId: string }) {
   };
 
   // A week marked or kept: read again, so the row says what replacing it would do before the press can be made.
+  // While a read is out the choices stay as they are: the control is never shut, so focus stays on the one pressed.
   const markWeek = (weekNumber: number, to: Choice) => {
+    if (reading) return;
     const next = to === "replace" ? [...new Set([...marked, weekNumber])] : marked.filter((n) => n !== weekNumber);
     setMarked(next);
     void readFor(read?.source ?? null, next);
@@ -257,22 +262,23 @@ export default function StartFromAnotherTerm({ runId }: { runId: string }) {
                               value={isMarked ? "replace" : "keep"}
                               options={CHOICES}
                               onChange={(to) => markWeek(week.weekNumber, to)}
-                              disabled={reading || busy}
+                              disabled={busy}
                               touch
                             />
                           </div>
-                          {isMarked && week.replace && (
-                            <div className={own.rowSaid}>
-                              {week.replace.ok ? (
+                          {/* Always drawn, empty until there is something to say, so what appears in it is announced. */}
+                          <div className={own.rowSaid} role="status" aria-live="polite">
+                            {isMarked &&
+                              week.replace &&
+                              (week.replace.ok ? (
                                 <>
                                   {week.replace.question && <p>{week.replace.question}</p>}
                                   {week.open && <p>{R.openNow(week.weekNumber)}</p>}
                                 </>
                               ) : (
                                 <p className={own.rowRefused}>{R.cantReplace(week.weekNumber, week.replace.why)}</p>
-                              )}
-                            </div>
-                          )}
+                              ))}
+                          </div>
                         </li>
                       );
                     })}
@@ -295,15 +301,13 @@ export default function StartFromAnotherTerm({ runId }: { runId: string }) {
                               value={isMarked ? "replace" : "keep"}
                               options={CHOICES}
                               onChange={(to) => markPage(row.page, to)}
-                              disabled={reading || busy}
+                              disabled={busy}
                               touch
                             />
                           </div>
-                          {isMarked && (
-                            <div className={own.rowSaid}>
-                              <p>{R.pageForGood(row.page)}</p>
-                            </div>
-                          )}
+                          <div className={own.rowSaid} role="status" aria-live="polite">
+                            {isMarked && <p>{R.pageForGood(row.page)}</p>}
+                          </div>
                         </li>
                       );
                     })}

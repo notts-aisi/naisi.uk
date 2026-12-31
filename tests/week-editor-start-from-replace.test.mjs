@@ -42,19 +42,27 @@
  *     first, a combined form's run for everybody.
  *  7. THE GUARD: the question here and the editor's Save's are one: the same
  *     functions, and over the week fixtures the same rows.
+ *  8. THE DIALOG, DRAWN WITH NO BROWSER: Keep mine and Replace are never shut
+ *     while a read is out, so focus stays on the one pressed, and a press
+ *     then asks nothing; each row's line is a polite live region, drawn
+ *     before the question arrives in it; the head and a ready week's row.
  */
-import { beforeEach, describe, mock, test } from "node:test";
+import { after, before, beforeEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createElement } from "react";
 import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
+import { walkSource } from "./lib/functionScan.mjs";
 import { glossaryDoc, startHereDoc } from "./lib/guideFixture.mjs";
+import { makeHandRenderer, stubSource } from "./lib/handRenderer.mjs";
 import { groupDoc, runDoc } from "./lib/handoverWorld.mjs";
 import { account } from "./lib/hubAttendanceWorld.mjs";
 import { weekDoc } from "./lib/memberPagesWorld.mjs";
 import { TERM, termDoc } from "./lib/perCourseTermWorld.mjs";
 import { sectionedWeekBlocks, syntheticWeekBlocks, syntheticWeekDoc } from "./lib/weekBlocksFixture.mjs";
+import { createLoader } from "./lib/tsLoader.mjs";
 import { COURSE, NOW, RUN, makeWeeksTabWorld, weeksTabSeed } from "./lib/weeksTabWorld.mjs";
 
 mock.timers.enable({ apis: ["Date"], now: NOW });
@@ -854,4 +862,123 @@ describe("7. the guard: the question here and the editor's Save's are one", () =
       assert.equal(preview.total, saved.body.total);
     });
   }
+});
+
+// ---------------------------------------------------------------------------
+
+const HAND = "__weekEditorStartFromReplaceHand";
+const CLASS_NAMES = "export default new Proxy({}, { get: (_, name) => String(name) });";
+const sheets = new Set();
+for (const file of walkSource(join(ROOT, "src"))) for (const [, specifier] of readFileSync(file, "utf8").matchAll(/from\s+"([^"]+\.module\.css)"/g)) sheets.add(specifier);
+const browser = { h: createElement, refreshed: 0 };
+globalThis.__weekEditorStartFromReplaceBrowser = browser;
+const hand = createLoader({
+  stubs: new Map([
+    ["react", stubSource(HAND)],
+    ["next/navigation", "export function useRouter() { const b = globalThis.__weekEditorStartFromReplaceBrowser; return { push() {}, replace() {}, refresh() { b.refreshed += 1; }, back() {} }; }"],
+    // The dialog's frame: its words drawn whenever it is open, with the dismiss it hands them.
+    [
+      "@/components/ui/Modal",
+      "export default function Modal(p) { const h = globalThis.__weekEditorStartFromReplaceBrowser.h; if (!p.open) return null;\n" +
+        "  return h('div', { role: 'dialog', 'aria-label': p.ariaLabel }, typeof p.children === 'function' ? p.children(p.onClose) : p.children); }",
+    ],
+    ...[...sheets].map((specifier) => [specifier, CLASS_NAMES]),
+  ]),
+});
+const Dialog = (await hand.loadTs(join("features", "applications", "weeks", "outline", "StartFromAnotherTerm.tsx"))).default;
+
+describe("8. the dialog, drawn with no browser: the keyboard, the question announced, the head", () => {
+  const kept = {};
+  let requests;
+  /** While set, each answer waits until `release` is called: a read that is out. */
+  let holding = false;
+  let release = null;
+  before(() => {
+    kept.fetch = Object.getOwnPropertyDescriptor(globalThis, "fetch");
+    globalThis.fetch = async (url, init = {}) => {
+      const method = init.method ?? "GET";
+      requests.push(`${method} ${String(url)}`);
+      const handler = String(url) === `/api/courses/runs/${encodeURIComponent(SPRING)}/start-from` ? R.startFrom[method] : null;
+      if (!handler) throw new Error(`the dialog asked for ${method} ${String(url)}`);
+      const answer = await call("tess", handler, { runId: SPRING }, { body: init.body ? JSON.parse(init.body) : undefined, course: true });
+      if (holding) await new Promise((resolve) => (release = resolve));
+      return { status: answer.status, ok: answer.status >= 200 && answer.status < 300, json: async () => answer.body };
+    };
+  });
+  after(() => {
+    if (kept.fetch) Object.defineProperty(globalThis, "fetch", kept.fetch);
+    else delete globalThis.fetch;
+  });
+  beforeEach(() => {
+    requests = [];
+    holding = false;
+    release = null;
+  });
+
+  const textOf = (node) => (typeof node === "string" ? node : (node.children ?? []).map(textOf).join(" "));
+  const under = (node) => (typeof node === "string" ? [] : [node, ...(node.children ?? []).flatMap(under)]);
+  /** The dialog open, as the intake's lead opens it, with its first read back. */
+  async function opened() {
+    const renderer = makeHandRenderer(HAND);
+    await renderer.mount(createElement(Dialog, { runId: SPRING }));
+    const head = renderer.elements().find((el) => el.type === "button" && textOf(el).trim() === START_FROM_WORDS.title);
+    assert.ok(head, "the head's button is drawn");
+    head.props.onClick();
+    await renderer.settle();
+    return renderer;
+  }
+  /** Week 1's row: its list item, the Keep mine and Replace radios in it, and its line. */
+  function rowOne(renderer) {
+    const item = renderer.elements().find((el) => el.type === "li" && under(el).some((inner) => inner.props?.role === "radiogroup" && inner.props["aria-label"] === REPLACE_WORDS.row(1, OWN_TITLE)));
+    assert.ok(item, "week 1 has a row");
+    const radios = under(item).filter((el) => el.type === "input" && el.props.type === "radio");
+    const [keep, replace] = radios.map((input) => ({ input, label: textOf(under(item).find((el) => el.type === "label" && el.children.includes(input))) }));
+    assert.deepEqual([keep.label.trim(), replace.label.trim()], [REPLACE_WORDS.keepMine, REPLACE_WORDS.replace]);
+    const said = under(item).filter((el) => el.props?.role === "status");
+    assert.equal(said.length, 1, "one line under the row");
+    return { keep: keep.input, replace: replace.input, said: said[0] };
+  }
+
+  test("Replace pressed: the control stays pressable while the read is out, so focus stays on it, and a press then asks nothing; the question arrives in a polite live region drawn before it", async () => {
+    seedWork();
+    const renderer = await opened();
+    const before = rowOne(renderer);
+    assert.equal(before.said.props["aria-live"], "polite");
+    assert.deepEqual(before.said.children, [], "drawn, and empty, before anything is marked");
+    const asked = requests.length;
+    holding = true;
+    before.replace.props.onChange();
+    await renderer.settle();
+    // The read is out.
+    assert.equal(requests.length, asked + 1, "marking Replace reads again");
+    const out = rowOne(renderer);
+    assert.equal(out.replace.props.checked, true, "Replace is chosen");
+    for (const input of [out.keep, out.replace]) assert.ok(!input.props.disabled, "never shut while the read is out");
+    assert.deepEqual(out.said.children, [], "nothing said until the read is back");
+    out.keep.props.onChange();
+    await renderer.settle();
+    assert.equal(requests.length, asked + 1, "a press while the read is out asks nothing");
+    assert.equal(rowOne(renderer).replace.props.checked, true, "and changes nothing");
+    // The read comes back: the question is in the row's live region, and the control is as it was.
+    holding = false;
+    release();
+    await renderer.settle();
+    const back = rowOne(renderer);
+    assert.equal(back.said.props["aria-live"], "polite");
+    const question = textOf(back.said).replace(/\s+/g, " ").trim();
+    assert.match(question, /^Replacing it takes out 2 things people have answered: /);
+    assert.equal(back.replace.props.checked, true);
+    for (const input of [back.keep, back.replace]) assert.ok(!input.props.disabled);
+  });
+
+  test("a ready week marked Replace says before the press that participants read the new version at once, and the head says only the weeks it fills arrive as drafts", async () => {
+    world.db.poke(spring("w01"), { published: true, ready: true });
+    const renderer = await opened();
+    const head = renderer.elements().find((el) => el.type === "p" && textOf(el).startsWith("Fills the empty weeks of "));
+    assert.ok(head, "the head's line is drawn");
+    assert.ok(textOf(head).endsWith(". Each week it fills arrives as a draft, to change as you like."), textOf(head));
+    rowOne(renderer).replace.props.onChange();
+    await renderer.settle();
+    assert.equal(textOf(rowOne(renderer).said).trim(), REPLACE_WORDS.openNow(1));
+  });
 });
