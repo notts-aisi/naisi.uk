@@ -13,6 +13,7 @@ import { SECOND_PLACE_ADMIN_ONLY, clearEndedPlace, readEndedPlace } from "@/lib/
 import { getAdminDb } from "@/lib/firebase/admin";
 import { getCurrentUser } from "@/lib/firebase/session";
 import { firstWeekFor } from "@/lib/courses/joinedWeekOnIntake";
+import { weekWhenMovedIn } from "@/lib/courses/toldWeek";
 import { doesTrackLeadWork, movesForGoodMidTerm, readsTimeAnswers, runStaffingOf } from "@/lib/courses/runStaffing";
 import {
   courseApplicationId,
@@ -238,7 +239,14 @@ import { writeFirstPlacement } from "@/lib/courses/firstPlacement";
  *    `src/lib/courses/joinedWeekOnIntake.ts`), so somebody placed on the
  *    evening of their group's session, after it met, is never counted absent
  *    for it. On every other run it is the week the group's calendar is in,
- *    as always; the intake is asked only when the two differ.
+ *    as always; the intake is asked only when the two differ. And on a run
+ *    an intake names, a TOLD place this board's own move puts in a group (its
+ *    own group not met, or it was in no group) starts there from the first
+ *    week whose session had not started at the press, when that is later
+ *    than its week (`weekWhenMovedIn` in `src/lib/courses/toldWeek.ts`, read
+ *    in the transaction before any write), unless a register already marks
+ *    them as having come or been excused, or an admin set their week. On
+ *    every other run its week stays as it was.
  *  · A HOLD ENDS WHEN THE PERSON IS PLACED. Somebody their intake held back
  *    from placing (`intakeSettings.heldBack`, the intake whose form wrote
  *    their row) who is placed into a group here comes off that list in the
@@ -690,6 +698,21 @@ export async function POST(req: Request, ctx: Ctx) {
           const open = await openAskBeforeStaffMove(tx, db, uid, runId, seat);
           if (open) openAskByUid.set(uid, open);
         }
+        // Seventh read phase, still before any write: on a run an intake names, a told seat the board's own move
+        // places in a group (its own group not met, or it is in no group) starts at the first week whose session
+        // there had not started now, when that is later (`weekWhenMovedIn`, see the note at the top). A move made
+        // mid-term is the writer's, from a week, and asks nothing here.
+        const movedInWeekByUid = new Map<string, number>();
+        for (const { uid, groupId } of chunk) {
+          const seatSnap = enrolmentByUid.get(uid);
+          const targetSnap = groupId ? groupById.get(groupId) : undefined;
+          if (!servedRowByUid.has(uid) || !seatSnap?.exists || !targetSnap?.exists || midTermByUid.get(uid) === true) continue;
+          const target = normalizeCourseGroup(targetSnap.id, targetSnap.data() ?? {});
+          if (target.archived) continue;
+          const seat = normalizeCourseEnrolment(seatSnap.id, seatSnap.data() ?? {});
+          const week = await weekWhenMovedIn({ readAll: (refs) => tx.getAll(...refs), readQuery: (query) => tx.get(query) }, db, run, seat, target, now, namedByIntake);
+          if (week !== null) movedInWeekByUid.set(uid, week);
+        }
         const holdsEnding = new Map<string, string[]>();
         const endHold = (uid: string) => {
           const id = settingsIdOf(uid);
@@ -924,6 +947,9 @@ export async function POST(req: Request, ctx: Ctx) {
               if (enrolment.toldGroupId === null && enrolment.groupId !== null) {
                 patch.toldGroupId = enrolment.groupId;
               }
+              // From the first week whose session in the new group had not started, when that is later (read above).
+              const movedInWeek = movedInWeekByUid.get(uid);
+              if (movedInWeek !== undefined) patch.joinedWeekNumber = movedInWeek;
             } else {
               // Nobody has told them, so there is no stamp to keep, and the
               // next Publish tells them their group. An answer about a group

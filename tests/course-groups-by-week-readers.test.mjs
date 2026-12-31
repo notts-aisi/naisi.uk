@@ -368,6 +368,10 @@ const READERS = {
     kinds: ["now"],
     why: "taking somebody off the run reads the visits on their place, each a week's session of its host, and tells the host's facilitators of one still to come; it asks nobody's group for a week, and every visit goes with the removal",
   },
+  "lib/courses/toldWeek.ts": {
+    kinds: ["own", "now"],
+    why: "a seat's first week when it is first told its group, or when the board's own move places a told seat in a group: it reads the registers of the group the seat is in now (or is being placed in) for a mark that says they came or were excused; whether the place belongs to other groups in other weeks (hasGroupsByWeek) only leaves a seat with a record to the writer of that record, whose weeks are never raised here",
+  },
   "lib/courses/staffMove/board.ts": {
     kinds: ["own", "now"],
     why: "whether a move on the board is made mid-term goes by whether a session of the groups the place BELONGS to has started (sessionsByWeekGroup of belonging(place)), never a visit's host; the week and the weeks that stay are the move page's own (`moveWeekFor`, `stayNamesFor`); the group they leave is the group they are in now",
@@ -855,6 +859,7 @@ const HELPER_READERS = {
   "app/api/courses/runs/[runId]/enrol/route.ts": { kind: "writes", why: "placing somebody on an open run keeps the visits that still stand (visitsAfterGroupChange) in the write that places them" },
   "lib/courses/moveFromWeek.ts": { kind: "writes", why: "the one writer of a move from a week: the record it leaves (recordAfterMove) and the visits that still stand (visitsAfterGroupChange)" },
   "lib/courses/staffMove/plan.ts": { kind: "writes", why: "the plan of a staff move: the week it is from and the weeks that stay (sessionsWithGroup, sessionsByWeekGroup of belonging(place), groupForWeek)" },
+  "lib/courses/toldWeek.ts": { kind: "elsewhere", why: "whether a told seat the board's own move places has a record of groups by week (hasGroupsByWeek): one that has is moved from a week by the record's writer and its first week is not raised here" },
   "lib/courses/staffMove/board.ts": { kind: "writes", why: "whether a move on the board is made mid-term, and the record it leaves (hasGroupsByWeek, sessionsByWeekGroup of belonging(place))" },
   "lib/courses/visit/plan.ts": { kind: "writes", why: "the plan of a visit to be written or called off: the weeks offered, the host, the next session back (sessionsWithGroup, belonging, ownGroupForWeek, visitInWeek); places left already ask the rule" },
   "lib/courses/visit/save.ts": { kind: "writes", why: "the one writer of a one-week visit: the two registers of the week as written (groupForWeek, ownGroupForWeek)" },

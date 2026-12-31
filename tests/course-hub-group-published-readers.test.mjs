@@ -1189,9 +1189,11 @@ const READERS = {
   "lib/courses/toldWeek.ts": {
     kind: "writer",
     proof: ['db.collection("courseEnrolments").doc(courseEnrolmentId(run.id, uid))'],
+    told: 1,
     why:
       "the seat Send groups is about to stamp told, read at its id to work out the week it starts at, which the stamp's own " +
-      "write stores; it shows nobody anything and sends nothing",
+      "write stores; and a seat the board's own move places in a group, whose week is raised only when it is told (an " +
+      "untold one is raised at its first telling instead); it shows nobody anything and sends nothing",
   },
 };
 
