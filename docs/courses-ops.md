@@ -5287,13 +5287,15 @@ people who decide it: the line now and whether it still says what was asked,
 the reason, who finished the register and when, what approving does (the
 line, the figures, nobody emailed), who has it and its history.
 
-Messages to the team are an admin's alone: their own section of the
-Requests page ("Something’s wrong, something else", `teamMessageRows`), their
-own page (`loadTeamMessagePage`, `TeamMessagePage`), their own count in
-Home's line ("Somebody has sent the team a message."), and a reply as their
-`replied` state, counted as done this week. A programme's lead the tree
-admits is sent no row and drawn the calm "That request isn't here" on the
-page. See "Ask the team" below.
+Messages to the team are an admin's: their own section of the Requests
+page ("Something’s wrong, something else", `teamMessageRows`), their own page
+(`loadTeamMessagePage`, `TeamMessagePage`), their own count in Home's line
+("Somebody has sent the team a message."), and a reply as their `replied`
+state, counted as done this week. A programme's lead the tree admits is sent
+no row and drawn the calm "That request isn't here" on the page, for every
+message but one kind: a message sent from an "asked again" card about a
+course they stand as lead of, whose row, page, Take it and reply they have
+as admins do, counted in their own Home line. See "Ask the team" below.
 
 ### Ask the team
 
@@ -5323,8 +5325,32 @@ public footer already gives the society's address.
   transaction (`askedByUid`, `askedOn`: two equalities, no declared index).
 - **Staff** (`POST /api/courses/requests/[requestId]/team/take` and
   `/team/reply`): admins only, never their own message, one 403 for anybody
-  else before anything is read. A reply is one paragraph, no link, up to 600
-  characters, stored on the message and emailed (docs/notifications.md).
+  below the bar a lead stands behind before anything is read, and the same
+  403 for anybody else not admitted (below). A reply is one paragraph, no
+  link, up to 600 characters, stored on the message and emailed
+  (docs/notifications.md).
+- **From an "asked again" card** (`src/lib/courses/teamAsk/course.ts`): the
+  card's "Ask the team" opens `/ask-the-team?course=<run id>`. The page and
+  the send route decide the course again from the sender's own records: an
+  intake's course (a combined form's asks for nothing again), not being
+  destroyed, on which they hold a live, told learner's place or facilitate a
+  live group, and on which they have been asked for a piece again. Then the
+  form says "Goes to NAISI’s admins and {lead}, who leads {course}." ("Goes
+  to NAISI’s admins." with no lead standing), and the message keeps the
+  course in a field of its own, `aboutRunId`, never `runId`, so no reader
+  keyed by a run finds it (the run's lists, counts and destroy). Any other
+  course is no course: stored, told and answered exactly as a message from
+  anywhere else. An access ask never carries one, whatever its body says.
+  That course's standing lead (`programmeLedBy`, asked of the message's own
+  course at every press) lists it on the Requests page (one equality on
+  `aboutRunId` for each run they lead), reads its page (with the person's
+  place on that course alone), takes it and replies; nobody else does, and
+  the lead of another course, a facilitator, a reviewer and a member are
+  refused as for any message. Who is emailed is unchanged: the admins who
+  switched it on, never the lead. It goes with the account; a lead's reply
+  stays when the lead's account goes, as an admin's does. The course's
+  leads are named to the person through `src/lib/courses/askAgain/lead.ts`,
+  whose one line reads them.
 - **The member's list** (`ownTeamMessages`, `askedByUid` and `kind`, two
   equalities, newest first in code): their own messages, "Waiting" or "Replied" with the reply in quotes.
   Requests about sessions and groups stay on the programme page, and the list

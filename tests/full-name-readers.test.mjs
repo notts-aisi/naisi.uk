@@ -565,7 +565,7 @@ const READERS = new Map([
   ["src/lib/courses/teamAsk/page.ts", {
     who: "rule",
     proof: ['names.set(snap.id, nameForViewer(viewer, accountNamesOf(data), "NAISI member"));'],
-    why: "a message to the team, for admins alone (both loaders answer anybody else nothing): the sender, who has it and who replied, named for the reader",
+    why: "a message to the team, for admins, and a message an asked-again card sent for that course's standing lead too (both loaders answer anybody else nothing): the sender, who has it and who replied, named for the reader",
   }],
   ["src/lib/courses/moveRequest/page.ts", {
     who: "rule",

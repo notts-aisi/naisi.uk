@@ -8135,6 +8135,16 @@ const PER_COURSE_READERS = new Map([
         "term and still names the invitation's run, else closed; hands on only the answer it recorded, never the term",
     },
   ],
+  [
+    "src/lib/courses/teamAsk/course.ts",
+    {
+      doors: [],
+      why:
+        "the course a message to the team sent from an asked-again card is about: runNamedByIntake decides it is an intake's course " +
+        "(a combined form's asks for nothing again, so has no card), programmeLedBy admits that course's standing lead to that one " +
+        "message, and the leads' first names come through askAgain/lead.ts for the form; it hands on a yes or no and the run, never the term",
+    },
+  ],
 ]);
 
 /**

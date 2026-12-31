@@ -499,7 +499,7 @@ const ASKS_LESS = new Map([
   ],
   [
     "src/app/(app)/ask-the-team/page.tsx",
-    { below: [APPROVED], kind: "own", why: "Reads only the caller's own messages to the team and their own places this term, both read by their uid." },
+    { below: [APPROVED], kind: "own", why: "Reads only the caller's own messages to the team and their own places this term, both read by their uid, and with ?course= the caller's own place, groups' facilitators and asks on that course, to decide whether the card that linked there is theirs." },
   ],
   [
     "src/app/(app)/dashboard/page.tsx",

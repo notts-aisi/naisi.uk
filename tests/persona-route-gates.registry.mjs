@@ -3207,24 +3207,30 @@ export const ROUTES = {
         "Sending the team a message from Ask the team: view-as is refused first, then the session, then anybody " +
         "without an approved account, then the body (a topic the form offers and the message) is checked before " +
         "anything is read, so every approved persona meets the same 400 on an empty one. Only the caller's own " +
-        "messages today are read once a whole body arrives. Its answer is { ok, request }.",
+        "messages today are read once a whole body arrives, and, when the body names a course (an asked-again " +
+        "card's link carries one), the caller's own records on that course, which keep it only for somebody the card " +
+        "is for; any other course is no course and is answered the same. Its answer is { ok, request }.",
     },
   },
   "/api/courses/requests/[requestId]/team/take": {
     POST: {
-      expect: adminOnly(404),
+      expect: adminOnly(404, { lead: 403 }),
       why:
-        "Taking a message to the team: view-as first, then anybody but an admin is one 403 before anything is " +
-        "read, and an admin is told a missing message is missing. Its answer is { ok, handlingUid }.",
+        "Taking a message to the team: view-as first, then anybody below the bar a lead stands behind is one 403 " +
+        "before anything is read, and an admin is told a missing message is missing. A programme's lead is admitted " +
+        "only to a message an asked-again card sent about a course they stand as lead of, and is the same 403 for " +
+        "anything else: the battery's id names no message, so the lead's cell is 403, as before. Its answer is { ok, handlingUid }.",
     },
   },
   "/api/courses/requests/[requestId]/team/reply": {
     POST: {
-      expect: adminOnly(404),
+      expect: adminOnly(404, { lead: 403 }),
       why:
         "Replying to a message to the team, which closes it and emails the person: view-as first, then anybody " +
-        "but an admin is one 403 before anything is read, and an admin is told a missing message is missing, " +
-        "before the reply is checked. Its answer is { ok, status, emailed }.",
+        "below the bar a lead stands behind is one 403 before anything is read, and an admin is told a missing " +
+        "message is missing, before the reply is checked. A programme's lead is admitted only to a message an " +
+        "asked-again card sent about a course they stand as lead of, and is the same 403 for anything else: the " +
+        "battery's id names no message, so the lead's cell is 403, as before. Its answer is { ok, status, emailed }.",
     },
   },
   "/api/courses/requests/[requestId]/team/open": {
@@ -6267,7 +6273,8 @@ export const PAGES = {
     why:
       "The Requests page, in the admissions tree because its gate admits a programme's lead: requireAdmissionsPage admits " +
       "round authors (admin or approveCourse) and named reviewers and leads, and sends everybody else to the dashboard. " +
-      "What it lists is the loader's (loadRequestsPage): an admin every programme's requests, a lead the runs they lead, " +
+      "What it lists is the loader's (loadRequestsPage): an admin every programme's requests, a lead the runs they lead " +
+      "(and the messages to the team an asked-again card sent about those courses, by their own field, never by run), " +
       "and an approveCourse holder who leads nothing a calm 'no requests for you here', each with a 200. A facilitator and " +
       "a member are sent to the dashboard by the tree: they ask on the register, and never read this list. " +
       "`?run=<runId>` (each programme's Overview links so) narrows the rows the reader is shown anyway to that run's and " +
@@ -6283,7 +6290,8 @@ export const PAGES = {
       "register gate; and for a request to be excused loadExcusedRequestPage, a request to go to another session " +
       "loadVisitRequestPage, a message to the team loadTeamMessagePage and an access-needs ask loadAccessNeedsPage, whose " +
       "first render never holds what was written, each an admin's alone, so a lead is drawn the " +
-      "same not-here; a request to change group loadMoveRequestPage, for whoever decides it, an admin or on a run an " +
+      "same not-here, but for a message an asked-again card sent about a course they stand as lead of, which that lead " +
+      "reads too; a request to change group loadMoveRequestPage, for whoever decides it, an admin or on a run an " +
       "intake names its lead). The address names no request the world writes, so everybody the tree admits is drawn the same " +
       "calm 'that request isn't here' with a 200, never told whether one exists; everybody else is sent to the dashboard.",
   },
@@ -7425,7 +7433,9 @@ export const PAGES = {
     why:
       "The authed shell: a stranger is sent to sign in, a pending account to the waiting page and a rejected one " +
       "home by the layout. Every approved account is drawn the form and its own messages, read by the session's " +
-      "uid alone, with the way to another session for somebody holding a told place this term.",
+      "uid alone, with the way to another session for somebody holding a told place this term. With ?course= (an " +
+      "asked-again card's link) it also reads the caller's own records on that course, and says the message goes to " +
+      "the admins and that course's lead only for somebody the card is for; the battery sends no course.",
   },
   "/(app)/anonymous-feedback": {
     expect: everyone(200, { anonymous: "login", pending: "pendingApproval", rejected: "home" }),

@@ -1219,6 +1219,14 @@ const READERS = {
       "admin as \"Visiting from\" it; the group the row is under is the report's, and it is shown to an admin alone, so " +
       "nobody is named to a facilitator or shown a placement as a member",
   },
+  "lib/courses/teamAsk/course.ts": {
+    kind: "told",
+    asks: 1,
+    why:
+      "a message to the team sent from an asked-again card keeps its course, so that course's lead reads it, only for a sender " +
+      "whose own seat on it is live and told (or who facilitates a live group of it), whoever sends: an untold seat names no " +
+      "course, and the message goes to the admins alone, as from anywhere else. It shows nobody a placement",
+  },
 };
 
 /**
