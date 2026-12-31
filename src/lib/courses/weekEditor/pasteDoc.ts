@@ -66,8 +66,16 @@ export type PasteFound = {
   crossingOut: boolean;
 };
 
-/** One piece of a paste: a heading (none for the words before the first) and the words under it. */
-export type PastedPiece = { heading: string | null; prose: Prose };
+/**
+ * One piece of a paste: a heading (none for the words before the first) and
+ * the words under it. `level` is the heading's place in the document's own
+ * outline (1 to 6 for a heading of that level, 0 for Word's Title; null with
+ * no heading, and null for Word's Subtitle, a paragraph style that is no
+ * heading of the outline): a paste into a field reads none of it, and
+ * bringing a whole document in writes each heading at its depth and a
+ * Subtitle's words as words.
+ */
+export type PastedPiece = { heading: string | null; prose: Prose; level: number | null };
 
 /**
  * A paste, read. `refusal`: reading stopped at something no field can hold
@@ -482,7 +490,7 @@ function sameMarksAs(a: EditorNode, marks: readonly EditorMark[]): boolean {
 /** The walk over one paste. */
 class Walk {
   readonly found = newFound();
-  readonly pieces: { heading: string | null; blocks: EditorNode[] }[];
+  readonly pieces: { heading: string | null; level: number | null; blocks: EditorNode[] }[];
   readonly top: Container;
   /** Characters of words (not spaces) read: under the heading being read, and in all. */
   private pieceChars = 0;
@@ -490,7 +498,7 @@ class Walk {
 
   constructor() {
     this.top = newContainer(true);
-    this.pieces = [{ heading: null, blocks: this.top.blocks }];
+    this.pieces = [{ heading: null, level: null, blocks: this.top.blocks }];
   }
 
   /**
@@ -865,7 +873,7 @@ class Walk {
       c.blocks.push({ type: "paragraph", content: [{ type: "text", text, marks: [{ type: "bold" }] }] });
       return;
     }
-    const piece = { heading: text, blocks: [] as EditorNode[] };
+    const piece = { heading: text, level: levelOf(element), blocks: [] as EditorNode[] };
     this.pieces.push(piece);
     this.pieceChars = 0;
     c.blocks = piece.blocks;
@@ -895,6 +903,13 @@ class Walk {
   }
 }
 
+/** A heading's level in the document's outline: its tag's number, Word's Title above every heading; null for its Subtitle, which is in no outline. */
+function levelOf(element: HtmlElement): number | null {
+  const tagged = /^h([1-6])$/.exec(element.tag);
+  if (tagged) return Number(tagged[1]);
+  return /\bMsoTitle\b/.test(element.attrs.class ?? "") ? 0 : null;
+}
+
 const START: Context = {
   bold: false,
   italic: false,
@@ -922,7 +937,7 @@ export function readPastedHtml(html: string): PasteRead {
     throw error;
   }
   walk.flush(walk.top);
-  const pieces = walk.pieces.map((piece) => ({ heading: piece.heading, prose: proseFromEditor({ type: "doc", content: piece.blocks }) }));
+  const pieces = walk.pieces.map((piece) => ({ heading: piece.heading, prose: proseFromEditor({ type: "doc", content: piece.blocks }), level: piece.level }));
   return { source, pieces, found: walk.found, refusal: null, stopped: false };
 }
 

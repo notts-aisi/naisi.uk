@@ -14,6 +14,8 @@ beside this one, `docs/week-editor-<part>.md`.
 - The editor's pages that are not a week (a course's Start here, and the
   frame they share), which draw their own frame as well:
   [week-editor-course-pages.md](week-editor-course-pages.md).
+- Bringing a whole week in from a document:
+  [week-editor-bringing-in.md](week-editor-bringing-in.md).
 
 The Save it calls, and every rule a Save is held to, are in
 [course-weeks.md](course-weeks.md).

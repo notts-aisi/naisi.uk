@@ -35,11 +35,13 @@
  *     page's converter's own (`startHereToEditor`, imported from it and never
  *     declared beside it), and what they take out (`getJSON()`) goes to its
  *     `startHereOut`, nowhere else.
- *  2b. A PASTE IS TAKEN IN ONE PLACE, AND ITS HTML READ IN ONE PLACE. Of
+ *  2b. A PASTE IS TAKEN IN TWO PLACES, AND ITS HTML READ IN ONE PLACE. Of
  *     the week editor's modules, only the paste's extension (`pastePlugin.ts`)
- *     names a way to take a clipboard (`clipboardData`, `handlePaste`,
+ *     and the box that brings a document in (`BringIn.tsx`, `CLIPBOARD_TAKERS`)
+ *     name a way to take a clipboard (`clipboardData`, `handlePaste`,
  *     `transformPasted…`, a clipboard parser, `onPaste`, a "paste" listener):
- *     it hands the HTML to the field as data. Only the paste module
+ *     the first hands the HTML to the field as data, the second sends it to
+ *     the bring-in route as a string. Only the paste module
  *     (`pasteDoc.ts`) imports the HTML parser, and it reads what it parsed
  *     back through the converter (`proseFromEditor`), so what a paste makes
  *     is a week's words.
@@ -159,8 +161,17 @@ const MARKUP_NAMES = [
   "createNodeFromContent",
 ];
 
-/** The one module of the week editor's that takes a clipboard: it hands a paste's HTML to the field, as data to read. */
-const CLIPBOARD_TAKER = "src/features/courses/weekEditor/pastePlugin.ts";
+/**
+ * The modules of the week editor's that take a clipboard, each with why: the
+ * field's paste hands a paste's HTML to the field, as data to read; bringing
+ * a document in hands it to the bring-in route, which reads it with the same
+ * reader, so neither reads HTML itself.
+ */
+const CLIPBOARD_TAKERS = new Map([
+  ["src/features/courses/weekEditor/BringIn.tsx", "the one box that asks for a whole week: its HTML and plain words sent as strings to the bring-in route, which reads them through pasteDoc.ts"],
+  ["src/features/courses/weekEditor/pastePlugin.ts", "a paste into a week's words: its HTML handed to the field as a string, which reads it through pasteDoc.ts"],
+]);
+const CLIPBOARD_TAKER = [...CLIPBOARD_TAKERS.keys()].join(" or ");
 
 /** Names that take a clipboard, each a pattern. */
 const CLIPBOARD_NAMES = ["clipboardData", "handlePaste", "transformPasted\\w*", "clipboardParser", "clipboardTextParser", "onPaste"];
@@ -250,7 +261,7 @@ function problemsOf(files, { week = WEEK_EDITOR, html = HTML_EDITORS, page = COU
       const found = new RegExp(`\\b${name}\\b`).exec(code);
       if (found) problems.push(`${path} names ${found[0]}: a week's words are never markup`);
     }
-    if (path !== CLIPBOARD_TAKER) {
+    if (!CLIPBOARD_TAKERS.has(path)) {
       for (const name of CLIPBOARD_NAMES) {
         const found = new RegExp(`\\b${name}\\b`).exec(code);
         if (found) problems.push(`${path} names ${found[0]}: only ${CLIPBOARD_TAKER} takes a clipboard`);

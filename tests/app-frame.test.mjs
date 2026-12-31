@@ -1180,6 +1180,8 @@ const NOT_UNDER_THE_BAR = {
   "features/courses/perCourse/perCourse.module.css .barSlot": OUTSIDE,
   // The week editor's See it as, over the whole editor (a page with a frame of its own, and no bottom bar).
   "features/courses/seeItAs/seeTyped.module.css .view": WHOLE_SCREEN,
+  // The week editor's Bring in a document, over the whole editor in the same way.
+  "features/courses/weekEditor/bringIn.module.css .view": WHOLE_SCREEN,
 };
 
 /** Comments blanked, so a rule in a comment is not a rule. */

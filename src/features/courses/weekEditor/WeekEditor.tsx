@@ -292,10 +292,16 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
     owner: shownOwner(state.facts, data.owners),
     owners: data.owners,
     setFacts: (facts) => dispatch({ type: "facts", facts }),
+    selected: state.selected,
     select: pick,
     setStored: (week) => dispatch({ type: "storedElsewhere", week }),
     reopen,
     leave,
+    replaceBlocks: (next, select, title) => {
+      if (readOnly) return;
+      dispatch({ type: "replaceBlocks", blocks: next, select });
+      if (title !== undefined) dispatch({ type: "setTitle", title });
+    },
   };
   const cards = cardsOf(blocks);
   const held = lock.heldBy;
