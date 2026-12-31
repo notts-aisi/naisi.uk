@@ -35,11 +35,21 @@ export const WHEN_THEYRE_FREE = "When they’re free";
 /** The groups of the run they can make, said together ("Groups A and C"). */
 export const canMakeGroups = (groups: string) => `Can make ${groups}`;
 export const THEIR_ANSWERS = "Their answers";
+/** Over the panel a decider chooses on. */
 export const YOUR_DECISION = "Your decision";
+/** Over a decision already made, or one nobody can make, which every reader reads. */
+export const DECISION = "Decision";
 export const YES = "Yes";
 export const NO = "No";
 /** What the course's own decide page says of an About you with nothing in it. */
 export const NOTHING_SAID = "Nothing said.";
+
+/**
+ * Who a sentence names when their account holds no name: "This person" at a sentence's start, "this person" inside
+ * one, so it reads rightly wherever it lands.
+ */
+export const THIS_PERSON_START = "This person";
+export const THIS_PERSON = "this person";
 
 /** Who decided, when their account has been deleted since. */
 export const DECIDER_GONE = "an account since deleted";
@@ -198,4 +208,3 @@ export const NOTE_TOO_LONG = "A note can be at most 1,000 characters.";
 export const SAY_WHICH_EMAIL = "Say which email to test.";
 export const ALREADY_DECIDED = "This application has been decided already.";
 export const COULD_NOT_DECIDE = "We could not save that decision. Try again in a moment.";
-export const COULD_NOT_READ = "This could not be read. Reload the page to try again.";

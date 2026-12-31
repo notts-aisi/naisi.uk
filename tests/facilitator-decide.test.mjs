@@ -667,6 +667,14 @@ describe("11. the one reader for staff, both ways, and the one writer of a decis
     assert.match(codeOf("src/lib/courses/facilitating/applicationEmails.ts"), /satisfies Record<DecisionEmailKind, EmailSendKind>/, "the log line is a record over every kind");
   });
 
+  test("a decided line is under Decision, which every reader reads; only the panel a decider chooses on is Your decision", () => {
+    const screen = codeOf("src/features/applications/facilitate/FacilitatorApplicationScreen.tsx");
+    assert.equal(screen.match(/\{D\.DECISION\}/g)?.length, 2, "the decided card and the card of somebody already a facilitator");
+    assert.doesNotMatch(screen, /\{D\.YOUR_DECISION\}/);
+    assert.equal(D.DECISION, "Decision");
+    assert.match(codeOf("src/features/applications/facilitate/FacilitatorDecidePanel.tsx"), /\{D\.YOUR_DECISION\}/);
+  });
+
   test("the panel's choices are one list: each decision that emails has its email", () => {
     assert.deepEqual(D.DECISION_CHOICES.map((each) => each.decision), ["facilitator", "no"]);
     for (const choice of D.DECISION_CHOICES) assert.ok(D.EMAIL_OF[choice.decision], `${choice.decision} has no email`);
@@ -944,5 +952,37 @@ describe("14. the decision's writer reads the record before anything of the acco
     assert.deepEqual((await decide("tess", "quinn", { decision: "no", note: "A note." })).body, { error: D.testFirstOf("no") });
     assert.equal(everything(), before);
     assert.equal(world.mail.length, 0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 15. An account that holds no name
+// ---------------------------------------------------------------------------
+
+describe("15. an account that holds no name reads rightly in every sentence it lands in", () => {
+  test("This person at a sentence's start, this person inside one: the buttons, the refusals, the email's lines", async () => {
+    fresh();
+    world.db.poke("users/pia", { displayName: "", profile: { ...read("users/pia").profile, preferredName: "", fullName: "" } });
+    const view = (await look("tess", "pia")).body.application;
+    assert.equal(view.first, D.THIS_PERSON);
+    assert.deepEqual([D.makeFacilitator(view.first), D.sayNo(view.first), D.noteLabel(view.first)], [
+      "Make this person a facilitator and email them",
+      "Say no and email this person",
+      "Your note to this person (optional)",
+    ]);
+    world.mailFate = () => "held";
+    assert.equal((await decide("tess", "pia", { decision: "no" })).body.said, "That’s decided, but the email to this person didn’t go.");
+    assert.equal((await look("tess", "pia")).body.application.email.line, "The email to this person didn’t go.");
+    world.db.poke("users/pia", { role: "pending" });
+    assert.deepEqual((await sendAgain("tess", "pia")).body, { error: "This person can’t be emailed: their account isn’t approved." });
+    world.db.poke("users/pia", { role: "member", email: "" });
+    assert.deepEqual((await sendAgain("tess", "pia")).body, { error: "There’s no email address on this person’s account, so they can’t be emailed." });
+    world.db.seed(standingPath("quinn"), {
+      kind: "standing", runId: SPRING, termId: TERM, intakeId: INTAKE, uid: "quinn", role: "facilitator", how: "by-hand", byUid: "tess", at: NOW,
+      availabilityAskedAt: null, availabilityAsks: 0, endedAt: null, endedByUid: "",
+    });
+    world.db.poke("users/quinn", { displayName: "", profile: { ...read("users/quinn").profile, preferredName: "", fullName: "" } });
+    assert.deepEqual((await decide("tess", "quinn", { decision: "no" })).body, { error: "This person is already a facilitator on this course." });
+    assert.equal((await look("tess", "quinn")).body.application.already, "This person is already a facilitator on this course.");
   });
 });

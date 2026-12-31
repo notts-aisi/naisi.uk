@@ -15,7 +15,7 @@ import styles from "./facilitatorDecide.module.css";
  * "Next", "About them" (what they study, whether they have done the course,
  * their main campus, when they are free and which groups they can make),
  * "Their answers", and "Your decision" for a decider (a reviewer reads
- * everything else). Once decided, the line saying what, by whom and when,
+ * everything else). Once decided, under "Decision", the line saying what, by whom and when,
  * and no panel; under it, while its email has not gone, the line saying so
  * to every reader, and for a decider "Send the email again". For a decider,
  * an undecided one whose person already facilitates the course reads
@@ -92,7 +92,7 @@ export default function FacilitatorApplicationScreen({ view }: { view: Facilitat
         <aside className={styles.aside}>
           {view.decided ? (
             <Card padding="lg" as="section" className={styles.card}>
-              <h2 className={styles.cardTitle}>{D.YOUR_DECISION}</h2>
+              <h2 className={styles.cardTitle}>{D.DECISION}</h2>
               <p className={styles.decided}>{view.decided}</p>
               {view.email ? (
                 <>
@@ -112,7 +112,7 @@ export default function FacilitatorApplicationScreen({ view }: { view: Facilitat
             </Card>
           ) : view.already ? (
             <Card padding="lg" as="section" className={styles.card}>
-              <h2 className={styles.cardTitle}>{D.YOUR_DECISION}</h2>
+              <h2 className={styles.cardTitle}>{D.DECISION}</h2>
               <p className={styles.decided}>{view.already}</p>
             </Card>
           ) : view.decide ? (

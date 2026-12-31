@@ -341,7 +341,9 @@ export async function readFacilitatorApplicationForStaff(
       ? D.decidedLine(decision, nameOf(actor, accounts.get(application.byUid), D.DECIDER_GONE), application.decidedAt ? londonDayLabel(application.decidedAt) : "")
       : null;
 
-  const first = firstWord(goByNameOf(account?.exists ? account.data() : {}) ?? "") || firstWord(name) || name;
+  // Their first name as the viewer may see it; a nameless account is "this person" inside a sentence, "This person" at its start.
+  const named = firstWord(goByNameOf(account?.exists ? account.data() : {}) ?? "") || firstWord(nameOf(actor, account, ""));
+  const first = named || D.THIS_PERSON;
   const kind = decision !== null ? D.EMAIL_OF[decision] ?? null : null;
   const email: FacilitatorApplicationView["email"] =
     emailState === "sending"
@@ -363,7 +365,7 @@ export async function readFacilitatorApplicationForStaff(
       backTo: gate.role === "reviewer" ? "review" : "facilitators",
       appliedOn: D.appliedToFacilitateOn(londonDayLabel(application.sentAt)),
       decided,
-      already: alreadyFacilitates ? alreadyAFacilitator(first) : null,
+      already: alreadyFacilitates ? alreadyAFacilitator(named || D.THIS_PERSON_START) : null,
       about: {
         studying: [about.subject, studyLine(about)].filter((part) => part.trim()).join(" · ") || D.NOTHING_SAID,
         done: await finishedTheCourseBefore(db, uid, run, now),

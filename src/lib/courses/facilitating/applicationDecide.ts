@@ -94,10 +94,14 @@ const refuse = (status: 404 | 409, error: string): Refusal => ({ ok: false, stat
 /** The person a decision's email goes to, as the caller's transaction read their account. */
 type Person = { ok: true; to: string; firstName: string; first: string };
 
-/** The first name the email greets them by (their own go-by name), and the one a decider's sentences say of them. */
-function firstNamesOf(actor: SessionUser, account: Record<string, unknown>): { firstName: string; first: string } {
+/**
+ * The first name the email greets them by (their own go-by name), and the one a decider's sentences say of them: as
+ * the viewer may see it, else "this person" inside a sentence (`first`) and "This person" at its start (`start`).
+ */
+function firstNamesOf(actor: SessionUser, account: Record<string, unknown>): { firstName: string; first: string; start: string } {
   const firstName = firstWord(goByNameOf(account) ?? "");
-  return { firstName, first: firstName || firstWord(nameForViewer(actor, accountNamesOf(account), "")) || "They" };
+  const shown = firstName || firstWord(nameForViewer(actor, accountNamesOf(account), ""));
+  return { firstName, first: shown || D.THIS_PERSON, start: shown || D.THIS_PERSON_START };
 }
 
 /**
@@ -114,8 +118,8 @@ async function mayBeEmailed(
   account: Record<string, unknown>,
   kind: D.DecisionEmailKind,
 ): Promise<Person | Refusal> {
-  const { firstName, first } = firstNamesOf(actor, account);
-  if (!mayApplyToFacilitate({ role: account.role as SessionUser["role"] })) return refuse(409, askNotApproved(first));
+  const { firstName, first, start } = firstNamesOf(actor, account);
+  if (!mayApplyToFacilitate({ role: account.role as SessionUser["role"] })) return refuse(409, askNotApproved(start));
   const to = typeof account.email === "string" ? account.email.trim() : "";
   if (!to) return refuse(409, noAddress(first));
   if (D.LINKS_HOME[kind] && !homeUrl()) return refuse(409, NO_SITE_ADDRESS);
@@ -224,7 +228,7 @@ export async function decideFacilitatorApplication(
     if (!accountSnap.exists) return refuse(404, D.NOT_FOUND);
     const account = (accountSnap.data() ?? {}) as Record<string, unknown>;
     const standing = standingSnap.exists ? standingFor(standingSnap.data(), gate.runId, uid) : null;
-    if (standingHolds(standing)) return refuse(409, alreadyAFacilitator(firstNamesOf(actor, account).first));
+    if (standingHolds(standing)) return refuse(409, alreadyAFacilitator(firstNamesOf(actor, account).start));
     const person = await mayBeEmailed(tx, db, actor, termId, intakeId, account, kind);
     if (!person.ok) return person;
     if (input.decision === "facilitator") {
