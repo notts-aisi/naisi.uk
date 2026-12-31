@@ -3458,7 +3458,12 @@ and the card is handed nothing.
    reason), ONCE for a person and a session: it stamps the register
    (`missedEmailed.<uid>`, which taking it back leaves and account deletion
    clears), so saying it again, taking it back and saying it once more email
-   nobody.
+   nobody. The press reads the course's kind once, BEFORE its transaction
+   (`readCourseKindOfGroup`, through `readCourseKind`): a combined form's
+   course is answered as it always was, also when the per-course terms
+   cannot be read, and when the kind cannot be known at all the press is
+   taken, the line written, nothing stamped and nobody emailed, and it
+   answers `emailed: false`. A failed read of the terms never refuses it.
 4. **Move to another group for good** is the request it already is, decided
    by the intake's lead or an admin.
 
@@ -3571,7 +3576,8 @@ page works out a time, a name, who is told or whether something is full.
 - After saying they will miss a week, the card says today's line that the
   register records them as excused, and names nobody as told. The
   cant-make-it route's `emailed`, present only when the press had the
-  group's facilitators to email, says whether every one of those emails went.
+  group's facilitators to email, says whether every one of those emails went
+  (false, too, when the course's kind could not be known and nobody was).
 - Each person's own counter of changes to their sessions on a run
   (`courseNudges`, `emailrate__visitperson__<run>__<uid>`) goes with their
   account (with their places, in one batch) and with the run's destroy (by
