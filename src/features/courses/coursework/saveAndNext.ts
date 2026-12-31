@@ -114,7 +114,8 @@ export function leftToSave(input: SaveAndNextInput, saved: SaveAndNextSaved): Sa
   return { ...input, feedback: saved.feedback ? null : input.feedback, rating: saved.rating ? null : input.rating };
 }
 
-export async function saveAndNext(input: SaveAndNextInput, send: Send = (url, init) => fetch(url, init)): Promise<SaveAndNextOutcome> {
+// Each press outlives the page that made it: the reading view opens the next person once it is answered.
+export async function saveAndNext(input: SaveAndNextInput, send: Send = (url, init) => fetch(url, { ...init, keepalive: true })): Promise<SaveAndNextOutcome> {
   const base = `/api/courses/runs/${encodeURIComponent(input.runId)}`;
   const saved: SaveAndNextSaved = { feedback: null, rating: null, read: false };
 
