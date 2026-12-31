@@ -184,6 +184,22 @@ describe("1. the course's own gate: an admin, or the lead of an intake of this c
     });
   }
 
+  for (const [why, change] of [
+    ["its term is cancelled", () => world.db.poke(`admissionRounds/${TERM}`, { status: "cancelled" })],
+    ["its term is archived", () => world.db.poke(`admissionRounds/${TERM}`, { archived: true })],
+  ]) {
+    test(`the same lead once the intake's term is over, though nothing closed the intake or marked its run: ${why}`, async () => {
+      await change();
+      assert.equal(await gate("tess"), null);
+      assert.deepEqual(await gate("zach"), { who: "admin" }, "an admin whatever the term");
+    });
+  }
+
+  test("the same lead while the term is at any other stage, finished or not: still admitted", async () => {
+    world.db.poke(`admissionRounds/${TERM}`, { status: "settled" });
+    assert.equal((await gate("tess"))?.who, "lead");
+  });
+
   test("the same lead once the intake is over: its run's last session has ended", async () => {
     // The run's group meets weekly from its first week; a clock well past its plan.
     mock.timers.setTime(new Date("2028-06-01T08:30:00Z").getTime());
@@ -205,9 +221,10 @@ describe("1. the course's own gate: an admin, or the lead of an intake of this c
     assert.equal(await gate("tess"), null);
   });
 
-  test("the pure table, both ways: the gate admits exactly the reads programmeIsOver does not call over", () => {
+  test("the pure table, both ways: the gate admits exactly the reads programmeIsOver does not call over, on a term neither cancelled nor archived", () => {
     const runOf = (over = {}) => ({ id: SPRING, courseId: COURSE.agi, status: "draft", archived: false, ...over });
     const end = (over) => ({ over, lastDay: null });
+    // Each row: what the term holds of the intake, the run as read, and the term's stage (when not "deciding").
     const table = [
       [{ closed: false }, { run: runOf(), groups: [], end: end(false) }],
       [{ closed: false }, { run: runOf(), groups: [], end: null }],
@@ -218,20 +235,22 @@ describe("1. the course's own gate: an admin, or the lead of an intake of this c
       [{ closed: false }, { run: runOf({ archived: true }), groups: [], end: end(false) }],
       [{ closed: false }, { run: runOf({ status: "running" }), groups: [], end: end(false) }],
       [{ closed: false }, "gone"],
+      [{ closed: false }, { run: runOf(), groups: [], end: null }, "cancelled"],
+      [{ closed: false }, { run: runOf(), groups: [], end: null }, "settled"],
     ];
     let admitted = 0;
     let refused = 0;
-    for (const [programme, read] of table) {
-      const intake = { roundId: TERM, programmeId: INTAKE, runId: SPRING, programme: { ...programme, runId: SPRING } };
+    for (const [programme, read, termStage = "deciding"] of table) {
+      const intake = { roundId: TERM, termStage, programmeId: INTAKE, runId: SPRING, programme: { ...programme, runId: SPRING } };
       const found = G.intakeOfCourseNotOver(COURSE.agi, [intake], new Map([[SPRING, read]]));
-      const over = programmeIsOver(intake.programme, read);
-      assert.equal(found !== null, !over, JSON.stringify([programme, read]));
+      const over = programmeIsOver(intake.programme, read) || termStage === "cancelled" || termStage === "archived";
+      assert.equal(found !== null, !over, JSON.stringify([programme, read, termStage]));
       if (found) admitted += 1;
       else refused += 1;
     }
-    assert.ok(admitted >= 2 && refused >= 6, "both ways are in the table");
+    assert.ok(admitted >= 3 && refused >= 7, "both ways are in the table");
     // A run of another course, and a run not read, admit nobody, whatever programmeIsOver says.
-    const intake = { roundId: TERM, programmeId: INTAKE, runId: SPRING, programme: { closed: false, runId: SPRING } };
+    const intake = { roundId: TERM, termStage: "deciding", programmeId: INTAKE, runId: SPRING, programme: { closed: false, runId: SPRING } };
     assert.equal(G.intakeOfCourseNotOver(COURSE.agi, [intake], new Map([[SPRING, { run: runOf({ courseId: COURSE_TWO }), groups: [], end: null }]])), null);
     assert.equal(G.intakeOfCourseNotOver(COURSE.agi, [intake], new Map()), null);
     assert.equal(G.intakeOfCourseNotOver("", [intake], new Map([[SPRING, { run: runOf(), groups: [], end: null }]])), null);

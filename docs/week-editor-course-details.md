@@ -23,11 +23,14 @@ gate, keyed by the course, that the card, the page and its Save ask:
 - an admin; or
 - the lead of an intake of THIS course that is not over, while they stand as
   a lead. An intake is a programme of a per-course term; its run is of this
-  course when the run's own record says so; it is over exactly when
+  course when the run's own record says so; it is over when
   `programmeIsOver` says (closed on its term, its run gone, being destroyed,
   archived, marked completed or cancelled, or past its last session), with
-  the run read as that function needs it. Standing is the lead's bar, asked of
-  the live session, and a run two programmes name is led through neither.
+  the run read as that function needs it, or when its term is cancelled or
+  archived (the term's stage as `termStageFor` names it: nothing closes a
+  cancelled or archived term's intakes or marks their runs). Standing is the
+  lead's bar, asked of the live session, and a run two programmes name is led
+  through neither.
 
 Never a facilitator, a reviewer, the lead of another course, or the lead of a
 programme on a combined form, which is no intake. A course of the older
@@ -35,7 +38,8 @@ combined form, and Autumn 2026's courses, change only when an admin, or the
 lead of an intake of the same course, saves them.
 
 `tests/course-details-editor.test.mjs` holds the gate as every reader, a
-table that it admits exactly whom `programmeIsOver` does not call over, and a
+table that it admits exactly whom `programmeIsOver` does not call over on a
+term neither cancelled nor archived, and a
 guard that every page under `/edit/<run>/course/` awaits one of the openers
 in `src/features/courses/weekEditor/courseDetails/open.ts` first and that
 every route asking the gate is listed there.
