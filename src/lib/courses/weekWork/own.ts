@@ -235,8 +235,11 @@ export function assertWeekTakesWork(state: WeekWorkState): void {
  * the first after the session started, after a send before it, or after
  * feedback on these words (`reviewed`), or, for a written answer (`asked`, the
  * ids of its block's labelled boxes now, none for one box), the first while
- * words sit where the block no longer asks for them (`shape`); null when it
- * keeps nothing new. Asked inside the save's
+ * words sit where the block no longer asks for them (`shape`), or the first
+ * after somebody asked for it again about these words (`asked-again`;
+ * `askedAbout`, the marks of the versions the piece's asks were about, read
+ * by `src/lib/courses/askAgain/lock.ts` in the same transaction, which the
+ * cap also keeps); null when it keeps nothing new. Asked inside the save's
  * transaction with the row as it stood and the week's record
  * (`reviewedVersions`).
  */
@@ -246,17 +249,20 @@ export function versionsToKeep(input: {
   standing: WeekStanding;
   now: Date;
   asked?: readonly string[];
+  askedAbout?: readonly Date[];
 }): { list: EarlierVersion[]; reasons: VersionReason[] } | null {
   const { prior, itemId, standing, now } = input;
+  const askedAbout = input.askedAbout ?? [];
   const reasons = versionOwed({
     prior,
     dueAt: standing.due.at,
     reviewedSavedAt: standing.record?.reviewedVersions[itemId] ?? null,
     now,
     asked: input.asked,
+    askedSavedAt: askedAbout.reduce<Date | null>((latest, at) => (latest === null || at.getTime() > latest.getTime() ? at : latest), null),
   });
   if (!prior || reasons.length === 0) return null;
-  return { list: withEarlierVersion(prior.earlierVersions, earlierVersionOf(prior, reasons, now)), reasons };
+  return { list: withEarlierVersion(prior.earlierVersions, earlierVersionOf(prior, reasons, now), askedAbout), reasons };
 }
 
 /** A list of earlier versions as a write stores it. */

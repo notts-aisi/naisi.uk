@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { isAddressableId } from "@/lib/addressableId";
+import { ownAskIn } from "@/lib/courses/askAgain/lock";
+import { READ_SINCE_LOCKED } from "@/lib/courses/askAgain/words";
 import { resolveWeekDoc } from "@/lib/courses/groupResolve";
 import { linkBoxProblem } from "@/lib/courses/handIns/model";
 import { LINK_BOX_NOT_HERE, ONLY_TAKING_PART, SAVE_FAILED, linkProblemWords } from "@/lib/courses/handIns/words";
@@ -41,7 +43,11 @@ import type { ExerciseResponseWire } from "@/app/api/courses/runs/[runId]/exerci
  *
  * THE WEEK STAYS OPEN, as every box's route: refused only once the programme
  * has closed, asked inside the transaction that writes. A row of any other
- * kind is never written over.
+ * kind is never written over. *
+ * ASKED FOR AGAIN (`src/lib/courses/askAgain/`): once a new version handed
+ * in after the latest ask for the piece again has been read, a change is
+ * refused (409, "This has been read since you sent your new version, so it
+ * can’t be changed now."). Every other piece stays open as before.
  */
 
 /** Week doc ids are "w01".."w60" (`weekDocId`). */
@@ -123,6 +129,9 @@ export async function PUT(req: Request, ctx: { params: Promise<{ runId: string; 
         found.savedAt = instantOf(prior.updatedAt);
         return;
       }
+      // Asked for again: a new version once read is not changed.
+      const own = await ownAskIn(tx, db, { runId, uid: actor.uid, weekId, piece: { id: boxId, kind: "linkBox" }, dueAt: standing.due.at, viewer: actor, now });
+      if (own.locked) throw new LinkBoxRefusal(READ_SINCE_LOCKED, 409);
       if (!linkUrl) {
         found.savedAt = null;
         if (!prior) return;

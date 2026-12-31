@@ -1,0 +1,607 @@
+/**
+ * Asking for a piece of somebody's work again: the store and its words
+ * (`src/lib/courses/askAgain/`), the one route that asks
+ * (`POST /api/courses/runs/[runId]/asked-again`), the versions it keeps, the
+ * lock it puts on a new version once read, the person's card, the one
+ * reminder and what takes them away.
+ *
+ * Run with `npm test` (Node's built-in runner, no emulator, no credentials).
+ *
+ * ## What this guards
+ *
+ *  1. THE STORE AND ITS WORDS, pure: an ask read never throws; the body is
+ *     checked; the day wanted is from tomorrow to four weeks ahead; every
+ *     sentence the person reads, and never a word the person must not read.
+ *  2. THE ROUTE AS EVERY READER: a member, the person, a facilitator of
+ *     another group, somebody who facilitates another group and holds a place
+ *     in this one, a participant of the group, the lead of another course:
+ *     the same 404. A facilitator named on the group (either of them), the
+ *     course's lead and an admin ask. A facilitator's own work: the lead's and
+ *     admins'. Somebody asked to accept their group and not yet: the lead's
+ *     and admins'. A view-as session is refused first.
+ *  3. WHAT CAN BE ASKED FOR: handed in and readable; one open ask at a time;
+ *     three asks at most; the day's limit; a combined form's run 409.
+ *  4. THE VERSIONS KEPT, the lock, the card, the reminder, account deletion,
+ *     and the guards on the tree.
+ *
+ * Real: the route, the gates, the person's routes, the card's reader, the
+ * job. Faked: see `tests/lib/facilitatorWeekWorld.mjs`. Every word is made up
+ * for these tests, and every address is on example.com.
+ */
+import { beforeEach, describe, mock, test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { walkEachFrom } from "./lib/clientGraph.mjs";
+import { stripSource } from "./lib/stripSource.mjs";
+import { AGI, B, NOW, ROUND, RUN, facilitatorWeekSeed, makeFacilitatorWeekWorld } from "./lib/facilitatorWeekWorld.mjs";
+import { enrolment } from "./lib/hubAttendanceWorld.mjs";
+import { COURSE, INTAKE, TERM, intakeEntry, termDoc } from "./lib/perCourseTermWorld.mjs";
+import { weekOneBlocks } from "./lib/weekBlocksPageWorld.mjs";
+
+const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
+
+mock.timers.enable({ apis: ["Date"], now: NOW });
+
+const w = await makeFacilitatorWeekWorld("__askAgainSuite");
+const route = await w.courseRoute("runs", "[runId]", "asked-again");
+const model = await w.loadTs(join("lib", "courses", "askAgain", "model.ts"));
+const words = await w.loadTs(join("lib", "courses", "askAgain", "words.ts"));
+const person = await w.loadTs(join("lib", "courses", "askAgain", "person.ts"));
+const versions = await w.loadTs(join("lib", "courses", "weekWork", "versions.ts"));
+const pieceFacts = await w.loadTs(join("lib", "courses", "coursework", "pieceFacts.ts"));
+const R = {
+  write: await w.courseRoute("runs", "[runId]", "written-answers", "[answerId]"),
+  send: await w.courseRoute("runs", "[runId]", "written-answers", "[answerId]", "send"),
+  task: await w.courseRoute("runs", "[runId]", "tasks", "[taskId]"),
+  finish: await w.courseRoute("runs", "[runId]", "tasks", "[taskId]", "finish"),
+  link: await w.courseRoute("runs", "[runId]", "link-boxes", "[boxId]"),
+  read: await w.courseRoute("runs", "[runId]", "work-read"),
+};
+
+const run = (text) => ({ text });
+const p = (...runs) => ({ type: "p", runs });
+
+/** Week 3: week 1's shape, then a written answer, a task and a link box in a fourth part. */
+function weekThree() {
+  return {
+    weekNumber: 3,
+    title: "The canal locks",
+    summary: "",
+    guideBlocks: [],
+    materials: [],
+    exercises: [],
+    checklist: [],
+    questions: [],
+    estimatedMinutes: null,
+    published: true,
+    // Marked ready, so it is open to the people taking part on a course of a per-course term.
+    ready: true,
+    blocks: [
+      ...weekOneBlocks("k3"),
+      {
+        id: "k3-p4",
+        type: "part",
+        title: "Your lock",
+        time: "About 30 minutes",
+        framing: [],
+        blocks: [
+          { id: "k3-wa", type: "writtenAnswer", prompt: [p(run("Which lock would you rebuild first, and why?"))], boxes: [], guidance: [], words: { min: 1, max: 200 }, due: "dayBefore" },
+          { id: "k3-tk", type: "task", title: "Find a lock keeper", what: [p(run("Find an old lock keeper's log and keep a link to it."))], closes: "link", linkLabel: "Link to it", question: "", answerWords: null, driveOnly: false, minutes: null },
+          { id: "k3-lb", type: "linkBox", label: "Your sketch", hint: "", driveOnly: false, minutes: null },
+        ],
+      },
+    ],
+  };
+}
+
+const SENT = new Date("2026-11-16T09:00:00Z");
+const row = (uid, id) => `courseExerciseResponses/${RUN.agi}__${uid}__w03__${id}`;
+const recordPath = (uid) => `courseWeekWork/${RUN.agi}__${uid}__w03`;
+const record = (uid) => w.world.db.read(recordPath(uid)) ?? null;
+
+/** A written answer as its routes store one: sent unless `sent` is null. */
+function answer(uid, text, { sent = SENT, saved = SENT } = {}) {
+  return {
+    runId: RUN.agi,
+    uid,
+    weekId: "w03",
+    weekNumber: 3,
+    exerciseId: "k3-wa",
+    responseType: "text",
+    text,
+    words: text.split(/\s+/).length,
+    ...(sent ? { submittedAt: sent, firstSentAt: sent, sentAt: sent } : {}),
+    updatedAt: saved,
+    reviewStatus: "unreviewed",
+  };
+}
+
+const base = (uid, id, kind, over) => ({ runId: RUN.agi, uid, weekId: "w03", weekNumber: 3, exerciseId: id, kind, submittedAt: null, reviewStatus: "unreviewed", updatedAt: SENT, ...over });
+
+/** The world on a combined form, as the rest of the suites have it. */
+function combinedSeed() {
+  return facilitatorWeekSeed({
+    [`courseRuns/${RUN.agi}/weeks/w03`]: weekThree(),
+    [row("chloe", "k3-wa")]: answer("chloe", "The top lock, since the boats queue there."),
+    [row("farah", "k3-wa")]: answer("farah", "A draft that is not sent yet.", { sent: null, saved: new Date("2026-11-16T20:00:00Z") }),
+    [row("rahul", "k3-wa")]: answer("rahul", "The middle lock, which leaks."),
+    [row("kofi", "k3-wa")]: answer("kofi", "None of them: they all still turn."),
+    [row("tom", "k3-wa")]: answer("tom", "The lowest lock, by the mill."),
+    [row("chloe", "k3-tk")]: base("chloe", "k3-tk", "task", { responseType: "link", linkUrl: "https://example.com/log", text: "", firstSentAt: SENT, sentAt: SENT }),
+    [row("farah", "k3-tk")]: base("farah", "k3-tk", "task", { responseType: "link", linkUrl: "https://example.com/draft", text: "" }),
+    [row("chloe", "k3-lb")]: base("chloe", "k3-lb", "linkBox", { responseType: "link", linkUrl: "https://example.com/sketch" }),
+    // Kofi was asked to accept his group and has not yet: named to the lead and admins alone.
+    [`courseEnrolments/${RUN.agi}__kofi`]: enrolment("kofi", B, { groupReplyBy: "2026-11-20" }),
+    // Tom facilitates Group C, and holds a place in Group B.
+    [`courseEnrolments/${RUN.agi}__tom`]: enrolment("tom", B),
+  });
+}
+
+/** The same world with the run named by an intake of a per-course term, led by Claudia, and by no combined form. */
+function intakeSeed() {
+  const seed = combinedSeed();
+  seed[`admissionRounds/${ROUND}`] = structuredClone(seed[`admissionRounds/${ROUND}`]);
+  seed[`admissionRounds/${ROUND}`].programmes[AGI].runId = "";
+  seed[`admissionRounds/${TERM}`] = termDoc({
+    programmeIds: [INTAKE],
+    programmes: { [INTAKE]: intakeEntry({ leadUid: "claudia", reviewerUids: [], runId: RUN.agi, courseId: COURSE.agi }) },
+  });
+  return seed;
+}
+
+beforeEach(() => {
+  mock.timers.setTime(NOW.getTime());
+  w.reset(intakeSeed());
+});
+
+/** Moves the clock on by minutes. */
+const later = (minutes) => mock.timers.setTime(Date.now() + minutes * 60_000);
+
+/** Three days on from the clock, in London. */
+const WANTED_BY = "2026-11-20";
+const askBody = (uid, itemId = "k3-wa", over = {}) => ({ uid, weekId: "w03", itemId, why: "readings", wanted: "One idea from this week’s readings, in your own words.", wantedBy: WANTED_BY, ...over });
+const askAs = (who, body, options = {}) => w.call(who, route.POST, { runId: RUN.agi }, { body, course: true, ...options });
+
+// ---------------------------------------------------------------------------
+// 1. The store and its words
+// ---------------------------------------------------------------------------
+
+describe("1. the store and its words, pure", () => {
+  test("an ask read never throws, and leaves out what is not of the shape", () => {
+    const at = new Date("2026-11-17T10:00:00Z");
+    const good = { id: "a1", at, byUid: "rahul", byRole: "facilitator", kind: "answer", why: "question", wanted: "More", wantedBy: "2026-11-20", aboutSavedAt: SENT, version: SENT, copy: null, remindedAt: null };
+    const asks = model.readAsks({ askedAgain: { "k3-wa": [good, { ...good, id: "" }, { ...good, why: "tool" }, "nonsense"], "k3-tk": "nonsense" } });
+    assert.deepEqual([...asks.keys()], ["k3-wa"]);
+    assert.equal(asks.get("k3-wa").length, 1);
+    assert.deepEqual(model.latestAskFacts({ askedAgain: { "k3-wa": [good] } }, "k3-wa"), { askedAt: at, wantedBy: "2026-11-20" });
+    assert.equal(model.latestAskFacts(null, "k3-wa"), null);
+    assert.equal(model.readAsks(undefined).size, 0);
+  });
+
+  test("the day wanted is from tomorrow to four weeks ahead, in London", () => {
+    assert.equal(model.wantedByIsOpen("2026-11-17", NOW), false);
+    assert.equal(model.wantedByIsOpen("2026-11-18", NOW), true);
+    assert.equal(model.wantedByIsOpen("2026-12-15", NOW), true);
+    assert.equal(model.wantedByIsOpen("2026-12-16", NOW), false);
+    assert.equal(model.wantedByIsOpen("tomorrow", NOW), false);
+    assert.equal(model.remindOnOf("2026-11-20"), "2026-11-19");
+  });
+
+  test("the body: whose work, which week and piece, a reason, what is wanted and the day", () => {
+    assert.deepEqual(model.parseAskBody(askBody("chloe"), NOW), { ok: true, body: askBody("chloe") });
+    assert.deepEqual(model.parseAskBody({ ...askBody("chloe"), wanted: "   " }, NOW), { ok: false, problem: "wanted" });
+    assert.deepEqual(model.parseAskBody({ ...askBody("chloe"), wanted: "x".repeat(1001) }, NOW), { ok: false, problem: "wanted" });
+    assert.deepEqual(model.parseAskBody({ ...askBody("chloe"), wantedBy: "2026-11-17" }, NOW), { ok: false, problem: "day" });
+    assert.deepEqual(model.parseAskBody({ ...askBody("chloe"), why: "tool" }, NOW), { ok: false, problem: "shape" });
+    assert.deepEqual(model.parseAskBody({ ...askBody("chloe"), weekId: "3" }, NOW), { ok: false, problem: "shape" });
+    assert.deepEqual(model.parseAskBody(null, NOW), { ok: false, problem: "shape" });
+  });
+
+  test("the person's sentences, exactly", () => {
+    const ask = { askerName: "Maya", askerFirstName: "Maya", part: "lead", at: new Date("2026-11-18T10:00:00Z"), why: "readings" };
+    assert.equal(words.askedLineWords(ask), "Maya, who leads the course, asked you on Wed 18 Nov to write this again, because it doesn’t show you’ve done the readings.");
+    assert.equal(words.askedLineWords({ ...ask, part: "facilitator", why: "question" }), "Maya, your group’s facilitator, asked you on Wed 18 Nov to write this again, because it doesn’t answer the question.");
+    assert.equal(words.askedLineWords({ ...ask, part: "admin", why: "own-work" }), "Maya, from NAISI’s team, asked you on Wed 18 Nov to write this again, because it doesn’t read as your own work.");
+    assert.equal(words.askedLineWords({ ...ask, why: "other" }), "Maya, who leads the course, asked you on Wed 18 Nov to write this again.");
+    assert.equal(words.askedLineWords({ ...ask, askerName: null }), "Somebody on the team asked you on Wed 18 Nov to write this again, because it doesn’t show you’ve done the readings.");
+    assert.equal(words.wantedHeadingWords("Maya"), "What Maya would like to see");
+    assert.equal(words.newVersionByWords("2026-11-29"), "New version by Sun 29 Nov");
+    assert.equal(words.sentAndKeptWords(new Date("2026-11-13T11:20:00Z")), "Sent Fri 13 Nov, 11:20am. It’s kept.");
+    assert.equal(words.sentAtWords(new Date("2026-11-21T16:15:00Z")), "Sent Sat 21 Nov, 4:15pm.");
+    assert.equal(words.whoCanSeeWords("Maya"), "Only you, your group’s facilitators, Maya and NAISI’s admins can see this.");
+    assert.equal(words.readByWords("Maya", "Mon 23 Nov"), "Maya read your new version on Mon 23 Nov, and there’s nothing more to do.");
+    assert.equal(words.readByWords(null, "Mon 23 Nov"), "Somebody on the team read your new version on Mon 23 Nov, and there’s nothing more to do.");
+    assert.deepEqual(
+      [words.pieceTitleWords("answer", ""), words.pieceTitleWords("task", "Find a lock keeper"), words.pieceTitleWords("linkBox", "Your sketch")],
+      ["Your written answer", "Your task: Find a lock keeper", "Your link: Your sketch"],
+    );
+    assert.equal(words.READ_SINCE_LOCKED, "This has been read since you sent your new version, so it can’t be changed now.");
+    assert.equal(words.REMINDED_ONCE, "We’ll remind you once, the day before.");
+  });
+
+  test("the staff's refusals, exactly", () => {
+    assert.equal(words.askedThreeTimesWords("Chloe"), "This has been asked for again three times. Talk to Chloe instead.");
+    assert.equal(words.NOT_HANDED_IN, "It isn’t handed in yet, so there’s nothing to ask for again.");
+    assert.equal(words.ALREADY_ASKED, "It’s already been asked for again, and nothing new is in yet.");
+    assert.equal(words.CHOOSE_A_DAY, "Choose a day from tomorrow, up to four weeks ahead.");
+    assert.equal(words.SAY_WHATS_WANTED, "Say what you’d like to see.");
+    assert.equal(words.askedTooManyTodayWords(30), "You’ve asked for 30 pieces again today. Try again tomorrow.");
+    assert.equal(words.ASK_AGAIN_INTAKE_ONLY, "Asking for a piece again is kept on a course’s new pages only.");
+  });
+
+  test("the two emails, exactly", () => {
+    const ask = person.askForThePerson(
+      { id: "a1", at: new Date("2026-11-18T10:00:00Z"), byUid: "claudia", byRole: "lead", kind: "answer", why: "readings", wanted: "One idea, in your own words.", wantedBy: "2026-11-22", aboutSavedAt: SENT, version: SENT, copy: null, remindedAt: null },
+      { name: "Maya Rao", firstName: "Maya" },
+    );
+    assert.deepEqual(words.askEmailWords(ask, { title: "", weekNumber: 3 }), {
+      subject: "Week 3: please write your written answer again",
+      lead: "Maya Rao, who leads the course, has asked you to write your written answer for week 3 again, because it doesn’t show you’ve done the readings.",
+      wantedHeading: "What Maya would like to see:",
+      wanted: "One idea, in your own words.",
+      byDay: "Please send a new version by Sun 22 Nov.",
+      buttonLabel: "Open week 3",
+      kept: "Your earlier version is kept. Only you, the people running your group and NAISI’s admins can see this.",
+    });
+    assert.deepEqual(words.reminderEmailWords(ask, { title: "", weekNumber: 3 }), {
+      subject: "Tomorrow: your new version of week 3’s written answer",
+      lead: "Maya Rao asked you on Wed 18 Nov to write your written answer for week 3 again, and would like the new version by tomorrow, Sun 22 Nov.",
+      buttonLabel: "Open week 3",
+    });
+    assert.equal(words.askEmailWords({ ...ask, kind: "task" }, { title: "Find a lock keeper", weekNumber: 3 }).subject, "Week 3: please write your task “Find a lock keeper” again");
+  });
+
+  test("never a word the person must not read, and never a tool finding anything", () => {
+    const ask = person.askForThePerson(
+      { id: "a1", at: NOW, byUid: "claudia", byRole: "facilitator", kind: "task", why: "own-work", wanted: "w", wantedBy: "2026-11-22", aboutSavedAt: null, version: null, copy: { text: "", linkUrl: "", handedInAt: SENT }, remindedAt: null },
+      { name: "Maya", firstName: "Maya" },
+    );
+    const built = [
+      ...Object.values(words).filter((value) => typeof value === "string"),
+      ...Object.values(words.ASK_REASON_CLAUSE),
+      ...["question", "own-work", "readings", "other"].map((why) => words.askedLineWords({ ...ask, why })),
+      JSON.stringify(words.askEmailWords(ask, { title: "T", weekNumber: 3 })),
+      JSON.stringify(words.reminderEmailWords(ask, { title: "T", weekNumber: 3 })),
+      words.askedThreeTimesWords("C"),
+      words.askedTooManyTodayWords(30),
+      words.readByWords(null, "Mon 23 Nov"),
+    ].join(" \n ");
+    for (const banned of [/\bflag/i, /detect/i, /\bAI\b/, /\btool/i, /\breturned\b/i, /\brejected\b/i, /\bgrade/i, /\bscore/i, /\bmark\b/i, /—|–/]) {
+      assert.doesNotMatch(built, banned, String(banned));
+    }
+  });
+
+  test("the one whitelist: what the person may be told of an ask, and nothing else", () => {
+    const stored = { id: "a1", at: NOW, byUid: "claudia", byRole: "lead", kind: "answer", why: "other", wanted: "w", wantedBy: "2026-11-22", aboutSavedAt: SENT, version: SENT, copy: null, remindedAt: null };
+    const told = person.askForThePerson(stored, { name: "Maya", firstName: "Maya" });
+    assert.deepEqual(Object.keys(told), [...person.PERSON_ASK_FIELDS]);
+    for (const field of person.PERSON_ASK_FIELDS) assert.ok(!/uid|version|rating|note|read|point|claude|pangram|score/i.test(field), `${field} may not reach the person`);
+    assert.ok(!JSON.stringify(told).includes("claudia"), "the asker's uid reached the person");
+    // Red: a rating added to the whitelist is caught.
+    assert.ok(/rating/i.test("teamRating") && [...person.PERSON_ASK_FIELDS, "teamRating"].some((field) => /uid|version|rating|note|read|point|claude|pangram|score/i.test(field)));
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 2. The route as every reader
+// ---------------------------------------------------------------------------
+
+describe("2. the route as every reader", () => {
+  test("a facilitator named on the group asks: the ask, the read mark and the reminder's record", async () => {
+    const out = await askAs("rahul", askBody("chloe"));
+    assert.equal(out.status, 200, JSON.stringify(out.body));
+    assert.deepEqual(Object.keys(out.body).sort(), ["ask", "emailed", "ok"]);
+    assert.deepEqual(Object.keys(out.body.ask).sort(), ["at", "id", "wantedBy"]);
+    assert.equal(out.body.ask.wantedBy, WANTED_BY);
+    const stored = record("chloe");
+    const asks = stored.askedAgain["k3-wa"];
+    assert.equal(asks.length, 1);
+    assert.equal(asks[0].byUid, "rahul");
+    assert.equal(asks[0].byRole, "facilitator");
+    assert.equal(asks[0].kind, "answer");
+    assert.equal(asks[0].aboutSavedAt.getTime(), SENT.getTime());
+    assert.equal(asks[0].copy, null);
+    // Asking is reading: the team's mark, at the version asked about.
+    assert.equal(stored.teamRead["k3-wa"].byUid, "rahul");
+    assert.equal(stored.teamRead["k3-wa"].version.getTime(), SENT.getTime());
+    const reminder = w.world.db.read(`courseNudges/askagain__${RUN.agi}__chloe__w03__k3-wa__${asks[0].id}`);
+    assert.equal(reminder.kind, "ask-again-reminder");
+    assert.equal(reminder.remindOn, "2026-11-19");
+    // A second facilitator named on the same group asks too, once something new is in.
+    w.world.db.poke(row("chloe", "k3-tk"), { sentAt: new Date("2026-11-17T11:00:00Z") });
+    assert.equal((await askAs("sofia", askBody("chloe", "k3-tk"))).status, 200);
+  });
+
+  test("the course's lead and an admin ask", async () => {
+    const lead = await askAs("claudia", askBody("chloe"));
+    assert.equal(lead.status, 200, JSON.stringify(lead.body));
+    assert.equal(record("chloe").askedAgain["k3-wa"][0].byRole, "lead");
+    const admin = await askAs("zach", askBody("chloe", "k3-lb"));
+    assert.equal(admin.status, 200, JSON.stringify(admin.body));
+    assert.equal(record("chloe").askedAgain["k3-lb"][0].byRole, "admin");
+  });
+
+  test("everybody else is told the same 404, and nothing is written", async () => {
+    const before = w.everything();
+    for (const who of [
+      "chloe", // the person whose work it is
+      "farah", // a member in the same group: the stand-in for a co-facilitator
+      "amara", // a member in another group
+      "tom", // facilitates another group, and holds a place in this one
+      "grace", // facilitates another group
+      "tess", // leads another course
+      "lloyd", // reviews applications
+      "yusuf", // the run's track lead, no other role
+    ]) {
+      const out = await askAs(who, askBody("chloe"));
+      assert.deepEqual([who, out.status, out.body], [who, 404, { error: "Not found" }]);
+    }
+    assert.equal(w.everything(), before);
+  });
+
+  test("signed out is 401, a view-as session is refused first, and the body before anything", async () => {
+    const before = w.everything();
+    assert.equal((await askAs(null, askBody("chloe"))).status, 401);
+    assert.equal((await askAs("zach", askBody("chloe"), { viewAs: true })).status, 403);
+    assert.deepEqual((await askAs("amara", { ...askBody("chloe"), wanted: "" })).body, { error: words.SAY_WHATS_WANTED });
+    assert.deepEqual((await askAs("amara", { ...askBody("chloe"), wantedBy: "2026-11-17" })).body, { error: words.CHOOSE_A_DAY });
+    assert.equal((await askAs("amara", {})).status, 400);
+    assert.equal(w.everything(), before);
+  });
+
+  test("a facilitator's own work is the lead's and admins', never a facilitator's", async () => {
+    assert.equal((await askAs("sofia", askBody("rahul"))).status, 404);
+    assert.equal((await askAs("rahul", askBody("rahul"))).status, 404);
+    assert.equal((await askAs("rahul", askBody("tom"))).status, 404);
+    assert.equal((await askAs("claudia", askBody("rahul"))).status, 200);
+    assert.equal((await askAs("zach", askBody("tom"))).status, 200);
+    assert.equal(record("tom").askedAgain["k3-wa"][0].byRole, "admin");
+  });
+
+  test("somebody asked to accept their group and not yet: the lead's and admins' alone", async () => {
+    assert.equal((await askAs("rahul", askBody("kofi"))).status, 404);
+    assert.equal((await askAs("sofia", askBody("kofi"))).status, 404);
+    assert.equal((await askAs("claudia", askBody("kofi"))).status, 200);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 3. What can be asked for
+// ---------------------------------------------------------------------------
+
+describe("3. what can be asked for", () => {
+  test("a piece not handed in, or not a piece that is handed in, is refused", async () => {
+    const before = w.everything();
+    assert.deepEqual((await askAs("rahul", askBody("farah"))).body, { error: words.NOT_HANDED_IN });
+    assert.deepEqual((await askAs("rahul", askBody("farah", "k3-tk"))).body, { error: words.NOT_HANDED_IN });
+    assert.equal((await askAs("rahul", askBody("chloe", "k3-rp1"))).status, 404, "a reflection is never asked for again");
+    assert.equal((await askAs("rahul", askBody("chloe", "k3-nope"))).status, 404);
+    assert.equal(w.everything(), before);
+  });
+
+  test("one open ask at a time; a fourth ask is refused with the person's name", async () => {
+    assert.equal((await askAs("rahul", askBody("chloe"))).status, 200);
+    assert.deepEqual((await askAs("claudia", askBody("chloe"))).body, { error: words.ALREADY_ASKED });
+    for (const [n, at] of [[2, "2026-11-17T13:00:00Z"], [3, "2026-11-17T13:30:00Z"]]) {
+      w.world.db.poke(row("chloe", "k3-wa"), { sentAt: new Date(at), updatedAt: new Date(at) });
+      const out = await askAs("rahul", askBody("chloe"));
+      assert.equal(out.status, 200, `ask ${n}: ${JSON.stringify(out.body)}`);
+    }
+    w.world.db.poke(row("chloe", "k3-wa"), { sentAt: new Date("2026-11-17T13:45:00Z"), updatedAt: new Date("2026-11-17T13:45:00Z") });
+    const fourth = await askAs("rahul", askBody("chloe"));
+    assert.equal(fourth.status, 409);
+    assert.equal(fourth.body.error, words.askedThreeTimesWords(w.world.db.read("users/chloe").profile.preferredName.split(/\s+/)[0]));
+    assert.equal(record("chloe").askedAgain["k3-wa"].length, 3);
+  });
+
+  test("a day wanted of tomorrow keeps no reminder", async () => {
+    assert.equal((await askAs("rahul", askBody("chloe", "k3-wa", { wantedBy: "2026-11-18" }))).status, 200);
+    const id = record("chloe").askedAgain["k3-wa"][0].id;
+    assert.equal(w.world.db.read(`courseNudges/askagain__${RUN.agi}__chloe__w03__k3-wa__${id}`) ?? null, null);
+  });
+
+  test("a task's copy is what was handed in, kept through a later change", async () => {
+    assert.equal((await askAs("rahul", askBody("chloe", "k3-tk"))).status, 200);
+    w.world.db.poke(row("chloe", "k3-tk"), { linkUrl: "https://example.com/new-log" });
+    const copy = record("chloe").askedAgain["k3-tk"][0].copy;
+    assert.equal(copy.linkUrl, "https://example.com/log");
+    assert.equal(copy.handedInAt.getTime(), SENT.getTime());
+  });
+
+  test("the day's limit is the presser's, durable, and claims nothing on a refusal", async () => {
+    w.world.db.seed("courseNudges/emailrate__askagain__rahul", { kind: "staff-email-throttle", key: "askagain__rahul", windowStartAt: new Date(NOW.getTime() - 60_000), count: 30, updatedAt: NOW });
+    const before = w.everything();
+    const out = await askAs("rahul", askBody("chloe"));
+    assert.equal(out.status, 429);
+    assert.equal(out.body.error, words.askedTooManyTodayWords(30));
+    assert.equal(w.everything(), before);
+    // Somebody else on the team is not held by it.
+    assert.equal((await askAs("sofia", askBody("chloe"))).status, 200);
+  });
+
+  test("a course of a combined form: the gate first, then 409 for those it admits; nothing written", async () => {
+    w.reset(combinedSeed());
+    const before = w.everything();
+    assert.equal((await askAs("amara", askBody("chloe"))).status, 404);
+    const out = await askAs("rahul", askBody("chloe"));
+    assert.deepEqual([out.status, out.body], [409, { error: words.ASK_AGAIN_INTAKE_ONLY }]);
+    assert.equal((await askAs("zach", askBody("chloe"))).status, 409);
+    assert.equal(w.everything(), before);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 4. The versions kept, and the lock once a new version is read
+// ---------------------------------------------------------------------------
+
+/** The pieces named, each with its version as a page that drew it now would send it. */
+function drawn(uid, ids) {
+  const pieces = pieceFacts.weekPiecesOf(weekThree()).filter((piece) => ids.includes(piece.id));
+  const rows = new Map(pieces.map((piece) => [piece.id, w.world.db.read(row(uid, piece.id)) ?? null]));
+  const built = pieceFacts.pieceFactsOf({ pieces, rows, owner: { runId: RUN.agi, uid }, dueAt: null, now: new Date(), boxesRead: true });
+  return ids.map((id) => ({ id, version: built.find((piece) => piece.id === id)?.version ?? null }));
+}
+const markRead = (who, uid, ids) => w.call(who, R.read.POST, { runId: RUN.agi }, { body: { uid, weekId: "w03", read: drawn(uid, ids) }, course: true });
+const save = (who, text) => w.call(who, R.write.PUT, { runId: RUN.agi, answerId: "k3-wa" }, { body: { weekId: "w03", text }, course: true });
+const send = (who) => w.call(who, R.send.POST, { runId: RUN.agi, answerId: "k3-wa" }, { body: { weekId: "w03" }, course: true });
+
+describe("4. the versions kept, and the lock once a new version is read", () => {
+  test("the first change after an ask keeps the version asked about; a new version can be changed until it is read, then not", async () => {
+    assert.equal((await askAs("rahul", askBody("chloe"))).status, 200);
+    later(10);
+    const changed = await save("chloe", "The top lock, because the readings say queues cost the most.");
+    assert.equal(changed.status, 200, JSON.stringify(changed.body));
+    const kept = w.world.db.read(row("chloe", "k3-wa")).earlierVersions;
+    assert.equal(kept.at(-1).savedAt.getTime(), SENT.getTime());
+    assert.ok(kept.at(-1).reasons.includes("asked-again"), JSON.stringify(kept.at(-1).reasons));
+    later(10);
+    assert.equal((await send("chloe")).status, 200);
+    // A new version sent and not read yet: it can still be changed, and sent again.
+    later(10);
+    assert.equal((await save("chloe", "The top lock, because the readings say queues cost the most, and boats wait.")).status, 200);
+    later(1);
+    assert.equal((await send("chloe")).status, 200);
+    // Read since it was sent: every change is refused, in one sentence, and nothing is written.
+    later(10);
+    assert.equal((await markRead("rahul", "chloe", ["k3-wa"])).status, 200);
+    later(10);
+    const before = w.everything();
+    const refused = await save("chloe", "Something else entirely now.");
+    assert.deepEqual([refused.status, refused.body], [409, { error: words.READ_SINCE_LOCKED }]);
+    // Send with nothing changed since it was sent writes nothing, as it always has.
+    assert.equal((await send("chloe")).status, 200);
+    assert.equal(w.everything(), before);
+    // Words that reached the row after the read some other way are not sent: Send is refused too.
+    w.world.db.poke(row("chloe", "k3-wa"), { text: "Words that reached the row some other way.", updatedAt: new Date(Date.now() - 5 * 60_000) });
+    const unsent = await send("chloe");
+    assert.deepEqual([unsent.status, unsent.body], [409, { error: words.READ_SINCE_LOCKED }]);
+    // The earlier answer asked about is kept beside the new one.
+    assert.ok(w.world.db.read(row("chloe", "k3-wa")).earlierVersions.some((version) => version.savedAt.getTime() === SENT.getTime()));
+  });
+
+  test("a task and a link box: changed until read, then refused; finishing again too", async () => {
+    assert.equal((await askAs("rahul", askBody("chloe", "k3-tk"))).status, 200);
+    assert.equal((await askAs("rahul", askBody("chloe", "k3-lb"))).status, 200);
+    later(10);
+    const task = (linkUrl) => w.call("chloe", R.task.PUT, { runId: RUN.agi, taskId: "k3-tk" }, { body: { weekId: "w03", linkUrl }, course: true });
+    const finish = () => w.call("chloe", R.finish.POST, { runId: RUN.agi, taskId: "k3-tk" }, { body: { weekId: "w03" }, course: true });
+    const link = (linkUrl) => w.call("chloe", R.link.PUT, { runId: RUN.agi, boxId: "k3-lb" }, { body: { weekId: "w03", linkUrl }, course: true });
+    assert.equal((await task("https://example.com/second-log")).status, 200);
+    later(1);
+    assert.equal((await finish()).status, 200);
+    assert.equal((await link("https://example.com/second-sketch")).status, 200);
+    later(10);
+    assert.equal((await markRead("rahul", "chloe", ["k3-tk", "k3-lb"])).status, 200);
+    later(10);
+    const before = w.everything();
+    for (const out of [await task("https://example.com/third-log"), await link("https://example.com/third-sketch"), await link("")]) {
+      assert.deepEqual([out.status, out.body], [409, { error: words.READ_SINCE_LOCKED }]);
+    }
+    assert.equal(w.everything(), before);
+  });
+
+  test("every other piece stays open as it was: a piece never asked for again, read, is changed freely", async () => {
+    assert.equal((await markRead("rahul", "chloe", ["k3-wa"])).status, 200);
+    later(10);
+    assert.equal((await save("chloe", "Still mine to change, read or not.")).status, 200);
+    later(1);
+    assert.equal((await send("chloe")).status, 200);
+  });
+
+  test("the cap: three versions asked about stay through twelve later changes", () => {
+    const at = (minutes) => new Date(NOW.getTime() + minutes * 60_000);
+    let prior = { text: "first", boxes: null, words: 1, savedAt: at(0), firstSentAt: at(0), sentAt: at(0), earlierVersions: [] };
+    const askedAbout = [];
+    const due = { due: { at: null }, record: null };
+    let minute = 1;
+    // Three asks, each about the words standing then, each followed by a change and a send.
+    for (let round = 0; round < 3; round += 1) {
+      askedAbout.push(prior.savedAt);
+      const kept = versionsToKeepOf(prior, due, at(minute), askedAbout);
+      assert.ok(kept.reasons.includes("asked-again"));
+      prior = { ...prior, text: `asked ${round}`, savedAt: at(minute), sentAt: at(minute + 1), earlierVersions: kept.list };
+      minute += 2;
+    }
+    // Twelve more changes, each after a send.
+    for (let change = 0; change < 12; change += 1) {
+      const kept = versionsToKeepOf(prior, due, at(minute), askedAbout);
+      prior = { ...prior, text: `later ${change}`, savedAt: at(minute), sentAt: at(minute + 1), earlierVersions: kept.list };
+      minute += 2;
+    }
+    assert.ok(prior.earlierVersions.length <= versions.MAX_EARLIER_VERSIONS);
+    for (const mark of askedAbout) assert.ok(prior.earlierVersions.some((version) => version.savedAt.getTime() === mark.getTime()), `the version asked about at ${mark.toISOString()} gave way`);
+    // Without the asks, the same changes drop the earliest.
+    let plain = { text: "first", boxes: null, words: 1, savedAt: at(0), firstSentAt: at(0), sentAt: at(0), earlierVersions: [] };
+    for (let change = 0; change < 15; change += 1) {
+      const kept = versionsToKeepOf(plain, due, at(1 + change * 2), []);
+      plain = { ...plain, text: `plain ${change}`, savedAt: at(1 + change * 2), sentAt: at(2 + change * 2), earlierVersions: kept.list };
+    }
+    assert.ok(!plain.earlierVersions.some((version) => version.savedAt.getTime() === at(0).getTime()), "the cap no longer drops the oldest version nobody asked about");
+  });
+});
+
+/** What a change at `now` keeps, by the rules the save routes ask (`versionOwed`, `withEarlierVersion`). */
+function versionsToKeepOf(prior, standing, now, askedAbout) {
+  const latest = askedAbout.reduce((top, mark) => (top === null || mark > top ? mark : top), null);
+  const reasons = versions.versionOwed({ prior, dueAt: standing.due.at, reviewedSavedAt: null, now, askedSavedAt: latest });
+  if (reasons.length === 0) return { list: prior.earlierVersions, reasons };
+  return { list: versions.withEarlierVersion(prior.earlierVersions, versions.earlierVersionOf(prior, reasons, now), askedAbout), reasons };
+}
+
+// ---------------------------------------------------------------------------
+// 5. The guards on the tree
+// ---------------------------------------------------------------------------
+
+const ASK_DIR = join(SRC, "lib", "courses", "askAgain");
+const ROUTE_FILE = join(SRC, "app", "api", "courses", "runs", "[runId]", "asked-again", "route.ts");
+const ACCESS_FILE = join(ASK_DIR, "access.ts");
+
+/** Every module a file imports, by its specifier, values and types alike. */
+function importsOf(source) {
+  return [...source.matchAll(/(?:\bfrom|^import)\s+"([^"]+)"/gm)].map((match) => match[1]).sort();
+}
+
+/** What the one rule of who may ask may read, each with why. */
+const ACCESS_IMPORTS = {
+  "server-only": "the rule is the server's alone",
+  "@/lib/firebase/eligibility": "isNamedWithStanding: a facilitator named on the person's group, asked again with their standing",
+  "@/lib/firebase/session": "the session's shape, for the caller",
+  "@/lib/firestore/courseGroups": "a group's shape, for its facilitatorUids",
+  "../writtenAnswers/access": "facilitatesOnRun and readsFacilitatorsOwnWork (a facilitator's own work is the lead's and admins'), and the gate's facts: the lead's and admins' and the person's seat",
+  "./model": "the three parts an ask is signed as",
+};
+
+describe("5. the guards on the tree", () => {
+  test("the right to ask is checked on the server, by one rule that reads only what it may", () => {
+    const source = readFileSync(ACCESS_FILE, "utf8");
+    assert.deepEqual(importsOf(source), Object.keys(ACCESS_IMPORTS).sort(), "the rule of who may ask reads something new: say why here, and that it is not a co-facilitator's standing or a reading switch");
+    for (const [from, why] of Object.entries(ACCESS_IMPORTS)) assert.ok(why.length > 20, `${from}: say why`);
+    const code = stripSource(source, { keepStrings: true });
+    assert.match(code, /isNamedWithStanding\(actor, "courseGroups\.facilitatorUids", group\.facilitatorUids\)/);
+    for (const widening of [/cofacilitat/i, /coFacilitat/, /readsGroupWork|canRead|readSwitch|groupReaders/]) assert.doesNotMatch(code, widening, String(widening));
+    // The route asks the one gate and then the rule, before anything is said about the run.
+    const route = stripSource(readFileSync(ROUTE_FILE, "utf8"), { keepStrings: true });
+    const gate = route.indexOf("feedbackGate(db, actor, runId, asked.uid)");
+    const rule = route.indexOf("mayAskAgain(actor, gate.facts, gate.owner, gate.liveGroups)");
+    const kind = route.indexOf("runNamedByIntake(db, runId)");
+    assert.ok(gate > 0 && rule > gate && kind > rule, "the route asks the gate, then who may ask, then what kind of course it is");
+    // Red: an import of a reading switch is caught.
+    assert.notDeepEqual(importsOf(`${source}\nimport { groupReaders } from "../groupReaders/access";\n`), Object.keys(ACCESS_IMPORTS).sort());
+  });
+
+  test("it is not a task: nothing that asks, reminds or draws an ask reaches the site's task system", () => {
+    const entries = [
+      ROUTE_FILE,
+      ...readdirSync(ASK_DIR).filter((name) => name.endsWith(".ts")).map((name) => join(ASK_DIR, name)),
+    ];
+    const walked = walkEachFrom(entries);
+    assert.deepEqual([...walked.unresolved], [], "the walk could not place an import");
+    const tasks = join(SRC, "lib", "firestore", "tasks.ts");
+    for (const entry of entries) {
+      assert.ok(!walked.walks.get(entry).reached.has(tasks), `${entry} reaches the site's task system`);
+      assert.doesNotMatch(readFileSync(entry, "utf8"), /firestore\/tasks|"tasks"\)/, `${entry} names the task system`);
+    }
+  });
+});

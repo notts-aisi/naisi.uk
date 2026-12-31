@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { isAddressableId } from "@/lib/addressableId";
+import { ownAskIn } from "@/lib/courses/askAgain/lock";
+import { READ_SINCE_LOCKED } from "@/lib/courses/askAgain/words";
 import { resolveWeekDoc } from "@/lib/courses/groupResolve";
 import { isBlockWeek } from "@/lib/courses/weekBlocks/model";
 import { weekWrittenAnswers } from "@/lib/courses/weekBlocks/reader";
@@ -49,6 +51,11 @@ import { getCurrentUser } from "@/lib/firebase/session";
  * logs it (`send`, or `send-again`). Every refusal comes before anything is
  * written: view-as first, the session, the address, the body, who is asking,
  * the week, then what is stored, read inside the transaction.
+ *
+ * ASKED FOR AGAIN (`src/lib/courses/askAgain/`): once a new version sent
+ * after the latest ask for the answer again has been read, it is not sent
+ * again (409, "This has been read since you sent your new version, so it
+ * can’t be changed now.").
  */
 
 /** Week doc ids are "w01".."w60" (`weekDocId`). */
@@ -157,6 +164,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ runId: string;
       if (sentAsItStands) {
         return { ok: true as const, written: writtenAnswerWire(record, new Map()), work };
       }
+      // Asked for again: a new version once read is not sent again.
+      const own = await ownAskIn(tx, db, { runId, uid: actor.uid, weekId, piece: { id: answerId, kind: "answer" }, dueAt: standing.due.at, viewer: actor, now });
+      if (own.locked) throw new SendRefusal(READ_SINCE_LOCKED, 409);
       const first = record.firstSentAt === null;
       const at = FieldValue.serverTimestamp();
       // `firstSentAt` is stored once and never moved; `sentAt` moves with every send.

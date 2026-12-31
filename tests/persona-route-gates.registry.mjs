@@ -5860,6 +5860,18 @@ export const ROUTES = {
         "gate is told \"There is no application form here.\" (404), and nothing is written.",
     },
   },
+  "/api/courses/runs/[runId]/asked-again": {
+    POST: {
+      expect: signedIn(400),
+      why:
+        "Asking for a piece of somebody's work again (the press on the staff's reading panel): view-as is refused " +
+        "first, then the session, then the body is checked before anything is read (whose work, which week and " +
+        "piece, a reason, what is wanted and a day from tomorrow to four weeks ahead), so every signed-in persona " +
+        "meets the same 400 on an empty one. Once a valid body arrives the one gate on whose work and who may ask " +
+        "are asked before anything of the person's is read, every refusal the same 404, and only then, for those " +
+        "admitted, whether the run is one an intake of a per-course term names.",
+    },
+  },
 };
 
 /** Pages under src/app/(app): key -> { expect, why }. */
@@ -10293,6 +10305,15 @@ export const REAL_ROUTES = {
         theirs: { lead: c(404, why), facilitator: c(404, why), participant: c(404, why) },
       };
     })(),
+  },
+  "/api/courses/runs/[runId]/asked-again": {
+    POST: bodyFirst(
+      "Then the one gate on whose work and who may ask (an admin, the course's lead, a facilitator named on the person's " +
+        "group), every refusal the same 404, so nobody refused learns what kind of course the run is; then, for those " +
+        "admitted, the run, which must be one an intake of a per-course term names (the world's runs are named by a combined " +
+        "form's programmes, so a whole body would meet a 409 from everybody admitted, and a real drive would email a person). " +
+        "The real answers are executed by tests/course-ask-again.test.mjs.",
+    ),
   },
 };
 

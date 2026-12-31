@@ -29,6 +29,10 @@
  *    rating exists, which they are never shown. A rating keeps its own
  *    pointer (`aboutSavedAt`), and staff are told when the answer has changed
  *    since it.
+ *  - `asked-again`: somebody on the team asked for a written answer again
+ *    about these very words (the ask's `aboutSavedAt`, kept on the person's
+ *    `courseWeekWork` record, `src/lib/courses/askAgain/model.ts`), so the
+ *    version asked about stays beside the new one;
  *  - `shape`: a written answer's row holds words where its block no longer
  *    asks for them (`wordsElsewhere`): in its one box while it asks for
  *    labelled boxes, in labelled boxes while it asks for one box, or in a box
@@ -44,9 +48,13 @@
  * `MAX_EARLIER_VERSION_CHARS` characters across them, so the row stays far
  * inside a document's size. At the cap the oldest kept version that is not
  * the one at the session, nor one kept because the block changed (`shape`),
- * gives way (the version at the session is what late is told against; one
- * kept because the block changed holds the only copy of words the answer no
- * longer asks for). So a version kept because the block changed is the last
+ * nor one a piece was asked for again about (`asked-again`, or a version an
+ * ask names by its mark), gives way (the version at the session is what late
+ * is told against; one kept because the block changed holds the only copy of
+ * words the answer no longer asks for; one asked about is the earlier version
+ * the person and the team open beside the new one). At most three asks are
+ * made on one piece, so those stay far inside the cap. So a version kept
+ * because the block changed is the last
  * to go, and what can still drop it is the cap itself (12 versions, or
  * 120,000 characters between them), reached only after many such changes on
  * one answer, fewer for very long answers. Feedback that
@@ -66,7 +74,7 @@
  * Pure: no reads, no clock. The pages in the browser import it.
  */
 
-export const VERSION_REASONS = ["session", "sent", "reviewed", "shape"] as const;
+export const VERSION_REASONS = ["session", "sent", "reviewed", "shape", "asked-again"] as const;
 export type VersionReason = (typeof VERSION_REASONS)[number];
 
 
@@ -237,7 +245,8 @@ export function holdsAny(words: { text: string; boxes: Record<string, string> | 
  * week (null with none); `reviewedSavedAt` the mark of the version feedback
  * was last about (from their `courseWeekWork` record), or null; `asked`, for
  * a written answer, the ids of its block's labelled boxes now (none for one
- * box).
+ * box); `askedSavedAt`, the mark of the latest version somebody asked for the
+ * piece again about (absent or null for none).
  * Only a piece with words saved before has anything to keep.
  */
 export function versionOwed(input: {
@@ -246,6 +255,7 @@ export function versionOwed(input: {
   reviewedSavedAt: Date | null;
   now: Date;
   asked?: readonly string[];
+  askedSavedAt?: Date | null;
 }): VersionReason[] {
   const { prior, dueAt, reviewedSavedAt, now } = input;
   if (!prior || !prior.savedAt) return [];
@@ -263,6 +273,8 @@ export function versionOwed(input: {
   if (reviewedSavedAt !== null && reviewedSavedAt.getTime() >= saved) reasons.push("reviewed");
   // The first change while words sit where the block no longer asks for them: the save writes only where it does.
   if (input.asked !== undefined && holdsAny(wordsElsewhere(prior, input.asked))) reasons.push("shape");
+  // The first change after an ask for it again about these very words.
+  if (input.askedSavedAt && input.askedSavedAt.getTime() >= saved) reasons.push("asked-again");
   return reasons;
 }
 
@@ -288,14 +300,18 @@ function charsOf(version: PieceWords): number {
 /**
  * The list with `entry` added at its end, held to the cap: while it is over
  * either bound, the oldest version that is not the one at the session, nor
- * one kept for a change of shape, gives way (and, should every one be, the
- * oldest).
+ * one kept for a change of shape, nor one asked for again about (kept for
+ * `asked-again`, or whose mark is among `askedAbout`, the marks a piece's
+ * asks name), gives way (and, should every one be, the oldest).
  */
-export function withEarlierVersion(list: readonly EarlierVersion[], entry: EarlierVersion): EarlierVersion[] {
+export function withEarlierVersion(list: readonly EarlierVersion[], entry: EarlierVersion, askedAbout: readonly Date[] = []): EarlierVersion[] {
   const out = [...list, entry];
+  const named = new Set(askedAbout.map((at) => at.getTime()));
   const over = () => out.length > MAX_EARLIER_VERSIONS || out.reduce((sum, version) => sum + charsOf(version), 0) > MAX_EARLIER_VERSION_CHARS;
+  const lastToGo = (version: EarlierVersion) =>
+    version.reasons.includes("session") || version.reasons.includes("shape") || version.reasons.includes("asked-again") || named.has(version.savedAt.getTime());
   while (out.length > 1 && over()) {
-    const goes = out.findIndex((version, index) => index < out.length - 1 && !version.reasons.includes("session") && !version.reasons.includes("shape"));
+    const goes = out.findIndex((version, index) => index < out.length - 1 && !lastToGo(version));
     out.splice(goes === -1 ? 0 : goes, 1);
   }
   return out;

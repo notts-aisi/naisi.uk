@@ -157,6 +157,10 @@ const READERS = {
     treats: "no-words",
     why: "an intake's Coursework grid and Home's work to read: every row on the run handed to pieceFactsOf, which asks readableAnswer for a written answer, for a week's one word and its counts; names, words of state and addresses reach the page, never a word anybody wrote",
   },
+  "app/api/courses/runs/[runId]/asked-again/route.ts": {
+    treats: "no-words",
+    why: "asking for a piece again: the named piece's row read by its id and handed to pieceFactsOf, which asks readableAnswer for a written answer, for whether it is handed in, its version and the version asked about; a written answer's words are never copied, read out or sent back",
+  },
 };
 
 const KINDS = new Set(["others", "own", "no-words"]);

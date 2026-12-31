@@ -1026,6 +1026,7 @@ const MUST_GUARD = [
     "src/app/api/courses/runs/[runId]/swap/route.ts",
     "writes a one-week visit to another group's session on the caller's own place, at once and in their name, and emails both groups' facilitators",
   ],
+  ["src/app/api/courses/runs/[runId]/asked-again/route.ts", "asks somebody for a piece of their work again and emails them, signed as whoever the session says asked: an admin looking as a facilitator would send the person an ask in the facilitator's name"],
 ];
 
 /**

@@ -162,6 +162,18 @@ const STAGING_LINE = {
       "tx.set(ref, { runId, uid: asked.uid, weekId: asked.weekId, weekNumber: asked.weekNumber, ...readChanges, ...pointOutChanges }, { merge: true });",
       "the team's read marks and point-outs on the person's week record (`courseWeekWork`), each by its own key; no answer row is written or read for its words",
     ],
+    [
+      "src/app/api/courses/runs/[runId]/asked-again/route.ts",
+      "sets merged",
+      "tx.set(",
+      "an ask for a piece again and the team's mark of read on the person's week record (`courseWeekWork`), each by its own key; the answer row is read for the piece's facts and never written",
+    ],
+    [
+      "src/app/api/courses/runs/[runId]/asked-again/route.ts",
+      "sets whole",
+      "tx.set(",
+      "the one reminder's record of an ask (`courseNudges`), made once under an id of its own; no answer row",
+    ],
   ],
   helpers: [
     // CHANGED ON PURPOSE: a session report in two parts whose writer's account goes is moved to an automatic id by a

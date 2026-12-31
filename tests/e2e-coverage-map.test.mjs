@@ -3046,6 +3046,12 @@ const NOT_COVERED = {
       "Start from an earlier term's questions on the card Applying to facilitate; tests/facilitator-apply.test.mjs executes it as every kind of caller, the copy by text and type, never over questions already there, and only from a term the card offered. The emulator seed's combined form asks facilitators no questions, so the card offers nothing to start from there.",
     coverWhen: "When the emulator seed's combined form has a set of questions for facilitators and a step of the lead journey presses Start from on the intake's Settings tab.",
   },
+  "/api/courses/runs/[runId]/asked-again": {
+    reason:
+      "Asking for a piece again: no page presses it yet (the staff's reading panel that offers Ask for a new version comes after it), so no browser can press it; tests/course-ask-again.test.mjs drives it as every reader, on a course of a per-course term and on a combined form's.",
+    coverWhen:
+      "When the reading view of a person's week offers Ask for a new version on a course of a per-course term.",
+  },
 };
 
 /* -------------------------------------------------------------------------
