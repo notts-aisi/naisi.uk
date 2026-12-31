@@ -66,7 +66,7 @@ const KC = await loadTs(join("lib", "courses", "kindAndColour.ts"));
 const TabPage = await w.tabsPage("weeks", "page.tsx");
 
 const SPRING = RUN.agiSpring;
-const SPRING_GROUP = "agi-spring-2027-tuesdays__grp00009";
+const SPRING_GROUP = "agi-spring-made-up-group__grp00031";
 const COURSE_PATH = `courses/${COURSE.agi}`;
 const RUN_PATH = `courseRuns/${SPRING}`;
 
@@ -79,7 +79,7 @@ const DETAILS = {
   colour: "agi-strategy",
   credit: "a made-up line for the foot",
 };
-const BESIDE = { track: "governance", level: "No prior experience needed", summaryBlocks: [], dayBeforeDueTime: "12:00" };
+const BESIDE = { track: "governance", level: "A made-up level", summaryBlocks: [], dayBeforeDueTime: "09:45" };
 
 function seedWorld() {
   const seed = weeksTabSeed();
@@ -93,9 +93,9 @@ function seedWorld() {
   seed["users/mo"] = account("mo", "Mo Lindgren");
   seed[`courseGroups/${SPRING_GROUP}`] = groupDoc({
     runId: SPRING,
-    name: "Spring Tuesdays",
+    name: "A made-up group",
     facilitatorUids: ["fern"],
-    session: { weekday: 2, startTimeLocal: "18:00", durationMinutes: 120, location: "Room S1", meetingUrl: null, notes: "" },
+    session: { weekday: 2, startTimeLocal: "16:40", durationMinutes: 90, location: "Room Q7", meetingUrl: null, notes: "" },
   });
   seed[`courseEnrolments/${SPRING}__mo`] = {
     runId: SPRING,
@@ -129,7 +129,7 @@ const storedNow = async () => {
 const markNow = async () => D.detailsMark(await storedNow());
 /** A Save's body: the five, changed as asked, and the mark the page opened on. */
 const body = async (over = {}) => {
-  const { title, ...five } = DETAILS;
+  const { title: _name, ...five } = DETAILS;
   return { mark: await markNow(), ...five, ...over };
 };
 const save = (who, sent, { courseId = COURSE.agi, ...options } = {}) => call(who, R.save.PUT, { courseId }, { body: sent, course: true, ...options });
@@ -186,7 +186,7 @@ describe("1. the course's own gate: an admin, or the lead of an intake of this c
 
   test("the same lead once the intake is over: its run's last session has ended", async () => {
     // The run's group meets weekly from its first week; a clock well past its plan.
-    mock.timers.setTime(new Date("2028-06-01T12:00:00Z").getTime());
+    mock.timers.setTime(new Date("2028-06-01T08:30:00Z").getTime());
     assert.equal(await gate("tess"), null);
   });
 
@@ -369,8 +369,7 @@ describe("2. the Save: the gate first, the name an admin's, the five the lead's"
   });
 
   test("a body that is not the details: refused", async () => {
-    const { tagline, ...noTagline } = await body();
-    void tagline;
+    const { tagline: _tagline, ...noTagline } = await body();
     for (const sent of ["not even JSON", {}, { mark: await markNow() }, noTagline, { ...(await body()), mark: "" }]) {
       assert.deepEqual([(await save("tess", sent)).status], [400], JSON.stringify(sent));
     }
