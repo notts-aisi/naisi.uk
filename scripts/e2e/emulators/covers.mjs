@@ -73,6 +73,7 @@ export const COVERS = {
       "/(app)/edit/[runId]/weeks/[weekId]",
       "/(app)/see-as/[runId]/[role]/start-here",
       "/(app)/see-as/[runId]/[role]/weeks/[n]",
+      "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/[weekId]/history",
     ],
   },
   "lead.spec.mjs": {

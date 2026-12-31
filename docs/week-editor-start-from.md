@@ -41,20 +41,32 @@ the gate's own word, as the week editor's See it as refuses such a run.
   - `source`: the source read.
   - For it: `fills`, the week numbers that will be filled; `stays`, every
     taught week of this run's plan that is not empty, lowest first, each
-    `{ weekNumber, source, why }`: `source` is the source week it would be
-    replaced from (`{ weekNumber, title }`), or null when the source has none
-    written as blocks for it, and `why` is the step's own sentence for why it
-    stays (`STAY_REASON`: it has something in it; a group reads its own copy
-    of it); `older` and `pastPlan`, the source weeks written the older way
+    `{ weekNumber, source, why, title, contents, groupLine, open, mark,
+    replace }`: `source` is the source week it would be replaced from (`{
+    weekNumber, title }`), or null when the source has none written as
+    blocks for it; `why` is the step's own sentence for why it stays
+    (`STAY_REASON`: it has something in it; a group reads its own copy of
+    it); then what its keep or replace row draws (see Keep or replace,
+    below); `older` and `pastPlan`, the source weeks written the older way
     and past this term's weeks; `refused`, each empty week that will not be
     filled with why (somebody else has it open, in the lock's own sentence;
     or its source week could not be stored as it is, in the Save's own
-    sentence); and `guide`, which of Start here and the Glossary come: only
-    with a week to fill, and only where this run has none.
-- `PUT` names its source, reads the same again, then fills. The answer: the
-  weeks filled (`filled`), each week not filled with why (`notFilled`), which
-  of Start here and the Glossary came (`guide`), and every id given a new one,
-  by week (`reminted`: where it sat, the id it came with, the new one, why).
+    sentence); `guide`, which of Start here and the Glossary come: only
+    with a week to fill, and only where this run has none; and `pages`,
+    Start here and the Glossary where this run has words and the source has
+    its own, each `{ page, mark }`, to keep or replace.
+  - The body may also name the weeks marked Replace (`replace: [weekNumber,
+    ...]`); each comes back with what replacing it would do.
+- `PUT` names its source, reads the same again, then fills, and replaces
+  what is marked: `replace: [{ weekNumber, mark, confirm }]` and `pages: [{
+  page, mark }]`. The answer: the weeks filled (`filled`), each week not
+  filled with why (`notFilled`), which of Start here and the Glossary came
+  (`guide`), the weeks replaced (`replaced`) and each not with why
+  (`notReplaced`), the course pages replaced (`pages`) and each not with why
+  (`pagesNotReplaced`), and every id given a new one, by week (`reminted`:
+  where it sat, the id it came with, the new one, why).
+- A body whose weeks or course pages to replace are not lists the dialog
+  sends is refused (400) before anything of the run is read.
 - The source is checked as the older copies check theirs: another run of the
   same course, or a saved set of it. This term itself is refused (400). A
   term or a set of another course and one that is not there are refused
@@ -74,8 +86,8 @@ week N by, and only:
   copied, and the dialog says so;
 - where this run's week N is empty: no page, or a page holding only
   bookkeeping, and no group's own copy of it (`weekDocIsEmpty`, the copy
-  page's own rule, unchanged). A week with anything in it stays as it is.
-  Whether to replace it is not asked here;
+  page's own rule, unchanged). A week with anything in it stays as it is,
+  unless it is marked Replace (Keep or replace, below);
 - where nobody else has week N open. The read asks each week's lock, so a
   week somebody else holds is said, in the lock's own sentence, as not to be
   filled, and is not counted in "Fill {n} weeks": the count before the press
@@ -135,9 +147,10 @@ Every reader of a save's kind reads `copied` as it reads `editor`
 
 ## Start here and the Glossary
 
-They come only with a fill that fills at least one week: a press that fills
-none writes neither, and a read with no week to fill offers neither. Each
-comes only where this run has none, read through its one reader
+Where this run has none, they come only with a fill that fills at least one
+week: a press that fills none writes neither, and a read with no week to fill
+offers neither. (Where this run has words, each is kept or replaced: see Keep
+or replace.) Each comes only where this run has none, read through its one reader
 (`runGuideFields`) and written onto the run through the Admin SDK as the
 guide's own route writes it, in a transaction that reads the run again. They
 have no publish step, so people with a place read them as soon as they
@@ -151,26 +164,119 @@ The sources as a choice, the course's other terms first, then saved sets,
 each read again when it is chosen. A term's card is its label, with "An
 earlier term. {n} weeks." under it when it is one and the count alone ("{n}
 weeks.") otherwise; a saved set's is "{label}, saved {day}" when the day is
-stored, with "A saved set, by {name}." under it. Then the weeks it fills, the
-weeks that stay (those the source has a week for), the weeks that will not be
-filled and why, the weeks not copied and why; What comes across and What
-doesn't, only when there is a week to fill; Nobody is emailed; Cancel and
-Fill {n} weeks, which is on once there is a week to fill. Afterwards lines
-under the head's buttons say how many weeks were filled, which of Start here
-and the Glossary came, and why each week that was not filled was not, and
-the tab is read again.
+stored, with "A saved set, by {name}." under it. Then the weeks it fills
+and how many weeks have something in them, a Keep mine or Replace row for
+each of those weeks and for each course page offered (Keep or replace,
+below), the weeks that will not be filled and why, the weeks not copied and
+why; What comes across and What doesn't, only when the press writes
+something; Nobody is emailed; Cancel and the press. Afterwards lines under
+the head's buttons say how many weeks were filled and replaced, which of
+Start here and the Glossary came or were replaced, and why each week or
+page that was not was not, and the tab is read again.
 
 What the dialog decides is pure, in `src/lib/courses/weeksTab/startFromDialog.ts`:
 the card ticked (the source asked for while its read is on its way, else the
 source last read; after a failed read of a newly chosen source, the choice
 goes back to the source last read, which is what Fill sends), each card's
-name and line, the weeks the stay line names, and the lines afterwards.
+name and line, the rows offered, the press's words, whether it may be made
+and what it sends, and the lines afterwards. A read opened with no source
+chosen starts on the most recent term that starts before this one
+(`defaultSource`), else the first offered.
+
+## Keep or replace
+
+A week that stays (it has something in it, or a group reads its own copy of
+it) and that the source has a week for is offered as a row: "Week {n}:
+{title}" with this term's own title, what is in it in the outline's words
+("{n} sections", "Nothing in it"), and, where live groups read their own
+copy of it, one line naming them ("{group} reads its own copy of week {n},
+which this doesn't change."). Keep mine is chosen to start, for every
+source chosen. Start here and the Glossary are offered the same way where
+this run has words and the source has its own, to the intake's lead as to
+an admin: the lead saves both, as the course pages' save route
+(`guide/[doc]/save`) admits them.
+Nothing is replaced unless it was marked Replace and the press sent it.
+
+### A week replaced is the editor's Save of the source week
+
+`buildReplace` in `startFrom.ts`:
+
+- the week's title (when the source week has one; a save never writes an
+  empty title), its summary and its blocks become the source's;
+- the ids are settled as a fill settles them, with the week's own ids beside
+  them (`settleCopiedIds` with `own`): an id the week holds as the same kind
+  stays, so work on it keeps showing, even where another week holds it too;
+  one it holds as another kind is given a new one (`otherKind`), so the
+  thing it named is taken out and asked about; a fresh id never takes one of
+  the week's;
+- held to the Save's own checks (`weekToStore`) asked of the source week as
+  the week before, as a fill is, so the source week comes as it stands;
+- refused, for that week alone, in the Save's own words wherever it has
+  them: somebody else has it open (the lock's sentence); it changed since
+  the read (its mark, `saveMarkOf`, checked here and again inside the save);
+  it is written the older way (`EDIT_REFUSAL.notBlocks`); a sent answer's
+  due rule would change (`dueLockedChanges`); a written answer somebody
+  wrote in would change between one box and labelled boxes
+  (`writtenAnswerReshaped`, read again inside the save); it already holds
+  exactly what it would be replaced with;
+- THE ONE QUESTION: `takeOutOf` and `waitsForYes`, the very functions the
+  editor's Save asks, over what is stored and what people have done
+  (`readSaveWork`). The read answers, for each week marked Replace, the
+  rows (each block in the Save's own line, with how many people, never
+  who), their total, the mark of exactly that list, and the sentence the
+  row shows ("Replacing it takes out {n} things people have answered: ...
+  Their work is kept, and comes back if you restore week {n} from its
+  History."). The press is the yes: it carries each week's mark and its
+  list's mark, and the server works both out again, so a week whose list
+  changed since (or that was sent with no yes where something is taken out)
+  is refused alone, with the list as it is now;
+- written through the one save of a week, kind `copied`, the week as found
+  kept first, with the line "Replaced with {term}'s week {n}." or "Replaced
+  with the saved set {label}, week {n}.", and the question's total as the
+  record's `takenOut`.
+
+The week's ready mark, published, owner and way of meeting are its own and
+stay, so a ready week replaced is live at once: the row says so when it is
+marked ("Week {n} is open to participants, so they read the new version as
+soon as it is replaced."). A group's own copy of the week is never touched.
+
+Nothing is deleted. Ticks, answers, links and picks on what a replace takes
+out stay stored with the people who made them, stop showing and counting,
+and come back when the week's version before the replace is restored from
+its History.
+
+The weeks a press writes (filled and replaced) are built lowest first, each
+seeing the ids those before it wrote; an id another week of the run holds,
+its groups' copies included, is given a new one, and a week replaced never
+counts its own ids as elsewhere.
+
+### Start here and the Glossary replaced
+
+Neither keeps an earlier version, so a replace takes out the words it
+replaces for good, which the row says when it is marked ("Start here keeps
+no earlier versions yet: replacing it takes out its words for good."). Each
+is written in the same transaction as any Start here or Glossary a fill
+brings, only when it is still the page the dialog read (`guidePageMark`):
+one changed since is refused and kept. A page not offered to the caller is
+refused if sent anyway. A replace of a course page alone is a press of its
+own ("Replace Start here").
+
+### The press
+
+"Fill {n} weeks" when nothing is replaced, "Fill {n} weeks and replace
+{m}" when both, "Replace {m} weeks" when nothing is empty; the course pages
+are counted under What comes across ("Start here, in place of this
+term's"), not on the press. It waits until every week marked Replace was
+read with it marked, so its question is under its row first.
 
 ## Known limits
 
 - The run's other weeks and its groups' copies are read once, before the
   weeks are written: an id typed into another week in that moment is not
   seen, nor a group's own copy of an empty week made in that moment.
+- What people have done on a week being replaced is read just before its
+  save, as the editor's Save reads it: a tick landing in that moment is not
+  in the question, and is kept like everything else.
 - An id this run's weeks held only in an earlier version (their histories) is
   not read.
 - A filled week's copied version can be restored like any other, but
@@ -191,8 +297,19 @@ name and line, the weeks the stay line names, and the lines afterwards.
   holds, before and at the press; a press that fills no week, which writes
   and says nothing of the guide; a source week the Save would not store; a
   week given something after the read.
+- `tests/week-editor-start-from-replace.test.mjs`: keep or replace. The ids
+  a replace keeps and gives new; its words; what the dialog decides; the
+  read's question and rows; the press as the intake's lead and an admin (one
+  record, the ready mark kept, every row of people's work still stored, an
+  id kept as the same kind still found, a restore bringing it all back, a
+  group's own copy untouched); each refusal alone, the rest written; Start
+  here and the Glossary; everybody else refused; and the guard that the
+  question here and the editor's Save's are one (the same functions, and
+  over the week fixtures the same rows as the Save's own 409).
 - `tests/week-save-kind-readers.test.mjs`: every reader of a save's kind.
 - The editor's Save keeps its own suites, unedited
   (`tests/course-week-save.test.mjs`, `tests/course-week-save-intake.test.mjs`).
-- `tests/e2e-emulators/editor.spec.mjs`, one step: the lead fills an empty
-  week from an earlier term and opens it in the editor.
+- `tests/e2e-emulators/editor.spec.mjs`, two steps: the lead fills an empty
+  week from an earlier term and opens it in the editor; and the lead
+  replaces a week holding a reading somebody ticked from another term, after
+  the question with its count, and finds the record in its History.

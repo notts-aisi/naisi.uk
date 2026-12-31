@@ -21,7 +21,8 @@ beside this one, `docs/week-editor-<part>.md`.
 - Bringing a whole week in from a document:
   [week-editor-bringing-in.md](week-editor-bringing-in.md).
 - Start from another term, which fills the tab's empty weeks from another
-  term of the course or a saved set:
+  term of the course or a saved set, and keeps or replaces each week with
+  something in it, and Start here and the Glossary:
   [week-editor-start-from.md](week-editor-start-from.md).
 - [In the session's two switches](week-editor-outcomes-session-further.md#in-the-sessions-two-switches), "People work in pairs this week" and "Bring a laptop".
 
