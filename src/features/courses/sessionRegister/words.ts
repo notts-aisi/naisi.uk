@@ -66,7 +66,7 @@ export const SHEET_WORDS = {
  * WHO READS A NOTE ON A LINE, under the note box, from the GET's own answer
  * (`noteReaders`): the course's lead or leads by first name, the group's
  * facilitators, the person given this session while it is theirs, and the
- * admins. "Maya, this group’s facilitators and the admins read notes."
+ * admins. "Isolde, this group’s facilitators and the admins read notes."
  */
 export function noteReadersWords(readers: { leads: readonly string[]; given: string | null }): string {
   const parts: string[] = [];
@@ -82,14 +82,14 @@ export function noteReadersWords(readers: { leads: readonly string[]; given: str
 // Under a line's name
 // ---------------------------------------------------------------------------
 
-/** "Told us Mon 22 Feb": when somebody said on the site that they can't make it; "" with no instant. */
+/** "Told us Sun 9 May": when somebody said on the site that they can't make it; "" with no instant. */
 export function toldUsWords(atIso: string): string {
   const at = new Date(atIso);
   if (!atIso || Number.isNaN(at.getTime())) return "";
   return `Told us ${londonDayLabel(at)}`;
 }
 
-/** "Swapping in from Group F": a visitor in for this week. */
+/** "Swapping in from Group Q": a visitor in for this week. */
 export function swappingInWords(groupName: string): string {
   return `Swapping in from ${groupName.trim() || "another group"}`;
 }
@@ -106,13 +106,13 @@ function weekdayOf(dateKey: string): string {
   return new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", weekday: "short" }).format(new Date(`${dateKey}T12:00:00Z`));
 }
 
-/** "Has a place at Group F on Thu": somebody with a place at another session this week. */
+/** "Has a place at Group Q on Wed": somebody with a place at another session this week. */
 export function placeElsewhereLineWords(groupName: string, dateKey: string): string {
   const day = weekdayOf(dateKey);
   return `Has a place at ${groupName.trim() || "another group"}${day ? ` on ${day}` : " this week"}`;
 }
 
-/** "Went to Group F instead": that session's register records them as having come there. */
+/** "Went to Group Q instead": that session's register records them as having come there. */
 export function wentInsteadWords(groupName: string): string {
   return `Went to ${groupName.trim() || "another group"} instead`;
 }
@@ -121,26 +121,26 @@ export function wentInsteadWords(groupName: string): string {
 // The head and the foot
 // ---------------------------------------------------------------------------
 
-/** "Saved at 6:12pm"; "" with no usable instant. */
+/** "Saved at 4:05pm"; "" with no usable instant. */
 export function savedAtWords(atIso: string): string {
   const at = new Date(atIso);
   if (!atIso || Number.isNaN(at.getTime())) return "";
   return `Saved at ${londonClockLabel(at)}`;
 }
 
-/** The head's counts, in order: "8 due", "4 here", "1 online", "1 not here", "2 to set" (the last only while there is one). */
+/** The head's counts, in order: "9 due", "5 here", "2 online", "1 not here", "1 to set" (the last only while there is one). */
 export function countWords(counts: { due: number; here: number; online: number; notHere: number; toSet: number }): string[] {
   const out = [`${counts.due} due`, `${counts.here} here`, `${counts.online} online`, `${counts.notHere} not here`];
   if (counts.toSet > 0) out.push(`${counts.toSet} to set`);
   return out;
 }
 
-/** Under "Everyone else is here": "Sets the 2 left". */
+/** Under "Everyone else is here": "Sets the 3 left". */
 export function setsTheRestWords(n: number): string {
   return `Sets the ${n} left`;
 }
 
-/** Under "Finish the register" while lines are left: "2 lines to set", "1 line to set". */
+/** Under "Finish the register" while lines are left: "3 lines to set", "1 line to set". */
 export function linesLeftWords(n: number): string {
   return n === 1 ? "1 line to set" : `${n} lines to set`;
 }
@@ -165,13 +165,13 @@ export const FINISHING_LOCKS_NOBODY_EMAILED = "Finishing locks the register. Nob
 export const MARK_THEM_HERE = "Mark them here";
 export const LEAVE_IT = "Leave it";
 
-/** "1 late: Kwame Mensah, about 15 minutes"; several are kept apart by a semicolon. */
+/** "1 late: Abel Moss, about 30 minutes"; several are kept apart by a semicolon. */
 export function lateSummaryWords(late: readonly { name: string; lateBy: LateBy | null }[]): string {
   const each = late.map((one) => (one.lateBy === null ? one.name : `${one.name}, ${LATE_BY_WORDS[one.lateBy]}`));
   return `${late.length} late: ${each.join("; ")}`;
 }
 
-/** "Tom Hughes, who told us Mon 22 Feb", or the name alone with no day. */
+/** "Cleo Brandt, who told us Sun 9 May", or the name alone with no day. */
 export function notHereNameWords(name: string, toldUsIso: string | null): string {
   const at = toldUsIso ? new Date(toldUsIso) : null;
   return at && !Number.isNaN(at.getTime()) ? `${name}, who told us ${londonDayLabel(at)}` : name;
@@ -181,12 +181,12 @@ export function notHereNameWords(name: string, toldUsIso: string | null): string
 // Taking the register in a facilitator's place (the lead and admins)
 // ---------------------------------------------------------------------------
 
-/** "You’re taking this register in Priya Nair’s place." */
+/** "You’re taking this register in Dana Lowe’s place." */
 export function takingInPlaceWords(names: readonly string[]): string {
   return `You’re taking this register in ${namesWords([...names])}’s place.`;
 }
 
-/** "The 6 lines Priya set are kept. The register will say who finished it." */
+/** "The 4 lines Dana set are kept. The register will say who finished it." */
 export function keptLinesWords(n: number, firstNames: readonly string[]): string {
   const lines = n === 1 ? "The 1 line" : `The ${n} lines`;
   return `${lines} ${namesWords([...firstNames])} set ${n === 1 ? "is" : "are"} kept. The register will say who finished it.`;

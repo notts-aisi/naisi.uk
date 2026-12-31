@@ -64,11 +64,11 @@ function world(over = {}) {
     members: [
       row("ola", "Ola Brennan"),
       row("iris", "Iris Vance"),
-      row("tomas", "Tomas Reid"),
+      row("tomas", "Tomas Ruel"),
       row("bea", "Bea Kowal"),
       row("neil", "Neil Achebe"),
       row("pia", "Pia Laurent"),
-      row("ravi", "Ravi Dunn", { joinedWeekNumber: 5, inGroupWeeks: [{ fromWeek: 5, untilWeek: 6 }], visitingFrom: [{ weekNumber: 5, groupName: "Group M" }] }),
+      row("rafe", "Rafe Dunn", { joinedWeekNumber: 5, inGroupWeeks: [{ fromWeek: 5, untilWeek: 6 }], visitingFrom: [{ weekNumber: 5, groupName: "Group M" }] }),
       row("june", "June Okoro", { inGroupWeeks: [{ fromWeek: 1, untilWeek: 5 }, { fromWeek: 6, untilWeek: null }], awayAt: [{ weekNumber: 5, groupName: "Group K" }] }),
       row("max", "Max Hale", { inGroupWeeks: [{ fromWeek: 1, untilWeek: 5 }, { fromWeek: 6, untilWeek: null }], awayAt: [{ weekNumber: 5, groupName: "Group K" }] }),
       row("fern", "Fern Ito"),
@@ -111,7 +111,7 @@ function world(over = {}) {
     shape: { [KEY]: 2 },
     lateBy: { [KEY]: { neil: 30 } },
     lineNotes: { [KEY]: { iris: { text: "Came straight from a lab", at: "2027-05-11T17:07:00.000Z" } } },
-    noteReaders: { [KEY]: { leads: ["Hana"], given: null } },
+    noteReaders: { [KEY]: { leads: ["Isolde"], given: null } },
     heldOnlineForAll: {},
     elsewhere: { [KEY]: { june: { groupName: "Group K", dateKey: "2027-05-13", went: false }, max: { groupName: "Group K", dateKey: "2027-05-10", went: true } } },
     running: { [KEY]: ["ola"] },
@@ -134,7 +134,7 @@ describe("1. the model", () => {
         ["bea", "due", "told-us", null],
         ["neil", "due", "late", null],
         ["pia", "due", null, null],
-        ["ravi", "due", null, null],
+        ["rafe", "due", null, null],
         ["june", "away", null, null],
         ["max", "went", null, null],
         ["fern", "due", null, null],
@@ -152,7 +152,7 @@ describe("1. the model", () => {
     assert.deepEqual(sub("tomas"), ["Said so beforehand"]);
     assert.deepEqual(sub("bea"), ["Told us Sun 9 May"]);
     assert.deepEqual(sub("neil"), ["About 30 minutes late"]);
-    assert.deepEqual(sub("ravi"), ["Swapping in from Group M"]);
+    assert.deepEqual(sub("rafe"), ["Swapping in from Group M"]);
     assert.deepEqual(sub("june"), ["Has a place at Group K on Thu"]);
     assert.deepEqual(sub("max"), ["Went to Group K instead"]);
     assert.deepEqual(sub("pia"), []);
@@ -186,7 +186,7 @@ describe("1. the model", () => {
   test("the head's counts; the one count of lines to set leaves the two away out", () => {
     const view = viewOf(world());
     assert.deepEqual(M.registerCounts(view.lines), { due: 8, here: 3, online: 1, notHere: 1, toSet: 3 });
-    assert.deepEqual(M.linesToSet(view.lines).map((line) => line.uid), ["pia", "ravi", "fern"]);
+    assert.deepEqual(M.linesToSet(view.lines).map((line) => line.uid), ["pia", "rafe", "fern"]);
   });
 
   test("Everyone else is here counts the lines the press sets: never one of the group's own facilitators recorded not there", () => {
@@ -194,19 +194,19 @@ describe("1. the model", () => {
     // group's own facilitator (who holds a place) as not there: the GET's
     // `running` has the person given it only, and not that facilitator.
     const data = world({
-      covers: { [KEY]: { kind: "given", by: { uid: "gus", name: "Gus Abara" }, at: "2027-05-10T09:00:00.000Z", covering: [], givenBy: null, until: null, live: true, yours: false } },
+      covers: { [KEY]: { kind: "given", by: { uid: "gus", name: "Gus Mendel" }, at: "2027-05-10T09:00:00.000Z", covering: [], givenBy: null, until: null, live: true, yours: false } },
       running: { [KEY]: [] },
       members: world().members.filter((member) => member.uid !== "ola"),
       facilitators: [{ uid: "fern", name: "Fern Ito", you: false }],
     });
     const view = viewOf(data, "gus");
-    assert.equal(M.linesToSet(view.lines).length, 3, "pia, ravi and fern are still to set");
-    assert.deepEqual(M.linesEveryoneElseSets(view.lines, data, KEY).map((line) => line.uid), ["pia", "ravi"], "the press sets two, and the button says two");
+    assert.equal(M.linesToSet(view.lines).length, 3, "pia, rafe and fern are still to set");
+    assert.deepEqual(M.linesEveryoneElseSets(view.lines, data, KEY).map((line) => line.uid), ["pia", "rafe"], "the press sets two, and the button says two");
     assert.equal(W.setsTheRestWords(M.linesEveryoneElseSets(view.lines, data, KEY).length), "Sets the 2 left");
   });
 
   test("Finish is offered once every line due is set, on a stored register, and not once it is finished", () => {
-    const all = world({ records: { [KEY]: { iris: "present", bea: "excused", neil: "late", pia: "absent", ravi: "present", fern: "absent" } } });
+    const all = world({ records: { [KEY]: { iris: "present", bea: "excused", neil: "late", pia: "absent", rafe: "present", fern: "absent" } } });
     assert.equal(M.registerCounts(viewOf(all).lines).toSet, 0);
     assert.equal(M.finishReady(viewOf(all), all), true);
     assert.equal(M.finishReady(viewOf(world()), world()), false, "lines to set");
@@ -232,7 +232,7 @@ describe("1. the model", () => {
     assert.deepEqual(summary, {
       here: 3,
       late: [{ name: "Neil Achebe", lateBy: 30 }],
-      online: ["Tomas Reid"],
+      online: ["Tomas Ruel"],
       notHere: [{ name: "Bea Kowal", toldUs: "2027-05-09T10:00:00.000Z" }],
     });
     assert.equal(W.lateSummaryWords(summary.late), "1 late: Neil Achebe, about 30 minutes");
@@ -316,7 +316,7 @@ describe("1. the model", () => {
     assert.deepEqual(M.takingHead(untaken, { ...SESSION, facilitatorStarted: false }, false), ["You’re taking this register in Ola Brennan and Fern Ito’s place."]);
     const covered = world({
       caller: admin,
-      covers: { [KEY]: { kind: "self", by: { uid: "zed", name: "Zed Admin" }, at: "2027-05-11T17:20:00.000Z", covering: [{ uid: "ola", name: "Ola Brennan", you: false }], givenBy: null, until: null, live: true, yours: true } },
+      covers: { [KEY]: { kind: "self", by: { uid: "zed", name: "Zed Admin" }, at: "2027-05-11T17:22:00.000Z", covering: [{ uid: "ola", name: "Ola Brennan", you: false }], givenBy: null, until: null, live: true, yours: true } },
     });
     assert.deepEqual(M.takingHead(covered, SESSION, false), [
       "You’re taking this register in Ola Brennan’s place.",
@@ -330,18 +330,18 @@ describe("1. the model", () => {
 
 describe("2. the words", () => {
   test("who reads notes, with and without somebody covering the session", () => {
-    assert.equal(W.noteReadersWords({ leads: ["Hana"], given: null }), "Hana, this group’s facilitators and the admins read notes.");
-    assert.equal(W.noteReadersWords({ leads: ["Hana"], given: "Gus" }), "Hana, this group’s facilitators, Gus (covering this session) and the admins read notes.");
-    assert.equal(W.noteReadersWords({ leads: ["Hana", "Ines"], given: null }), "Hana and Ines, this group’s facilitators and the admins read notes.");
+    assert.equal(W.noteReadersWords({ leads: ["Isolde"], given: null }), "Isolde, this group’s facilitators and the admins read notes.");
+    assert.equal(W.noteReadersWords({ leads: ["Isolde"], given: "Gus" }), "Isolde, this group’s facilitators, Gus (covering this session) and the admins read notes.");
+    assert.equal(W.noteReadersWords({ leads: ["Isolde", "Odile"], given: null }), "Isolde and Odile, this group’s facilitators and the admins read notes.");
     assert.equal(W.noteReadersWords({ leads: [], given: null }), "This group’s facilitators and the admins read notes.");
   });
 
   test("the head, the foot and Finish", () => {
-    assert.deepEqual(W.countWords({ due: 8, here: 4, online: 1, notHere: 1, toSet: 2 }), ["8 due", "4 here", "1 online", "1 not here", "2 to set"]);
+    assert.deepEqual(W.countWords({ due: 9, here: 5, online: 2, notHere: 1, toSet: 1 }), ["9 due", "5 here", "2 online", "1 not here", "1 to set"]);
     assert.deepEqual(W.countWords({ due: 3, here: 3, online: 0, notHere: 0, toSet: 0 }), ["3 due", "3 here", "0 online", "0 not here"]);
     assert.equal(W.linesLeftWords(1), "1 line to set");
     assert.equal(W.linesLeftWords(4), "4 lines to set");
-    assert.equal(W.savedAtWords("2027-05-11T17:12:00.000Z"), "Saved at 6:12pm");
+    assert.equal(W.savedAtWords("2027-05-11T17:14:00.000Z"), "Saved at 6:14pm");
     assert.equal(W.savedAtWords(""), "");
     assert.equal(W.lateLineWords(60), "An hour or more late");
     assert.equal(W.placeElsewhereLineWords("Group K", ""), "Has a place at Group K this week");
