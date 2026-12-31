@@ -172,6 +172,7 @@ const READERS = new Map([
   // CHANGED ON PURPOSE, later: the facilitators route and an answered ask to facilitate came off it too, for the same
   // reason: the seat of a facilitator who holds a place starts at `firstWeekFor`, worked out here.
   ["lib/courses/joinedWeekOnIntake.ts", { kind: CALENDAR, why: "the week a seat is stored as joining at, the register's floor: the calendar of the group it joins (`joinedWeekFor`), or on an intake's course the first week whose session had not started" }],
+  ["lib/courses/sessionsTab/load.ts", { kind: CALENDAR, why: "an intake's Sessions tab for its lead and admins: the run's own week (runThisWeek), which column is now and whose swap is this week's, as the Attendance tab and the head say it; each session's own date is its group's calendar" }],
 ]);
 
 /**

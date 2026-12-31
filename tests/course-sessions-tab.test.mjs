@@ -38,10 +38,16 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createLoader } from "./lib/tsLoader.mjs";
+import { intakeHubSeed, findElements, AGI, INTAKE, INTAKE_PATH, PROGRAMME_PATH, ROUND, TERM, TUESDAYS } from "./lib/intakeHubWorld.mjs";
+import { makeWeeksTabWorld } from "./lib/weeksTabWorld.mjs";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const { loadTs } = createLoader();
+/** Wed 17 Feb 2027, 10am in London: the shared intake world's Spring run in its second week. */
+const SPRING_NOW = new Date("2027-02-17T10:00:00Z");
+mock.timers.enable({ apis: ["Date"], now: SPRING_NOW });
+// One loader for the file: the shared intake world's, which the pure modules are read through too.
+const w = await makeWeeksTabWorld("__sessionsTab");
+const { loadTs } = w;
 const { normalizeCourseEnrolment } = await loadTs("lib/firestore/courseEnrolments.ts");
 const { normalizeCourseRun } = await loadTs("lib/firestore/courses.ts");
 const { normalizeCourseGroup } = await loadTs("lib/firestore/courseGroups.ts");
@@ -182,7 +188,7 @@ const LEAD = { role: "member", shown: new Set(ACTIVE.filter((uid) => uid !== "p1
 const ADMIN = { role: "admin", shown: new Set(ACTIVE) };
 const build = ({ role, shown }) =>
   buildSessionsTab(
-    { run, groups: GROUPS, enrolments: PLACES, shown, registers: REGISTERS, accounts: ACCOUNTS, facilitators: FACILITATORS, base: BASE, viewer: { role } },
+    { run, groups: GROUPS, enrolments: PLACES, shown, registers: REGISTERS, accounts: ACCOUNTS, facilitators: FACILITATORS, base: BASE, viewer: { role }, thisWeek: 3 },
     NOW,
   );
 const reg = (groupId, week) => `${BASE}/groups/${groupId}/register?session=w0${week}`;
@@ -293,7 +299,7 @@ describe("1. the model, by the one rule", () => {
   test("a group with nobody placed says so; a run with no week with no session has no project column", () => {
     const empty = groupOf("fir", "Fir", 2, "18:00", 60, 4);
     const model = buildSessionsTab(
-      { run, groups: [...GROUPS, empty], enrolments: PLACES, shown: LEAD.shown, registers: REGISTERS, accounts: ACCOUNTS, facilitators: FACILITATORS, base: BASE, viewer: { role: LEAD.role } },
+      { run, groups: [...GROUPS, empty], enrolments: PLACES, shown: LEAD.shown, registers: REGISTERS, accounts: ACCOUNTS, facilitators: FACILITATORS, base: BASE, viewer: { role: LEAD.role }, thisWeek: 3 },
       NOW,
     );
     assert.equal(model.groups.find((group) => group.id === "fir").empty, true);
@@ -317,8 +323,8 @@ describe("2. the words", () => {
     assert.equal(words.sessionsFootWords([7]), "Came counts in person and online. Week 7 has no session.");
     assert.equal(words.sessionsFootWords([]), "Came counts in person and online.");
     assert.equal(words.sessionsFootWords([2, 5, 6]), "Came counts in person and online. Weeks 2, 5 and 6 are project weeks, with no sessions to take a register for.");
-    assert.equal(words.projectHeadWords([7]), "Week 7");
-    assert.equal(words.projectCellWords([7]), "Project week");
+    assert.equal(words.noSessionHeadWords([7]), "Week 7");
+    assert.equal(words.noSessionCellWords([7]), "Project week");
     assert.equal(words.groupSlotWords({ weekday: 2, startTimeLocal: "18:00", durationMinutes: 0 }), "Tue, 6pm");
     assert.equal(words.groupSlotWords({ weekday: -1, startTimeLocal: "", durationMinutes: 60 }), null);
     assert.equal(words.groupShortWords("Group Q"), "Q");
@@ -351,13 +357,6 @@ describe("3. the bar", () => {
 // 4. The page, as each reader
 // ---------------------------------------------------------------------------
 
-const world = await import("./lib/intakeHubWorld.mjs");
-const { makeWeeksTabWorld } = await import("./lib/weeksTabWorld.mjs");
-const { AGI, INTAKE, INTAKE_PATH, PROGRAMME_PATH, ROUND, TERM, TUESDAYS, findElements, intakeHubSeed } = world;
-/** Wed 17 Feb 2027, 10am in London: the Spring run's second week. */
-const SPRING_NOW = new Date("2027-02-17T10:00:00Z");
-mock.timers.enable({ apis: ["Date"], now: SPRING_NOW });
-const w = await makeWeeksTabWorld("__sessionsTab");
 const SessionsPage = await w.tabsPage("sessions", "page.tsx");
 const AttendancePage = await w.tabsPage("attendance", "page.tsx");
 const PARAMS = { roundId: TERM, programmeId: INTAKE };

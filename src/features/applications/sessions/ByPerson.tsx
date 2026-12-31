@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { SearchInput } from "@/components/ui/Input";
+import { HydratedButton } from "@/components/ui/Hydrated";
 import Select from "@/components/ui/Select";
 import type { SessionsPersonRow } from "@/lib/courses/sessionsTab/build";
 import {
@@ -130,9 +131,9 @@ export default function ByPerson({
         {!all && matching.length > PEOPLE_SHOWN ? (
           <>
             <p className={styles.foot}>{showingWords(PEOPLE_SHOWN, matching.length)}</p>
-            <button type="button" className={styles.more} onClick={() => setAll(true)}>
+            <HydratedButton type="button" className={styles.more} onClick={() => setAll(true)}>
               {showAllWords(matching.length)}
-            </button>
+            </HydratedButton>
           </>
         ) : null}
       </div>

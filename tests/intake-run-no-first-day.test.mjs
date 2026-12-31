@@ -69,7 +69,8 @@ const hubPage = async (...parts) => (await loadTs(join(HUB, ...parts))).default;
 const RUN_PAGES = {
   weeks: await tabsPage("weeks", "page.tsx"),
   sessions: await tabsPage("groups", "sessions", "page.tsx"),
-  attendance: await tabsPage("attendance", "page.tsx"),
+  // CHANGED ON PURPOSE (December 2026): an intake's Sessions tab, in Attendance's place (whose address forwards an intake there).
+  sessions: await tabsPage("sessions", "page.tsx"),
   group: await hubPage("groups", "[groupId]", "page.tsx"),
   register: await hubPage("groups", "[groupId]", "register", "page.tsx"),
   week: await hubPage("week", "page.tsx"),

@@ -63,12 +63,12 @@ export function weekHeadWords(weekNumber: number, now: boolean): string {
 }
 
 /** The head of weeks with no session drawn as one column: "Week 7" for one, "7 and 8" for two or more. */
-export function projectHeadWords(weeks: readonly number[]): string {
+export function noSessionHeadWords(weeks: readonly number[]): string {
   return weeks.length === 1 ? `Week ${weeks[0]}` : namesWords(weeks.map(String));
 }
 
 /** What a column of weeks with no session says in each group's cell. */
-export function projectCellWords(weeks: readonly number[]): string {
+export function noSessionCellWords(weeks: readonly number[]): string {
   return weeks.length === 1 ? "Project week" : "Project weeks";
 }
 

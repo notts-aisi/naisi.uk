@@ -2,7 +2,7 @@ import { peopleDueAt, placesLeft } from "@/lib/courses/dueAt/roster";
 import { countsInFigures, weekLineOf, type LinePlace, type LineReads, type WeekLine } from "@/lib/courses/dueAt/line";
 import { weekHasSession } from "@/lib/courses/dueAt/noSession";
 import { resolveSessions, sessionInstants, type ResolvedSession } from "@/lib/courses/sessions";
-import { addDaysToKey, currentWeekFor, isValidDateKey, londonDateKey } from "@/lib/courses/weekPlan";
+import { addDaysToKey, londonDateKey } from "@/lib/courses/weekPlan";
 import { attendanceDocId, joinedOnline, type CourseAttendanceDoc } from "@/lib/firestore/courseAttendance";
 import type { CourseEnrolmentDoc } from "@/lib/firestore/courseEnrolments";
 import type { CourseGroupDoc } from "@/lib/firestore/courseGroups";
@@ -13,8 +13,8 @@ import {
   groupShortWords,
   groupSlotWords,
   personWeekWords,
-  projectCellWords,
-  projectHeadWords,
+  noSessionCellWords,
+  noSessionHeadWords,
   soFarWords,
   weekHeadWords,
   type CellFacts,
@@ -73,6 +73,8 @@ export type SessionsTabInput = {
   /** The intake's own address, with no trailing slash: every register link is under it. */
   base: string;
   viewer: SessionsViewer;
+  /** The run's current week while it is in a taught week, else null, as the loader asks the run's own calendar. */
+  thisWeek: number | null;
 };
 
 export type SessionsColumn = {
@@ -131,13 +133,6 @@ export type SessionsTabModel = {
   thisWeek: number | null;
 };
 
-/** The run's current week while it is in a taught week, else null. */
-export function sessionsThisWeek(run: Pick<CourseRunDoc, "startDate" | "weekPlan">, now: Date): number | null {
-  if (!isValidDateKey(run.startDate)) return null;
-  const current = currentWeekFor(run, now);
-  return current.phase === "running" ? current.weekNumber : null;
-}
-
 /** The columns: every taught week in order, weeks with no session side by side as one. */
 export function sessionsColumns(run: CourseRunDoc, groups: readonly CourseGroupDoc[], thisWeek: number | null): { columns: SessionsColumn[]; projectWeeks: number[] } {
   const met = new Set<number>();
@@ -156,9 +151,9 @@ export function sessionsColumns(run: CourseRunDoc, groups: readonly CourseGroupD
       if (last?.project && last.weeks[last.weeks.length - 1] === weekNumber - 1) {
         last.weeks.push(weekNumber);
         last.key = `p${last.weeks[0]}-${weekNumber}`;
-        last.head = projectHeadWords(last.weeks);
+        last.head = noSessionHeadWords(last.weeks);
       } else {
-        columns.push({ key: `p${weekNumber}`, head: projectHeadWords([weekNumber]), now: false, project: true, weeks: [weekNumber] });
+        columns.push({ key: `p${weekNumber}`, head: noSessionHeadWords([weekNumber]), now: false, project: true, weeks: [weekNumber] });
       }
       continue;
     }
@@ -207,7 +202,7 @@ function soonOf(session: ResolvedSession, clock: Clock): "tonight" | "today" | "
 export function buildSessionsTab(input: SessionsTabInput, now: Date): SessionsTabModel {
   const { run, groups, enrolments, registers, accounts, facilitators, base, viewer } = input;
   const listed = input.shown;
-  const thisWeek = sessionsThisWeek(run, now);
+  const thisWeek = input.thisWeek;
   const todayKey = londonDateKey(now);
   const clock: Clock = { todayKey, tomorrowKey: addDaysToKey(todayKey, 1), now, thisWeek };
   const { columns, projectWeeks } = sessionsColumns(run, groups, thisWeek);
@@ -248,7 +243,7 @@ export function buildSessionsTab(input: SessionsTabInput, now: Date): SessionsTa
   const groupRows: SessionsGroupRow[] = groups.map((group) => {
     const byWeek = sessions.get(group.id) ?? new Map<number, ResolvedSession>();
     const cells = columns.map((column): SessionsCell => {
-      if (column.project) return { head: projectCellWords(column.weeks), detail: null, tone: "quiet", href: null };
+      if (column.project) return { head: noSessionCellWords(column.weeks), detail: null, tone: "quiet", href: null };
       const weekNumber = column.weeks[0];
       const session = byWeek.get(weekNumber);
       if (!session) return { ...cellWords({ state: "no-session" }), tone: "quiet", href: null };
@@ -304,7 +299,7 @@ export function buildSessionsTab(input: SessionsTabInput, now: Date): SessionsTa
       let of = 0;
       let inPerson = 0;
       const weeks = columns.map((column): SessionsPersonWeek => {
-        if (column.project) return { word: projectCellWords(column.weeks), tone: "quiet", href: null };
+        if (column.project) return { word: noSessionCellWords(column.weeks), tone: "quiet", href: null };
         const weekNumber = column.weeks[0];
         const line = lineOf(place, weekNumber);
         if (countsInFigures(line.kind)) {

@@ -3,7 +3,7 @@ import type { Firestore } from "firebase-admin/firestore";
 import { loadHubProgrammeRun, type ProgrammeRunView } from "@/lib/applications/handover/programmeRun";
 import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
 import type { ApplicationForm } from "@/lib/applications/normalise";
-import { facilitatorsOf, listGroups, readRunRecords, weeksOf, type RunRecords } from "@/lib/courses/programmeAttendance";
+import { facilitatorsOf, listGroups, readRunRecords, runThisWeek, weeksOf, type RunRecords } from "@/lib/courses/programmeAttendance";
 import { requestsWaitingOnRunOnce } from "@/lib/courses/requests/home";
 import type { SessionUser } from "@/lib/firebase/session";
 import { buildSessionsTab, type SessionsTabModel } from "./build";
@@ -73,6 +73,8 @@ export async function loadSessionsTab(
       facilitators,
       base: intakePath(view),
       viewer: reader,
+      // The run's own week, as the Attendance tab and the head say it.
+      thisWeek: runThisWeek(records.run, now),
     },
     now,
   );
