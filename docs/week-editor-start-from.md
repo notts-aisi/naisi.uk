@@ -253,10 +253,13 @@ fills that they arrive as drafts ("Fills the empty weeks of {term}. Each
 week it fills arrives as a draft, to change as you like."). A group's own
 copy of the week is never touched.
 
-Nothing is deleted. Ticks, answers, links and picks on what a replace takes
-out stay stored with the people who made them, stop showing and counting,
-and come back when the week's version before the replace is restored from
-its History.
+Nothing is deleted. Ticks, answers and links on what a replace takes out
+stay stored with the people who made them, stop showing and counting, and
+come back when the week's version before the replace is restored from its
+History. A pick of a pack, or a case given in a talk, comes back the same
+way unless the person has since picked again in that same block (or been
+given a case again in that talk), which replaces it, as the question's own
+line says ("a new pick in this block replaces theirs").
 
 The weeks a press writes (filled and replaced) are built lowest first, each
 seeing the ids those before it wrote; an id another week of the run holds,
