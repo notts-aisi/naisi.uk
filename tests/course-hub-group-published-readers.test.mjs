@@ -145,6 +145,15 @@ const READERS = {
       "there has ended, or, for a facilitator's own seat, the add's sentence that they facilitate a group on the course), " +
       "never which group, so no placement is shown",
   },
+  "app/api/courses/groups/[groupId]/attendance/line/route.ts": {
+    kind: "writer",
+    proof: ['tx.get(db.collection("courseEnrolments").doc(courseEnrolmentId(runId, wanted.uid)))'],
+    why:
+      "one line of an intake's register saved as having come reads that person's own seat again inside the save, by id, only to " +
+      "refuse the line when they are no longer due at this session (a visit arranged or called off meanwhile), answering the " +
+      "line's own \"changed since you opened it\"; it shows nobody a placement and names no group (who is a row was already " +
+      "decided by the register's lister, which asks the rule)",
+  },
   "lib/applications/intakes/decide/reverse.ts": {
     kind: "writer",
     proof: ['db.collection("courseEnrolments")'],
