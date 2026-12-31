@@ -12,7 +12,7 @@ import { MAIN_CAMPUS_NEEDED } from "@/lib/courses/campusWords";
 import { isNamedWithStanding } from "@/lib/firebase/eligibility";
 import type { SessionUser } from "@/lib/firebase/session";
 import { normalizeCourseRun } from "@/lib/firestore/courses";
-import { invitationLive, normaliseInvitation, type InvitationAnswer } from "./invitation";
+import { courseIsOver, invitationLive, normaliseInvitation, type InvitationAnswer } from "./invitation";
 import { invitationRef, recordAnswerIn } from "./invitationStore";
 import * as I from "./invitationWords";
 import { availabilityRecordOf, standingFor, standingHolds } from "./standing";
@@ -30,14 +30,15 @@ import { standingRef, writeStandingIn } from "./standingStore";
  * nobody is emailed. Somebody whose standing already holds (added by hand in
  * the meantime) has their answer recorded and keeps the standing they have.
  *
- * A yes is refused, writing nothing, until their main campus is said and
- * their usual week has been confirmed SINCE THE INVITATION WAS SENT, asked of
- * the invitation's own moment (`usualConfirmedSince`, the availability
- * module's own question): the free page's own parts on their page give both.
- * It also needs a few words of why, and a course still on the site: the run
- * there and not being destroyed, neither completed nor cancelled, and still
- * the one its intake names on a term that is still there (the page's own
- * "closed" answer otherwise).
+ * A yes is refused, writing nothing, on a course no longer on the site, asked
+ * FIRST, before anything of the person: the run there and not being
+ * destroyed, neither completed nor cancelled, and still the one its intake
+ * names on a term that is still there (the page's own "closed" answer, which
+ * the page draws in the same states), then a term that takes writes. Then
+ * until their main campus is said and their usual week has been confirmed
+ * SINCE THE INVITATION WAS SENT, asked of the invitation's own moment
+ * (`usualConfirmedSince`, the availability module's own question): the free
+ * page's own parts on their page give both. It also needs a few words of why.
  *
  * NO records the answer alone; nothing of why is kept with it.
  *
@@ -80,18 +81,18 @@ export async function answerInvitation(
       tx.get(formRef(db, invitation.termId)),
       tx.get(standingRef(db, invitation.runId, actor.uid)),
     ]);
+    // Closed first, before anything is asked of the person: the run there and not being destroyed, and everything the
+    // page asks before it draws the form (the intake still on the term and still naming this run, the run neither
+    // completed nor cancelled), then a term that takes writes. Nobody is asked for a week and then told it has closed.
+    if (!runSnap.exists || (runSnap.data() ?? {}).destroying === true || !termSnap.exists || !isPerCourseTerm(termSnap.data())) return refuse(409, I.CLOSED);
+    const named = own(normalisePerCourseTerm(termSnap.id, termSnap.data()).programmes, invitation.intakeId);
+    if (!named || named.runId !== invitation.runId || courseIsOver(normalizeCourseRun(runSnap.id, runSnap.data() ?? {}).status)) return refuse(409, I.CLOSED);
+    const closed = termRefusesWrites(termSnap.data());
+    if (closed) return refuse(409, closed);
     const record = weekSnap.exists ? availabilityRecordOf(weekSnap.data()) : null;
     if (record === null || record.mainCampus === null) return refuse(409, MAIN_CAMPUS_NEEDED);
     if (invitation.at === null || usualConfirmedSince(record, invitation.at) === null) return refuse(409, I.CONFIRM_WEEK_FIRST);
     if (!input.why) return refuse(400, I.SAY_WHY);
-    if (!runSnap.exists || (runSnap.data() ?? {}).destroying === true || !termSnap.exists || !isPerCourseTerm(termSnap.data())) return refuse(409, I.CLOSED);
-    // Everything the page asks before it draws the answer, and the run's own end: the intake is still on the term and
-    // still names this run, and the run is neither completed nor cancelled. Otherwise closed, and nothing is written.
-    const named = own(normalisePerCourseTerm(termSnap.id, termSnap.data()).programmes, invitation.intakeId);
-    const runStatus = normalizeCourseRun(runSnap.id, runSnap.data() ?? {}).status;
-    if (!named || named.runId !== invitation.runId || runStatus === "completed" || runStatus === "cancelled") return refuse(409, I.CLOSED);
-    const closed = termRefusesWrites(termSnap.data());
-    if (closed) return refuse(409, closed);
 
     recordAnswerIn(tx, ref, "yes", input.why, now);
     const standing = standingSnap.exists ? standingFor(standingSnap.data(), invitation.runId, actor.uid) : null;

@@ -179,6 +179,11 @@ export function invitationOpen(invitation: Pick<FacilitatorInvitation, "delivery
   return invitationLive(invitation) && invitation.answer === null;
 }
 
+/** A course whose run has ended or was called off: an invitation to it has closed, on the person's page and for a yes alike. */
+export function courseIsOver(status: string): boolean {
+  return status === "completed" || status === "cancelled";
+}
+
 /** Past the day to answer by, in London. Nothing changes because of it but what the staff list says. */
 export function invitationWasDue(invitation: Pick<FacilitatorInvitation, "replyBy">, now: Date): boolean {
   return londonDateKey(now) > invitation.replyBy;

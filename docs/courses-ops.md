@@ -4376,8 +4376,10 @@ one store, `invitationStore.ts`).
   "invitation"`, by whoever invited them). Their yes settles it: nobody
   decides afterwards, and nobody is emailed. A yes is closed, writing nothing,
   once the intake is gone from the term or names another run, or the run is
-  completed or cancelled. **I can’t this term** records the answer alone;
-  nothing of why is kept with it.
+  completed or cancelled; that is asked before the campus, the week and the
+  why, and in those same states the page draws its closed answer instead of
+  the form. **I can’t this term** records the answer alone; nothing of why is
+  kept with it.
 - **Who reads the answers**: nobody yet. Their reason is kept on the
   invitation with a yes and is read only by the one staff reader
   (`readInvitationsOfRun`), whose one caller, the Facilitators view's read

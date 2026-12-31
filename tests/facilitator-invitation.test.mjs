@@ -675,7 +675,58 @@ describe("4. the person invited", () => {
     test(`a yes on a run that is ${status} is closed, and writes nothing`, async () => {
       await yesAfter(() => world.db.poke(`courseRuns/${SPRING}`, { status }));
     });
+
+    test(`on a run that is ${status} the page draws its closed answer with the course line, in every state, never the form`, async () => {
+      fresh();
+      const open = await invited("pia");
+      const said = await invited("quinn");
+      world.db.seed("availability/quinn", savedWeek(new Date("2027-02-04T15:00:00Z")));
+      assert.equal((await answer("quinn", said, { answer: "yes", why: "Happy to help." })).status, 200);
+      const turnedDown = await invite("zach", { uid: "nobody" });
+      assert.equal(turnedDown.status, 200, JSON.stringify(turnedDown.body));
+      assert.equal((await answer("nobody", turnedDown.body.inviteId, { answer: "no" })).status, 200);
+      assert.deepEqual(
+        [(await pageAs("pia", open)).state, (await pageAs("quinn", said)).state, (await pageAs("nobody", turnedDown.body.inviteId)).state],
+        ["open", "yes", "no"],
+      );
+      world.db.poke(`courseRuns/${SPRING}`, { status });
+      for (const [who, inviteId] of [["pia", open], ["quinn", said], ["nobody", turnedDown.body.inviteId]]) {
+        const model = await pageAs(who, inviteId);
+        assert.equal(model.kind, "closed", `${who}: the form or the answer is drawn on a course that is ${status}`);
+        assert.equal(model.courseName, COURSE, `${who}: the course line`);
+      }
+    });
   }
+
+  test("a closed course is said closed before anything is asked of the person: no main campus, no week, no why", async () => {
+    const TERM_ARCHIVED = "This term is archived, so nothing more can be added to it.";
+    const cases = [
+      ["a run that is completed", () => world.db.poke(`courseRuns/${SPRING}`, { status: "completed" }), I.CLOSED],
+      ["a run that is cancelled", () => world.db.poke(`courseRuns/${SPRING}`, { status: "cancelled" }), I.CLOSED],
+      ["the intake naming another run", () => {
+        const term = read(termPath);
+        world.db.seed(termPath, { ...term, programmes: { ...term.programmes, [INTAKE]: { ...term.programmes[INTAKE], runId: "another-course-spring-2027__run00042" } } });
+      }, I.CLOSED],
+      ["the intake gone from the term", () => {
+        const term = read(termPath);
+        const programmes = { ...term.programmes };
+        delete programmes[INTAKE];
+        world.db.seed(termPath, { ...term, programmes });
+      }, I.CLOSED],
+      ["an archived term", () => world.db.poke(termPath, { archived: true }), TERM_ARCHIVED],
+    ];
+    for (const [what, change, said] of cases) {
+      fresh();
+      const inviteId = await invited();
+      // No week and no main campus on file, and no why: each would be asked first if the closed answer came later.
+      assert.equal(read("availability/pia"), undefined);
+      change();
+      const before = everything();
+      const done = await answer("pia", inviteId, { answer: "yes", why: "" });
+      assert.deepEqual([done.status, done.body.error], [409, said], what);
+      assert.equal(everything(), before, `${what}: nothing is written`);
+    }
+  });
 
   test("no records the answer alone, keeps no why, writes no standing and emails nobody", async () => {
     fresh();

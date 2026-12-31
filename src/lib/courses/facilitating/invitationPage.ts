@@ -16,7 +16,7 @@ import type { SessionUser } from "@/lib/firebase/session";
 import { normalizeCourseRun } from "@/lib/firestore/courses";
 import { firstWord } from "@/lib/firestore/applicationEmails";
 import { goByNameOf } from "@/lib/names/staffName";
-import { dayLabel, invitationLive, sessionWeeksOf } from "./invitation";
+import { courseIsOver, dayLabel, invitationLive, sessionWeeksOf } from "./invitation";
 import { readInvitation } from "./invitationStore";
 
 /**
@@ -91,6 +91,8 @@ export async function loadInvitationPage(db: Firestore, actor: SessionUser, invi
   const runData = runSnap.exists ? (runSnap.data() ?? {}) : null;
   if (!runData || runData.destroying === true || ctx.entry.runId !== invitation.runId) return { kind: "closed", ...head };
   const run = normalizeCourseRun(runSnap.id, runData);
+  // A course that is over (completed or cancelled) has closed too, in every state: its yes is refused the same way.
+  if (courseIsOver(run.status)) return { kind: "closed", ...head };
 
   const stored = weekSnap.exists ? ((weekSnap.data() ?? {}) as Record<string, unknown>) : null;
   const record = normaliseAvailability(stored);
