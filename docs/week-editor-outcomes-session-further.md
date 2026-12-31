@@ -40,14 +40,17 @@ Each kind's file exports `FIELDS` (`KindFields<TheBlock>` from
   page: the heading and each line, typed in place, as a list with dots. In
   the panel: "Lines", the kit's list (below), each row named by its line;
   "Add a line" adds an empty line and hands the focus to its place on the
-  page, up to 8. A line left with no words is left out when the week is
-  saved; outcomes with no words at all are refused by the page's own check
-  before anything is sent, and the panel says so first ("Write at least one
-  line before you save."). Where an empty line leaves the outcomes not as
-  sent ("See it as" of any week with one, a Save of outcomes whose only line
-  is empty), the refusal names the line ("Line 2 of the outcomes is empty.
-  Write it, or take it out.", `emptyOutcomeProblem`), and goes as soon as the
-  line has words or is taken out. Where the course's public page draws the week,
+  page, up to 8. "See it as" refuses a week with any empty line of the
+  outcomes, and names the line ("Line 2 of the outcomes is empty. Write it,
+  or take it out.", `emptyOutcomeProblem`). Save does not: it leaves a line
+  with no words out and stores the rest. Save refuses only where no line
+  would be left: outcomes with no words at all are refused by the page's own
+  check before anything is sent, and the panel says so first ("Write at
+  least one line before you save."); outcomes whose only line is empty are
+  refused by the route in See it as's sentence. Either refusal stays while
+  any line of the outcomes is empty, names the line as the lines now stand,
+  goes as soon as none is, and is not said again until the next press.
+  Where the course's public page draws the week,
   the frame round the outcomes carries the quiet marker "Also on the public
   page", as `publicMarks.ts` works it out. The week's Markdown knows the
   outcomes by their heading "After this week you can": outcomes headed
