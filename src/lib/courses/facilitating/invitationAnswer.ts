@@ -5,10 +5,13 @@ import { usualConfirmedSince } from "@/lib/applications/availability/model";
 import { termRefusesWrites } from "@/lib/applications/intakes/writable";
 import { isPerCourseTerm } from "@/lib/applications/normalise";
 import { formRef } from "@/lib/applications/repo";
+import { normalisePerCourseTerm } from "@/lib/applications/intakes/normalise";
+import { own } from "@/lib/applications/keys";
 import { isApprovedRole } from "@/lib/courses/facilitatorAsks/rules";
 import { MAIN_CAMPUS_NEEDED } from "@/lib/courses/campusWords";
 import { isNamedWithStanding } from "@/lib/firebase/eligibility";
 import type { SessionUser } from "@/lib/firebase/session";
+import { normalizeCourseRun } from "@/lib/firestore/courses";
 import { invitationLive, normaliseInvitation, type InvitationAnswer } from "./invitation";
 import { invitationRef, recordAnswerIn } from "./invitationStore";
 import * as I from "./invitationWords";
@@ -31,7 +34,10 @@ import { standingRef, writeStandingIn } from "./standingStore";
  * their usual week has been confirmed SINCE THE INVITATION WAS SENT, asked of
  * the invitation's own moment (`usualConfirmedSince`, the availability
  * module's own question): the free page's own parts on their page give both.
- * It also needs a few words of why, and a course still on the site.
+ * It also needs a few words of why, and a course still on the site: the run
+ * there and not being destroyed, neither completed nor cancelled, and still
+ * the one its intake names on a term that is still there (the page's own
+ * "closed" answer otherwise).
  *
  * NO records the answer alone; nothing of why is kept with it.
  *
@@ -79,6 +85,11 @@ export async function answerInvitation(
     if (invitation.at === null || usualConfirmedSince(record, invitation.at) === null) return refuse(409, I.CONFIRM_WEEK_FIRST);
     if (!input.why) return refuse(400, I.SAY_WHY);
     if (!runSnap.exists || (runSnap.data() ?? {}).destroying === true || !termSnap.exists || !isPerCourseTerm(termSnap.data())) return refuse(409, I.CLOSED);
+    // Everything the page asks before it draws the answer, and the run's own end: the intake is still on the term and
+    // still names this run, and the run is neither completed nor cancelled. Otherwise closed, and nothing is written.
+    const named = own(normalisePerCourseTerm(termSnap.id, termSnap.data()).programmes, invitation.intakeId);
+    const runStatus = normalizeCourseRun(runSnap.id, runSnap.data() ?? {}).status;
+    if (!named || named.runId !== invitation.runId || runStatus === "completed" || runStatus === "cancelled") return refuse(409, I.CLOSED);
     const closed = termRefusesWrites(termSnap.data());
     if (closed) return refuse(409, closed);
 

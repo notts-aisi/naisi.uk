@@ -599,6 +599,46 @@ describe("4. the person invited", () => {
     assert.equal(read(standingPath("pia")), undefined);
   });
 
+  /** Invite Pia, with a week and campuses she could say yes with, then change the world by `change`; answer the yes. */
+  async function yesAfter(change) {
+    fresh();
+    const inviteId = await invited();
+    world.db.seed("availability/pia", savedWeek(new Date("2027-02-04T15:00:00Z")));
+    change();
+    const before = everything();
+    const done = await answer("pia", inviteId, { answer: "yes", why: "Glad to." });
+    assert.deepEqual([done.status, done.body.error], [409, I.CLOSED]);
+    assert.equal(everything(), before, "nothing is written");
+    assert.equal(read(`courseFacilitating/${inviteId}`).answer, null);
+    assert.equal(read(standingPath("pia")), undefined);
+    assert.equal(world.mail.length, 1);
+    return inviteId;
+  }
+  const termPath = `admissionRounds/${TERM}`;
+
+  test("a yes once the intake names another run is closed, as the page says, and writes nothing", async () => {
+    const inviteId = await yesAfter(() => {
+      const term = read(termPath);
+      world.db.seed(termPath, { ...term, programmes: { ...term.programmes, [INTAKE]: { ...term.programmes[INTAKE], runId: "another-course-spring-2027__run00042" } } });
+    });
+    assert.equal((await pageAs("pia", inviteId)).kind, "closed");
+  });
+
+  test("a yes once the intake is gone from the term is closed, and writes nothing", async () => {
+    await yesAfter(() => {
+      const term = read(termPath);
+      const programmes = { ...term.programmes };
+      delete programmes[INTAKE];
+      world.db.seed(termPath, { ...term, programmes });
+    });
+  });
+
+  for (const status of ["completed", "cancelled"]) {
+    test(`a yes on a run that is ${status} is closed, and writes nothing`, async () => {
+      await yesAfter(() => world.db.poke(`courseRuns/${SPRING}`, { status }));
+    });
+  }
+
   test("no records the answer alone, keeps no why, writes no standing and emails nobody", async () => {
     fresh();
     const inviteId = await invited();

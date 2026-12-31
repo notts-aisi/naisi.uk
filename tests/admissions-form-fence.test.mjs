@@ -8125,6 +8125,15 @@ const PER_COURSE_READERS = new Map([
     "src/lib/courses/facilitating/invitationPage.ts",
     { doors: ["loadInvitationPage"], why: "the page an invitation to facilitate opens, for the person invited alone: the course's name, term and week 1 through loadApplyContext" },
   ],
+  [
+    "src/lib/courses/facilitating/invitationAnswer.ts",
+    {
+      doors: [],
+      why:
+        "the yes to an invitation to facilitate, through normalisePerCourseTerm inside its transaction: whether the intake is still on the " +
+        "term and still names the invitation's run, else closed; hands on only the answer it recorded, never the term",
+    },
+  ],
 ]);
 
 /**
