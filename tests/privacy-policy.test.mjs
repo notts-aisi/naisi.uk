@@ -6852,7 +6852,7 @@ describe("the course hub passage", () => {
         ],
         [
           "src/app/api/courses/runs/[runId]/enrolments/[uid]/remove/route.ts",
-          "taking somebody off an intake's course makes and opens its own leaving survey after the commit if nothing made it before, and, when whoever takes them off chooses to send it, makes their own row on its open leaving survey, with their own link for their email alone: no answer is read",
+          "taking somebody off an intake's course makes and opens its own leaving survey if nothing made it before, in the question just before it reads whether one is open and again after the commit, and, when whoever takes them off chooses to send it, makes their own row on its open leaving survey, with their own link for their email alone: no answer is read",
         ],
         [
           "src/app/api/admissions/forms/[roundId]/courses/route.ts",
@@ -7255,7 +7255,7 @@ describe("the course hub passage", () => {
       [
         "src/app/api/courses/runs/[runId]/enrolments/[uid]/remove/route.ts",
         [
-          "taking somebody off an intake's course makes and opens its own leaving survey if nothing made it before (ensureCourseLeavingSurvey), and makes their own row on its open leaving survey (reachLeaver), both after the take-off has committed, the row only where whoever took them off chose to send it; it reads no answer, and nothing in a survey decides the take-off",
+          "taking somebody off an intake's course makes and opens its own leaving survey if nothing made it before (ensureCourseLeavingSurvey), in the question just before it reads whether one is open and again after the take-off has committed, and makes their own row on its open leaving survey (reachLeaver) after the commit, only where whoever took them off chose to send it; it reads no answer, and nothing in a survey decides the take-off",
           ["@/lib/surveys/courseLeaving", "@/lib/surveys/leaving"],
         ],
       ],

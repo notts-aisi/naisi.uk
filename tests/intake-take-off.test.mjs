@@ -33,7 +33,11 @@
  *     and by nobody else anywhere; never on the seat or the application;
  *     taken off the rows with the account, the rows kept.
  *  7. The leaving survey: shut on every course with none open; planted open,
- *     its start, its row, its line in the person's email alone.
+ *     its start, its row, its line in the person's email alone. The course's
+ *     own, made and opened by the question on a dated course (one survey,
+ *     emailing nobody), made and left waiting on a course with no dated
+ *     sessions, and made and opened by the press's own call after the commit;
+ *     a combined form's question writes nothing.
  *  8. An admin's flag: both kinds, copied or written afresh; no flag reads
  *     nothing; a full record; the admin's own; nothing of it in any answer.
  *  9. The doors: the person's page and the Groups tab's card menu.
@@ -100,6 +104,7 @@ const reverseLib = await w.lib("applications", "intakes", "decide", "reverse.ts"
 const deletion = await w.lib("firestore", "accountDeletion.ts");
 const templates = await w.lib("surveys", "templates.ts");
 const items = await w.lib("surveys", "items.ts");
+const courseLeaving = await w.lib("surveys", "courseLeaving.ts");
 const board = await w.loadTs(join("features", "applications", "groups", "peopleInGroupsBoard.ts"));
 const { IntakeQuestion } = await w.loadTs(join("features", "courses", "takeOff", "TakeOffSheet.tsx"));
 const { WRITE_AS_IF_READ } = await w.loadTs(join("components", "ui", "MayReadLine.tsx"));
@@ -365,12 +370,35 @@ function openSurvey() {
 }
 const surveyRows = () => world.db.paths().filter((path) => path.startsWith("surveyPeople/"));
 
+/** The course's own leaving survey, as the site makes it for an intake (`ensureCourseLeavingSurvey`): where it is kept, and its size. */
+const COURSE_SURVEY_PATH = `surveys/${courseLeaving.courseLeavingSurveyId(TERM, INTAKE)}`;
+const COURSE_SURVEY_QUESTIONS = items.surveyQuestionsOf(templates.courseLeavingItems()).length;
+/** Every leaving survey of AGI Strategy's intake, by path. */
+const leavingSurveys = () =>
+  world.db
+    .paths()
+    .filter((path) => path.startsWith("surveys/"))
+    .filter((path) => {
+      const survey = read(path);
+      return survey.kind === "leaving" && survey.audience?.roundId === TERM && survey.audience?.programmeId === INTAKE;
+    });
+/** The paths written since `before` (an `everything()`): new, changed or gone, sorted. */
+function writtenSince(before) {
+  const was = new Map(JSON.parse(before).map(([path, data]) => [path, JSON.stringify(data)]));
+  const now = new Map(world.db.paths().map((path) => [path, JSON.stringify(read(path))]));
+  return [...new Set([...was.keys(), ...now.keys()])].filter((path) => was.get(path) !== now.get(path)).sort();
+}
+
 // ---------------------------------------------------------------------------
 // 1. The question
 // ---------------------------------------------------------------------------
 
 describe("1. the question on an intake's course", () => {
-  test("the lead: which it is, what happens, who is told, the line, the reason with its quiet line, and the survey shut", async () => {
+  // CHANGED ON PURPOSE (December 2026): on a course whose sessions are dated and whose own leaving survey is not
+  // opened yet, the question makes and opens that survey before it reads whether one is open, so the first person
+  // taken off is offered it. That survey is the one thing a question writes; a combined form's question still writes
+  // nothing (`tests/course-take-off.test.mjs`, and "a combined form's question" in section 7 below).
+  test("the lead: which it is, what happens, who is told, the line, the reason with its quiet line, and the course's own leaving survey, made and opened by the question, the one thing it writes", async () => {
     fresh();
     const before = everything();
     const shown = await ask("tess", "amara");
@@ -397,15 +425,21 @@ describe("1. the question on an intake's course", () => {
       },
       survey: {
         legend: "Ask Amara about it?",
-        open: false,
-        send: { label: "Send the leaving survey", note: null },
+        open: true,
+        send: { label: "Send the leaving survey", note: `${["No", "One", "Two", "Three", "Four"][COURSE_SURVEY_QUESTIONS]} questions, about a minute. The link goes in Amara’s email.` },
         dont: { label: "Don’t send it" },
-        shut: "There’s no leaving survey open on this course, so none can be sent.",
+        shut: null,
       },
       keep: "Keep Amara on",
     });
-    // The question writes nothing and sends nothing.
-    assert.equal(everything(), before);
+    // The question writes the course's own leaving survey, opened, and nothing else; it sends nothing.
+    assert.deepEqual(writtenSince(before), [COURSE_SURVEY_PATH]);
+    assert.ok(read(COURSE_SURVEY_PATH).firstSentAt, "the course's own leaving survey was not opened");
+    assert.equal(world.mail.length, 0);
+    // Asked again, with it open: nothing written at all.
+    const settled = everything();
+    assert.equal((await ask("tess", "amara")).status, 200);
+    assert.equal(everything(), settled);
     assert.equal(world.mail.length, 0);
   });
 
@@ -509,12 +543,13 @@ describe("2. both choices, by the lead and by an admin", () => {
       const application = read(appPath("amara", INTAKE));
       assert.deepEqual(Object.keys(application.placeEnded).sort(), ["at", "byUid", "how"]);
       assert.deepEqual([application.placeEnded.how, application.placeEnded.byUid], ["taken-off", who]);
-      // One row, on the group, with the reason, the survey and who pressed.
+      // One row, on the group, with the reason, the survey and who pressed. CHANGED ON PURPOSE (December 2026): the
+      // question opened the course's own leaving survey, so a press that chose not to send it says so ("not-sent").
       const [row, ...others] = rows();
       assert.equal(others.length, 0);
       assert.deepEqual(
         [row.kind, row.groupId, row.subjectUid, row.actorUid, row.reason, row.leavingSurvey, row.byAdmin, row.emailed, row.detail],
-        ["member-taken-off", SPRING_A, "amara", who, REASON, "none-open", byAdmin, 2, `${nameOf(who)} took Amara Okafor off the course.`],
+        ["member-taken-off", SPRING_A, "amara", who, REASON, "not-sent", byAdmin, 2, `${nameOf(who)} took Amara Okafor off the course.`],
       );
 
       assert.deepEqual(
@@ -562,10 +597,11 @@ describe("2. both choices, by the lead and by an admin", () => {
       assert.equal(new Date(place.droppedOutAt).getTime(), NOW.getTime());
       assert.equal(read(`courseGroups/${SPRING_A}`).memberCount, 1, "the group's count goes down by one");
       assert.equal(read(appPath("amara", INTAKE)).placeEnded.how, "left");
+      // CHANGED ON PURPOSE (December 2026): open since the question, and chosen not to be sent.
       const [row] = rows();
       assert.deepEqual(
         [row.kind, row.groupId, row.reason, row.leavingSurvey, row.byAdmin, row.detail],
-        ["member-left-recorded", SPRING_A, REASON, "none-open", byAdmin, `${nameOf(who)} recorded that Amara Okafor has left the course.`],
+        ["member-left-recorded", SPRING_A, REASON, "not-sent", byAdmin, `${nameOf(who)} recorded that Amara Okafor has left the course.`],
       );
       assert.equal(
         await emailText(world.mail[0]),
@@ -982,6 +1018,95 @@ describe("7. the leaving survey", () => {
     assert.equal(read(`surveyPeople/${SURVEY_ID}__amara`).token, "keptTokenForAmara0000000000000000000000000A");
     assert.ok((await emailText(world.mail[0])).includes("https://naisi.invalid/survey/keptTokenForAmara0000000000000000000000000A"));
   });
+
+  test("the first take-off on a dated course: the question opens the course's own leaving survey before its answer is built, \"has left\" starts on Send, one survey, and the making emails nobody", async () => {
+    fresh();
+    assert.deepEqual(leavingSurveys(), [], "the course had a leaving survey already");
+    const shown = (await ask("zach", "amara")).body.preview.intake.survey;
+    // Open in the very answer that asked: the sheet starts "has left" on Send and "taking off" on Don't.
+    assert.equal(shown.open, true);
+    assert.equal(shown.shut, null);
+    assert.deepEqual([words.surveyStartsOn("left", shown.open), words.surveyStartsOn("taken-off", shown.open)], [true, false]);
+    assert.deepEqual(leavingSurveys(), [COURSE_SURVEY_PATH]);
+    const survey = read(COURSE_SURVEY_PATH);
+    assert.ok(survey.firstSentAt, "not opened");
+    assert.match(survey.namesOffOn, /^\d{4}-\d{2}-\d{2}$/);
+    assert.deepEqual([survey.createdByUid, survey.reached], ["", 0]);
+    assert.equal(world.mail.length, 0, "making or opening the survey emailed somebody");
+    // Chosen, as "has left" starts: their own row, and the line with their link in their email alone.
+    const done = await press("zach", "amara", { emails: 2, how: "left", reason: REASON, survey: true });
+    assert.equal(done.status, 200, JSON.stringify(done.body));
+    assert.equal(rows()[0].leavingSurvey, "sent");
+    const id = COURSE_SURVEY_PATH.slice("surveys/".length);
+    const token = read(`surveyPeople/${id}__amara`)?.token;
+    assert.ok(token, "Amara was not reached by it");
+    assert.ok((await emailText(world.mail[0])).includes(`If you have two minutes, we’d be glad to know how it went: https://naisi.invalid/survey/${token}`));
+    assert.ok(!(await emailText(world.mail[1])).includes("/survey/"), "the facilitator's email carried the link");
+    // The press's own call after the commit made no second survey.
+    assert.deepEqual(leavingSurveys(), [COURSE_SURVEY_PATH]);
+  });
+
+  test("two questions at once, about two people: one survey, open for both", async () => {
+    fresh();
+    const [amara, dev] = await Promise.all([ask("tess", "amara"), ask("zach", "dev")]);
+    for (const shown of [amara, dev]) {
+      assert.equal(shown.status, 200, JSON.stringify(shown.body));
+      assert.equal(shown.body.preview.intake.survey.open, true);
+    }
+    assert.deepEqual(leavingSurveys(), [COURSE_SURVEY_PATH]);
+    assert.equal(world.mail.length, 0);
+  });
+
+  test("a course with no dated sessions: the question makes the survey and leaves it waiting, and the part is shut as before", async () => {
+    fresh();
+    world.db.poke(`courseRuns/${SPRING}`, { startDate: "" });
+    const before = everything();
+    const shown = await ask("tess", "bea");
+    assert.equal(shown.status, 200, JSON.stringify(shown.body));
+    assert.deepEqual(shown.body.preview.intake.survey, {
+      legend: "Ask Bea about it?",
+      open: false,
+      send: { label: "Send the leaving survey", note: null },
+      dont: { label: "Don’t send it" },
+      shut: "There’s no leaving survey open on this course, so none can be sent.",
+    });
+    // Made, and waiting: not opened, no day names come off, nobody emailed.
+    assert.deepEqual(writtenSince(before), [COURSE_SURVEY_PATH]);
+    assert.deepEqual([read(COURSE_SURVEY_PATH).firstSentAt, read(COURSE_SURVEY_PATH).namesOffOn], [null, null]);
+    assert.equal(world.mail.length, 0);
+    // Asked again, still undated: nothing written.
+    const settled = everything();
+    assert.equal((await ask("tess", "bea")).body.preview.intake.survey.open, false);
+    assert.equal(everything(), settled);
+  });
+
+  test("a combined form's question still writes nothing, and makes no leaving survey", async () => {
+    fresh();
+    world.db.seed(`courseEnrolments/${RUN.agi}__kofi`, { ...seat("kofi", null, { allocatedEmailAt: null }), runId: RUN.agi });
+    const before = everything();
+    const shown = await w.call("zach", R.remove.POST, { runId: RUN.agi, uid: "kofi" }, { body: { preview: true }, course: true });
+    assert.equal(shown.status, 200, JSON.stringify(shown.body));
+    assert.equal("intake" in shown.body.preview, false);
+    assert.equal(everything(), before);
+    assert.equal(world.mail.length, 0);
+  });
+
+  test("the press's own call after the commit: a take-off pressed with no question first makes and opens the survey, for whoever is taken off next", async () => {
+    fresh();
+    const done = await press("tess", "amara", { emails: 2, how: "taken-off", reason: REASON, survey: false });
+    assert.equal(done.status, 200, JSON.stringify(done.body));
+    // None was open at the transaction, so the row says so and nobody was reached.
+    assert.equal(rows()[0].leavingSurvey, "none-open");
+    assert.deepEqual(surveyRows(), []);
+    // Made and opened after the commit, emailing nobody but the take-off's own two.
+    assert.deepEqual(leavingSurveys(), [COURSE_SURVEY_PATH]);
+    assert.ok(read(COURSE_SURVEY_PATH).firstSentAt, "the press did not open the course's own leaving survey");
+    assert.deepEqual(world.mail.map((sent) => sent.kind), ["course-taken-off", "course-taken-off"]);
+    // The next question finds it open, and writes nothing.
+    const settled = everything();
+    assert.equal((await ask("tess", "dev")).body.preview.intake.survey.open, true);
+    assert.equal(everything(), settled);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -1036,8 +1161,12 @@ describe("8. an admin's flag, in the same act", () => {
       lookAgainOn: "2027-09-01",
     });
     world.db.seed(flagPath, { uid: "amara", entries: Array.from({ length: 20 }, (_, n) => entry(n)), updatedAt: at("2027-01-05T10:00:00Z") });
+    // CHANGED ON PURPOSE (December 2026): asked first, since the question opens the course's own leaving survey; the
+    // press is what writes nothing.
+    const shown = await ask("zach", "amara");
+    assert.equal(shown.status, 200, JSON.stringify(shown.body));
     const before = JSON.stringify(world.db.paths().filter((path) => !path.startsWith("recordOpenings/")).sort().map((path) => [path, read(path)]));
-    const refused = await takeOff("zach", "amara", { how: "taken-off", reason: REASON, survey: false, flag: { kind: "deprioritise", lookAgainOn: "2027-09-13" } });
+    const refused = await press("zach", "amara", { emails: shown.body.preview.emails, how: "taken-off", reason: REASON, survey: false, flag: { kind: "deprioritise", lookAgainOn: "2027-09-13" } });
     assert.deepEqual([refused.status, refused.body], [409, { error: "This record holds 20 flags, the most it can. Remove one before adding another." }]);
     const openings = world.db.paths().filter((path) => path.startsWith("recordOpenings/")).map(read);
     assert.deepEqual(openings.map((row) => [row.kind, row.actorUid, row.subjectUid, row.where]), [["conduct-flag", "zach", "amara", "record"]]);
@@ -1242,6 +1371,10 @@ describe("9. the doors, and the lines by each reason box", () => {
     for (const kit of ["ChoiceCards", "MayReadLine", "AdminsOnly"]) assert.match(source, new RegExp(`import ${kit} from "@/components/ui/${kit}";`), kit);
     assert.doesNotMatch(source, /type="radio"|Write this as if|Admins only/, "no radio, quiet line or mark of its own");
     fresh();
+    // CHANGED ON PURPOSE (December 2026): no leaving survey open because the course's own was closed by hand, since a
+    // question on a dated course otherwise opens it.
+    openSurvey();
+    world.db.poke(`surveys/${SURVEY_ID}`, { closedAt: at("2027-02-10T10:00:00Z") });
     const intake = (await ask("zach", "amara")).body.preview.intake;
     const html = renderToStaticMarkup(
       createElement(IntakeQuestion, {

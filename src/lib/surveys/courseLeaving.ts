@@ -28,7 +28,14 @@ import { STAGE_WORDS, introFor, surveyNameFor } from "./words";
  *    page or "I can’t make it"), before their own link is made, so the first
  *    person to leave a course whose record existed before this was built is
  *    reached by it; and taking somebody off, or recording that they left
- *    (the run's remove route), so it is open for whoever is taken off next.
+ *    (the run's remove route), so it is open for whoever is taken off next;
+ *  - in that route's question (`preview`), just before it reads whether one
+ *    is open, so the first person staff take off is offered it: the one
+ *    write a question makes.
+ *
+ * So the survey is made with the course and opened the first time it is
+ * needed: a leaving by somebody's own press, or a member of staff opening
+ * the take-off dialog. While the course has no dated sessions it waits.
  *
  * What it does, decided from the stored term and the course's own surveys,
  * never from a request:

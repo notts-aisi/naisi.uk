@@ -77,7 +77,8 @@ import { visitLimitRefusal, visitLimitsIn } from "@/lib/courses/visit/limits";
  * its `groupId` clears, releasing the seat, in one transaction with the
  * group's `memberCount` decrement. Every caller asks first, in a sheet
  * (`src/features/courses/takeOff/TakeOffSheet.tsx`, on People in groups and
- * on the older allocation board): `preview: true` writes nothing and answers
+ * on the older allocation board): `preview: true` writes nothing (but an
+ * intake's course's own leaving survey, below) and answers
  * every sentence the sheet prints, and the press sends back the count of
  * emails the sheet showed.
  *
@@ -225,7 +226,11 @@ import { visitLimitRefusal, visitLimitsIn } from "@/lib/courses/visit/limits";
  *  - THE LEAVING SURVEY, when chosen and open at the transaction: the
  *    person's own row on it (`reachLeaver`) after the commit, and one line
  *    with their own link in their email alone. Chosen while none is open:
- *    409, and the sheet asks again.
+ *    409, and the sheet asks again. The course's own leaving survey is made,
+ *    and opened once its sessions can be dated, by the question itself just
+ *    before it reads whether one is open (`ensureCourseLeavingSurvey`, which
+ *    emails nobody), and again after a press commits: the one write a
+ *    question makes, so the first person taken off is offered it too.
  *  - AN ADMIN'S FLAG, in the same transaction (`addFlagEntry`): about this
  *    course, with the team's reason unless a different one was written,
  *    never on the admin's own record. From anybody else it is refused (403)
@@ -521,7 +526,7 @@ export async function POST(req: Request, ctx: Ctx) {
   const askedOf = (place: CourseEnrolmentDoc) => gaveBackOnTheRun(placeFacts.get(uid), place);
 
   if (body.preview) {
-    // Everything a press would do, read now: writes nothing.
+    // Everything a press would do, read now: writes nothing (but an intake's course's own leaving survey, below).
     const snap = await enrolmentRef.get();
     if (!snap.exists || snap.data()?.uid !== uid || snap.data()?.runId !== runId) {
       return NextResponse.json({ error: "Enrolment not found" }, { status: 404 });
@@ -560,6 +565,11 @@ export async function POST(req: Request, ctx: Ctx) {
         ? ((await takeOffLimitRefusal(db, runId, { uid, firstName: plan.facts.firstName }, actor.uid)) ??
           (plan.visits.emails > 0 ? await visitLimitRefusal(db, runId, uid, actor.uid) : null))
         : null;
+    // An intake's course: its own leaving survey, made if missing and opened once its sessions can be dated
+    // (`ensureCourseLeavingSurvey`, safe to call again, emails nobody), just before the question reads whether one is
+    // open, so the first person staff take off is offered it as everybody after them is. The only thing a question
+    // writes, and only while that survey is missing or not opened yet; a combined form's question writes nothing.
+    if (intake) await ensureCourseLeavingSurveySafely(db, { termId: intake.termId, intakeId: intake.intakeId }, now);
     // An intake's course: which it is, why, the leaving survey and, for an admin, the flag.
     const question = intake ? await intakeQuestion(db, { intake, naming, plan, actor, isAdmin, runId, now }) : null;
     return NextResponse.json({
