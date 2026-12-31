@@ -255,7 +255,9 @@ export default async function DashboardPage() {
       <ForYou events={forYou} />
       {user && askFullName && <FullNameCard uid={user.uid} suggestion={askFullName.suggestion} />}
       <InstallCard />
-      {user?.role !== "admin" && <RequestsWaiting count={requestsWaiting.count} corrections={requestsWaiting.corrections} moves={requestsWaiting.moves} />}
+      {user?.role !== "admin" && (
+        <RequestsWaiting count={requestsWaiting.count} corrections={requestsWaiting.corrections} moves={requestsWaiting.moves} messages={requestsWaiting.messages} />
+      )}
     </>
   );
 

@@ -50,8 +50,10 @@ import { tabCounts } from "./kinds";
  *
  * READ WITH ONE FIELD AT A TIME, so no list needs a declared index: for an
  * admin, waiting requests by `status` and this week's decided ones by a
- * range on `decidedAt`; for a lead, each led run's by `runId`. Filtered and
- * sorted in code: a term holds tens of these.
+ * range on `decidedAt`; for a lead, each led run's by `runId`, and each led
+ * run's messages sent from an "asked again" card by `aboutRunId` (the one
+ * kind of message to the team a lead reads). Filtered and sorted in code: a
+ * term holds tens of these.
  *
  * NAMES ONLY, by the names rule for the reader (`nameForViewer`): never an
  * address. A reason is the asker's words, read here by the people who decide.
@@ -70,7 +72,9 @@ export type RequestRow = {
    * admin or, on a run an intake names, its lead (`src/lib/courses/moveRequest/page.ts`). A later kind widens this union
    * and brings its own row builder and its own section of the page. A
    * message to the team (`team-message`, `src/lib/courses/teamAsk/page.ts`)
-   * is admins' only too, belongs to no run and is `replied` once answered.
+   * is admins' only too, belongs to no run and is `replied` once answered,
+   * but for one sent from an "asked again" card, whose course's lead is
+   * sent its row as well (`runId` stays "", so no run's list holds it).
    * So is an access ask (`access-needs`, the same file), whose row never
    * carries what was written: no `about`, no `topic`.
    */
@@ -262,7 +266,8 @@ export async function loadRequestsPage(
   // lists; a lead's from their runs' own reads below, for the runs whose requests they decide.
   let excused: ExcusedRequestDoc[] = [];
   let visits: VisitRequestDoc[] = [];
-  // Messages to the team: admins' only, from the same two lists, through their own normaliser.
+  // Messages to the team: an admin's every one, from the same two lists, through their own normaliser;
+  // a lead's only those an "asked again" card sent about a course they lead, read below.
   let messages: TeamMessageDoc[] = [];
   let moves: MoveRequestDoc[] = [];
   let access: AccessNeedsDoc[] = [];
@@ -319,6 +324,18 @@ export async function loadRequestsPage(
     const movesById = new Map<string, MoveRequestDoc>();
     for (const each of snaps.flatMap(readMoves)) if (allowed.has(each.runId)) movesById.set(each.id, each);
     moves = [...movesById.values()];
+    // Messages to the team sent from an "asked again" card about a course this lead stands as lead of,
+    // by the field of their own (`aboutRunId`, one equality a run, never `runId`), through their own
+    // normaliser: no other message, and never an access ask, which carries no course.
+    const sentFromCards = await Promise.all(
+      led.runIds.map((runId) => db.collection(COURSE_REQUESTS_COLLECTION).where("aboutRunId", "==", runId).limit(MAX_REQUESTS).get()),
+    );
+    const messagesById = new Map<string, TeamMessageDoc>();
+    for (const doc of sentFromCards.flatMap((snap) => snap.docs)) {
+      const message = normalizeTeamMessage(doc.id, doc.data() ?? {});
+      if (message && allowed.has(message.aboutRunId)) messagesById.set(message.id, message);
+    }
+    messages = [...messagesById.values()];
   }
   requests = requests.filter(
     (each) =>
@@ -334,8 +351,8 @@ export async function loadRequestsPage(
     // Likewise for requests to change group: one that went by itself is on no list, and each is
     // for whoever decides it (an admin; on a run an intake names, its lead too).
     moveRequestRows(db, moves, led.naming, actor, weekStartsAt),
-    // Waiting ones, and those replied to this week.
-    teamMessageRows(db, messages, actor, weekStartsAt),
+    // Waiting ones, and those replied to this week: an admin's every one, a lead's only those a card sent about a course they lead.
+    teamMessageRows(db, messages, actor, weekStartsAt, led.runIds),
     // The same for access asks, each row without what was written.
     accessNeedsRows(db, access, actor, weekStartsAt),
   ]);

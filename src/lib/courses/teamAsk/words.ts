@@ -194,9 +194,13 @@ export const ASK_REFUSAL = {
 /** The section of the Requests page. */
 export const MESSAGES_SECTION = "Something’s wrong, something else";
 
-/** The section's line in "Who sees what". */
+/**
+ * The section's line in "Who sees what". True of `./course.ts`: a message
+ * sent from an "asked again" card, and only that, also reaches the lead of
+ * the course it names; an access ask never does.
+ */
 export const MESSAGES_WHO_SEES =
-  "Messages to the team, access needs among them, are for admins only: no programme’s lead or facilitator sees them. A new one emails an admin only if they switch it on above. Replying emails the person and closes the message.";
+  "Messages to the team are for admins only, access needs among them. One exception: a message sent from an “asked again” card also reaches that course’s lead. No facilitator sees any. A new one emails an admin only if they switch it on above. Replying emails the person and closes the message.";
 
 /** The access section of the Requests page, and its tag. Its rows never carry what was written. */
 export const ACCESS_SECTION = "Access needs";

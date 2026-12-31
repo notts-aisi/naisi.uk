@@ -280,7 +280,8 @@ describe("2. Nobody but an admin learns an access ask exists", () => {
     const text = textOf(html);
     assert.ok(!html.includes("Qx7"));
     assert.ok(text.includes("Access needs Admins only Chloe Nguyen · Access needs Tue 17 Nov · Nobody has it yet Waiting Open"), text);
-    assert.ok(text.includes("Messages to the team, access needs among them, are for admins only"));
+    // CHANGED ON PURPOSE: the line now names the one exception, a message from an "asked again" card, which reaches that course's lead; never an access ask.
+    assert.ok(text.includes("Messages to the team are for admins only, access needs among them."));
     // Before the messages' section, as the page orders its kinds.
     assert.ok(!html.includes(">A programme<"));
 

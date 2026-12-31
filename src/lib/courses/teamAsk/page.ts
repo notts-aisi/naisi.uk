@@ -1,6 +1,6 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
-import { firstNameOfUser } from "@/lib/courses/programmeLead";
+import { firstNameOfUser, meetsLeadBar } from "@/lib/courses/programmeLead";
 import { isAddressableId } from "@/lib/courses/registerAccess";
 import type { SessionUser } from "@/lib/firebase/session";
 import { COURSE_REQUESTS_COLLECTION } from "@/lib/firestore/courseRequests";
@@ -14,14 +14,19 @@ import {
   type TeamTopic,
 } from "@/lib/firestore/courseTeamAsks";
 import { accountNamesOf, nameForViewer } from "@/lib/names/staffName";
+import { leadReadsTeamMessage } from "./course";
 import { placesThisTermOf } from "./places";
 import { excerptOf } from "./words";
 
 /**
  * A MESSAGE TO THE TEAM, AS ADMINS READ IT: its row on the Requests page and
- * its own page. ADMINS ONLY, everywhere here: anybody else is sent no row and
- * answered `none`, as for a page that is not there, so a programme's lead the
- * Requests page admits sees neither.
+ * its own page. ADMINS, and for one kind of message one more reader: a
+ * message sent from an "asked again" card names its course (`aboutRunId`),
+ * and a standing lead of that course is sent its row and its page too
+ * (`leadReadsTeamMessage`, `./course.ts`), with the person's place on that
+ * course alone. Anybody else, and that lead for every other message and
+ * every access ask, is sent no row and answered `none`, as for a page that
+ * is not there.
  *
  * NAMES ONLY, by the names rule for the reader: never an address. The row
  * carries the start of what they wrote; the page carries all of it, shown as
@@ -80,12 +85,22 @@ async function namesFor(db: Firestore, viewer: SessionUser, uids: Iterable<strin
 }
 
 /**
- * The rows of these messages, for an admin: those waiting, and those replied
- * to since `since`.
+ * The rows of these messages: those waiting, and those replied to since
+ * `since`. For an admin, every one handed in. For anybody else, only a
+ * message sent from an "asked again" card about a course in `ledRunIds`,
+ * the runs the caller worked out the reader stands as lead of
+ * (`programmeLedBy`, read once a run), and none otherwise.
  */
-export async function teamMessageRows(db: Firestore, messages: readonly TeamMessageDoc[], viewer: SessionUser, since: Date): Promise<TeamMessageRow[]> {
-  if (viewer.role !== "admin" || messages.length === 0) return [];
-  const shown = messages.filter(
+export async function teamMessageRows(
+  db: Firestore,
+  messages: readonly TeamMessageDoc[],
+  viewer: SessionUser,
+  since: Date,
+  ledRunIds: readonly string[] = [],
+): Promise<TeamMessageRow[]> {
+  const admitted = viewer.role === "admin" ? messages : messages.filter((each) => each.aboutRunId !== "" && ledRunIds.includes(each.aboutRunId));
+  if (admitted.length === 0) return [];
+  const shown = admitted.filter(
     (each) => each.status === "waiting" || (each.status === "replied" && each.decidedAt !== null && each.decidedAt.getTime() >= since.getTime()),
   );
   const uids = new Set<string>();
@@ -145,20 +160,32 @@ export type TeamMessagePageView = {
   yours: boolean;
 };
 
+/**
+ * One message's page. An admin's, for every message. Anybody else is
+ * answered `none` before anything is read unless they meet the bar a lead
+ * stands behind, and then is read the message only when it was sent from an
+ * "asked again" card about a course they stand as lead of
+ * (`leadReadsTeamMessage`); that lead is shown the person's place on that
+ * course alone, as a told place, never their places on any other.
+ */
 export async function loadTeamMessagePage(db: Firestore, actor: SessionUser, requestId: string): Promise<Loaded<TeamMessagePageView>> {
-  if (actor.role !== "admin") return { status: "none" };
+  const isAdmin = actor.role === "admin";
+  if (!isAdmin && !meetsLeadBar(actor)) return { status: "none" };
   if (!isAddressableId(requestId) || requestId.length > 128) return { status: "none" };
   const snap = await db.collection(COURSE_REQUESTS_COLLECTION).doc(requestId).get();
   const message = snap.exists ? normalizeTeamMessage(snap.id, snap.data() ?? {}) : null;
   if (!message) return { status: "none" };
+  if (!isAdmin && !(await leadReadsTeamMessage(db, actor, message))) return { status: "none" };
   const uids = new Set<string>([message.subjectUid]);
   for (const uid of [message.handlingUid, message.decidedByUid]) if (uid) uids.add(uid);
   for (const reply of message.replies) uids.add(reply.byUid);
   for (const entry of message.history) uids.add(entry.byUid);
-  const [{ named, firstNames }, places] = await Promise.all([
+  const [{ named, firstNames }, every] = await Promise.all([
     namesFor(db, actor, uids),
-    placesThisTermOf(db, message.subjectUid, { isAdmin: true, role: actor.role }, { withFacilitators: true }),
+    placesThisTermOf(db, message.subjectUid, { isAdmin, role: actor.role }, { withFacilitators: true }),
   ]);
+  // A lead reads the person's place on the course they lead, and nothing of any other course.
+  const places = isAdmin ? every : every.filter((place) => place.runId === message.aboutRunId);
   const waiting = message.status === "waiting";
   const yours = message.askedByUid === actor.uid;
   return {
