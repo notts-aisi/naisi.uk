@@ -50,6 +50,7 @@ const R = {
   push: await courseRoute("groups", "[groupId]", "attendance", "push"),
   online: await courseRoute("groups", "[groupId]", "joining-online"),
   cantMakeIt: await courseRoute("groups", "[groupId]", "cant-make-it"),
+  column: await courseRoute("groups", "[groupId]", "attendance", "column"),
   staffVisit: await loadTs(join("app", "api", "admissions", "forms", "[roundId]", "programmes", "[programmeId]", "people", "[uid]", "visit", "route.ts")),
 };
 const { SWAP_REFUSAL, ACCEPT_GROUP_FIRST, MEETS_IN_PERSON, FULL_THIS_WEEK, ALREADY_OVER } = await loadTs(join("lib", "courses", "fourChoices", "words.ts"));
@@ -65,6 +66,8 @@ const { loadGroupWeek } = await loadTs(join("lib", "courses", "facilitatorWeek",
 const { normalizeCourseRun } = await loadTs(join("lib", "firestore", "courses.ts"));
 const { normalizeCourseGroup } = await loadTs(join("lib", "firestore", "courseGroups.ts"));
 const { normalizeCourseEnrolment } = await loadTs(join("lib", "firestore", "courseEnrolments.ts"));
+const { normalizeCourseAttendance, registerIsTaken } = await loadTs(join("lib", "firestore", "courseAttendance.ts"));
+const { startedByFacilitator } = await loadTs(join("lib", "courses", "registerCover", "model.ts"));
 
 const at = (when) => mock.timers.setTime(new Date(when).getTime());
 async function settle() {
@@ -488,6 +491,44 @@ describe("3. missing a week needs nobody, and stores no reason", () => {
     // Tomorrow, as the sentence says, the press works again.
     at("2027-02-09T12:01:00Z");
     assert.equal((await press(2)).status, 200, "a day later");
+  });
+
+  test("the stamp that the facilitators were emailed is no part of the register's own state, and every writer of the register leaves it where it was said", async () => {
+    // Gwen says she can't make week 1: the press makes Tuesdays' register to hold her line and the stamp.
+    assert.equal((await ask("gwen", R.cantMakeIt.POST, { groupId: TUESDAYS }, { body: { sessionKey: "w01", cantMakeIt: true } })).status, 200);
+    await settle();
+    const made = read(registerPath(TUESDAYS, 1));
+    const stamp = made.missedEmailed;
+    assert.ok(Object.hasOwn(stamp, "gwen"));
+    // Never the register's shape, its finish, who marked it or whether it was held.
+    for (const key of ["shape", "pushedAt", "pushedByUid", "markedByUid", "held", "cover"]) assert.equal(Object.hasOwn(made, key), false, key);
+    // A register the press made reads as not taken and not started.
+    assert.equal(registerIsTaken(made), false);
+    assert.equal(startedByFacilitator(normalizeCourseAttendance("w01", made), ["fern"]), false);
+    const stillThere = (what) => assert.deepEqual(read(registerPath(TUESDAYS, 1)).missedEmailed, stamp, what);
+    // A line saved, during the session; and the register's page never carries the stamp.
+    at(DURING_TUESDAY);
+    const saved = await ask("fern", R.register.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1, marks: [{ uid: "mo", status: "present" }] } });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    stillThere("a line saved");
+    const page = await ask("fern", R.register.GET, { groupId: TUESDAYS });
+    assert.equal(page.status, 200);
+    assert.doesNotMatch(JSON.stringify(page.body), /missedEmailed/);
+    // Finish.
+    const finished = await ask("fern", R.push.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1 } });
+    assert.equal(finished.status, 200, JSON.stringify(finished.body));
+    stillThere("Finish");
+    // A correction of a line of the finished register, by the intake's lead.
+    at(WEDNESDAY);
+    const corrected = await ask("tess", R.register.PATCH, { groupId: TUESDAYS }, { body: { weekNumber: 1, marks: [{ uid: "mo", status: "late" }], reason: "Mo came in after the start." } });
+    assert.equal(corrected.status, 200, JSON.stringify(corrected.body));
+    stillThere("a correction");
+    // The whole column moved to week 2's session, which met and nobody took: the stamp stays with the session it was said for.
+    at("2027-02-17T10:00:00Z");
+    const moved = await ask("zach", R.column.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1, kind: "move", to: { weekNumber: 2 }, reason: "These were week 2's lines." } });
+    assert.equal(moved.status, 200, JSON.stringify(moved.body));
+    stillThere("a move");
+    assert.equal(Object.hasOwn(read(registerPath(TUESDAYS, 2)) ?? {}, "missedEmailed"), false, "never carried to the session the lines went to");
   });
 
   test("the Autumn course keeps today's: Can't make it is a facilitator's only, and the swap is not there", async () => {
