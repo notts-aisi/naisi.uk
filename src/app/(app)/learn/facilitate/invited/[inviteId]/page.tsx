@@ -48,11 +48,11 @@ function Shell({ title, children }: { title: string; children: React.ReactNode }
   );
 }
 
-function CourseLine({ course }: { course: InvitationCourseLine }) {
+function CourseLine({ courseLine }: { courseLine: InvitationCourseLine }) {
   return (
     <p className={own.courseLine}>
-      <ProgrammeMark shown={course.shownCrest} size={28} />
-      <span>{courseAndTerm(course.courseName, course.term)}</span>
+      <ProgrammeMark shown={courseLine.shownCrest} size={28} />
+      <span>{courseAndTerm(courseLine.courseName, courseLine.term)}</span>
     </p>
   );
 }
@@ -85,7 +85,7 @@ export default async function InvitedToFacilitatePage({ params }: { params: Prom
   if (model.kind === "closed") {
     return (
       <div className={styles.page}>
-        {model.course ? <CourseLine course={model.course} /> : null}
+        {model.courseLine ? <CourseLine courseLine={model.courseLine} /> : null}
         <h1 className={styles.heading}>{I.PAGE_HEADING}</h1>
         <p className={styles.closed} role="status">
           {I.CLOSED}
@@ -97,7 +97,7 @@ export default async function InvitedToFacilitatePage({ params }: { params: Prom
   return (
     <div className={styles.page}>
       <div>
-        <CourseLine course={model} />
+        <CourseLine courseLine={model} />
         <h1 className={styles.heading} tabIndex={-1} id="facilitate-heading">
           {model.state === "yes" ? I.facilitatingHeading(model.courseName) : I.PAGE_HEADING}
         </h1>

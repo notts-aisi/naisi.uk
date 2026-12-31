@@ -46,7 +46,7 @@ export type InvitationCourseLine = { courseName: string; term: string; shownCres
 export type InvitationPageModel =
   | { kind: "not-yours" }
   /** Closed: with the course line, or with none once the intake (or its term) is gone and there is no course to name. */
-  | { kind: "closed"; course: InvitationCourseLine | null }
+  | { kind: "closed"; courseLine: InvitationCourseLine | null }
   | {
       kind: "invitation";
       inviteId: string;
@@ -87,7 +87,7 @@ export async function loadInvitationPage(db: Firestore, actor: SessionUser, invi
   const loaded = await loadApplyContext(db, readerOf(db), invitation.termId, invitation.intakeId, now, { withSets: false });
   // Their own invitation, its intake or term gone: closed, with no course line to draw (never "sign in with the account
   // the invitation was sent to", which they are signed in with). The yes is refused the same way.
-  if (!loaded.ok) return { kind: "closed", course: null };
+  if (!loaded.ok) return { kind: "closed", courseLine: null };
   const ctx = loaded.context;
   const head: InvitationCourseLine = { courseName: ctx.entry.name, term: ctx.term.round.label, shownCrest: ctx.view.crest };
 
@@ -98,10 +98,10 @@ export async function loadInvitationPage(db: Firestore, actor: SessionUser, invi
     leads[0] ? db.collection("users").doc(leads[0]).get() : Promise.resolve(null),
   ]);
   const runData = runSnap.exists ? (runSnap.data() ?? {}) : null;
-  if (!runData || runData.destroying === true || ctx.entry.runId !== invitation.runId) return { kind: "closed", course: head };
+  if (!runData || runData.destroying === true || ctx.entry.runId !== invitation.runId) return { kind: "closed", courseLine: head };
   const run = normalizeCourseRun(runSnap.id, runData);
   // A course that is over (completed or cancelled) has closed too, in every state: its yes is refused the same way.
-  if (courseIsOver(run.status)) return { kind: "closed", course: head };
+  if (courseIsOver(run.status)) return { kind: "closed", courseLine: head };
 
   const stored = weekSnap.exists ? ((weekSnap.data() ?? {}) as Record<string, unknown>) : null;
   const record = normaliseAvailability(stored);
