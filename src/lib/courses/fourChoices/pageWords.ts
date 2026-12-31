@@ -152,6 +152,29 @@ export function haveBeenToldWords(names: readonly string[]): string {
   return `${namesWords(said)} ${said.length === 1 ? "has" : "have"} been told.`;
 }
 
+/**
+ * When a press's emails did not all go: "Juno and Odo couldn’t be emailed
+ * just now, but it shows on their register."; "" with nobody. True at once
+ * of a swap (both groups' registers list it) and of a missed week (the
+ * group's register has the line).
+ */
+export function couldntBeEmailedWords(names: readonly string[]): string {
+  const said = names.map((name) => name.trim()).filter(Boolean);
+  if (said.length === 0) return "";
+  return `${namesWords(said)} couldn’t be emailed just now, but it shows on their register.`;
+}
+
+/**
+ * Who a press told, said straight after it from the press's own answer: who
+ * its emails were for, and whether every one went. With no answer of the
+ * press to go by (the card read again later), nothing: nothing kept says
+ * whether an email went.
+ */
+export function pressToldWords(pressed: { told: readonly string[]; emailed: boolean } | null): string {
+  if (!pressed) return "";
+  return pressed.emailed ? haveBeenToldWords(pressed.told) : couldntBeEmailedWords(pressed.told);
+}
+
 /** "This week you’re with Group L". */
 export function withGroupThisWeekWords(groupName: string): string {
   return `This week you’re with ${groupName}`;

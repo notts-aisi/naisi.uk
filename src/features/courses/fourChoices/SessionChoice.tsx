@@ -18,6 +18,7 @@ import {
 import { FACILITATOR_TO_BE_CONFIRMED, FULL_THIS_WEEK, SWAP_REFUSAL } from "@/lib/courses/fourChoices/words";
 import { useMemberWrites } from "../memberWrites";
 import { useCardRefresh } from "../nextSession/refresh";
+import { pressSwap } from "./swapPressed";
 import styles from "./fourChoices.module.css";
 
 /**
@@ -32,7 +33,9 @@ import styles from "./fourChoices.module.css";
  * The press is the swap at once, with no "are you sure" (it can be undone):
  * `then` is where the person goes after it (Home, from the swap page and the
  * miss page), or nowhere, for a card that is read again in place. A refusal is
- * the route's own sentence.
+ * the route's own sentence. Its answer (who was emailed, and whether every
+ * email went) is kept in the page's memory for the card drawn next
+ * (`./swapPressed.ts`), which says who was told only from it.
  *
  * `compact`: the shorter shape the miss page and the card after an absence
  * draw (its day and its hours on one line, then the group and the room under it).
@@ -69,7 +72,8 @@ export default function SessionChoice({
   async function go() {
     setBusy(true);
     setProblem(null);
-    const answer = await writes.swap({ runId, weekNumber, groupId: session.groupId }).catch(() => ({ ok: false, error: undefined }));
+    // Through the page's writes, the answer kept for the card drawn next (who was emailed, and whether every email went).
+    const answer = await pressSwap(writes, { runId, weekNumber, groupId: session.groupId });
     setBusy(false);
     if (!answer.ok) {
       setProblem(answer.error ?? SWAP_REFUSAL.nothing);

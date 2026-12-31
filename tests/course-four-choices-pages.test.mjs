@@ -81,11 +81,15 @@ const NextSessionCards = (await loadTs(join("features", "courses", "nextSession"
 const { lastSessionOf } = await loadTs(join("lib", "courses", "excused", "card.ts"));
 const { choicesOf } = await loadTs(join("features", "courses", "fourChoices", "FourChoicesSheet.tsx"));
 const { MISSED_IT } = await loadTs(join("lib", "courses", "excused", "ownWords.ts"));
+const { TOLD_US } = await loadTs(join("lib", "courses", "cantMakeIt", "words.ts"));
+const { postSwap } = await loadTs(join("features", "courses", "nextSession", "ticketWrites.ts"));
+const swapPressed = await loadTs(join("features", "courses", "fourChoices", "swapPressed.ts"));
 const routes = {
   overview: await w.courseRoute("runs", "[runId]", "overview"),
   nextSession: await w.courseRoute("runs", "[runId]", "next-session"),
   swap: await w.courseRoute("runs", "[runId]", "swap"),
   excused: await w.courseRoute("groups", "[groupId]", "excused"),
+  cantMakeIt: await w.courseRoute("groups", "[groupId]", "cant-make-it"),
   staffVisit: (await loadTs(join("app", "api", "admissions", "forms", "[roundId]", "programmes", "[programmeId]", "people", "[uid]", "visit", "route.ts"))),
 };
 
@@ -698,5 +702,121 @@ describe("13. the terms unread: a combined form's course is drawn today's, read 
     const page = await termsUnread(() => draw("chloe", pages.swap, { runId: RUN.agi }), { all: true });
     assert.match(page.text, /Another session this week/);
     assert.doesNotMatch(page.html, /<button|<textarea|<input/);
+  });
+});
+
+describe("14. who was told is said only when it is true", () => {
+  const swapBody = { weekNumber: 1, groupId: THURSDAYS };
+  const swap = () => w.call("mo", routes.swap.POST, { runId: SPRING }, { body: swapBody, course: true });
+  const miss = (cantMakeIt = true) => w.call("mo", routes.cantMakeIt.POST, { groupId: TUESDAYS }, { body: { sessionKey: "w01", cantMakeIt }, course: true });
+  const NO_TELLING = /been told|is told|are told|couldn’t be emailed/;
+  const read = (...parts) => readFileSync(join(import.meta.dirname, "..", "src", ...parts), "utf8");
+
+  /** Mo's swap pressed as the page presses it (`pressSwap` through the live writes), the route answering in the browser's place. */
+  async function pressedAsThePageDoes() {
+    const real = globalThis.fetch;
+    let answered = null;
+    globalThis.fetch = async (url, init) => {
+      assert.equal(String(url), `/api/courses/runs/${encodeURIComponent(SPRING)}/swap`);
+      answered = await w.call("mo", routes.swap.POST, { runId: SPRING }, { body: JSON.parse(init.body), course: true });
+      return { ok: answered.status < 300, status: answered.status, json: async () => JSON.parse(JSON.stringify(answered.body)) };
+    };
+    try {
+      const pressed = await swapPressed.pressSwap({ swap: postSwap }, { runId: SPRING, ...swapBody });
+      assert.equal(pressed.ok, true, JSON.stringify(answered?.body));
+      return answered.body;
+    } finally {
+      globalThis.fetch = real;
+    }
+  }
+
+  test("(a) the swap answers whether every email went: yes when each went, no when one failed or was held back", async () => {
+    const sent = await swap();
+    assert.equal(sent.status, 200, JSON.stringify(sent.body));
+    assert.ok(sent.body.visit.told.length >= 2, "both groups' facilitators are named");
+    assert.equal(sent.body.emailed, true);
+    for (const fate of ["fail", "suppressed"]) {
+      w.reset(Object.assign(intakeHubSeed(), { [`courseRuns/${SPRING}`]: { ...intakeHubSeed()[`courseRuns/${SPRING}`], status: "applications-open" } }));
+      world.mailFate = () => fate;
+      const answer = await swap();
+      assert.equal(answer.status, 200, JSON.stringify(answer.body));
+      assert.equal(answer.body.emailed, false, fate);
+      assert.ok(answer.body.visit.told.length >= 2, "they are still named, so the page can say who could not be emailed");
+      // The swap itself stands: it is on the place, which both groups' registers are drawn from.
+      assert.equal(world.db.read(placePath("mo")).visits?.[0]?.groupId, THURSDAYS);
+    }
+  });
+
+  test("(a) a missed week answers whether this press's emails went: yes when each went, no when the send failed, and nothing when it emailed nobody", async () => {
+    world.mailFate = () => "fail";
+    const failed = await miss();
+    assert.equal(failed.status, 200, JSON.stringify(failed.body));
+    assert.deepEqual([failed.body.told, failed.body.emailed], [true, false]);
+    assert.ok(world.db.read(registerPath(TUESDAYS, 1))?.records?.mo, "the line is on the group's register all the same");
+    world.mailFate = null;
+    const back = await miss(false);
+    assert.deepEqual([back.body.told, "emailed" in back.body], [false, false], "taking it back emails nobody, and says nothing of it");
+    const mail = world.mail.length;
+    const again = await miss();
+    assert.deepEqual([again.body.told, "emailed" in again.body], [true, false], "said again after taking it back: emails nobody, and says nothing of it");
+    assert.equal(world.mail.length, mail);
+
+    w.reset(Object.assign(intakeHubSeed(), { [`courseRuns/${SPRING}`]: { ...intakeHubSeed()[`courseRuns/${SPRING}`], status: "applications-open" } }));
+    const first = await miss();
+    assert.deepEqual([first.body.told, first.body.emailed], [true, true]);
+    assert.ok(world.mail.length > 0);
+  });
+
+  test("(b) straight after the press, the swap's card says who was told only when every email went, else that they couldn’t be emailed", async () => {
+    try {
+      world.mailFate = () => "fail";
+      const failed = await pressedAsThePageDoes();
+      assert.equal(failed.emailed, false);
+      let card = await homeCard("mo", { answers: { ...(await w.call("mo", routes.nextSession.GET, { runId: SPRING }, { course: true })).body, viewAs: false } });
+      assert.match(card.text, /You’ve swapped for this week/);
+      assert.ok(card.text.includes(words.couldntBeEmailedWords(failed.visit.told)), card.text);
+      assert.match(card.text, /couldn’t be emailed just now, but it shows on their register\./);
+      assert.doesNotMatch(card.text, /been told/);
+
+      // Gone back and swapped again with every email going: the card says they have been told.
+      swapPressed.forgetSwap(SPRING, 1);
+      w.reset(Object.assign(intakeHubSeed(), { [`courseRuns/${SPRING}`]: { ...intakeHubSeed()[`courseRuns/${SPRING}`], status: "applications-open" } }));
+      const sent = await pressedAsThePageDoes();
+      assert.equal(sent.emailed, true);
+      card = await homeCard("mo", { answers: { ...(await w.call("mo", routes.nextSession.GET, { runId: SPRING }, { course: true })).body, viewAs: false } });
+      assert.ok(card.text.includes(words.haveBeenToldWords(sent.visit.told)), card.text);
+      assert.doesNotMatch(card.text, /couldn’t be emailed/);
+    } finally {
+      swapPressed.forgetSwap(SPRING, 1);
+    }
+  });
+
+  test("(c) read again later (a reload, another device), the swap's card shows the swap and the way back and nothing about telling", async () => {
+    world.mailFate = () => "fail";
+    assert.equal((await swap()).status, 200);
+    const card = await homeCard("mo", { answers: { ...(await w.call("mo", routes.nextSession.GET, { runId: SPRING }, { course: true })).body, viewAs: false } });
+    assert.match(card.text, /You’ve swapped for this week/);
+    assert.match(card.text, /Changed your mind\?/);
+    assert.match(card.text, /Go back to Tuesday’s session/);
+    assert.doesNotMatch(card.text, NO_TELLING);
+  });
+
+  test("(b) and (c) a missed week: the card after the press names nobody as told, whether or not the email went", async () => {
+    world.mailFate = () => "fail";
+    assert.equal((await miss()).body.emailed, false);
+    const card = await homeCard("mo", { answers: { ...(await w.call("mo", routes.nextSession.GET, { runId: SPRING }, { course: true })).body, viewAs: false } });
+    assert.ok(card.text.includes(TOLD_US), card.text);
+    assert.doesNotMatch(card.text, NO_TELLING);
+  });
+
+  test("the press goes through the one place that keeps its answer, and the card reads it from there alone", () => {
+    const choice = read("features", "courses", "fourChoices", "SessionChoice.tsx");
+    assert.match(choice, /await pressSwap\(writes, \{ runId, weekNumber, groupId: session\.groupId \}\)/);
+    assert.doesNotMatch(choice, /writes\.swap\(/);
+    const card = read("features", "courses", "fourChoices", "CardStates.tsx");
+    assert.match(card, /hydrated \? pressToldWords\(swapPressedFor\(runId, view\.weekNumber, visiting\.groupId\)\) : ""/);
+    assert.doesNotMatch(card, /haveBeenToldWords|visiting\.told/);
+    const kept = read("features", "courses", "fourChoices", "swapPressed.ts");
+    assert.doesNotMatch(kept, /localStorage|sessionStorage|indexedDB|document\.cookie|fetch\(/, "kept in the page's memory alone");
   });
 });

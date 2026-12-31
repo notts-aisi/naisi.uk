@@ -68,10 +68,14 @@ export type SwapInput = { runId: string; uid: string; weekNumber: number; groupI
 /**
  * The answer: the visit written, until when it can be cancelled
  * (`cancelDeadline`), as an instant, null once it can't (after an absence) or
- * with no dated session to go by; and who its emails told (`told`: both
- * groups' facilitators, named as the names rule names them to the person).
+ * with no dated session to go by; who its emails were for (`told`: both
+ * groups' facilitators, named as the names rule names them to the person);
+ * and whether every one of them was emailed (`emailed`: each send went; false
+ * when one failed or was held back by the list of addresses not to email, and
+ * when there was nobody to email). Nothing of how the sends went is stored:
+ * this answer is the only place it is said.
  */
-export type SwapAnswer = { ok: true; visit: { weekNumber: number; groupId: string; until: string | null; told: string[] } };
+export type SwapAnswer = { ok: true; visit: { weekNumber: number; groupId: string; until: string | null; told: string[] }; emailed: boolean };
 
 type SwapRefused = VisitRefusal | { ok: false; status: 429; error: string };
 
@@ -157,7 +161,7 @@ export async function swapSession(db: Firestore, input: SwapInput): Promise<Swap
     throw err;
   }
   const plan = done as unknown as VisitPlan;
-  await sendAll(counted, {
+  const sent = await sendAll(counted, {
     actorUid: input.uid,
     runId: input.runId,
     hostGroupId: plan.hostGroupId,
@@ -172,5 +176,7 @@ export async function swapSession(db: Firestore, input: SwapInput): Promise<Swap
   const open = until !== null && until.getTime() > input.now.getTime();
   // Who was told: the people this press emailed, as the person is shown their names.
   const told = counted.map((each) => nameForViewer({ role: input.actor.role }, accountNamesOf(first.facts.accounts.get(each.uid) ?? {}), "NAISI member"));
-  return { ok: true, visit: { weekNumber: input.weekNumber, groupId: plan.hostGroupId, until: open ? until.toISOString() : null, told } };
+  // Whether everybody named there was emailed: one outcome a recipient, kept nowhere.
+  const emailed = sent.each.length > 0 && sent.each.every((each) => each.outcome === "sent");
+  return { ok: true, visit: { weekNumber: input.weekNumber, groupId: plan.hostGroupId, until: open ? until.toISOString() : null, told }, emailed };
 }

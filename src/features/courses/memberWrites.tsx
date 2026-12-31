@@ -89,8 +89,11 @@ export type MemberWrites = {
   joiningOnline(args: { groupId: string; sessionKey: string; online: boolean }): Promise<{ ok: boolean; online?: boolean; error?: string }>;
   /** A one-week visit cancelled: the status the card reads (200 when it went through), and the route's kind of refusal. */
   cancelVisit(args: { runId: string; weekNumber: number }): Promise<{ status: number; kind?: unknown }>;
-  /** Going to another group's session for a week, on an intake's course: whether it went through, or the route's own sentence. */
-  swap(args: { runId: string; weekNumber: number; groupId: string }): Promise<{ ok: boolean; error?: string }>;
+  /**
+   * Going to another group's session for a week, on an intake's course: whether it went through, or the route's own
+   * sentence; once through, who its emails were for and whether every one went.
+   */
+  swap(args: { runId: string; weekNumber: number; groupId: string }): Promise<{ ok: boolean; error?: string; told?: string[]; emailed?: boolean }>;
   /** The four choices for one week of theirs, read (the card's own answer is about another week). */
   weekChoices(args: { runId: string; weekNumber: number }): Promise<{ ok: boolean; choices: unknown; error?: string }>;
   /** The person's own calendar link, opened or replaced: whether it was handed back, and what was said. */

@@ -168,7 +168,9 @@ describe("1. going to another group's session this week happens at once", () => 
     const answer = await ask("mo", R.swap.POST, { runId: SPRING }, { body });
     assert.equal(answer.status, 200, JSON.stringify(answer.body));
     await settle();
-    assert.deepEqual(Object.keys(answer.body).sort(), ["ok", "visit"]);
+    // CHANGED ON PURPOSE: the answer says whether every email of the swap went, so the page says who was told only when true.
+    assert.deepEqual(Object.keys(answer.body).sort(), ["emailed", "ok", "visit"]);
+    assert.equal(answer.body.emailed, true);
     assert.deepEqual([answer.body.visit.weekNumber, answer.body.visit.groupId], [1, THURSDAYS]);
     // Until the earlier of the two sessions starts: Mo's own, on Tuesday at 6pm.
     assert.equal(answer.body.visit.until, new Date("2027-02-09T18:00:00Z").toISOString());

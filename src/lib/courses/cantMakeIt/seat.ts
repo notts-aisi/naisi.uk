@@ -458,21 +458,32 @@ export function closedWords(state: Extract<CantMakeItState, { kind: "closed" }>)
  * the session's register. Saying it twice, or taking back what is not there,
  * changes nothing on the register and answers where they stand.
  */
+/**
+ * A saved press, and, only when this press had the group's facilitators to
+ * email, whether every one of those emails went (`emailed`). Absent when it
+ * emailed nobody: always on a combined form's course (whose answer is what
+ * it always was), and on an intake's for taking it back, saying it again
+ * after taking it back, and nobody to tell. Kept nowhere.
+ */
+export type CantMakeItSaved = { ok: true; told: boolean; emailed?: boolean } | Extract<CantMakeItOutcome, { ok: false }>;
+
 export async function recordCantMakeIt(
   db: Firestore,
   user: SessionUser,
   groupId: string,
   request: CantMakeItRequest,
   now: Date,
-): Promise<CantMakeItOutcome> {
+): Promise<CantMakeItSaved> {
   let tell: MissedWeekTell | null = null;
   const outcome = await writeCantMakeIt(db, user, groupId, request, now, (said) => {
     tell = said;
   });
-  // After the write and outside its transaction. It never throws, and what it sends never changes the answer.
+  if (!outcome.ok) return outcome;
+  // After the write and outside its transaction. It never throws, and what it sends never changes what was written.
   const told = tell as MissedWeekTell | null;
-  if (outcome.ok && told) await tellFacilitatorsMissedWeek(db, told);
-  return outcome;
+  const sent = told ? await tellFacilitatorsMissedWeek(db, told) : null;
+  if (!sent || sent.sent + sent.suppressed + sent.failed === 0) return outcome;
+  return { ...outcome, emailed: sent.failed === 0 && sent.suppressed === 0 };
 }
 
 async function writeCantMakeIt(

@@ -54,15 +54,20 @@ export async function postCancelVisit(args: { runId: string; weekNumber: number 
   return { status: response.ok ? 200 : response.status, kind: body?.kind };
 }
 
-/** Going to another group's session for a week, at once: `visit` as the route answered it, or the route's own sentence. */
-export async function postSwap(args: { runId: string; weekNumber: number; groupId: string }): Promise<{ ok: boolean; error?: string }> {
+/**
+ * Going to another group's session for a week, at once: whether it went through, or the route's own sentence; once
+ * through, who its emails were for (`visit.told`) and whether every one of them went (`emailed`).
+ */
+export async function postSwap(args: { runId: string; weekNumber: number; groupId: string }): Promise<{ ok: boolean; error?: string; told?: string[]; emailed?: boolean }> {
   const res = await fetch(`/api/courses/runs/${encodeURIComponent(args.runId)}/swap`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ weekNumber: args.weekNumber, groupId: args.groupId }),
   });
-  const body = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
-  return { ...body, ok: res.ok && body.ok === true };
+  const body = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; visit?: { told?: unknown }; emailed?: unknown };
+  if (!res.ok || body.ok !== true) return { ok: false, ...(typeof body.error === "string" ? { error: body.error } : {}) };
+  const told = Array.isArray(body.visit?.told) ? body.visit.told.filter((each): each is string => typeof each === "string") : [];
+  return { ok: true, told, emailed: body.emailed === true };
 }
 
 /**

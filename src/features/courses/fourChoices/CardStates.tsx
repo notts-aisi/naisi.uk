@@ -16,10 +16,10 @@ import {
   goBackUntilWords,
   weekdayOfKey,
   goBackWords,
-  haveBeenToldWords,
   hoursOf,
   londonKeyOf,
   missedHeadingWords,
+  pressToldWords,
   stillComeWords,
   withGroupThisWeekWords,
   withNamesWords,
@@ -32,6 +32,7 @@ import { useMemberWrites } from "../memberWrites";
 import { useCardRefresh } from "../nextSession/refresh";
 import { isTonight } from "./FourChoicesSheet";
 import SessionChoice from "./SessionChoice";
+import { forgetSwap, swapPressedFor } from "./swapPressed";
 import weekly from "@/features/courses/weekly/weekly.module.css";
 import styles from "./fourChoices.module.css";
 
@@ -40,10 +41,12 @@ import styles from "./fourChoices.module.css";
  * the server's answer (`FourChoicesView`) and nothing worked out here:
  *
  *  - `SwapDoneCard`: after they went to another session for the week. While
- *    they can still go back (`visiting.until`), "You’ve swapped for this week"
- *    with who was told, and under the card "Changed your mind?" with "Go back
- *    to tonight’s session": today's cancel, pressed at once. After that, the
- *    card for the host's session alone.
+ *    they can still go back (`visiting.until`), "You’ve swapped for this week",
+ *    with who was told only straight after their own press in this tab (from
+ *    its answer: "have been told" when every email went, else that they
+ *    couldn’t be emailed), and under the card "Changed your mind?" with "Go
+ *    back to tonight’s session": today's cancel, pressed at once. After that,
+ *    the card for the host's session alone.
  *  - `AbsenceCard`: "You missed Thursday’s session", said only when the answer
  *    says so (the register is finished and does not say they came), with the
  *    week's sessions still to come to go to instead, what a certificate needs
@@ -87,7 +90,9 @@ export function SwapDoneCard({
   if (!visiting || !host) return null;
   const now = new Date();
   const canGoBack = visiting.until !== null;
-  const told = haveBeenToldWords(visiting.told);
+  // Who was told, only from this tab's own press: "have been told" when every email went, else that they could not be
+  // emailed. Read again later (a reload, another device), nothing is said of telling: nothing kept says an email went.
+  const told = hydrated ? pressToldWords(swapPressedFor(runId, view.weekNumber, visiting.groupId)) : "";
 
   async function goBack() {
     setBusy(true);
@@ -103,6 +108,7 @@ export function SwapDoneCard({
       setProblem(cancelOutcomeLine(answer, visit.hostName, visit.firstName));
       return;
     }
+    forgetSwap(runId, view.weekNumber);
     router.refresh();
     refreshCard();
   }

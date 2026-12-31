@@ -2156,7 +2156,9 @@ export const ROUTES = {
         "The person going to another group's session for one week on an intake's course, at once: view-as is refused " +
         "first, then the session, then the body (the week and the group, and nothing else) is checked before anything " +
         "is read, so every signed-in persona meets the same 400 on an empty one. Only the caller's own place is read, " +
-        "never anybody else's; a swap answers ok and the visit, and both groups' facilitators are emailed after the write.",
+        "never anybody else's; a swap answers ok, the visit (with told, who its emails were for, as the caller is shown " +
+        "names) and emailed (whether every one of those emails went: the caller's own press, kept nowhere), and both " +
+        "groups' facilitators are emailed after the write. No persona here reaches a 2xx, so no fields list is kept.",
     },
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/room": {
@@ -3382,7 +3384,10 @@ export const ROUTES = {
       why:
         "View-as is refused first, then the session, then the address and the body (a session of the group and " +
         "whether they can make it) are checked before anything is read, so every signed-in persona meets the same " +
-        "400 on an empty one. The caller's own seat is read once a whole body arrives.",
+        "400 on an empty one. The caller's own seat is read once a whole body arrives. A press answers ok, told and " +
+        "the ticket's sentence, and, only when it had the group's facilitators to email (an intake's course), " +
+        "emailed: whether every one of those emails went (the caller's own press, kept nowhere). No persona here " +
+        "reaches a 2xx, so no fields list is kept.",
     },
   },
   "/api/courses/groups/[groupId]/joining-online": {

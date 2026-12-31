@@ -36,7 +36,8 @@ import { getCurrentUser } from "@/lib/firebase/session";
  * On a course a combined form names, nobody is emailed. On an intake's
  * course the first "Can't make it" for a person and a session emails the
  * group's facilitators (`tellFacilitatorsMissedWeek`), once; taking it back,
- * and saying it again, email nobody.
+ * and saying it again, email nobody. When a press emails them, its answer's
+ * `emailed` says whether every one of those emails went.
  */
 
 type Ctx = { params: Promise<{ groupId: string }> };
@@ -45,6 +46,13 @@ export type CantMakeItReply = {
   ok: true;
   /** Whether the register now records them as excused on their word. */
   told: boolean;
+  /**
+   * Only when this press had the group's facilitators to email (on an
+   * intake's course, the first time): whether every one of those emails
+   * went. Absent whenever it emailed nobody, so a combined form's answer is
+   * what it always was.
+   */
+  emailed?: boolean;
   /** The sentence the ticket shows. */
   message: string;
 };
@@ -73,6 +81,6 @@ export async function POST(req: Request, ctx: Ctx) {
 
   const outcome = await recordCantMakeIt(db, user, groupId, parsed.value, new Date());
   if (!outcome.ok) return NextResponse.json({ error: outcome.error }, { status: outcome.status });
-  const reply: CantMakeItReply = { ok: true, told: outcome.told, message: savedWords(outcome.told) };
+  const reply: CantMakeItReply = { ok: true, told: outcome.told, ...(outcome.emailed === undefined ? {} : { emailed: outcome.emailed }), message: savedWords(outcome.told) };
   return NextResponse.json(reply);
 }
