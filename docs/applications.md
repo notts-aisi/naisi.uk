@@ -3905,9 +3905,22 @@ offers are HELD on the live site and not on the staging site, where offers must 
 
 - **Where the setting lives.** One server-only variable, `INTAKE_OFFERS_WAIT_FOR_CERTIFICATE_RULE`, read
   in one function (`src/lib/applications/intakes/offerHold.ts`). `apphosting.yaml` sets it to `"true"`,
-  so the live site holds; `apphosting.dev.yaml` sets it to `"false"`, so the staging site does not. Only
-  the exact string `"true"` holds, so the unit tests, the emulator suite and the checks' own build, which
-  set nothing, behave as before. `tests/intake-offer-hold.test.mjs` reads both files.
+  so the live site holds; `apphosting.dev.yaml` sets it to `"false"`, so the staging site does not.
+  HELD UNLESS TOLD NOT TO: `"true"` holds, and so does any other value, a missing one included, in a
+  production build (`next build`, `next start`); only `"false"` lets offers go there. So a live build
+  that never received the value, or received a mistyped one, holds, and says so once in the server's log
+  (without the value) the first time it is asked. Outside a production build (`next dev`, the unit
+  tests) only `"true"` holds. Every production build that is not the live site says `"false"` itself:
+  the staging backend's file, and the servers the two browser runners start (`buildServerEnv` in
+  `scripts/e2e/run.mjs`, which the persona battery's server shares, and `siteEnv` in
+  `scripts/run-e2e-emulators.mjs`). `tests/intake-offer-hold.test.mjs` reads both hosting files, and walks
+  `scripts` and `.github` for anything else that starts a production server.
+- **Proving what the live build received.** A value set in a backend's console overrides the file, and
+  nothing in the repository can see the console. After a rollout, read the live build's own record of
+  each variable it received and where it came from (`config.effectiveEnv`, through the App Hosting API,
+  filtered to names and sources): `INTAKE_OFFERS_WAIT_FOR_CERTIFICATE_RULE` should be there from
+  `apphosting.yaml` with `"true"` (a plain value, not a secret), and neither backend's console should
+  carry a variable of that name.
 - **What is held.** Every send of an offer: Send on one application (and Offer and send now), Send on a
   row of Ready to send, "Send n now", and sending a place's email again. Each refuses before anything is
   written, nobody is emailed, and the decider reads: "Offers for this course can’t go out yet. The offer

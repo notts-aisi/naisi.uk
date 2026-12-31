@@ -11,9 +11,20 @@ import "server-only";
  * setting in the hosting config (`apphosting.yaml` says "true",
  * `apphosting.dev.yaml` says "false"), read here and nowhere else.
  *
- * Held only when the variable is exactly "true". Anything else, absent
- * included, is not held: the unit tests, the emulator suite and the checks'
- * own build set nothing and behave exactly as before.
+ * HELD UNLESS TOLD NOT TO, in a production build: held when the variable is
+ * exactly "true", or when this is a production build and the variable is not
+ * exactly "false". So a live build that never received the value, or
+ * received a mistyped one, holds: the tree's pattern for a setting the live
+ * site cannot do without (`src/lib/recaptcha/server.ts`). Outside a
+ * production build (`next dev`, the unit tests) only "true" holds. Every
+ * production build that is not the live site says "false" itself: the
+ * staging backend's hosting file, and the servers the two browser runners
+ * start (`scripts/e2e/run.mjs`, `scripts/run-e2e-emulators.mjs`).
+ *
+ * A production build holding for want of a value says so once in the
+ * server's log, without the value. Said at the first ask, not when the
+ * module loads: the build loads route modules without the runtime-only
+ * variables, so a line at load would be printed by every live build.
  *
  * NOT held, on purpose: recording a decision without sending it; a reminder,
  * more time or a withdrawal of an offer already sent; a place given by hand
@@ -22,5 +33,25 @@ import "server-only";
  * (`./certificateRuleWords.ts`). `docs/applications.md` says what lifts it.
  */
 export function offersWaitForCertificateRule(): boolean {
-  return process.env.INTAKE_OFFERS_WAIT_FOR_CERTIFICATE_RULE === "true";
+  const value = process.env.INTAKE_OFFERS_WAIT_FOR_CERTIFICATE_RULE;
+  if (value === "true") return true;
+  if (value === "false") return false;
+  if (process.env.NODE_ENV !== "production") return false;
+  sayOnce(value === undefined ? "absent" : "mistyped");
+  return true;
+}
+
+/** Process-wide, so a module bundled into more than one route still says each line once. */
+const SAID = Symbol.for("naisi.offersWaitForCertificateRule.said");
+
+function sayOnce(why: "absent" | "mistyped"): void {
+  const store = globalThis as unknown as Record<symbol, Set<string> | undefined>;
+  const said = (store[SAID] ??= new Set<string>());
+  if (said.has(why)) return;
+  said.add(why);
+  console.warn(
+    why === "absent"
+      ? "[offers] INTAKE_OFFERS_WAIT_FOR_CERTIFICATE_RULE is not set in this production build, so offers of a place on a course that takes its own applications are held. Set it to \"true\" or \"false\" in the hosting config."
+      : "[offers] INTAKE_OFFERS_WAIT_FOR_CERTIFICATE_RULE is set to neither \"true\" nor \"false\" in this production build, so offers of a place on a course that takes its own applications are held. Set it to \"true\" or \"false\" in the hosting config.",
+  );
 }

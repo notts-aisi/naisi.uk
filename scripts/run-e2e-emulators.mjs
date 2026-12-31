@@ -150,6 +150,10 @@ function siteEnv() {
     NEXT_PUBLIC_APP_URL: ORIGIN,
     NEXT_PUBLIC_DEV_BYPASS_AUTH: "false",
     NEXT_PUBLIC_DEBUG_MONITOR: "false",
+    // Offers of a place go, as on the staging site: a production build holds
+    // them unless told "false" (src/lib/applications/intakes/offerHold.ts),
+    // and the lead's journey sends one.
+    INTAKE_OFFERS_WAIT_FOR_CERTIFICATE_RULE: "false",
     // The reCAPTCHA stand-in: the published always-pass secret, and a
     // non-empty site key so the widget mounts (the specs serve the script).
     RECAPTCHA_SECRET: "6LeIxAcTAAAAAGG-vFI1TnRWxMZNFuojJ4WifJWe",

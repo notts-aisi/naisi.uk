@@ -7,9 +7,14 @@
  *
  *  1. THE TWO HOSTING FILES, read as text: the live site's says "true" and the
  *     staging site's says "false", each a RUNTIME value, so an edit to either
- *     cannot lose the hold or put it on the staging site.
- *  2. Held only by the exact string "true": unset, "false", "TRUE" and " true"
- *     hold nothing.
+ *     cannot lose the hold or put it on the staging site. And every other
+ *     production server of the site that a script or a workflow starts (the
+ *     browser runners') is told "false", found by walking `scripts` and
+ *     `.github`, both ways, with a red case.
+ *  2. Held when "true"; in a production build, also held unless exactly
+ *     "false", so a live build that never received the value, or received a
+ *     mistyped one, holds; outside one, only "true" holds. A production build
+ *     holding for want of a value says so once, without the value.
  *  3. EVERY CALLER OF THE OFFER'S SEND (the Accepted email's door,
  *     `sendIntakeOutcome`, and every function upstream of it) is in a
  *     registry: it asks the hold itself, or it says why it does not. Both
@@ -42,7 +47,16 @@ const hold = (value) => {
   if (value === undefined) delete process.env[VARIABLE];
   else process.env[VARIABLE] = value;
 };
-afterEach(() => hold(undefined));
+/** The mode the build runs in, as Next sets it: "production" for `next build` and `next start`. */
+const NODE_ENV_AT_START = process.env.NODE_ENV;
+const mode = (value) => {
+  if (value === undefined) delete process.env.NODE_ENV;
+  else process.env.NODE_ENV = value;
+};
+afterEach(() => {
+  hold(undefined);
+  mode(NODE_ENV_AT_START);
+});
 
 // ---------------------------------------------------------------------------
 // 1. The two hosting files
@@ -84,6 +98,68 @@ describe("1. the hosting files hold the setting: on for the live site, off for t
   });
 });
 
+/**
+ * Every file under `scripts` and `.github` that starts a production server of
+ * the site, and the function whose environment it starts that server with. A
+ * production build holds unless told "false", so each must say "false" there.
+ */
+const PRODUCTION_SERVERS = new Map([
+  ["scripts/e2e/run.mjs", { env: "buildServerEnv", why: "the local server and the persona server, both started from this environment" }],
+  ["scripts/run-e2e-emulators.mjs", { env: "siteEnv", why: "the emulator browser suite's build and server, both started from this environment" }],
+]);
+/** A script that spawns `next start`, or a workflow line (not a comment) that runs one. */
+const startsServer = (path, text) =>
+  /\.ya?ml$/.test(path) ? /^(?!\s*#).*\b(?:next start|npm (?:run )?start)\b/m.test(text) : /\[\s*["']start["']\s*,/.test(text);
+const TOLD_FALSE = new RegExp(`\\b${VARIABLE}: "false",`);
+
+/** Every script and workflow file under `scripts` and `.github`, by path, with its text. */
+function startingFiles() {
+  const out = new Map();
+  const walk = (dir) => {
+    for (const name of readdirSync(join(ROOT, dir))) {
+      if (name === "node_modules") continue;
+      const path = `${dir}/${name}`;
+      if (statSync(join(ROOT, path)).isDirectory()) walk(path);
+      else if (/\.(mjs|cjs|js|sh|ya?ml)$/.test(name)) out.set(path, read(path));
+    }
+  };
+  walk("scripts");
+  walk(".github");
+  return out;
+}
+
+/** The body of a top-level function, from its line to the first line that is only a closing brace. */
+const bodyOf = (text, name) => {
+  const at = text.indexOf(`function ${name}(`);
+  return at === -1 ? "" : text.slice(at, text.indexOf("\n}\n", at) + 2);
+};
+
+function serverProblemsOf(tree) {
+  const problems = [];
+  const found = [...tree].filter(([path, text]) => startsServer(path, text)).map(([path]) => path);
+  for (const path of found) if (!PRODUCTION_SERVERS.has(path)) problems.push(`${path} starts a production server and is not in the registry`);
+  for (const [path, entry] of PRODUCTION_SERVERS) {
+    if (!found.includes(path)) problems.push(`${path} is in the registry and no longer starts a production server`);
+    if (!TOLD_FALSE.test(bodyOf(tree.get(path) ?? "", entry.env))) problems.push(`${path} does not tell its server "false" in ${entry.env}`);
+  }
+  return problems.sort();
+}
+
+describe("1b. every production server a script or a workflow starts is told \"false\"", () => {
+  test("the tree", () => {
+    assert.deepEqual(serverProblemsOf(startingFiles()), []);
+  });
+  test("the red case: a new server, and a runner that stopped saying \"false\", are each found", () => {
+    const tree = startingFiles();
+    tree.set(".github/workflows/somewhere.yml", "jobs:\n  a:\n    steps:\n      - run: npx next start -p 3200\n");
+    tree.set("scripts/run-e2e-emulators.mjs", tree.get("scripts/run-e2e-emulators.mjs").replace(TOLD_FALSE, `${VARIABLE}: "true",`));
+    assert.deepEqual(serverProblemsOf(tree), [
+      ".github/workflows/somewhere.yml starts a production server and is not in the registry",
+      'scripts/run-e2e-emulators.mjs does not tell its server "false" in siteEnv',
+    ]);
+  });
+});
+
 // ---------------------------------------------------------------------------
 // 2, 3. The one function, and every caller of the offer's send
 // ---------------------------------------------------------------------------
@@ -93,13 +169,82 @@ const { world, reset, call, formRoute, lib } = made;
 const holdLib = await lib("applications", "intakes", "offerHold.ts");
 const wordsLib = await lib("applications", "intakes", "certificateRuleWords.ts");
 
-describe("2. held only by the exact string \"true\"", () => {
-  test("each value", () => {
+/** The once-per-process memory of the log line, cleared so a test sees its own first ask. */
+const SAID = Symbol.for("naisi.offersWaitForCertificateRule.said");
+const forgetSaid = () => delete globalThis[SAID];
+const MISTYPED = ["TRUE", " true", "1", "", "ture", "False"];
+
+describe("2. held when \"true\", and in a production build unless \"false\"", () => {
+  test("the words", () => {
     assert.equal(wordsLib.OFFERS_WAIT_FOR_CERTIFICATE_RULE, HELD);
-    for (const [value, held] of [[undefined, false], ["false", false], ["TRUE", false], [" true", false], ["1", false], ["", false], ["true", true]]) {
-      hold(value);
-      assert.equal(holdLib.offersWaitForCertificateRule(), held, String(value));
+  });
+
+  test("\"true\" holds, in a production build and outside one", (t) => {
+    t.mock.method(console, "warn", () => {});
+    for (const build of ["production", "development", undefined]) {
+      mode(build);
+      hold("true");
+      assert.equal(holdLib.offersWaitForCertificateRule(), true, String(build));
     }
+  });
+
+  test("\"false\" holds nothing, in a production build and outside one", (t) => {
+    t.mock.method(console, "warn", () => {});
+    for (const build of ["production", "development", undefined]) {
+      mode(build);
+      hold("false");
+      assert.equal(holdLib.offersWaitForCertificateRule(), false, String(build));
+    }
+  });
+
+  test("absent in a production build: held", (t) => {
+    t.mock.method(console, "warn", () => {});
+    mode("production");
+    hold(undefined);
+    assert.equal(holdLib.offersWaitForCertificateRule(), true);
+  });
+
+  test("absent outside a production build: not held", () => {
+    for (const build of ["development", "test", undefined]) {
+      mode(build);
+      hold(undefined);
+      assert.equal(holdLib.offersWaitForCertificateRule(), false, String(build));
+    }
+  });
+
+  test("a mistyped value in a production build: held; outside one: not held", (t) => {
+    t.mock.method(console, "warn", () => {});
+    for (const value of MISTYPED) {
+      mode("production");
+      hold(value);
+      assert.equal(holdLib.offersWaitForCertificateRule(), true, JSON.stringify(value));
+      mode(undefined);
+      assert.equal(holdLib.offersWaitForCertificateRule(), false, JSON.stringify(value));
+    }
+  });
+
+  test("a production build holding for want of a value says so once, naming the setting and never the value", (t) => {
+    const lines = [];
+    t.mock.method(console, "warn", (...args) => lines.push(args.join(" ")));
+    forgetSaid();
+    mode("production");
+    hold(undefined);
+    for (let i = 0; i < 3; i += 1) holdLib.offersWaitForCertificateRule();
+    assert.equal(lines.length, 1, "absent: one line however often it is asked");
+    assert.match(lines[0], new RegExp(`^\\[offers\\] ${VARIABLE} is not set in this production build`));
+    hold("ture");
+    for (let i = 0; i < 3; i += 1) holdLib.offersWaitForCertificateRule();
+    assert.equal(lines.length, 2, "mistyped: one more line");
+    assert.match(lines[1], /set to neither "true" nor "false"/);
+    assert.doesNotMatch(lines[1], /ture/, "the value is never printed");
+    for (const [build, value] of [["production", "true"], ["production", "false"], [undefined, undefined], [undefined, "ture"]]) {
+      forgetSaid();
+      mode(build);
+      hold(value);
+      holdLib.offersWaitForCertificateRule();
+    }
+    assert.equal(lines.length, 2, "nothing is said when the value is one of the two, or outside a production build");
+    forgetSaid();
   });
 });
 
@@ -286,6 +431,19 @@ describe("4. with the variable \"true\", every send of an offer refuses, and the
       assert.equal(world.mail.length, 1, "the reminder went");
     });
   }
+
+  test("in a production build with no value at all, a send of one refuses the same way", async (t) => {
+    t.mock.method(console, "warn", () => {});
+    reset(seed());
+    await decide("tess", "bea", accept);
+    mode("production");
+    hold(undefined);
+    const before = everything();
+    const refused = await call("tess", sendRoute.POST, P(), { body: { uid: "bea" } });
+    assert.deepEqual([refused.status, refused.body.error], [409, HELD]);
+    assert.equal(everything(), before, "nothing written");
+    assert.equal(world.mail.length, 0);
+  });
 
   test("a place given by hand still works", async () => {
     reset(seed());
