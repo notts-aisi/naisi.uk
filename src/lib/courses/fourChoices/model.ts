@@ -160,7 +160,7 @@ export function dueSessionInWeek(
 }
 
 /**
- * THE WEEKS THE CARD COULD BE ABOUT:`next`, the soonest week (from the week
+ * THE WEEKS THE CARD COULD BE ABOUT: `next`, the soonest week (from the week
  * they joined) whose session they are due at has not started; `absence`, the
  * latest week their own group's session has started while they were due at
  * it and another live group's session that week is still to come (whether

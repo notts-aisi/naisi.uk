@@ -19,7 +19,7 @@ import { compareGroupsByMeeting, type CourseGroupDoc } from "@/lib/firestore/cou
 import type { CourseRunDoc } from "@/lib/firestore/courses";
 import { hasTheChoices, joiningOnlineOffered, readIntakeOfRun, readSessionsMode } from "./intake";
 import { accountNamesOf, nameForViewer } from "@/lib/names/staffName";
-import { candidateWeeks, cardWeekOf, dueSessionInWeek, sessionTag, weekSessionOf,weekdayOf, type FourChoicesView, type SessionWhen, type SwapSessionView } from "./model";
+import { candidateWeeks, cardWeekOf, dueSessionInWeek, sessionTag, weekSessionOf, weekdayOf, type FourChoicesView, type SessionWhen, type SwapSessionView } from "./model";
 import { MEETS_IN_PERSON, missedSessionWords, toldNobodyApprovesWords, youAskDecidesWords } from "./words";
 
 /**
