@@ -31,12 +31,21 @@ import styles from "./EditorParts.module.css";
 // The top bar
 // ---------------------------------------------------------------------------
 
-export function EditorTopBar({ back, where, tools }: { back: ReactNode; where: ReactNode; tools: ReactNode }) {
+/**
+ * THE BAR ACROSS THE TOP: the way back, where you are, and the tools, on one
+ * row; and, when a tool has something to say (a refusal, a request on its
+ * way), one `line` of its own under that row, inside the bar, so the words
+ * wrap there and never push a tool off the row. Where you are keeps a least
+ * width (`--top-where-least`, set by the page) and the tools' own words give
+ * way first.
+ */
+export function EditorTopBar({ back, where, tools, line = null }: { back: ReactNode; where: ReactNode; tools: ReactNode; line?: ReactNode }) {
   return (
-    <header className={styles.top}>
+    <header className={line ? `${styles.top} ${styles.topWithLine}` : styles.top}>
       {back}
       <div className={styles.where}>{where}</div>
       <div className={styles.tools}>{tools}</div>
+      {line && <div className={styles.topLine}>{line}</div>}
     </header>
   );
 }

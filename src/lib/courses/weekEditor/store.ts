@@ -1,4 +1,4 @@
-import { allBlocks, sanitizeWeekBlocks, weekBlocksProblems, type WeekBlock } from "../weekBlocks/model";
+import { allBlocks, emptyOutcomeProblem, sanitizeWeekBlocks, weekBlocksProblems, type WeekBlock } from "../weekBlocks/model";
 import type { ReadingChoice } from "../weekEdit/model";
 import { weekIsReady } from "../weekReady";
 import { blockById } from "./outline";
@@ -256,6 +256,20 @@ export function saveBodyOf(state: EditorState, confirm: string | null = null): {
       ...(Object.keys(readings).length > 0 ? { readings } : {}),
     },
   };
+}
+
+/**
+ * WHETHER A REFUSAL OF WHAT IS TYPED IS STILL TRUE of `blocks`: one of the
+ * checks the typing is held to (`weekBlocksProblems`, the Save's own on the
+ * page, and `emptyOutcomeProblem`) still says it of them. A page says such a
+ * refusal only while this holds, so it goes as soon as its cause does.
+ */
+export function stillTypedProblem(words: string, blocks: readonly WeekBlock[]): boolean {
+  try {
+    return emptyOutcomeProblem(blocks) === words || weekBlocksProblems(blocks).includes(words);
+  } catch {
+    return false;
+  }
 }
 
 /** What the page does with a Save's answer. */

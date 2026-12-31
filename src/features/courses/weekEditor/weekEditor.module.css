@@ -5,6 +5,8 @@
 
 .editor {
   --editor-top: 3.5rem;
+  /* The top bar's where you are (the week's number, its state and title) keeps this much before the tools give way. */
+  --top-where-least: 15rem;
   display: grid;
   grid-template-columns: 17rem minmax(0, 1fr) 20.5rem;
   grid-template-rows: auto 1fr;
@@ -21,6 +23,7 @@
 /* ---- The top bar's words ------------------------------------------------- */
 .whereWords {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   min-width: 0;
 }
@@ -39,21 +42,39 @@
 }
 .weekN {
   flex: 0 0 auto;
+  white-space: nowrap;
   color: var(--color-text);
   font-size: var(--text-sm);
   font-weight: 600;
 }
+/* The title keeps a least width of its own beside the week's number and
+   state; past it, it ends in an ellipsis rather than being cut. */
 .weekTitle {
+  flex: 1 1 auto;
+  min-width: 4rem;
   overflow: hidden;
   color: var(--color-text-soft);
   font-size: var(--text-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* "Not saved yet" gives way first: its words wrap, never the title's room. */
 .savedLine {
+  flex: 0 1 auto;
+  max-width: 7rem;
   color: var(--color-text-muted);
   font-size: var(--text-xs);
-  white-space: nowrap;
+  line-height: 1.25;
+  text-align: right;
+}
+/* "See it as"'s line, under the top bar's row: the request on its way, or why not. */
+.toolLine,
+.toolProblem {
+  max-width: 40rem;
+  color: var(--color-text-muted);
+}
+.toolProblem {
+  color: var(--color-danger-text);
 }
 
 /* ---- The rail ------------------------------------------------------------ */

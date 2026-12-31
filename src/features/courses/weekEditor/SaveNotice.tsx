@@ -35,7 +35,10 @@ import TestCopyLine from "./TestCopyLine";
  */
 
 /** What the page has to say about a Save: its answer, or what stopped it being sent. */
-export type Said = { kind: "outcome"; outcome: SaveOutcome } | { kind: "problems"; problems: string[] };
+export type Said =
+  /** `typed`: the answer refuses something typed, so the page says it only while the typing still has it. */
+  | { kind: "outcome"; outcome: SaveOutcome; typed?: boolean }
+  | { kind: "problems"; problems: string[] };
 
 /** One notice: its words, the lines under them, its tone, and whether it offers to read the week again. */
 export type Notice = { words: string; lines: string[]; tone: "calm" | "warn"; reopen: boolean };

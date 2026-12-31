@@ -17,7 +17,7 @@ import type { ReadingChoice } from "@/lib/courses/weekEdit/model";
 import { LOCK_NOTICE, PANEL_WORDS } from "@/lib/courses/weekEdit/pageWords";
 import { countsFor, type WeekEditorData } from "@/lib/courses/weekEditor/pageData";
 import { publicMarksOf } from "@/lib/courses/weekEditor/publicMarks";
-import { THIS_WEEK, editorReducer, openEditor, saveBodyOf, weekStateOf } from "@/lib/courses/weekEditor/store";
+import { THIS_WEEK, editorReducer, openEditor, saveBodyOf, stillTypedProblem, weekStateOf } from "@/lib/courses/weekEditor/store";
 import { EDITOR_WORDS } from "@/lib/courses/weekEditor/words/page";
 import { shownOwner } from "@/lib/courses/weeksTab/owners";
 import { STATE_WORDS } from "@/lib/courses/weeksTab/words";
@@ -28,7 +28,7 @@ import MarkAsReady from "./MarkAsReady";
 import Panel from "./Panel";
 import Rail from "./Rail";
 import SaveNotice, { type Said } from "./SaveNotice";
-import SeeItAsTool from "./SeeItAsTool";
+import SeeItAsTool, { type SeeItAsLine } from "./SeeItAsTool";
 import ThisWeekBox from "./ThisWeekBox";
 import WeekDrag from "./WeekDrag";
 import WeekMenu from "./WeekMenu";
@@ -109,6 +109,8 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [said, setSaid] = useState<Said | null>(null);
+  // What "See it as" has to say, drawn under the top bar's row so its words never push Save off it.
+  const [toolLine, setToolLine] = useState<SeeItAsLine>(null);
   const [asking, setAsking] = useState<Asking | null>(null);
   const [leaving, setLeaving] = useState<{ go: () => void } | null>(null);
   // Leaving on purpose, after the page asked: the browser's own warning has nothing left to say.
@@ -188,6 +190,7 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
   const save = async (confirm: string | null = null) => {
     if (heldElsewhere || saving) return;
     const built = saveBodyOf(state, confirm);
+    const sentBlocks = state.blocks;
     if (!built.ok) {
       setSaid({ kind: "problems", problems: built.problems });
       return;
@@ -205,7 +208,8 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
       setSaid(null);
       return;
     }
-    setSaid({ kind: "outcome", outcome });
+    // A refusal of something typed (the route's sentence for an empty line of the outcomes) goes with its cause.
+    setSaid({ kind: "outcome", outcome, typed: outcome.kind === "refused" && stillTypedProblem(outcome.error, sentBlocks) });
   };
 
   /** Choose a block, or This week, and bring its frame into view with the focus on the press that chose it. */
@@ -305,6 +309,16 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
   };
   const cards = cardsOf(blocks);
   const held = lock.heldBy;
+  // What the Save said of the typing (the page's own check, or the route's refusal of an empty line of the
+  // outcomes), each only while the typing still has it: gone as soon as its cause is.
+  const saidNow = useMemo((): Said | null => {
+    if (said?.kind === "problems") {
+      const still = said.problems.filter((problem) => stillTypedProblem(problem, blocks));
+      return still.length > 0 ? { kind: "problems", problems: still } : null;
+    }
+    if (said?.kind === "outcome" && said.typed && said.outcome.kind === "refused" && !stillTypedProblem(said.outcome.error, blocks)) return null;
+    return said;
+  }, [said, blocks]);
 
   const card = (key: string, children: ReactNode) => (
     <section key={key} className={styles.card}>
@@ -348,13 +362,20 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
             <span className={styles.savedLine} role="status" aria-live="polite">
               {savedLine}
             </span>
-            <SeeItAsTool {...tools} />
+            <SeeItAsTool {...tools} onLine={setToolLine} />
             <WeekMenu {...tools} />
             <MarkAsReady {...tools} />
             <HydratedUiButton size="md" onClick={() => void save()} disabled={!unsaved || heldElsewhere || saving}>
               {EDITOR_WORDS.save}
             </HydratedUiButton>
           </>
+        }
+        line={
+          toolLine && (
+            <span className={toolLine.alert ? styles.toolProblem : styles.toolLine} role={toolLine.alert ? "alert" : "status"}>
+              {toolLine.words}
+            </span>
+          )
         }
       />
 
@@ -379,7 +400,7 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
             {held && <CalmNotice words={LOCK_NOTICE.title(held.name, weekNumber)} lines={[LOCK_NOTICE.line(held.name, held.since)]} />}
             {notHolding && <CalmNotice tone="warn" words={EDITOR_WORDS.notHolding} />}
             {lock.lost && unsaved && <CalmNotice tone="warn" words={PANEL_WORDS.lost} />}
-            <SaveNotice data={data} said={said} unsaved={unsaved} facts={state.facts} reopen={reopen} />
+            <SaveNotice data={data} said={saidNow} unsaved={unsaved} facts={state.facts} reopen={reopen} />
           </div>
           <ThisWeekBox blocks={blocks} selected={state.selected === THIS_WEEK} onSelect={() => dispatch({ type: "select", id: THIS_WEEK })} />
           {/* An empty sheet: the one place a first block can be added. */}

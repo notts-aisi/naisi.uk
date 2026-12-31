@@ -15,11 +15,17 @@ one route:
 
     POST /api/courses/runs/[runId]/weeks/[weekId]/see-as
 
-While the request is on its way the press says so beside it. When it is refused
-the route's own sentence is shown (the page's own sentence for the gate's bare
+While the request is on its way the press says so. When it is refused the
+route's own sentence is shown (the page's own sentence for the gate's bare
 refusal), and when it never comes back the page says it could not draw the
 week and that what was typed is still on the page. The view does not open in
-either case.
+either case. That line is drawn under the top bar's row, inside the bar
+(`EditorTopBar`'s `line`), so its words wrap there and never push Save off
+the row. A refusal of something typed (an empty line of the outcomes, said
+"Line 2 of the outcomes is empty. Write it, or take it out.", or another of
+the typing's own checks) goes as soon as the typing no longer has it
+(`stillTypedProblem`), not only at the next press; the Save's notice does the
+same.
 
 ## The route
 

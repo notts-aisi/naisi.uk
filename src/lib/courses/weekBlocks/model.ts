@@ -1,3 +1,4 @@
+import { EDIT_REFUSAL } from "../weekEdit/words";
 import { WEEK_BLOCK_LIMITS as L } from "./limits";
 import { minutesKey, readMinutes } from "./minutes";
 import {
@@ -1879,6 +1880,33 @@ function minutesProblems(where: string, minutes: number | null, out: string[]): 
  * change, or `[]` when they can be. The server asks this before it writes;
  * blocks it passes read back from `sanitizeWeekBlocks` unchanged.
  */
+/**
+ * A LINE OF THE OUTCOMES WITH NO WORDS, in blocks as typed or as sent (read
+ * as anything, so a body nobody checked yet is asked safely): the sentence
+ * naming the first such line by its number, as the panel numbers them
+ * ("Line 2 of the outcomes is empty."), or null. The reader of weeks drops
+ * such a line, so where that leaves a block that no longer reads back as
+ * sent, "See it as" and the Save refuse it in this sentence, not a general
+ * one. Asked of the week as typed again, it says whether the cause is gone.
+ */
+export function emptyOutcomeProblem(blocks: readonly unknown[]): string | null {
+  const each = (list: readonly unknown[]): string | null => {
+    for (const value of list) {
+      const raw = asRaw(value);
+      if (!raw) continue;
+      if (raw.type === "part" && Array.isArray(raw.blocks)) {
+        const inside = each(raw.blocks);
+        if (inside) return inside;
+      }
+      if (raw.type !== "outcomes" || !Array.isArray(raw.items)) continue;
+      const empty = raw.items.findIndex((item) => typeof item !== "string" || item.trim() === "");
+      if (empty >= 0) return EDIT_REFUSAL.emptyOutcome(empty + 1);
+    }
+    return null;
+  };
+  return Array.isArray(blocks) ? each(blocks) : null;
+}
+
 export function weekBlocksProblems(blocks: readonly WeekBlock[]): string[] {
   const out: string[] = [];
   tooMany("The week", "blocks", blocks.length, L.maxWeekBlocks, out);

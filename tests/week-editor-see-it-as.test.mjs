@@ -85,7 +85,8 @@ const { READY_WORDS, OPENS_LINE } = await loadTs(join("lib", "courses", "weekEdi
 const { SEE_TYPED_WORDS, SEE_TYPED_REFUSAL } = await loadTs(join("lib", "courses", "weekEditor", "words", "seeItAs.ts"));
 const { EDITOR_WORDS } = await loadTs(join("lib", "courses", "weekEditor", "words", "page.ts"));
 const seeAsWords = await loadTs(join("lib", "courses", "seeItAs", "words.ts"));
-const { SAVE_WORDS } = await loadTs(join("lib", "courses", "weekEdit", "words.ts"));
+const { SAVE_WORDS, EDIT_REFUSAL } = await loadTs(join("lib", "courses", "weekEdit", "words.ts"));
+const { OUTCOMES_WORDS, OUTCOMES_HEADING } = await loadTs(join("lib", "courses", "weekEditor", "words", "outcomes.ts"));
 const { MAX_SAVE_CHARS } = await loadTs(join("lib", "courses", "weekEdit", "saveWeek.ts"));
 const { TITLE_EMPTY } = await loadTs(join("lib", "courses", "weekSettings", "words.ts"));
 const { NOT_READY } = await loadTs(join("lib", "courses", "weekReady.ts"));
@@ -312,6 +313,24 @@ describe("2. what it answers: the week as typed, drawn for the reader; refusals 
     assert.equal((await seeAs("tess", { ...typedBody(), pad: "x".repeat(MAX_SAVE_CHARS) })).body.error, SAVE_WORDS.tooBig(MAX_SAVE_CHARS), "under the Save's own size limit");
     assert.equal((await seeAs("tess", typedBody({ role: "lead" }))).body.error, SEE_TYPED_REFUSAL.reader);
     assert.equal((await seeAs("tess", "a week")).body.error, SEE_TYPED_REFUSAL.body);
+    assert.equal(world.db.read(W1).title, WEEK_TITLE, "nothing stored");
+  });
+
+  test("an empty line of the outcomes is refused by both in one sentence naming the line, never the general one", async () => {
+    const data = await dataFor("tess");
+    const save = (blocks) => call("tess", R.save.PUT, AT, { body: { mark: data.stored.mark, title: TYPED, summary: data.stored.summary, blocks }, course: true });
+    const outcomes = (items) => [{ id: "oc-sa00001", type: "outcomes", heading: OUTCOMES_HEADING, items }, ...typedBlocks()];
+    for (const [items, line] of [
+      [["A made-up line to keep.", ""], 2],
+      [["", "A made-up line to keep."], 1],
+      [["  "], 1],
+    ]) {
+      const saved = await save(outcomes(items));
+      const seen = await seeAs("tess", typedBody({ blocks: outcomes(items) }));
+      assert.deepEqual([saved.status, saved.body.error], [400, EDIT_REFUSAL.emptyOutcome(line)], JSON.stringify(items));
+      assert.deepEqual([seen.status, seen.body.error], [400, EDIT_REFUSAL.emptyOutcome(line)], JSON.stringify(items));
+    }
+    assert.equal(EDIT_REFUSAL.emptyOutcome(2), "Line 2 of the outcomes is empty. Write it, or take it out.");
     assert.equal(world.db.read(W1).title, WEEK_TITLE, "nothing stored");
   });
 
@@ -1115,6 +1134,55 @@ describe("4. the tool on the page: the press sends the typing, the view draws it
         globalThis.fetch = real;
         globalThis.navigator.onLine = true;
       }
+    } finally {
+      stopTimers();
+    }
+  });
+
+  /** The element whose class is `name` (the stylesheets stood in by their class names), and every one inside it. */
+  const classed = (renderer, name) => renderer.elements().filter((el) => String(el.props?.className ?? "").split(" ").includes(name));
+  const alertsIn = (node) => within(node).filter((el) => el.props?.role === "alert");
+
+  test("an empty line of the outcomes: See it as names the line on a line of its own under the top bar's row, and the words go as soon as the line has words", async () => {
+    w.reset({ ...editorSeed(), [W1]: { ...editorSeed()[W1], blocks: [{ id: "oc-sa00001", type: "outcomes", heading: OUTCOMES_HEADING, items: ["A made-up line to keep.", "A second made-up line."] }, ...sectionedWeekBlocks()] } });
+    const { renderer } = await mount("tess");
+    try {
+      inputNamed(renderer, OUTCOMES_WORDS.line(2)).props.onChange({ target: { value: "" }, currentTarget: { value: "" } });
+      await renderer.settle();
+      assert.equal(classed(renderer, "topLine").length, 0, "no line under the row before anything is said");
+      await press(renderer, buttonSaying(renderer, seeAsWords.SEE_IT_AS));
+      await until(renderer, () => renderer.elements().some((el) => el.props?.role === "alert"));
+      assert.ok(!viewShown(renderer), "nothing opens");
+      const [bar] = renderer.elements().filter((el) => el.type === "header" && String(el.props.className).split(" ").includes("top"));
+      assert.ok(String(bar.props.className).split(" ").includes("topWithLine"), "the bar takes its line");
+      const [line] = classed(renderer, "topLine");
+      assert.deepEqual(alertsIn(line).map((el) => textOf(el.children)), [JSON.stringify([EDIT_REFUSAL.emptyOutcome(2)])], "the sentence, under the row");
+      const [tools] = classed(renderer, "tools");
+      assert.deepEqual(alertsIn(tools), [], "nothing said inside the row of tools, where it would push Save off");
+      // Words typed on the line again: the sentence goes at once, with no press.
+      inputNamed(renderer, OUTCOMES_WORDS.line(2)).props.onChange({ target: { value: "A second made-up line, again." }, currentTarget: { value: "A second made-up line, again." } });
+      await renderer.settle();
+      assert.ok(!renderer.text().includes(EDIT_REFUSAL.emptyOutcome(2)), "gone with its cause");
+      assert.equal(classed(renderer, "topLine").length, 0, "and the bar is one row again");
+    } finally {
+      stopTimers();
+    }
+  });
+
+  test("an outcomes with its only line empty: Save is refused in the same sentence, which goes as soon as the line has words", async () => {
+    w.reset({ ...editorSeed(), [W1]: { ...editorSeed()[W1], blocks: [{ id: "oc-sa00001", type: "outcomes", heading: OUTCOMES_HEADING, items: ["A made-up line to keep."] }, ...sectionedWeekBlocks()] } });
+    const { renderer } = await mount("tess");
+    try {
+      inputNamed(renderer, OUTCOMES_WORDS.line(1)).props.onChange({ target: { value: "" }, currentTarget: { value: "" } });
+      await renderer.settle();
+      const before = everything();
+      await press(renderer, buttonSaying(renderer, EDITOR_WORDS.save));
+      await until(renderer, () => renderer.text().includes(EDIT_REFUSAL.emptyOutcome(1)));
+      assert.ok(renderer.text().includes(EDIT_REFUSAL.emptyOutcome(1)), "the Save's answer, in the same sentence");
+      assert.equal(everything(), before, "nothing saved");
+      inputNamed(renderer, OUTCOMES_WORDS.line(1)).props.onChange({ target: { value: "A made-up line, typed again." }, currentTarget: { value: "A made-up line, typed again." } });
+      await renderer.settle();
+      assert.ok(!renderer.text().includes(EDIT_REFUSAL.emptyOutcome(1)), "gone with its cause, before any press");
     } finally {
       stopTimers();
     }

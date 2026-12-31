@@ -6,6 +6,7 @@ import {
   ID_PREFIX,
   allBlocks,
   blockLabel,
+  emptyOutcomeProblem,
   isWeekItemId,
   newWeekItemId,
   sanitizeWeekBlocks,
@@ -594,7 +595,7 @@ export function readSentWeek(
   }
   const read = sanitizeWeekBlocks(settled);
   const wrong = firstNotReadBack(settled, read);
-  if (wrong !== null) return { ok: false, error: sentProblems[0] ?? EDIT_REFUSAL.wouldNotRead(wrong) };
+  if (wrong !== null) return { ok: false, error: sentProblems[0] ?? emptyOutcomeProblem(settled) ?? EDIT_REFUSAL.wouldNotRead(wrong) };
   if (bringsThisWeek(stored ?? [], read)) return { ok: false, error: SAVE_WORDS.thisWeekWorkedOut };
   if (ownDueOnSection(stored ?? [], read) !== null) return { ok: false, error: EDIT_REFUSAL.dueOnSection };
   // Settled as every save of a week's blocks is, then read once more, as the paste stores it: what is stored is what the reader gives back.

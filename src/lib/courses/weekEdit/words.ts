@@ -51,6 +51,13 @@ export const EDIT_REFUSAL = {
   samePrompts:
     "A reflection keeps its prompts here: change their words, not how many there are. To add or take out a prompt, paste the week.",
   emptyPrompt: (where: string) => `${where} has an empty prompt.`,
+  /**
+   * A line of the outcomes typed with no words, which the reader of weeks
+   * drops (`emptyOutcomeProblem`): what "See it as" and the Save say where
+   * that leaves the outcomes not as sent, with the line's number as the
+   * panel names it ("Line 2").
+   */
+  emptyOutcome: (line: number) => `Line ${line} of the outcomes is empty. Write it, or take it out.`,
   noQuestion: (where: string) => `${where} needs a question.`,
   wordRange: (where: string, max: number) =>
     `${where}: the word range has to run from a smaller number to a larger one, at most ${max}.`,

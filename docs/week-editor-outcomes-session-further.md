@@ -43,7 +43,11 @@ Each kind's file exports `FIELDS` (`KindFields<TheBlock>` from
   page, up to 8. A line left with no words is left out when the week is
   saved; outcomes with no words at all are refused by the page's own check
   before anything is sent, and the panel says so first ("Write at least one
-  line before you save."). Where the course's public page draws the week,
+  line before you save."). Where an empty line leaves the outcomes not as
+  sent ("See it as" of any week with one, a Save of outcomes whose only line
+  is empty), the refusal names the line ("Line 2 of the outcomes is empty.
+  Write it, or take it out.", `emptyOutcomeProblem`), and goes as soon as the
+  line has words or is taken out. Where the course's public page draws the week,
   the frame round the outcomes carries the quiet marker "Also on the public
   page", as `publicMarks.ts` works it out. The week's Markdown knows the
   outcomes by their heading "After this week you can": outcomes headed

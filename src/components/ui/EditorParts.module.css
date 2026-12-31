@@ -18,18 +18,43 @@
   border-bottom: 1px solid var(--color-border);
   background: var(--color-bg-elevated);
 }
+/* Where you are keeps a least width the page sets (`--top-where-least`, none
+   by default); the tools give way before it (a larger shrink), by their own
+   words wrapping, never by a button: a button's label does not wrap, so the
+   tools never shrink below their buttons and Save stays on the row. */
 .where {
   display: flex;
   flex: 1 1 auto;
   align-items: center;
   gap: var(--space-3);
-  min-width: 0;
+  min-width: var(--top-where-least, 0);
 }
 .tools {
   display: flex;
-  flex: 0 0 auto;
+  flex: 0 3 auto;
   align-items: center;
   gap: var(--space-3);
+}
+/* A tool's line under the row: the bar wraps once, the line taking a row of
+   its own, and where you are asks for no more than its least width, so the
+   first row stays as it was. */
+.topWithLine {
+  flex-wrap: wrap;
+  row-gap: var(--space-1);
+}
+.topWithLine .where {
+  flex-basis: 0;
+}
+.topLine {
+  display: flex;
+  flex: 1 0 100%;
+  order: 10;
+  justify-content: flex-end;
+  min-width: 0;
+  font-size: var(--text-xs);
+  line-height: 1.35;
+  text-align: right;
+  overflow-wrap: anywhere;
 }
 .back {
   display: inline-flex;
@@ -407,11 +432,16 @@
     flex-wrap: wrap;
     gap: var(--space-2);
   }
-  .where {
+  .where,
+  .topWithLine .where {
     order: 3;
     flex-basis: 100%;
   }
+  /* On a phone the tools wrap onto a second row rather than run off the
+     screen: every one stays in view, Save among them. */
   .tools {
+    flex-wrap: wrap;
+    justify-content: flex-end;
     margin-left: auto;
   }
   .back,
