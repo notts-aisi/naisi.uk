@@ -1,4 +1,5 @@
 import { CONTACT_EMAIL } from "@/content/socials";
+import { leadsInWords, leadsVerb } from "@/lib/courses/leadNames";
 import { londonClockLabel, londonDayLabel } from "@/lib/courses/londonLabels";
 import type { ExcusedEmailWords } from "@/lib/courses/excused/words";
 import type { TeamTopic } from "@/lib/firestore/courseTeamAsks";
@@ -65,25 +66,22 @@ export const PAGE_WORDS = {
 /** The intro's second sentence, said wherever the form was opened from. */
 const REPLY_HERE_AND_BY_EMAIL = "You’ll get a reply here and by email.";
 
-/** "Ines", "Ines and Ola", "Ines, Ola and Bo". */
-function andList(names: readonly string[]): string {
-  return names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-}
-
 /**
  * WHO A MESSAGE SENT FROM AN "ASKED AGAIN" CARD GOES TO, as the form opened
  * from the card says it, true of who reads it (`./course.ts`): NAISI's
- * admins and the course's standing lead. "Goes to NAISI’s admins and Ines,
- * who leads {course}."; with no lead standing, "Goes to NAISI’s admins."
- * A lead whose account holds no name is "the lead of {course}". Several
- * leads, once a course can have them, are named together and "lead".
+ * admins and every standing lead of the course, the lead first. "Goes to
+ * NAISI’s admins and Ines, who leads {course}."; with no lead standing,
+ * "Goes to NAISI’s admins." A lead whose account holds no name is "the lead
+ * of {course}". Several leads (an intake's co-leads beside its lead) are
+ * named together through the one words helper (`leadsInWords`,
+ * `src/lib/courses/leadNames.ts`), and the verb agrees: "lead".
  */
 export function goesToWords(input: { leadFirstNames: readonly string[]; courseName: string }): string {
   const course = input.courseName.trim() || "the course";
   const leads = input.leadFirstNames.map((name) => name.trim());
   if (leads.length === 0) return "Goes to NAISI’s admins.";
   if (leads.some((name) => name === "")) return `Goes to NAISI’s admins and the ${leads.length === 1 ? "lead" : "leads"} of ${course}.`;
-  return `Goes to NAISI’s admins and ${andList(leads)}, who ${leads.length === 1 ? "leads" : "lead"} ${course}.`;
+  return `Goes to NAISI’s admins and ${leadsInWords(leads)}, who ${leadsVerb(leads, "leads", "lead")} ${course}.`;
 }
 
 /** The form's intro when it was opened from an "asked again" card: who it goes to, then where the reply comes. */

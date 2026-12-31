@@ -18,6 +18,9 @@
  *     group's facilitators, a member of the same group, a member of another
  *     group, the sender); a view-as session is refused first. Who is emailed
  *     about it is unchanged: the admins who switched it on, never the lead.
+ *     With a co-lead beside the lead, the form names both ("who lead"), and
+ *     each admin, the lead and the co-lead read it, and nobody else: a
+ *     co-lead named below the bar is refused at every door.
  *  2. Sent from anywhere else: stored exactly as before, no field of its
  *     own, admins alone. A course the sender may not name (no ask, no place,
  *     another course, a course that is not there, a place taken off, a run
@@ -30,7 +33,8 @@
  *     course's next lead reads it (the lead when it is READ), and the
  *     person's own page never names the one before. With no lead standing
  *     at the send the message keeps no course, so a lead named later never
- *     reads it.
+ *     reads it. A co-lead reads it while they stand as one; one lead of
+ *     several standing at the send keeps the course.
  *  5. What goes with the message: the sender's account deletion takes it
  *     and its course; a lead's reply stays as an admin's does; no reader
  *     keyed by the run finds it.
@@ -45,7 +49,8 @@
  * again. Farah is in Chloe's group with no ask; Amara is in Group A; Tom
  * facilitates Group C; Tess leads another course; Nadia is SU-recognised
  * committee who leads nothing; Lloyd reviews; Yusuf is the run's track lead;
- * the shared world's admin and Ada, whom this suite adds, are admins. Every
+ * the shared world's admin and Ada, whom this suite adds, are admins; where
+ * a test needs a co-lead, it names Nadia one beside Claudia. Every
  * word is made up for these tests, and every address is on example.com.
  */
 import { beforeEach, describe, mock, test } from "node:test";
@@ -346,6 +351,68 @@ describe("1. sent from the card, it reaches each admin and the course's lead, an
     // And an admin replies to another one from the card, as to any message.
     const second = await sent();
     assert.equal((await reply("zach", second, "Either works.")).status, 200);
+  });
+
+  test("with a co-lead beside the lead, it reaches each admin, the lead and the co-lead, and nobody else: a co-lead below the bar is refused at every door", async () => {
+    // Nadia (SU-recognised committee) is named the intake's co-lead, and Farah, a member of Chloe's group, one below the bar.
+    const term = structuredClone(read(`admissionRounds/${TERM}`));
+    term.programmes[INTAKE].coLeadUids = ["nadia", "farah"];
+    world.db.seed(`admissionRounds/${TERM}`, term);
+    // Each is flagged as somebody named on the intake, as naming them there flags them (`ensureReviewerFlags`).
+    for (const uid of ["nadia", "farah"]) world.db.poke(`users/${uid}`, { admissionsReviewer: true });
+    // A co-lead is no admin, so is not emailed about it, whatever their account carries.
+    world.db.poke("users/nadia", { requestEmails: { team: true } });
+
+    const title = read(`courseRuns/${RUN.agi}`).courseTitle;
+    const form = await w.draw(askPage, "chloe", {}, { course: CARD });
+    assert.ok(form.text.includes(`Goes to NAISI’s admins and Claudia and Nadia, who lead ${title}. You’ll get a reply here and by email.`), form.text);
+    assert.ok(!form.text.includes("Farah"), "a co-lead below the bar is named on the form");
+
+    const id = await sent();
+    assert.equal(read(`courseRequests/${id}`).aboutRunId, CARD);
+    assert.equal(mailTo("nadia").length, 0, "a co-lead is emailed about it");
+    for (const who of [...ADMINS_AND_LEAD, "nadia"]) {
+      assert.ok((await listedFor(who)).some((each) => each.id === id && each.kind === "team-message"), `${who} is not shown its row`);
+      const page = await pageFor(who, id);
+      assert.equal(page.status, "ok", who);
+      assert.equal(page.view.words, WORDS);
+      assert.equal(page.view.canTake, true, who);
+      assert.equal(page.view.canReply, true, who);
+    }
+    assert.equal((await home.requestsWaitingFor(world.courseDb, w.sessionOf("nadia"), new Date())).messages, 1, "the co-lead's Home does not count it");
+    const before = w.everything();
+    for (const [who, what] of Object.entries(NOBODY_ELSE)) {
+      if (who === "nadia") continue;
+      const named = who === "farah" ? `${what}, named a co-lead below the bar` : what;
+      assert.ok(!(await listedFor(who)).some((each) => each.id === id), `${named} (${who}) is shown its row`);
+      assert.equal((await pageFor(who, id)).status, "none", `${named} (${who}) reads its page`);
+      assert.equal((await take(who, id)).status, 403, `${named} (${who}) took it`);
+      assert.equal((await reply(who, id, "A reply nobody may send.")).status, 403, `${named} (${who}) replied to it`);
+    }
+    assert.equal((await home.requestsWaitingFor(world.courseDb, w.sessionOf("farah"), new Date())).messages, 0);
+    assert.equal((await take("nadia", id, { viewAs: true })).status, 403);
+    assert.equal((await reply("nadia", id, "Thanks", { viewAs: true })).status, 403);
+    assert.equal(w.everything(), before, "a refusal wrote something");
+    assert.equal(world.mail.length, 0);
+
+    // An access ask from the same person, sent with the course, never reaches the co-lead: its opening stays the admins'.
+    const access = await sent("chloe", { topic: "access", words: "Somewhere I can stand up during the session.", tellFacilitator: false, course: CARD, namedLead: true });
+    assert.ok(!(await listedFor("nadia")).some((each) => each.id === access));
+    assert.equal((await loadAccessNeedsPage(world.courseDb, w.sessionOf("nadia"), access)).status, "none");
+    const beforeOpen = w.everything();
+    assert.equal((await open("nadia", access)).status, 403);
+    assert.equal(w.everything(), beforeOpen, "the co-lead's refused opening wrote something");
+
+    // The co-lead takes it and replies, as the lead does, and the reply is signed with the co-lead's first name.
+    assert.equal((await take("nadia", id)).status, 200);
+    assert.equal(read(`courseRequests/${id}`).handlingUid, "nadia");
+    const answered = await reply("nadia", id, "The upper one, nearer the town.");
+    assert.equal(answered.status, 200, JSON.stringify(answered.body));
+    const replied = read(`courseRequests/${id}`);
+    assert.equal(replied.decidedByUid, "nadia");
+    assert.deepEqual(replied.history.map((each) => [each.what, each.byUid]), [["asked", "chloe"], ["taken", "nadia"], ["replied", "nadia"]]);
+    assert.match(JSON.stringify(mailTo("chloe")), /Nadia replied to the message you sent the team today\./);
+    assert.equal(mailTo("nadia").length + mailTo("claudia").length + mailTo("farah").length, 0);
   });
 
   test("the lead's own pages: the Requests page lists it with their own counts; its page shows the place on their course alone; Home counts it", async () => {
@@ -790,6 +857,52 @@ describe("4. standing: asked at every press, of the message's own course", () =>
     assert.equal((await reply("claudia", id, "Thanks")).status, 403);
     assert.equal((await pageFor("zach", id)).status, "ok");
   });
+
+  test("a co-lead reads it while they stand as one; one lead of several standing at the send keeps the course, and whoever stands when it is read reads it", async () => {
+    const term = structuredClone(read(`admissionRounds/${TERM}`));
+    term.programmes[INTAKE].coLeadUids = ["nadia"];
+    world.db.seed(`admissionRounds/${TERM}`, term);
+    world.db.poke("users/nadia", { admissionsReviewer: true });
+    const title = read(`courseRuns/${RUN.agi}`).courseTitle;
+    const id = await sent();
+    assert.equal((await pageFor("nadia", id)).status, "ok");
+
+    // The co-lead's standing ends: refused at every door from then on, with nothing written.
+    world.db.poke("users/nadia", { suRecognised: false });
+    const before = w.everything();
+    assert.ok(!(await listedFor("nadia")).some((each) => each.id === id));
+    assert.equal((await pageFor("nadia", id)).status, "none");
+    assert.equal((await take("nadia", id)).status, 403);
+    assert.equal((await reply("nadia", id, "Thanks")).status, 403);
+    assert.equal((await home.requestsWaitingFor(world.courseDb, w.sessionOf("nadia"), new Date())).messages, 0);
+    assert.equal(w.everything(), before);
+    // With one lead left standing, the form reads word for word as with one lead.
+    const oneLead = await w.draw(askPage, "chloe", {}, { course: CARD });
+    assert.ok(oneLead.text.includes(`Goes to NAISI’s admins and Claudia, who leads ${title}. You’ll get a reply here and by email.`), oneLead.text);
+    world.db.poke("users/nadia", { suRecognised: true });
+    assert.equal((await pageFor("nadia", id)).status, "ok");
+    // Taken off the intake: refused; the lead still reads it.
+    term.programmes[INTAKE].coLeadUids = [];
+    world.db.seed(`admissionRounds/${TERM}`, term);
+    assert.equal((await pageFor("nadia", id)).status, "none");
+    assert.equal((await take("nadia", id)).status, 403);
+    assert.equal((await pageFor("claudia", id)).status, "ok");
+
+    // The lead does not stand and the co-lead does: the form names the co-lead alone, and the course is kept.
+    term.programmes[INTAKE].coLeadUids = ["nadia"];
+    world.db.seed(`admissionRounds/${TERM}`, term);
+    world.db.poke("users/claudia", { suRecognised: false });
+    const coLeadOnly = await w.draw(askPage, "chloe", {}, { course: CARD });
+    assert.ok(coLeadOnly.text.includes(`Goes to NAISI’s admins and Nadia, who leads ${title}.`), coLeadOnly.text);
+    const second = await sent();
+    assert.equal(read(`courseRequests/${second}`).aboutRunId, CARD, "one standing lead of several did not keep the course");
+    assert.equal((await pageFor("nadia", second)).status, "ok");
+    assert.equal((await pageFor("claudia", second)).status, "none");
+    // Read when it is read: the lead who stands again reads it too.
+    world.db.poke("users/claudia", { suRecognised: true });
+    assert.equal((await pageFor("claudia", second)).status, "ok");
+    assert.ok((await listedFor("claudia")).some((each) => each.id === second));
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -959,8 +1072,16 @@ describe("7. guards on the tree", () => {
     const pageCode = stripSource(readFileSync(join(SRC, "app", "(app)", "ask-the-team", "page.tsx"), "utf8"), { keepStrings: true });
     assert.match(pageCode, /namesLead: about\.namesLead/);
     assert.doesNotMatch(askCode, /\bcourseTheSenderMayName\b/, "the send keeps a course without asking who leads it");
-    assert.doesNotMatch(courseCode, /\b(?:readRunLead|readNamingProgramme)\b/, "the form reads who leads itself");
+    assert.doesNotMatch(courseCode, /\b(?:readRunLeads?|readNamingProgramme)\b/, "the form reads who leads itself");
+    // CHANGED ON PURPOSE, with more than one lead: the one line reads EVERY lead who stands (`readRunLeads`), and the
+    // card and the email take their names from the same function, so the form, the card and the email name the same leads.
     const lead = stripSource(readFileSync(join(SRC, "lib", "courses", "askAgain", "lead.ts"), "utf8"), { keepStrings: true });
-    assert.equal((lead.match(/readRunLead\(db, runId\)/g) ?? []).length, 1, "who leads is read in more than one line");
+    assert.equal((lead.match(/readRunLeads\(db, runId\)/g) ?? []).length, 1, "who leads is read in more than one line");
+    assert.doesNotMatch(lead, /\breadRunLead\(/, "lead.ts names one lead of several");
+    assert.match(lead, /const leads = await courseLeadsForThePerson\(db, runId\)\.catch\(/, "the card and the email read who leads some other way");
+    // Every lead's name goes into the form's sentence through the one words helper, with the verb agreeing.
+    const wordsCode = stripSource(readFileSync(join(SRC, "lib", "courses", "teamAsk", "words.ts"), "utf8"), { keepStrings: true });
+    assert.match(wordsCode, /import \{ leadsInWords, leadsVerb \} from "@\/lib\/courses\/leadNames";/);
+    assert.match(wordsCode, /\$\{leadsInWords\(leads\)\}, who \$\{leadsVerb\(leads, "leads", "lead"\)\} \$\{course\}\./);
   });
 });
