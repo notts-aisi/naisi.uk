@@ -373,6 +373,8 @@ describe("1. sent from the card, it reaches each admin and the course's lead, an
     assert.equal(lead.view.counts.waiting, lead.view.rows.filter((each) => each.state === "waiting").length);
 
     const list = await w.draw(requestsPage, "claudia", {}, {});
+    // The line under the title says what the lead's list holds, a message from a card among it.
+    assert.ok(list.text.includes("Requests for the programmes you lead."), list.text);
     assert.ok(list.text.includes("Something’s wrong, something else"), list.text);
     assert.ok(list.text.includes("Chloe Nguyen · Something else"), list.text);
     assert.ok(!list.text.includes("The week page took a long time"));
