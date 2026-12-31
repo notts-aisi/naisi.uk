@@ -86,7 +86,7 @@ function ratingView(id: string, week: WeekSource): QuestionView | null {
   const bars: BarView[] = [];
   for (let point = max; point >= 1; point -= 1) {
     const count = values.filter((value) => value === point).length;
-    bars.push({ label: ratingPointWords(point, point === max ? maxLabel : point === 1 ? minLabel : ""), count, share: share(count, of) });
+    bars.push({ label: ratingPointWords(point, (point === max ? maxLabel : point === 1 ? minLabel : "") ?? ""), count, share: share(count, of) });
   }
   return { id, title: question.title, summary: choseTopWords(top, of, max), folded: choseTopShortWords(max), foldedBar: { count: top, of, words: ofWords(top, of) }, bars };
 }

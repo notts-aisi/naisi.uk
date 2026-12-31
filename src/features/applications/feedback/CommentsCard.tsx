@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Card from "@/components/ui/Card";
 import Chip from "@/components/ui/Chip";
+import { HydratedButton } from "@/components/ui/Hydrated";
 import type { CommentsQuestionView } from "@/lib/surveys/feedbackTab/types";
 import { FEEDBACK_WORDS, questionCountWords, quoted } from "@/lib/surveys/feedbackTab/words";
 import styles from "./feedback.module.css";
@@ -42,12 +43,12 @@ export default function CommentsCard({ total, fresh, questions }: { total: numbe
         </h3>
         {fresh > 0 && (
           <div className={styles.filters} role="group" aria-label={FEEDBACK_WORDS.inTheirWords}>
-            <button type="button" className={styles.filter} aria-pressed={!onlyNew} onClick={() => setOnlyNew(false)}>
+            <HydratedButton type="button" className={styles.filter} aria-pressed={!onlyNew} onClick={() => setOnlyNew(false)}>
               {FEEDBACK_WORDS.all} <span className={styles.filterCount}>{total}</span>
-            </button>
-            <button type="button" className={styles.filter} aria-pressed={onlyNew} onClick={() => setOnlyNew(true)}>
+            </HydratedButton>
+            <HydratedButton type="button" className={styles.filter} aria-pressed={onlyNew} onClick={() => setOnlyNew(true)}>
               {FEEDBACK_WORDS.newSince} <span className={styles.filterCount}>{fresh}</span>
-            </button>
+            </HydratedButton>
           </div>
         )}
       </div>

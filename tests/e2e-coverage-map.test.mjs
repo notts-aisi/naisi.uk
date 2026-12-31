@@ -3027,6 +3027,12 @@ const NOT_COVERED = {
     coverWhen:
       "When the emulator suite opens a course's Glossary, so a spec can open it from See it as as an admin and a lead.",
   },
+  "/api/courses/runs/[runId]/looked-at": {
+    reason:
+      "The Feedback tab's beacon, sent by its two views once they have shown: tests/feedback-tab.test.mjs drives it as every reader, a view-as session and a bad body, and draws the beacon on both views; no browser spec opens the tab yet.",
+    coverWhen:
+      "When the end-to-end fixtures can seed an intake with a fixed week of check-ins, so a browser spec opens the Feedback tab as its lead.",
+  },
   "/api/courses/runs/[runId]/work-read": {
     reason:
       "The team's read marks and point-outs: no page calls it yet, so no browser can press it; tests/course-read-marks.test.mjs drives it as every reader, on a course of a per-course term and on a combined form's.",
