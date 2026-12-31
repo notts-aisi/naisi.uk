@@ -26,12 +26,15 @@ import styles from "./facilitators.module.css";
  * `…/invite/test`, `…/invite/remind`, and `…/find` to find somebody), which
  * decide again who may and what is true. Each button that emails names the
  * one person it emails; "Remind {Name}" shows the reminder before it goes.
+ * Every sentence names the person by the first name the server answers
+ * (`first`, from the finder and the read route), never a word cut here from a
+ * name; for an account with no name at all it is "", which the words file says
+ * as "this person".
  */
 
 type Found = { uid: string; name: string; initials: string; first: string; line: string; state: "free" | "already" | "facilitates" };
 
 const COULD_NOT_REACH = "We couldn’t reach the site, so nothing was sent. Check your connection and try again.";
-const firstOf = (name: string) => name.trim().split(/\s+/)[0] ?? "";
 
 async function post(url: string, body: unknown): Promise<{ ok: boolean; answer: Record<string, unknown> | null }> {
   const response = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -62,7 +65,7 @@ export default function InvitedFacilitators({ base, idPrefix, courseName, termLa
           <div className={styles.scroll}>
             <ul className={styles.list}>
               {invited.map((person) => {
-                const named = person.first || firstOf(person.name);
+                const named = person.first;
                 return (
                   <li key={person.inviteId} className={styles.row}>
                     <span className={styles.who}>
@@ -122,7 +125,7 @@ export default function InvitedFacilitators({ base, idPrefix, courseName, termLa
           />
         )}
       </Modal>
-      <Modal open={reminding !== null} onClose={() => setReminding(null)} ariaLabel={reminding ? I.remindName(reminding.first || firstOf(reminding.name)) : I.INVITED} width="md" sheet>
+      <Modal open={reminding !== null} onClose={() => setReminding(null)} ariaLabel={reminding ? I.remindName(reminding.first) : I.INVITED} width="md" sheet>
         {(dismiss) =>
           reminding ? (
             <RemindForm
@@ -218,8 +221,8 @@ function InviteForm({
     return () => clearTimeout(timer);
   }, [query, base]);
 
-  const first = chosen ? chosen.first || firstOf(chosen.name) : "";
-  const named = first || "them";
+  // Before anybody is chosen the dialog says "them" and "they"; somebody chosen is named by the first name the finder answers.
+  const named = chosen ? chosen.first : "them";
 
   async function invite() {
     if (!chosen || busy) return;
@@ -293,7 +296,7 @@ function InviteForm({
         id={`${idPrefix}-line`}
         label={
           <>
-            {I.lineTo(first || "them")} <span className={styles.quiet}>{I.OPTIONAL}</span>
+            {I.lineTo(named)} <span className={styles.quiet}>{I.OPTIONAL}</span>
           </>
         }
       >
@@ -305,7 +308,7 @@ function InviteForm({
       </Field>
 
       <div className={styles.explain}>
-        <p className={styles.explainLead}>{I.willBeAsked(first || "they")}</p>
+        <p className={styles.explainLead}>{I.willBeAsked(chosen ? chosen.first : "they")}</p>
         <ol className={styles.questions}>
           {I.THE_THREE_QUESTIONS.map((question) => (
             <li key={question}>{question}</li>
@@ -330,7 +333,7 @@ function InviteForm({
         </p>
       ) : null}
 
-      {chosen ? <p className={styles.quiet}>{I.answersComeTo(first)}</p> : null}
+      {chosen ? <p className={styles.quiet}>{I.answersComeTo(chosen.first)}</p> : null}
       <div className={styles.footer}>
         <span className={styles.footerStart} />
         <HydratedUiButton type="button" variant="secondary" onClick={onCancel} disabled={busy}>
@@ -347,7 +350,7 @@ function InviteForm({
 function RemindForm({ base, person, onDone, onCancel }: { base: string; person: InvitedFacilitator; onDone: (line: string) => void; onCancel: () => void }) {
   // The reminder as it goes: the email as it went, with its one line above it.
   const email = I.reminderOf({ subject: person.email.subject, paragraphs: person.email.paragraphs, button: { label: person.email.button, href: "#" }, after: [] }, person.replyBy);
-  const named = person.first || firstOf(person.name) || person.name;
+  const named = person.first;
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [needsTest, setNeedsTest] = useState(false);

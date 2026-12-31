@@ -35,8 +35,6 @@ type Found = { uid: string; name: string; initials: string; first: string; line:
 const COULD_NOT_READ = "The facilitators could not be read. Reload the page to try again.";
 const COULD_NOT_REACH = "We couldn’t reach the site, so nothing was sent. Check your connection and try again.";
 
-const firstOf = (name: string) => name.trim().split(/\s+/)[0] ?? "";
-
 async function post(url: string, body: unknown): Promise<{ ok: boolean; answer: Record<string, unknown> | null }> {
   const response = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   return { ok: response.ok, answer: (await response.json().catch(() => null)) as Record<string, unknown> | null };
@@ -286,8 +284,6 @@ function AddForm({
     return () => clearTimeout(timer);
   }, [query, base]);
 
-  const first = chosen ? chosen.first || firstOf(chosen.name) : "";
-
   async function add() {
     if (!chosen || busy) return;
     setBusy(true);
@@ -358,8 +354,8 @@ function AddForm({
 
       {chosen ? (
         <div className={styles.explain}>
-          <p className={styles.explainLead}>{W.atOnce(first)}</p>
-          <p className={styles.quiet}>{W.groupOnceKnown(first)}</p>
+          <p className={styles.explainLead}>{W.atOnce(chosen.first)}</p>
+          <p className={styles.quiet}>{W.groupOnceKnown(chosen.first)}</p>
         </div>
       ) : null}
 
@@ -399,7 +395,7 @@ function AddForm({
           {W.NOT_NOW}
         </HydratedUiButton>
         <HydratedUiButton type="button" onClick={() => void add()} disabled={busy || !chosen}>
-          {W.addButton(first || "them", emailing)}
+          {W.addButton(chosen ? chosen.first : "them", emailing)}
         </HydratedUiButton>
       </div>
     </div>

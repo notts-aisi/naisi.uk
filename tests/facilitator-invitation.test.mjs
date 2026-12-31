@@ -79,6 +79,7 @@ const R = {
   read: await courseRoute("runs", "[runId]", "facilitators"),
 };
 const I = await loadTs(join("lib", "courses", "facilitating", "invitationWords.ts"));
+const W = await loadTs(join("lib", "courses", "facilitating", "words.ts"));
 const M = await loadTs(join("lib", "courses", "facilitating", "invitation.ts"));
 const S = await loadTs(join("lib", "courses", "facilitating", "standing.ts"));
 const page = await loadTs(join("lib", "courses", "facilitating", "invitationPage.ts"));
@@ -272,19 +273,98 @@ describe("2. the invitation", () => {
     assert.equal(read(`courseFacilitating/${inviteId}`).email.paragraphs.length, 2);
   });
 
-  test("an account that holds no name at all is \"They\" in the presser's sentences, never a word of a stand-in", async () => {
-    fresh();
-    const who = session("nameless", "member", false, "Nameless Person");
+  /** An account that holds no name at all: no display name, no name they go by, no full name. */
+  function seedNameless(uid, over = {}) {
+    const who = session(uid, "member", false, "Nameless Person");
     const plain = userDoc(who);
-    world.db.seed("users/nameless", userDoc(who, { displayName: "", profile: { ...plain.profile, preferredName: "", fullName: "" } }));
+    world.db.seed(`users/${uid}`, userDoc(who, { displayName: "", profile: { ...plain.profile, preferredName: "", fullName: "" }, ...over }));
+  }
+
+  test("an account that holds no name at all is \"this person\" in the presser's sentences, never a word of a stand-in", async () => {
+    fresh();
+    seedNameless("nameless");
     const done = await invite("tess", { uid: "nameless" });
-    assert.deepEqual([done.status, done.body.said], [200, "Invited They and emailed them."]);
+    assert.deepEqual([done.status, done.body.said], [200, "Invited this person and emailed them."]);
+    assert.deepEqual([read(`courseFacilitating/${done.body.inviteId}`).toName, read(`courseFacilitating/${done.body.inviteId}`).firstName], ["That person", ""]);
+    // The list: the first name a sentence uses is "", so its button reads "Remind this person", never a word of the stand-in.
+    const row = (await readAs("tess")).body.invited.find((each) => each.uid === "nameless");
+    assert.equal(row.first, "");
+    assert.equal(I.remindName(row.first), "Remind this person");
     advance(12 * HOUR);
     const reminded = await remind("tess", done.body.inviteId);
-    assert.deepEqual([reminded.status, reminded.body.said], [200, "Emailed They a reminder."]);
+    assert.deepEqual([reminded.status, reminded.body.said], [200, "Emailed this person a reminder."]);
+    assert.equal((await remind("tess", done.body.inviteId)).body.error.startsWith("Sent "), true);
+    assert.match((await remind("tess", done.body.inviteId)).body.error, /\. You can remind this person again after /);
     world.db.poke("users/nameless", { role: "pending" });
     advance(12 * HOUR);
-    assert.equal((await remind("tess", done.body.inviteId)).body.error, "They can’t be emailed: their account isn’t approved.");
+    assert.equal((await remind("tess", done.body.inviteId)).body.error, "This person can’t be emailed: their account isn’t approved.");
+    assert.equal((await invite("tess", { uid: "nameless" })).body.error, "This person can’t be invited: their account isn’t approved.");
+    seedNameless("unaddressed", { email: "" });
+    assert.equal((await invite("tess", { uid: "unaddressed" })).body.error, "There’s no email address on this person’s account, so they can’t be emailed.");
+    world.mailFate = () => "held";
+    seedNameless("unlucky");
+    assert.equal((await invite("tess", { uid: "unlucky" })).body.error, "The email to this person didn’t go, so this person hasn’t been invited. Try again in a moment.");
+  });
+
+  test("every sentence that names the person says \"this person\" for an account with no name, \"This person\" where the name opens it", () => {
+    const nameless = [
+      // The presser's sentences, from the routes.
+      [I.invitedWords(""), "Invited this person and emailed them."],
+      [I.invitedMayHaveGone(""), "Invited this person. Nobody can say whether the email went, so remind them if they don’t answer."],
+      [I.inviteNotSent(""), "The email to this person didn’t go, so this person hasn’t been invited. Try again in a moment."],
+      [I.notApprovedToInvite(""), "This person can’t be invited: their account isn’t approved."],
+      [W.alreadyFacilitates("", "Group Q"), "This person already facilitates Group Q."],
+      [W.alreadyAFacilitator(""), "This person is already a facilitator on this course."],
+      [I.alreadyInvited(""), "This person already has an invitation. Remind them instead."],
+      [W.noAddress(""), "There’s no email address on this person’s account, so they can’t be emailed."],
+      [W.askNotApproved(""), "This person can’t be emailed: their account isn’t approved."],
+      [I.remindersUsed(""), "This person has had 3 reminders. You can’t send another."],
+      [I.remindAfter("", "Mon 1 Mar at 9am", "Mon 1 Mar at 9pm"), "Sent Mon 1 Mar at 9am. You can remind this person again after Mon 1 Mar at 9pm."],
+      [I.remindedWords(""), "Emailed this person a reminder."],
+      [I.reminderMayHaveGone(""), "Nobody can say whether the reminder to this person went, so it counts as sent."],
+      [I.reminderNotSent(""), "The reminder to this person didn’t go. Try again in a moment."],
+      // The invite dialog, the list and the reminder dialog.
+      [I.lineTo(""), "A line to this person"],
+      [I.willBeAsked(""), "What this person will be asked"],
+      [I.answersComeTo(""), "This person’s answers come to you and the admins."],
+      [I.inviteButton(""), "Invite and email this person"],
+      [I.remindName(""), "Remind this person"],
+      [W.emailName(""), "Email this person"],
+      // Add a facilitator's dialog, which finds people with the same finder.
+      [W.atOnce(""), "This person is a facilitator at once, with no application."],
+      [W.groupOnceKnown(""), "You can give this person a group once we know when they’re free and their main campus. Until then they show as “Availability needed”."],
+      [W.addButton("", true), "Add and email this person"],
+      [W.addButton("", false), "Add this person"],
+    ];
+    for (const [said, wanted] of nameless) assert.equal(said, wanted);
+    // With a name, each says it exactly as before; before anybody is chosen, the dialogs' own "them" and "they".
+    assert.deepEqual(
+      [I.invitedWords("Ines"), I.notApprovedToInvite("ines"), W.noAddress("Ines"), I.remindName("Ines"), W.addButton("Ines", true), W.atOnce("Ines")],
+      ["Invited Ines and emailed them.", "ines can’t be invited: their account isn’t approved.", "There’s no email address on Ines’s account, so they can’t be emailed.", "Remind Ines", "Add and email Ines", "Ines is a facilitator at once, with no application."],
+    );
+    assert.deepEqual([I.lineTo("them"), I.willBeAsked("they"), I.inviteButton("them"), W.addButton("them", false)], ["A line to them", "What they will be asked", "Invite and email them", "Add them"]);
+    // A first name from a name a screen was shown: never a word of the stand-in for no name.
+    assert.deepEqual([W.sentenceFirstOf(W.NO_NAME), W.sentenceFirstOf(""), W.sentenceFirstOf("  Ines Okafor (Nessa) ")], ["", "", "Ines"]);
+  });
+
+  test("the dialogs and the list name the person by the first name the server answers, and cut no word from a name", () => {
+    for (const file of ["InvitedFacilitators.tsx", "FacilitatorsWithNoGroup.tsx"]) {
+      const source = readFileSync(join(ROOT, "src", "features", "applications", "groups", "facilitators", file), "utf8");
+      assert.equal(/firstOf|split\(/.test(source), false, `${file} cuts a word from a name`);
+      assert.equal(/"That"|"They"|"NAISI"|NAISI member/.test(source), false, `${file} words a stand-in of its own`);
+    }
+    const invited = readFileSync(join(ROOT, "src", "features", "applications", "groups", "facilitators", "InvitedFacilitators.tsx"), "utf8");
+    assert.match(invited, /const named = person\.first;\n\s+return \(/);
+    assert.match(invited, /I\.remindName\(reminding\.first\)/);
+    assert.match(invited, /const named = chosen \? chosen\.first : "them";/);
+    assert.match(invited, /I\.answersComeTo\(chosen\.first\)/);
+    const adding = readFileSync(join(ROOT, "src", "features", "applications", "groups", "facilitators", "FacilitatorsWithNoGroup.tsx"), "utf8");
+    assert.match(adding, /W\.atOnce\(chosen\.first\)/);
+    assert.match(adding, /W\.addButton\(chosen \? chosen\.first : "them", emailing\)/);
+    // The server's sentences take the first name "" for no name, through the one stand-in.
+    const server = readFileSync(join(ROOT, "src", "lib", "courses", "facilitating", "invite.ts"), "utf8");
+    assert.equal(/"They"|"That person"/.test(server), false, "the invitation's sentences word a stand-in of their own");
+    assert.match(server, /nameForViewer\(actor, accountNamesOf\(data\), W\.NO_NAME\)/);
   });
 
   test("each refusal on its own, writing nothing and emailing nobody", async () => {

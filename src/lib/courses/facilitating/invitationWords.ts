@@ -1,7 +1,7 @@
 import { testFirst } from "@/lib/applications/intakes/decide/model";
 import { NO as CANT_THIS_TERM_BUTTON, OPEN_THE_GUIDE, SAID_NO_HEADING, WRONG_COUNT, saidNoText } from "../facilitatorAsks/words";
 import { INVITATION_LIMITS, type SentInvitationEmail } from "./invitation";
-import { addedGreeting } from "./words";
+import { addedGreeting, nameInside, nameOpening } from "./words";
 
 /**
  * EVERY SENTENCE OF INVITING SOMEBODY TO FACILITATE, in one place: the email
@@ -96,23 +96,23 @@ export const INVITE_TO_FACILITATE = "Invite to facilitate";
 export const INVITE_SOMEBODY = "Invite somebody to facilitate";
 /** In "Add a facilitator", for somebody better invited. */
 export const INVITE_THEM_INSTEAD = "Invite them instead";
-export const lineTo = (name: string) => `A line to ${name}`;
+export const lineTo = (name: string) => `A line to ${nameInside(name)}`;
 export const OPTIONAL = "(optional)";
 export const ANSWER_BY = "Answer by";
-export const willBeAsked = (name: string) => `What ${name} will be asked`;
+export const willBeAsked = (name: string) => `What ${nameInside(name)} will be asked`;
 export const WHEN_ARE_YOU_FREE = "When are you free?";
 export const WHICH_CAMPUSES = "Which campuses can you get to?";
 export const WHY_FACILITATE = "Why do you want to facilitate this term?";
 /** The three things, fixed: the email names exactly these. */
 export const THE_THREE_QUESTIONS = [WHEN_ARE_YOU_FREE, WHICH_CAMPUSES, WHY_FACILITATE] as const;
-export const answersComeTo = (name: string) => `${name}’s answers come to you and the admins.`;
+export const answersComeTo = (name: string) => `${nameOpening(name)}’s answers come to you and the admins.`;
 /** The dialog's button: one person, named. */
-export const inviteButton = (name: string) => `Invite and email ${name}`;
+export const inviteButton = (name: string) => `Invite and email ${nameInside(name)}`;
 
 /** After the press. */
-export const invitedWords = (first: string) => `Invited ${first} and emailed them.`;
-export const invitedMayHaveGone = (first: string) => `Invited ${first}. Nobody can say whether the email went, so remind them if they don’t answer.`;
-export const inviteNotSent = (first: string) => `The email to ${first} didn’t go, so ${first} hasn’t been invited. Try again in a moment.`;
+export const invitedWords = (first: string) => `Invited ${nameInside(first)} and emailed them.`;
+export const invitedMayHaveGone = (first: string) => `Invited ${nameInside(first)}. Nobody can say whether the email went, so remind them if they don’t answer.`;
+export const inviteNotSent = (first: string) => `The email to ${nameInside(first)} didn’t go, so ${nameInside(first)} hasn’t been invited. Try again in a moment.`;
 
 // ---------------------------------------------------------------------------
 // The invited people, on the Facilitators view
@@ -123,25 +123,25 @@ export const INVITED = "Invited";
 export const invitedOn = (day: string) => `Invited ${day}`;
 export const replyByOn = (day: string) => `Reply by ${day}`;
 export const wasDueOn = (day: string) => `Was due ${day}`;
-export const remindName = (name: string) => `Remind ${name}`;
+export const remindName = (name: string) => `Remind ${nameInside(name)}`;
 export const CANT_THIS_TERM = "Can’t this term";
 export const saidSoOn = (day: string) => `Said so ${day}`;
 export const FACILITATOR = "Facilitator";
 export const saidYesOn = (day: string) => `Said yes, ${day}`;
 
 /** After a reminder. */
-export const remindedWords = (first: string) => `Emailed ${first} a reminder.`;
-export const reminderNotSent = (first: string) => `The reminder to ${first} didn’t go. Try again in a moment.`;
-export const reminderMayHaveGone = (first: string) => `Nobody can say whether the reminder to ${first} went, so it counts as sent.`;
+export const remindedWords = (first: string) => `Emailed ${nameInside(first)} a reminder.`;
+export const reminderNotSent = (first: string) => `The reminder to ${nameInside(first)} didn’t go. Try again in a moment.`;
+export const reminderMayHaveGone = (first: string) => `Nobody can say whether the reminder to ${nameInside(first)} went, so it counts as sent.`;
 
 // ---------------------------------------------------------------------------
 // Refusals to staff
 // ---------------------------------------------------------------------------
 
-export const alreadyInvited = (name: string) => `${name} already has an invitation. Remind them instead.`;
-export const notApprovedToInvite = (name: string) => `${name} can’t be invited: their account isn’t approved.`;
-export const remindersUsed = (name: string) => `${name} has had ${INVITATION_LIMITS.maxReminders} reminders. You can’t send another.`;
-export const remindAfter = (name: string, sent: string, next: string) => `Sent ${sent}. You can remind ${name} again after ${next}.`;
+export const alreadyInvited = (name: string) => `${nameOpening(name)} already has an invitation. Remind them instead.`;
+export const notApprovedToInvite = (name: string) => `${nameOpening(name)} can’t be invited: their account isn’t approved.`;
+export const remindersUsed = (name: string) => `${nameOpening(name)} has had ${INVITATION_LIMITS.maxReminders} reminders. You can’t send another.`;
+export const remindAfter = (name: string, sent: string, next: string) => `Sent ${sent}. You can remind ${nameInside(name)} again after ${next}.`;
 export const NOT_WAITING = "That invitation has been answered, so there is nobody to remind.";
 export const NO_INVITATION_TO_REMIND = "There is no invitation here to remind anybody of.";
 export const CHOOSE_REPLY_BY = "Choose a day to answer by, tomorrow or later.";

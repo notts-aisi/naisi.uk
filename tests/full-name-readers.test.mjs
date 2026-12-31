@@ -815,7 +815,7 @@ const READERS = new Map([
   }],
   ["src/lib/courses/facilitating/invite.ts", {
     who: "rule",
-    proof: ['const name = nameForViewer(actor, accountNamesOf(data), "That person");'],
+    proof: ["const name = nameForViewer(actor, accountNamesOf(data), W.NO_NAME);"],
     why: "the person invited to facilitate, in the sentences of the invitation and its reminder and the name the invitation keeps as sent to, through `nameForViewer` for the session's own viewer, an admin or an intake's lead (the committee or an admin), who already read the member roster",
   }],
 ]);

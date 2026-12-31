@@ -8,7 +8,6 @@ import { termRefusesWrites } from "@/lib/applications/intakes/writable";
 import { londonDayAndClock } from "@/lib/courses/londonLabels";
 import { isValidDateKey } from "@/lib/courses/weekPlan";
 import type { SessionUser } from "@/lib/firebase/session";
-import { firstWord } from "@/lib/firestore/applicationEmails";
 import { normalizeCourseRun } from "@/lib/firestore/courses";
 import { accountNamesOf, goByNameOf, nameForViewer } from "@/lib/names/staffName";
 import { facilitatingOn, isEligible, runOf, stillMayAdd } from "./add";
@@ -65,22 +64,16 @@ export type InviteOutcome =
 
 const refuse = (status: 404 | 409 | 502, error: string) => ({ ok: false as const, status, error });
 
-
-/** What the caller is shown for an account that holds no name at all (`namesOf` hands it to `nameForViewer`). */
-const NO_NAME = "That person";
-
-/** The first word of a name for a sentence, never a word cut from the stand-in for no name. */
-const firstOfName = (name: string) => (name && name !== NO_NAME ? firstWord(name) : "");
-
 /**
- * The names a sentence and the email use: the one the caller is shown, the first name the email greets, and one for a
- * sentence, which is "They" for an account that holds no name at all.
+ * The names a sentence and the email use: the one the caller is shown (`W.NO_NAME` for an account that holds no name
+ * at all), the first name the email greets, and one for a sentence, "" for no name at all, which every sentence then
+ * words as "this person" (`W.nameInside`, `W.nameOpening`).
  */
 function namesOf(actor: SessionUser, account: DocumentSnapshot) {
   const data = (account.data() ?? {}) as Record<string, unknown>;
-  const name = nameForViewer(actor, accountNamesOf(data), "That person");
+  const name = nameForViewer(actor, accountNamesOf(data), W.NO_NAME);
   const greeted = W.greetedFirstNameOf(data);
-  return { name, greeted, first: greeted || firstOfName(name) || "They" };
+  return { name, greeted, first: greeted || W.sentenceFirstOf(name) };
 }
 
 /** The sender's own name, as the person's page shows it under their line: the name they go by, or "". */
@@ -189,7 +182,7 @@ export async function remindInvitation(
   }
   const account = await db.collection("users").doc(invitation.uid).get();
   const data = account.exists ? ((account.data() ?? {}) as Record<string, unknown>) : {};
-  const first = invitation.firstName || firstOfName(invitation.toName) || (account.exists ? namesOf(actor, account).first : "They");
+  const first = invitation.firstName || W.sentenceFirstOf(invitation.toName) || (account.exists ? namesOf(actor, account).first : "");
   if (!invitationOpen(invitation)) return refuse(409, I.NOT_WAITING);
   // An account no longer approved is reminded of nothing: the page the email opens would refuse them.
   if (!isEligible(data.role)) return refuse(409, W.askNotApproved(first));
