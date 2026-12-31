@@ -4,8 +4,9 @@
  *
  * The specs of the two browser suites live in `tests/e2e/` (against a real
  * build and a project) and `tests/e2e-emulators/` (against the emulators); the
- * shared helpers and the harness they load live under `scripts/e2e/`. None of
- * these is loaded by `npm test`: each is first loaded by a browser run.
+ * shared helpers and the harness they load live under `scripts/e2e/`. No spec
+ * is loaded by `npm test`, and much of the harness is first loaded by a
+ * browser run (a few of its modules are imported by unit suites too).
  */
 import { existsSync, readdirSync } from "node:fs";
 import { dirname, join, relative } from "node:path";

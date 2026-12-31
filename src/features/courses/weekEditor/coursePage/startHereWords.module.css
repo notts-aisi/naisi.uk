@@ -73,6 +73,23 @@
   pointer-events: none;
 }
 
+/* A date from the course in the words: one piece, drawn as what a participant reads now, never typed. */
+.dateChip {
+  display: inline-block;
+  padding: 0 var(--space-1);
+  border: 1px solid var(--color-accent-line);
+  border-radius: var(--radius-sm);
+  background: var(--color-accent-soft);
+  color: var(--color-text);
+  white-space: nowrap;
+  cursor: default;
+  user-select: none;
+}
+:global(.ProseMirror-selectednode).dateChip {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
 @media (max-width: 48rem) {
   .tools {
     top: 0;

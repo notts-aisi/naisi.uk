@@ -374,7 +374,8 @@ describe("3. the page: only an admin and the intake's lead, drawn as the member'
       assert.equal(data.weeksHref, weeksPath(TERM, INTAKE));
       assert.equal(data.seeItAsHref, `/see-as/${SPRING}/participant/start-here`);
       assert.equal(data.stored.mark, markNow());
-      assert.deepEqual(Object.keys(data).sort(), ["courseName", "eyebrow", "runId", "seeItAsHref", "shownCrest", "stored", "termLabel", "weeksHref"]);
+      // CHANGED ON PURPOSE: `dates`, what each date from the course reads as now, for the chips (never stored).
+      assert.deepEqual(Object.keys(data).sort(), ["courseName", "dates", "eyebrow", "runId", "seeItAsHref", "shownCrest", "stored", "termLabel", "weeksHref"]);
       assert.equal(everything(), before);
     });
   }

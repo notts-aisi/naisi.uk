@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { intakeNamingRun } from "@/lib/applications/intakes/placing/intakeRun";
 import { readRunStartHere } from "@/lib/courses/guide/model";
 import { guidePageMark } from "@/lib/courses/guide/pageSave";
+import { startHereFacts } from "@/lib/courses/guide/slots";
 import { guideEyebrow } from "@/lib/courses/guide/words";
 import { intakeLedBy } from "@/lib/courses/intakeLead";
 import { readNamingProgramme } from "@/lib/courses/programmeLead";
@@ -85,5 +86,7 @@ export async function openStartHereEditor(runId: string, page: string): Promise<
     eyebrow: guideEyebrow(course?.kind ?? null, courseName),
     seeItAsHref: seeAsPath(runId, "participant", { kind: "start-here" }),
     stored: { title: stored?.title ?? "", lead: stored?.lead ?? [], sections: stored?.sections ?? [], credit: stored?.credit ?? [], mark: guidePageMark(stored) },
+    // Each date as a participant reads it now, from the run and its course, as the member's page fills it.
+    dates: startHereFacts(run, course ? { dayBeforeTime: course.dayBeforeDueTime } : null),
   };
 }

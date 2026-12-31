@@ -1,5 +1,6 @@
 import type { ShownCrest } from "@/lib/crests/resolve";
 import type { GuideSection } from "@/lib/courses/guide/model";
+import type { StartHereFacts } from "@/lib/courses/guide/slots";
 import type { Prose, Run } from "@/lib/courses/weekBlocks/prose";
 
 /**
@@ -27,4 +28,6 @@ export type StartHereEditorData = CoursePageFrameData & {
   seeItAsHref: string;
   /** Start here as stored (none: nothing yet; its title line kept for the copy, never offered), and the mark the Save sends back. */
   stored: { title: string; lead: Prose; sections: GuideSection[]; credit: Run[]; mark: string };
+  /** What each date from the course reads as now (`startHereFacts`), for its chip and the menu: never stored. */
+  dates: StartHereFacts;
 };

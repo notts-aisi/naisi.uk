@@ -271,6 +271,10 @@ const SLOT_READERS = new Map([
   ["src/lib/courses/guide/load.ts", "the facts for a page: the course's day-before time is read only when Start here names {due time}"],
   ["src/app/(app)/learn/[runId]/start-here/page.tsx", "the member's Start here: each slot filled as the page draws, through fillStartHere"],
   ["src/app/(app)/see-as/[runId]/[role]/start-here/page.tsx", "See it as's Start here: each slot filled as the member's page fills it, through fillStartHere"],
+  ["src/lib/courses/weekEditor/coursePageDoc.ts", "the editor's converter: a slot in the stored words goes into the editor as a node of its own, and comes out as its name"],
+  ["src/features/courses/weekEditor/coursePageSchema.ts", "the editor's date node draws its chip by the slot it names, and a name typed by hand becomes one; never filled into the words"],
+  ["src/features/courses/weekEditor/coursePage/StartHereWords.tsx", "the toolbar's Date from the course: the five in order, each chip's words from the course's facts, put in by name"],
+  ["src/features/courses/weekEditor/coursePage/open.ts", "the editor's page: each date as a participant reads it now, for the chips, from the run and its course"],
 ]);
 
 /** The two pages that draw Start here, each filling it through the one filler. */
@@ -292,7 +296,9 @@ function slotImporters() {
     const path = rel(file);
     if (path === `${SLOTS}.ts`) continue;
     const source = readFileSync(file, "utf8");
-    const specs = [...source.matchAll(/\bfrom\s*["']([^"']+)["']|\bimport\s*\(\s*["']([^"']+)["']\s*\)/g)].map((m) => m[1] ?? m[2]);
+    // A type alone carries no code: an `import type` reads no slot.
+    const code = source.replace(/\bimport\s+type\s[^;]*?\bfrom\s*["'][^"']+["']/g, "");
+    const specs = [...code.matchAll(/\bfrom\s*["']([^"']+)["']|\bimport\s*\(\s*["']([^"']+)["']\s*\)/g)].map((m) => m[1] ?? m[2]);
     if (specs.some((spec) => resolved(path, spec).replace(/\.tsx?$/, "") === SLOTS)) out.push(path);
   }
   return out.sort();

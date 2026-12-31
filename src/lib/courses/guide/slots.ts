@@ -31,7 +31,7 @@ import type { StartHereDoc } from "./model";
  * FILLED AS THE PAGE DRAWS (`fillStartHere`), by both pages that draw Start
  * here and nothing else: each slot in the opening, a heading, a section's
  * words (paragraphs, lists, a table's cells) or the credit line becomes the
- * course's date in the house's London date words (`dayWords`, "Mon 8 Feb"),
+ * course's date in the house's London date words (`dayWords`, "Tue 4 Mar"),
  * or, when the course has none yet (no start date, no taught week, no course
  * to read the time from), plain words (`SLOT_PLAIN_WORDS`). A block of code is
  * shown exactly as written. Never stored filled.
