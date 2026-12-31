@@ -13,7 +13,7 @@
  *  1. The staff reader of when people are free (`readPlacingWeeks`), as an
  *     admin and the intake's lead, lists them beside Group A's facilitator,
  *     with no groups, their week and campuses as it reads anybody's, and
- *     Availability needed for Pia until she gives it; a reviewer, a
+ *     Availability needed for Pia until Pia gives it; a reviewer, a
  *     facilitator, a member and a combined form's programme are answered as
  *     before. A standing that ended, or a co-facilitator's, is not listed.
  *  2. The new-group dialog's "Facilitator" lists them, Pia marked and not
@@ -131,12 +131,12 @@ describe("1. the staff reader of when people are free lists them beside the grou
     }
   });
 
-  test("once Pia gives her week and main campus after she was added, she is no longer marked", async () => {
+  test("once Pia gives a week and a main campus after being added, Pia is no longer marked", async () => {
     fresh({ "availability/pia": savedWeek(new Date("2027-01-22T10:00:00Z")) });
     const pia = (await facilitatorsOf("tess")).find((each) => each.uid === "pia");
     assert.equal(pia.availabilityNeeded, undefined);
     assert.equal(pia.campuses.mainCampus, "jubilee");
-    // A confirmation made before she was added never counts.
+    // A confirmation made before Pia was added never counts.
     fresh({ "availability/pia": savedWeek(new Date("2027-01-02T10:00:00Z")) });
     assert.equal((await facilitatorsOf("tess")).find((each) => each.uid === "pia").availabilityNeeded, true);
   });
@@ -200,9 +200,9 @@ describe("2. the new-group dialog's Facilitator", () => {
  */
 const READS_A_STANDING = {
   "src/lib/courses/facilitating/noGroup.ts":
-    "the one reader of a person's OWN standings (one equality on their uid), held to the role, the end and the account's bar, for the three doors below and nothing else",
+    "the one reader of a person's OWN standings (one equality on their uid), held to the role, the end, the account's bar and the menu's rule for the run, for the three doors below and nothing else",
   "src/lib/courses/facilitatorGuide/access.ts":
-    "the guide's fourth door: a standing on a live run of the course admits to its facilitator guide as `standing`, with no groups, so its pages draw no register, group or person",
+    "the guide's fourth door: a standing on a run of the course that counts for the menu admits to its facilitator guide as `standing`, with no groups, so its pages draw no register, group or person",
   "src/lib/courses/facilitatingMenuRead.ts":
     "the menu's Facilitator guide and the short list of guides: the course's id and title alone, for a course with no group of theirs",
   "src/lib/courses/facilitating/noGroupCards.ts":
@@ -221,7 +221,12 @@ const READS_A_STANDING = {
     "before a facilitator is named on a group of an intake's run: whether their availability is needed, so the route refuses them",
 };
 
-const READS = /\b(?:readStanding|readStandingsOfRun|readStandingsOf|heldStandingsOf|standsOnCourse|standingRef|standingFor|normaliseStanding|claimAvailabilityAsk|releaseAvailabilityAsk)\(/;
+// A call of the store's readers, or the standing's kind itself: a file that
+// queries the collection on its own and tells a standing by its kind is a
+// reader too. (Strings are blanked by `stripSource`, so the kind is matched by
+// its constant, never by its value.)
+const READS =
+  /\b(?:readStanding|readStandingsOfRun|readStandingsOf|heldStandingsOf|standsOnCourse|standingRef|standingFor|normaliseStanding|claimAvailabilityAsk|releaseAvailabilityAsk)\(|\bSTANDING_KIND\b/;
 const STORE = new Set(["src/lib/courses/facilitating/standing.ts", "src/lib/courses/facilitating/standingStore.ts"]);
 
 describe("3. every reader of a standing", () => {
@@ -239,5 +244,9 @@ describe("3. every reader of a standing", () => {
   test("the scan sees a reader: a call in code, never one in a comment", () => {
     assert.equal(READS.test(stripSource("const held = await heldStandingsOf(db, user);")), true);
     assert.equal(READS.test(stripSource("// heldStandingsOf(db, user) is asked elsewhere")), false);
+    // A file that reads the collection itself and keeps what is of the standing's kind.
+    assert.equal(READS.test(stripSource('const mine = docs.filter((doc) => doc.data().kind === STANDING_KIND);')), true);
+    assert.equal(READS.test(stripSource("// STANDING_KIND names the kind")), false);
+    assert.equal(READS.test(stripSource('const kind = "standing";')), false, "a string is blanked, never matched");
   });
 });
