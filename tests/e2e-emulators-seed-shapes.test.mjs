@@ -737,8 +737,8 @@ test("the running course's places are told and on the run's list, Ottilie's runs
  */
 const RUNNING_CLOCKS = {
   "the real clock": new Date(),
-  "a minute before London midnight in winter": new Date("2028-02-28T23:59:00Z"),
-  "a minute after London midnight in winter": new Date("2028-02-29T00:01:00Z"),
+  "a minute before London midnight in winter": new Date("2027-12-12T23:59:00Z"),
+  "a minute after London midnight in winter": new Date("2027-12-13T00:01:00Z"),
   "a minute before London midnight in summer": new Date("2027-06-15T22:59:00Z"),
   "a minute after London midnight in summer": new Date("2027-06-15T23:01:00Z"),
   "a Sunday": new Date("2027-02-14T12:00:00Z"),
