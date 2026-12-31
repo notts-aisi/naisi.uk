@@ -32,10 +32,11 @@ import { getSessionUser } from "../../runAccess";
  *
  * WHICH RUNS: a run an intake of a per-course term names, reached from that
  * intake's Weeks tab. A run no intake names (a combined form's) keeps the
- * older course page, and whoever is admitted is forwarded to the Weeks tab of
- * the programme naming it (a run no form names: My programmes). A course that
- * is not there, or being deleted, has no details to change: back to the
- * intake's Weeks tab.
+ * older course page: an admin is forwarded to the Weeks tab of the programme
+ * naming it (a run no form names: My programmes), and anybody else the gate
+ * admits (the lead of an intake of the same course in another term) to My
+ * programmes, never to another term's address. A course that is not there,
+ * or being deleted, has no details to change: back to the intake's Weeks tab.
  *
  * The tree's layout asks `requireCourseDetailsEditor`; the page asks it again
  * through `openCourseDetails`, on purpose: a page whose only protection is a
@@ -72,7 +73,8 @@ async function weeksTabToday(db: Firestore, runId: string): Promise<string> {
 export async function openCourseDetails(runId: string): Promise<CourseDetailsEditorData> {
   const { db, run, access } = await requireCourseDetailsEditor(runId);
   const intake = await intakeNamingRun(db, runId);
-  if (!intake) redirect(await weeksTabToday(db, runId));
+  // Another term's address is an admin's to be sent to; a lead of this course goes to their own courses.
+  if (!intake) redirect(access.who === "admin" ? await weeksTabToday(db, runId) : "/learn");
   const weeksHref = weeksPath(intake.termId, intake.intakeId);
   const courseSnap = run.courseId && isAddressableId(run.courseId) ? await db.collection("courses").doc(run.courseId).get() : null;
   const raw = courseSnap?.exists ? (courseSnap.data() ?? {}) : null;

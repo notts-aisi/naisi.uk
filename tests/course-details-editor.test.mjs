@@ -470,6 +470,15 @@ describe("3. the page: only an admin and the lead of an intake of the course, in
     assert.equal((await draw("tess", Layout, AT, { children: "the page" })).to, "/learn");
   });
 
+  test("a run no intake names: the lead of an intake of the same course in another term goes to My programmes, never to that term's Weeks tab", async () => {
+    // Tess leads the Spring intake of the AGI course, so the course's gate admits her; the Autumn run is named by a combined form's programme.
+    assert.equal((await gate("tess"))?.who, "lead");
+    const opened = await open("tess", { runId: RUN.agi });
+    assert.equal(opened.to, "/learn");
+    assert.ok(!opened.to.includes(ROUND), "no address of the other term");
+    assert.equal((await open("zach", { runId: RUN.agi })).to, weeksPath(ROUND, AGI), "an admin is still forwarded to it");
+  });
+
   test("a course being deleted goes back to the intake's Weeks tab", async () => {
     world.db.poke(COURSE_PATH, { destroying: true });
     assert.equal((await open("tess")).to, weeksPath(TERM, INTAKE));
