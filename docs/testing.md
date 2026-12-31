@@ -764,8 +764,9 @@ stored.
   exactly one list, the tree the guard starts from, an entry's `collections`,
   `emails` or `services`, or a list of things that hold or send nothing about
   a person, with why. Both ways. What a walk cannot read (a collection named
-  at run time, a cast to a kind, an address taken from a setting) is listed
-  with a reason and counted.
+  at run time, a cast to a kind, an address taken from a setting or written
+  only as a scheme) is listed with a reason (the collection calls with their
+  count).
 - **Pinned to the policy version.** Each of those trees has a digest pinned
   to the current version (read from `src/content/legal/privacy`), and the ids
   entered while it is current are kept beside it, in `PINNED`. Adding a name
@@ -783,12 +784,19 @@ stored.
   `id:` line; its files exist under `src` and are held for a walk the policy
   test has; its labels are `MUST_NAME` labels or test titles of the policy
   test; and no token shaped like an id in `tests`, `src` or `docs`, in any
-  form, names an id the registry lacks.
+  form, names an id the registry lacks. `PINNED`'s own record is the one
+  place that walk leaves out (its ids, held by their form, are what a
+  promotion keeps after emptying the registry), so after the promotion's steps
+  only a pointer written anywhere else, such as a "CHANGED ON PURPOSE"
+  comment, fails.
 
 What it does not hold: a new field on a record that already exists, a new
 reader that no walk of the policy test looks for, a new path in Storage, and
-anything outside `src` but the site's packages. Those are held by each step's
-entry in the list and by review.
+anything outside `src` but the site's packages. Nor do the email and host
+walks see an email of a kind the log already has or one sent with no kind, a
+push, new data sent to a service the site already uses, or the host of an
+address built at run time. Those are held by each step's entry in the list and
+by review.
 
 To add an entry: write the step's entry in the list outside the repository
 first (it is owed whether or not a test fails); add

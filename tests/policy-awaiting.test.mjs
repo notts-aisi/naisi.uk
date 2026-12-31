@@ -45,8 +45,11 @@
  *
  * What it does NOT hold: a new field on a record that already exists, a new
  * reader that no walk of the policy test looks for, a new path in Storage, and
- * anything outside `src` but the site's packages. Those are held by each
- * step's entry in the list and by review.
+ * anything outside `src` but the site's packages. Nor do the email and host
+ * walks see an email of a kind the log already has or one sent with no kind, a
+ * push, new data sent to a service the site already uses, or the host of an
+ * address built at run time. Those are held by each step's entry in the list
+ * and by review.
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
@@ -271,7 +274,13 @@ describe("1. a walk of the policy test reads the registry", () => {
   test("every walk of the policy test is one or the other: routed through a helper that reads the registry, or a property on STRICT_WALKS", () => {
     const routed = POLICY_SITES.sites.filter((site) => site.routedBy !== null);
     assert.ok(routed.length >= POLICY_WALKS.calls.length && POLICY_SITES.sites.length > 90, `read ${POLICY_SITES.sites.length} walks`);
-    assert.deepEqual(POLICY_SITES.walkers, ["callersOf", "routeFilesUnder", "sourceFilesNaming", "textFilesUnder", "walk"]);
+    assert.deepEqual(
+      POLICY_SITES.walkers,
+      ["callersOf", "routeFilesUnder", "sourceFilesNaming", "textFilesUnder", "walk"],
+      `the functions of ${POLICY_TEST} that read a folder are not the five this guard was written against: a walker ` +
+        "was added, renamed or taken out. Every call of a new one is a walk: route it through assertExactlyTheseFiles " +
+        "or assertWalkFinds, or list it in STRICT_WALKS with why, and then add its name here.",
+    );
     const { unlisted, miscounted, stale } = sortSites(POLICY_SITES.sites, STRICT_WALKS);
     assert.deepEqual(
       unlisted,
@@ -288,7 +297,14 @@ describe("1. a walk of the policy test reads the registry", () => {
   });
 
   test("the policy test reads folders only the ways the walk reader knows", () => {
-    assert.deepEqual(folderImportsOf(read(POLICY_TEST)), [...POLICY_TEST_READERS.keys()].sort());
+    assert.deepEqual(
+      folderImportsOf(read(POLICY_TEST)),
+      [...POLICY_TEST_READERS.keys()].sort(),
+      `${POLICY_TEST} imports something that could read a folder and is not on POLICY_TEST_READERS, or no longer ` +
+        "imports one that is. A new one is a way of walking the tree the walk reader does not know: teach it " +
+        "(FOLDER_READS in tests/lib/policyWalks.mjs), then list it in POLICY_TEST_READERS with why; take off one " +
+        "that is no longer imported.",
+    );
   });
 
   test("red: a walk written either way that is not listed fails, and a routed one passes", () => {
@@ -904,6 +920,28 @@ const ADDRESSES_FROM_SETTINGS = new Map([
   ],
 ]);
 
+/**
+ * Each address the code writes only a scheme of, its host decided at run time,
+ * which the host walk cannot read: keyed by file and the address's own text
+ * with the white space taken out, each with where its host comes from. Both
+ * ways.
+ */
+const ADDRESSES_BUILT_AT_RUN_TIME = new Map([
+  ["src/components/blocks/linkHref.ts :: `https://${url}`", "A link a person typed into a block, given a scheme when it has none: an address a reader follows, never one the site calls."],
+  [
+    "src/features/aiSurvey/projectSurvey.ts :: `https://${def.values.newsletterLink}`",
+    "The survey's closing link to the site's own mailing list page, whose host is written in the survey's definition under src/content.",
+  ],
+  ["src/features/courses/weekEditor/kinds/goFurther.tsx :: \"https://\"+url.host", "A reading's link a course's staff typed, built again from its parsed parts to be drawn: an address a reader follows."],
+  ["src/features/courses/weekEditor/panels/goFurther.tsx :: \"https://\"+url.host", "A reading's link a course's staff typed, built again from its parsed parts to be drawn: an address a reader follows."],
+  ["src/features/tasks/components/CommentToolbar.tsx :: `https://${trimmed}`", "A link a person typed into a task comment, given a scheme when it has none: an address a reader follows."],
+  ["src/lib/courses/weekEditor/sectionsAndReadings.ts :: \"https://\"+url.host", "A reading's link a course's staff typed, built again from its parsed parts to be drawn: an address a reader follows."],
+  [
+    "src/lib/firebase/client.ts :: `http://${emulators.host}:${emulators.authPort}`",
+    "The local sign-in emulator a test run points the browser at, only when the emulator settings are on: nothing outside the machine.",
+  ],
+]);
+
 const HOSTS = outsideHostsUnder(REPO_ROOT);
 const PACKAGES = runtimePackagesOf(read("package.json"));
 const FOUND_SERVICES = [...HOSTS.hosts.map((host) => `host:${host}`), ...PACKAGES.map((name) => `package:${name}`)].sort();
@@ -953,6 +991,22 @@ describe("every outside host and package the code uses is on exactly one list", 
     for (const [key, why] of ADDRESSES_FROM_SETTINGS) assert.ok(why.length > 30, `${key} needs a reason`);
   });
 
+  test("every address the code writes only a scheme of is on the list with where its host comes from, and every entry is such an address", () => {
+    assert.deepEqual(
+      HOSTS.schemeOnly.filter((key) => !ADDRESSES_BUILT_AT_RUN_TIME.has(key)),
+      [],
+      "the code writes only the scheme of these addresses and decides the host at run time, which this guard cannot read: " +
+        "list each in ADDRESSES_BUILT_AT_RUN_TIME with where its host comes from. One that sends anything about a person " +
+        "to a service is that step's entry too.",
+    );
+    assert.deepEqual(
+      [...ADDRESSES_BUILT_AT_RUN_TIME.keys()].filter((key) => !HOSTS.schemeOnly.includes(key)),
+      [],
+      "these entries match no address the code writes only a scheme of any more. Take them off.",
+    );
+    for (const [key, why] of ADDRESSES_BUILT_AT_RUN_TIME) assert.ok(why.length > 40, `${key} needs a reason`);
+  });
+
   test("the walk reads every way the code writes an address, and reports a setting it cannot read", () => {
     const tree = {
       "src/lib/a.ts": [
@@ -963,6 +1017,8 @@ describe("every outside host and package the code uses is on exactly one list", 
         "const key = process.env.MADEUP_KEY;",
         "declare const name: string;",
         "const any = process.env[name];",
+        "export const built = (host: string, path: string) => [`https://${host}/v1`, `wss://${host}`, \"https://\" + host + path];",
+        'export const notAnAddress = (url: string) => url.startsWith("https://") || `${url}, then https://`;',
       ].join("\n"),
       "src/features/b.tsx": 'export const B = () => <a href="https://link.madeup-three.example/x">see http://text.madeup-four.example</a>;',
     };
@@ -970,6 +1026,13 @@ describe("every outside host and package the code uses is on exactly one list", 
       const walk = outsideHostsUnder(root);
       assert.deepEqual(walk.hosts, ["api.madeup-one.example", "link.madeup-three.example", "socket.madeup-two.example", "text.madeup-four.example"]);
       assert.deepEqual(walk.settings, ["process.env.MADEUP_ENDPOINT", "process.env[name] in src/lib/a.ts"]);
+      // An address written only as a scheme is reported, by its own text; a scheme checked or said is not an address.
+      assert.deepEqual(walk.schemeOnly, ['src/lib/a.ts :: "https://"+host', "src/lib/a.ts :: `https://${host}/v1`", "src/lib/a.ts :: `wss://${host}`"]);
+      assert.deepEqual(
+        walk.schemeOnly.filter((key) => !ADDRESSES_BUILT_AT_RUN_TIME.has(key)).length,
+        3,
+        "a made-up address written only as a scheme fails the list",
+      );
       assert.equal(sortNames(walk.hosts.map((host) => `host:${host}`), SERVICE_LISTS).unlisted.length, 4);
     });
   });
