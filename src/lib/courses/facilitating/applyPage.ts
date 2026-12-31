@@ -92,6 +92,13 @@ function questionProps(question: FormQuestion): QuestionProps {
 
 const readOnlyType = (type: FormQuestion["type"]): ReadOnlyQuestion["type"] => (type === "grid" ? "long" : type);
 
+/** An intake never switched on whose form has no closing day, and no application to facilitate it by this person. */
+async function unsharedFor(db: Firestore, entry: { applications: string }, termId: string, intakeId: string, runId: string, uid: string): Promise<boolean> {
+  if (entry.applications !== "draft") return false;
+  const [form, application] = await Promise.all([readFacilitatorForm(db, termId, intakeId), readFacilitatorApplication(db, runId, uid)]);
+  return !form.closesOn && application === null;
+}
+
 export async function loadFacilitatePage(db: Firestore, user: SessionUser, termId: string, intakeId: string, now: Date): Promise<FacilitatePage> {
   if (!isIdPart(user.uid) || user.role === "rejected") return MISSING;
   const loaded = await loadApplyContext(db, readerOf(db), termId, intakeId, now, { withSets: false });
@@ -100,6 +107,10 @@ export async function loadFacilitatePage(db: Firestore, user: SessionUser, termI
   const runId = ctx.entry.runId;
   if (!runId) return MISSING;
   const course: Course = { courseName: ctx.entry.name, term: ctx.term.round.label, shownCrest: ctx.view.crest };
+
+  // An intake never switched on, whose form for facilitators has no closing day yet, has not been shared: it is not
+  // named to somebody with no application to facilitate it, as the course's own apply page names it to nobody.
+  if (await unsharedFor(db, ctx.entry, termId, intakeId, runId, user.uid)) return MISSING;
 
   if (!mayApplyToFacilitate(user)) return (await isCollaboratorSession(db, user.uid)) ? { state: "cannot-apply", ...course } : { state: "waiting", ...course };
   const [account, application, form, weekSnap] = await Promise.all([

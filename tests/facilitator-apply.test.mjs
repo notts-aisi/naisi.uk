@@ -1137,6 +1137,30 @@ describe("7. the page a person applies on", () => {
     assert.equal((await load("bea")).state, "sent");
   });
 
+  test("an intake never switched on whose form has no closing day is not there to a caller with no record: the page and both routes; once shared, or to somebody with a record, it is", async () => {
+    const neverOn = () => {
+      const term = read(`admissionRounds/${TERM}`);
+      world.db.seed(`admissionRounds/${TERM}`, { ...term, programmes: { ...term.programmes, [INTAKE]: { ...term.programmes[INTAKE], applications: "draft" } } });
+    };
+    fresh({ form: openForm({ closesOn: null }) });
+    neverOn();
+    const before = everything();
+    for (const who of ["bea", "wen"]) assert.equal((await load(who)).state, "missing", `${who}: not named`);
+    assert.deepEqual(short(await call("bea", R.draft.PUT, I, { body: { kind: "start" } })), [404, W.NOT_HERE]);
+    assert.deepEqual(short(await call("wen", R.draft.PUT, I, { body: { kind: "start" } })), [404, W.NOT_HERE], "a waiting account is told nothing of it either");
+    assert.deepEqual(short(await call("bea", R.send.POST, I)), [404, W.NOT_HERE]);
+    assert.equal(everything(), before, "nothing written");
+    // Shared: the form has a closing day, so the intake's switch says nothing about it.
+    fresh({ form: openForm() });
+    neverOn();
+    assert.equal((await load("bea")).state, "open");
+    // Somebody with a record still reads theirs once the day is cleared; somebody without one is told nothing.
+    await appStore.saveFacilitatorDraft(world.db, as("bea"), TERM, INTAKE, { kind: "start" }, new Date());
+    world.db.poke(settingsPath(INTAKE), { "facilitatorForm.closesOn": null });
+    assert.equal((await load("bea")).state, "closed");
+    assert.equal((await load("ines")).state, "missing");
+  });
+
   test("sent: the answers read back as they were asked, with the lead's first name for the line", async () => {
     fresh({ form: openForm() });
     const started = new Date(Date.now() - 60_000);
