@@ -84,6 +84,8 @@ const { MISSED_IT } = await loadTs(join("lib", "courses", "excused", "ownWords.t
 const { TOLD_US } = await loadTs(join("lib", "courses", "cantMakeIt", "words.ts"));
 const { postSwap } = await loadTs(join("features", "courses", "nextSession", "ticketWrites.ts"));
 const swapPressed = await loadTs(join("features", "courses", "fourChoices", "swapPressed.ts"));
+const { visitPersonKey } = await loadTs(join("lib", "courses", "visit", "personCounter.ts"));
+const courseDeletion = await loadTs(join("lib", "firestore", "courseDeletion.ts"));
 const routes = {
   overview: await w.courseRoute("runs", "[runId]", "overview"),
   nextSession: await w.courseRoute("runs", "[runId]", "next-session"),
@@ -818,5 +820,47 @@ describe("14. who was told is said only when it is true", () => {
     assert.doesNotMatch(card, /haveBeenToldWords|visiting\.told/);
     const kept = read("features", "courses", "fourChoices", "swapPressed.ts");
     assert.doesNotMatch(kept, /localStorage|sessionStorage|indexedDB|document\.cookie|fetch\(/, "kept in the page's memory alone");
+  });
+});
+
+describe("15. the run's destroy takes each person's own counter of changes to their sessions with it", () => {
+  /** The store, with `count()` on every query answered by counting what it returns. */
+  function counting(target) {
+    return new Proxy(target, {
+      get(object, property) {
+        const value = object[property];
+        if (property === "count" && object.isQuery) {
+          return () => ({
+            get: async () => {
+              const snap = await object.get();
+              return { data: () => ({ count: snap.docs.length }) };
+            },
+          });
+        }
+        if (typeof value === "function" && ["collection", "doc", "where", "limit", "select"].includes(property)) {
+          return (...args) => counting(value.apply(object, args));
+        }
+        return typeof value === "function" ? value.bind(object) : value;
+      },
+    });
+  }
+  const counterPath = (runId, uid) => `courseNudges/emailrate__${visitPersonKey(runId, uid)}`;
+
+  test("Mo's counter, claimed by Mo's own swap, and another person's go; a run whose id begins with this one's keeps its own", async () => {
+    assert.equal((await w.call("mo", routes.swap.POST, { runId: SPRING }, { body: { weekNumber: 1, groupId: THURSDAYS }, course: true })).status, 200);
+    assert.ok(world.db.read(counterPath(SPRING, "mo")), "the swap claims the person's own counter");
+    const at = new Date();
+    world.db.seed(counterPath(SPRING, "pia"), { kind: "staff-email-throttle", key: visitPersonKey(SPRING, "pia"), windowStartAt: at, count: 2, updatedAt: at });
+    const alike = `${SPRING}__later`;
+    world.db.seed(counterPath(alike, "mo"), { kind: "staff-email-throttle", key: visitPersonKey(alike, "mo"), windowStartAt: at, count: 1, updatedAt: at });
+    // A run with people on it has to be settled before it can be destroyed, and no course may still lead to it.
+    world.db.poke(`courseRuns/${SPRING}`, { status: "completed" });
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE}.runId`]: null });
+    const result = await courseDeletion.destroyRunCascade(counting(world.courseDb), null, SPRING, { actorUid: "an-admin", actorName: "An admin" });
+    assert.equal(world.db.read(counterPath(SPRING, "mo")), undefined);
+    assert.equal(world.db.read(counterPath(SPRING, "pia")), undefined);
+    assert.ok(world.db.read(counterPath(alike, "mo")), "another run's counter stays");
+    assert.ok(result.deleted.nudgeMarkers >= 2, JSON.stringify(result.deleted));
+    assert.equal(world.db.read(`courseRuns/${SPRING}`), undefined, "the run itself is gone");
   });
 });

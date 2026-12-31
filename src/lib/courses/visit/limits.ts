@@ -1,6 +1,7 @@
 import "server-only";
 import { Timestamp, type Firestore, type Transaction } from "firebase-admin/firestore";
 import { DAY_MS, noticeSlotsIn, noticeSlotsRefusal, type NoticeWindow } from "@/lib/email/noticeCaps";
+import { visitPersonKey } from "./personCounter";
 import { VISIT_LIMIT_WORDS } from "./words";
 
 /**
@@ -33,7 +34,7 @@ export const VISIT_SEND_LIMITS = { perPersonDay: 10, perPresserDay: 40 } as cons
  */
 export function visitSendWindows(runId: string, personUid: string, presserUid: string): NoticeWindow[] {
   const person: NoticeWindow = {
-    key: `visitperson__${runId}__${personUid}`,
+    key: visitPersonKey(runId, personUid),
     limit: VISIT_SEND_LIMITS.perPersonDay,
     windowMs: DAY_MS,
     refusal: VISIT_LIMIT_WORDS.person(VISIT_SEND_LIMITS.perPersonDay),

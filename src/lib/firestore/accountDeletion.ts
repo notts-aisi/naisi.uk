@@ -45,6 +45,7 @@ import {
 import { ASSESSMENTS_COLLECTION } from "./admissionAssessments";
 import { CORRECTED, EXCUSAL_KEPT, EXCUSED_IN_ADVANCE, FACILITATOR_RECORD, LATE_BY, LINE_NOTES, MISSED_EMAILED, ONLINE, ONLINE_EMAILED, ONLINE_SAID, SET_BY } from "./courseAttendance";
 import { normalizeCourseEnrolment } from "./courseEnrolments";
+import { visitPersonKey } from "@/lib/courses/visit/personCounter";
 import { COURSE_GROUP_NOTES_COLLECTION } from "./courseGroupNotes";
 import { COURSE_GROUP_SHARED_NOTES_COLLECTION } from "./courseGroupSharedNotes";
 import { COURSE_PACKS_AND_CASES_COLLECTION } from "./coursePacksAndCases";
@@ -163,6 +164,7 @@ export type AccountDeletionSummary = {
   userDocDeleted: boolean;
   emailVerificationsDeleted: number;
   courseApplicationsDeleted: number;
+  /** With them, in their batch and not counted: the person's own counter of changes to their sessions on each run (`courseNudges`, `emailrate__visitperson__<run>__<uid>`). */
   courseEnrolmentsDeleted: number;
   courseProgressDeleted: number;
   courseExerciseResponsesDeleted: number;
@@ -2964,6 +2966,12 @@ export async function deleteAccountCascade(
         if (enrolSnap.size > 0) {
           const batch = db.batch();
           for (const d of enrolSnap.docs) batch.delete(d.ref);
+          // The person's own counter of changes to their sessions on each run they hold a place on (`courseNudges`,
+          // `emailrate__<visitPersonKey>`): it carries no uid field to be found by, so these places are the way to it,
+          // and it goes in the same batch. A counter never claimed deletes nothing.
+          for (const runId of new Set(enrolments.map((e) => e.runId).filter(Boolean))) {
+            batch.delete(db.collection("courseNudges").doc(`emailrate__${visitPersonKey(runId, uid)}`));
+          }
           for (const [groupId, count] of seats) {
             if (!liveGroupIds.has(groupId)) continue;
             batch.update(db.collection("courseGroups").doc(groupId), {

@@ -19,6 +19,7 @@ import {
 import { PITCHES_COLLECTION } from "@/lib/courses/pitching/model";
 import { FACILITATING_COLLECTION } from "@/lib/courses/facilitatorAsks/model";
 import { CERTIFICATES_COLLECTION } from "@/lib/courses/certificates/model";
+import { visitPersonKey } from "@/lib/courses/visit/personCounter";
 import { FINISHING_COLLECTION } from "@/lib/courses/finishing/model";
 import { RATINGS_COLLECTION } from "@/lib/ratings/model";
 import { TEAM_ENTRIES_COLLECTION } from "@/lib/courses/teamPage/model";
@@ -786,6 +787,27 @@ async function drainInOrder(drains: Array<() => Promise<DrainResult>>): Promise<
     if (!part.drained) return { deleted, drained: false };
   }
   return { deleted, drained: true };
+}
+
+/**
+ * Each person's own counter of changes to their sessions on this run
+ * (`courseNudges/emailrate__visitperson__<runId>__<uid>`, claimed by their own
+ * swap and by staff arranging or calling off a visit:
+ * `src/lib/courses/visit/limits.ts`). It carries no run field for `byRunId`
+ * to find, so it is found by its key: a range on that one field, and then
+ * only a key that is this run's and one person's, so a run whose id begins
+ * with this one's and "__" is never touched (a uid holds no "__"). Hygiene,
+ * counted with the nudge markers and not on the manifest.
+ */
+async function drainVisitCounters(db: Firestore, runId: string, budget: Budget): Promise<DrainResult> {
+  const prefix = visitPersonKey(runId, "");
+  const snap = await db.collection("courseNudges").where("key", ">=", prefix).where("key", "<", `${prefix}\uf8ff`).select("key").get();
+  const keys = snap.docs
+    .map((doc) => (doc.data() ?? {}).key)
+    .filter((key): key is string => typeof key === "string" && key.length > prefix.length && !key.slice(prefix.length).includes("__"));
+  return drainInOrder(
+    chunkIds(keys).map((chunk) => () => drainQuery(db, "courseNudges (visit counters)", () => db.collection("courseNudges").where("key", "in", chunk), budget)),
+  );
 }
 
 /**
@@ -2101,7 +2123,12 @@ export async function destroyRunCascade(
     },
     {
       key: "nudgeMarkers",
-      drain: () => drainQuery(db, "courseNudges", byRunId("courseNudges"), budget),
+      drain: () =>
+        drainInOrder([
+          () => drainQuery(db, "courseNudges", byRunId("courseNudges"), budget),
+          // Each person's own counter of changes to their sessions on the run, which carries no run field: by its key.
+          () => drainVisitCounters(db, runId, budget),
+        ]),
     },
     {
       key: "schedulerMarkers",

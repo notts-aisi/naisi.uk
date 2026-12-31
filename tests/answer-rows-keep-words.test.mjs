@@ -185,7 +185,8 @@ const STAGING_LINE = {
     // And the reminders of the pieces of the person whose account goes that were asked for again (`courseNudges`) are deleted by a batch delete of their own (one more delete).
     // And on a term's form, the person whose account goes comes off an intake's co-leads (`coLeadUids`), the first co-lead who stands moving up when they were its lead, inside the one update of that form that clears their other roles there (no more calls of any kind).
     // And a claim the person whose account goes held on the email of a decision on an application to facilitate (`sending`, in `courseFacilitating`) is let go by an update of its own (one more update).
-    ["src/lib/firestore/accountDeletion.ts", { "deletes document": 31, updates: 43, "deletes tree": 1, creates: 2, "deletes field": 16 }, ACCOUNT_DELETION],
+    // And the person's own counter of changes to their sessions on each run they hold a place on (`courseNudges`, `emailrate__visitperson__<run>__<uid>`) goes in the batch that deletes their places (one more delete).
+    ["src/lib/firestore/accountDeletion.ts", { "deletes document": 32, updates: 43, "deletes tree": 1, creates: 2, "deletes field": 16 }, ACCOUNT_DELETION],
     ["src/lib/firestore/courseDeletion.ts", { "deletes document": 9, updates: 11, "deletes tree": 1, "sets whole": 1, creates: 1 }, COURSE_DELETION],
     ["src/lib/courses/weekWork/readers.ts", { "sets whole": 7 }, MAPS],
     ["src/lib/courses/facilitatorWeek/readers.ts", { "sets whole": 13 }, MAPS],
