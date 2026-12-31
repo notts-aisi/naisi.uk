@@ -13,7 +13,7 @@ import { READING_STATE_LABEL, pieceNameWords } from "./pieceStateWords";
  *
  * Never "grade" or "score", never "flag", and never a word saying a tool
  * found anything in somebody's writing: a person read the work and decided.
- * Days as "Tue 3 Nov" and times as "6pm", in London. Pure.
+ * Days as "Tue 3 Nov" and times as "4pm", in London. Pure.
  */
 
 export const DESK_WORDS = {
@@ -73,21 +73,21 @@ export function ratingMenuWords(rating: number | null): string {
   return rating === null ? DESK_WORDS.notRated : `Rating: ${rating}`;
 }
 
-/** "Group C with Odile Marsh", or "Group C with Odile Marsh and Ike Obi"; the group alone with nobody facilitating. */
+/** "Thursday group with Odile Marsh", or "Thursday group with Odile Marsh and Ike Obi"; the group alone with nobody facilitating. */
 export function groupWithWords(group: string, facilitators: readonly string[]): string {
   if (facilitators.length === 0) return group;
   const names = facilitators.length === 1 ? facilitators[0] : `${facilitators.slice(0, -1).join(", ")} and ${facilitators[facilitators.length - 1]}`;
   return `${group} with ${names}`;
 }
 
-/** "6pm", or "6:30pm". */
+/** "4pm", or "4:30pm". */
 function clockWords(at: Date): string {
   return londonClockLabel(at).replace(/:00(?=[ap]m$)/, "");
 }
 
 /**
- * "Sent Tue 3 Nov, 7:48pm. Group C met on Mon 2 Nov at 6pm. 2 of 3 readings
- * ticked." (or "All 3 readings ticked."): each part left out when it has
+ * "Sent Tue 3 Nov, 8:15pm. Thursday group met on Mon 2 Nov at 4pm. 1 of 4
+ * readings ticked." (or "All 4 readings ticked."): each part left out when it has
  * nothing to say.
  */
 export function sentLineWords(input: { sentAt: Date | null; group: string | null; metAt: Date | null; ticked: number; of: number }): string {
@@ -108,7 +108,7 @@ export function doneWords(at: Date, late: boolean): string {
   return `Done ${londonDayLabel(at)}${late ? ", late" : ""}`;
 }
 
-/** "Reflection 1 of 2". */
+/** "Reflection 2 of 3". */
 export function reflectionOfWords(index: number, of: number): string {
   return `Reflection ${index} of ${of}`;
 }
@@ -138,7 +138,7 @@ export function feedbackLineWords(firstName: string, weekNumber: number): string
   return `${firstName} reads this on the week ${weekNumber} page as soon as you save, with your name. Nobody is emailed yet.`;
 }
 
-/** "Ike’s week 2 report", "Ike and Ana’s week 2 report". */
+/** "Ike’s week 5 report", "Ike and Odile’s week 5 report". */
 export function reportFoldWords(firstNames: readonly string[], weekNumber: number): string {
   const names = firstNames.length <= 1 ? (firstNames[0] ?? "The facilitator") : `${firstNames.slice(0, -1).join(", ")} and ${firstNames[firstNames.length - 1]}`;
   return `${names}’s week ${weekNumber} report`;
@@ -159,7 +159,7 @@ export function readsWords(firstName: string): string {
   return `${firstName} reads`;
 }
 
-/** "Ana sees it in Group C’s coursework." or "Ana and Ike see it in Group C’s coursework." */
+/** "Odile sees it in Thursday group’s coursework." or "Odile and Ike see it in Thursday group’s coursework." */
 export function othersSeeWords(firstNames: readonly string[], group: string): string {
   if (firstNames.length === 0) return "";
   if (firstNames.length === 1) return `${firstNames[0]} sees it in ${group}’s coursework.`;
@@ -171,7 +171,7 @@ export function askedOnWords(at: Date, name: string): string {
   return `Asked again on ${londonDayLabel(at)} by ${name}`;
 }
 
-/** The phone's head: "Group C · 5 left to read". */
+/** The phone's head: "Thursday group · 4 left to read". */
 export function leftToReadWords(group: string, left: number): string {
   return `${group} · ${left} left to read`;
 }

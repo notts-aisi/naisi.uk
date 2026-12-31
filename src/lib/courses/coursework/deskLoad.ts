@@ -137,7 +137,7 @@ export type DeskAsk = {
   ownWork: boolean;
   /** For a facilitator's own work, every lead of the course who stands, the lead first (`leadNameForThePerson`, as the ask's email reads them); null otherwise. */
   leadName: LeadNames;
-  /** "Ana sees it in Group C’s coursework.", or "". */
+  /** "Odile sees it in Thursday group’s coursework.", or "". */
   others: string;
   /** The first and last London day a new version can be wanted by. */
   from: string;
@@ -155,7 +155,7 @@ export type DeskPanel = {
   read: Array<{ id: string; version: string | null }>;
   /** Claude and Pangram, folded: an admin's alone. */
   checks: boolean;
-  /** "Ike’s week 2 report". */
+  /** "Ike’s week 5 report". */
   reportTitle: string;
   /** What the facilitators noted about the person that week: the lead's and admins' alone; null for everybody else. */
   notes: Array<{ line: string; note: string }> | null;
