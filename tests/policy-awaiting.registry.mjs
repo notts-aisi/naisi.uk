@@ -256,4 +256,12 @@ export const AWAITING = [
     services: [],
     labels: [],
   },
+  {
+    id: "PL-032",
+    files: [],
+    collections: [],
+    emails: ["kind:course-facilitator-application-no", "kind:course-facilitator-application-yes"],
+    services: [],
+    labels: ["who reads where somebody can get to"],
+  },
 ];
