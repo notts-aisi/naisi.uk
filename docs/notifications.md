@@ -1137,8 +1137,9 @@ or an intake's lead invites to facilitate the course, with one button,
 {Name}", once, after the invitation is created (so two presses send one). Its
 reminder is the same email as it went with one line above it ("A reminder:
 we'd still love an answer by {day}."), the same kind, from "Remind {Name}" and
-then "Email {Name}": only while the invitation waits for an answer, at most
-three, at least twelve hours after the last email about it, counted on the
+then "Email {Name}": only while the invitation waits for an answer and the
+person's account is still approved, at most three, at least twelve hours after
+the last email about it, counted on the
 invitation before it goes and taken back when it did not. Neither goes until a
 test of the words for that course is on record
 (`intakeSettings.emailTests["facilitator-invitation"]`, whose fingerprint
