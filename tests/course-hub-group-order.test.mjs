@@ -809,9 +809,9 @@ const FETCHES_IT_CANNOT_READ = new Map([
   ],
   [
     "src/features/applications/facilitate/FacilitatorDecidePanel.tsx",
-    "The decision panel on one application to facilitate: its presses through one helper (post(url, body)) to the decide route " +
-      "and the test route, addressed by the term's and the intake's ids and the applicant's uid. It reads nothing back but a " +
-      "sentence, and lists no run's groups.",
+    "The decision panel on one application to facilitate, and Send the email again beside it: their presses through one helper " +
+      "(post(url, body)) to the decide route, the send-again route and the test route, addressed by the term's and the intake's " +
+      "ids and the applicant's uid. They read nothing back but a sentence and whether the email went, and list no run's groups.",
   ],
 ]);
 
