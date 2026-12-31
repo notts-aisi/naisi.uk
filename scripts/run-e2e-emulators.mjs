@@ -45,6 +45,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { OUTSIDE_ALLOWLIST, unallowedHosts } from "./e2e/emulators/outside.mjs";
 import { startStandIns } from "./e2e/emulators/standIns.mjs";
 import { STEPS } from "./e2e/emulators/steps.mjs";
+import { withBuildHeap } from "./lib/buildHeap.mjs";
 import { FAKE_CLAUDE_KEY, startFakeClaude } from "./e2e/lib/fakeClaude.mjs";
 import { clearMailbox, mailpitAvailable } from "./e2e/lib/mailpit.mjs";
 import {
@@ -374,7 +375,14 @@ async function ensureBuild(skipBuild) {
   if (portInUse(3000)) fail("Something is listening on :3000 (probably `npm run dev`); `next build` would clobber the folder it serves from.");
   log("Building the site (next build)...");
   await new Promise((resolve, reject) => {
-    const child = spawn(NEXT_BIN, ["build"], { cwd: ROOT, env: siteEnv(), stdio: "inherit" });
+    // The build's own type check needs more heap than a runner gives a Node
+    // process unasked (scripts/lib/buildHeap.mjs).
+    const buildEnv = siteEnv();
+    const child = spawn(NEXT_BIN, ["build"], {
+      cwd: ROOT,
+      env: { ...buildEnv, NODE_OPTIONS: withBuildHeap(buildEnv.NODE_OPTIONS) },
+      stdio: "inherit",
+    });
     child.on("error", reject);
     child.on("exit", (code) => (code === 0 ? resolve() : reject(new Error(`next build exited ${code}`))));
   });
