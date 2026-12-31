@@ -54,8 +54,8 @@ const WEEK = {
   2: new Date("2027-02-16T19:30:00Z"),
   3: new Date("2027-02-23T19:30:00Z"),
 };
-/** The day after the third session, noon in London. */
-const AFTER = new Date("2027-02-24T12:00:00Z");
+/** A while after the third session, noon in London. */
+const AFTER = new Date("2027-03-06T12:00:00Z");
 
 mock.timers.enable({ apis: ["Date"], now: WEEK[1] });
 const at = (when) => mock.timers.setTime(new Date(when).getTime());
@@ -170,9 +170,9 @@ describe("1. the words, pure", () => {
   });
 
   test("who spoke to them, by who pressed; the day alone once that account has gone", () => {
-    const day = new Date("2027-02-25T10:00:00Z");
-    assert.equal(words.spokeToWords("Tess", day), "Tess spoke to them on Thu 25 Feb.");
-    assert.equal(words.spokeToWords(null, day), "Spoken to on Thu 25 Feb.");
+    const day = new Date("2027-04-19T10:00:00Z");
+    assert.equal(words.spokeToWords("Perpetua", day), "Perpetua spoke to them on Mon 19 Apr.");
+    assert.equal(words.spokeToWords(null, day), "Spoken to on Mon 19 Apr.");
     assert.equal(words.notedAgainWords("Mo"), "If Mo is noted again after this, Home asks again.");
   });
 
@@ -182,7 +182,7 @@ describe("1. the words, pure", () => {
     assert.equal(words.noteKindsWords({ notRead: true, stoodOut: false, committee: false }), "Hadn’t done the reading");
     assert.equal(words.noteKindsWords({ notRead: false, stoodOut: true, committee: true }), "Stood out, One for the committee");
     assert.equal(words.noteByWords("Fern Adler", "Riverside", false), "Fern Adler, Riverside’s facilitator");
-    assert.equal(words.noteByWords("Tess Morgan", "Riverside", true), "Tess Morgan, covering Riverside’s session");
+    assert.equal(words.noteByWords("Ines Calder", "Riverside", true), "Ines Calder, covering Riverside’s session");
     assert.equal(words.noteByWords(null, "Riverside", false), "A former facilitator of Riverside");
   });
 
@@ -192,9 +192,9 @@ describe("1. the words, pure", () => {
     const tail = "Mo isn’t told about them, and neither is the group. “Stood out” and “One for the committee” notes show here too.";
     assert.equal(words.fromFacilitatorsFootWords([tess], "tess", "Mo"), `Only you and the admins read these. ${tail}`);
     assert.equal(words.fromFacilitatorsFootWords([tess, odile], "odile", "Mo"), `Only you, Tess and the admins read these. ${tail}`);
-    assert.equal(words.fromFacilitatorsFootWords([tess], "zach", "Mo"), "Only the course’s lead and the admins read these. Mo isn’t told about them, and neither is the group.");
-    assert.equal(words.fromFacilitatorsFootWords([tess, odile], "zach", "Mo"), "Only the course’s leads and the admins read these. Mo isn’t told about them, and neither is the group.");
-    assert.equal(words.fromFacilitatorsFootWords([], "zach", "Mo"), "Only the admins read these. Mo isn’t told about them, and neither is the group.");
+    assert.equal(words.fromFacilitatorsFootWords([tess], "uid-admin", "Mo"), "Only the course’s lead and the admins read these. Mo isn’t told about them, and neither is the group.");
+    assert.equal(words.fromFacilitatorsFootWords([tess, odile], "uid-admin", "Mo"), "Only the course’s leads and the admins read these. Mo isn’t told about them, and neither is the group.");
+    assert.equal(words.fromFacilitatorsFootWords([], "uid-admin", "Mo"), "Only the admins read these. Mo isn’t told about them, and neither is the group.");
   });
 
   test("a hand asked for", () => {
@@ -249,7 +249,7 @@ describe("2. the line after a second note: shown, spoken to, back again", () => 
     assert.equal(again.title, "Mo Lindgren has been noted as not prepared 3 times. Talk to them.");
     assert.equal("spokenTo" in world.db.read(reportPath("fern", 3)), false, "a report written after the press carries no stamp");
     // Marked again, then undone: only the later press's stamp goes.
-    const later = new Date("2027-02-25T09:00:00Z");
+    const later = new Date("2027-04-20T09:00:00Z");
     at(later);
     assert.equal((await spoken("zach", "mo")).status, 200);
     assert.deepEqual(world.db.read(reportPath("fern", 3)).spokenTo.mo.byUid, "zach");
@@ -387,19 +387,19 @@ describe("4. the card on the person's panel and page", () => {
   });
 
   test("after the press: who spoke to them and when, Undo with that press's time, and that another note asks again", async () => {
-    at(new Date("2027-02-25T10:00:00Z"));
+    at(new Date("2027-04-19T10:00:00Z"));
     assert.equal((await spoken("tess", "mo")).status, 200);
     const card = await cardFor("zach", "mo");
     assert.equal(card.prompt, null);
     assert.deepEqual(card.spoken, {
-      line: "Tess spoke to them on Thu 25 Feb.",
-      at: "2027-02-25T10:00:00.000Z",
+      line: "Tess spoke to them on Mon 19 Apr.",
+      at: "2027-04-19T10:00:00.000Z",
       again: "If Mo is noted again after this, Home asks again.",
     });
     // Who pressed has since gone: the day alone.
-    world.db.poke(reportPath("fern", 1), { spokenTo: { mo: { byUid: null, at: new Date("2027-02-25T10:00:00Z") } } });
-    world.db.poke(reportPath("sana", 2), { spokenTo: { mo: { byUid: null, at: new Date("2027-02-25T10:00:00Z") } } });
-    assert.equal((await cardFor("zach", "mo")).spoken.line, "Spoken to on Thu 25 Feb.");
+    world.db.poke(reportPath("fern", 1), { spokenTo: { mo: { byUid: null, at: new Date("2027-04-19T10:00:00Z") } } });
+    world.db.poke(reportPath("sana", 2), { spokenTo: { mo: { byUid: null, at: new Date("2027-04-19T10:00:00Z") } } });
+    assert.equal((await cardFor("zach", "mo")).spoken.line, "Spoken to on Mon 19 Apr.");
   });
 
   test("nobody else is given the card: not another course's lead, the reviewer, a facilitator, the person or anybody on nothing", async () => {

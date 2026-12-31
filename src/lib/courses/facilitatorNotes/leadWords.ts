@@ -73,7 +73,7 @@ export function notedByWords(writerNames: readonly string[], writerGone: boolean
   return who.length > 0 ? `By ${andList(who)}, in ${when}.` : `In ${when}.`;
 }
 
-/** "2 notes", "1 note". */
+/** "{n} notes", or "1 note". */
 export function notesCountWords(count: number): string {
   return count === 1 ? "1 note" : `${count} notes`;
 }
@@ -95,7 +95,7 @@ export function notedAgainWords(firstName: string): string {
   return `If ${firstName} is noted again after this, Home asks again.`;
 }
 
-/** A note's head: "Week 3 · Tue 23 Feb", or "Week 3" when the session's day cannot be read. */
+/** A note's head: "Week {n} · {day}", or "Week {n}" when the session's day cannot be read. */
 export function noteWhenWords(weekNumber: number, startsAt: Date | null): string {
   return startsAt ? `Week ${weekNumber} · ${londonDayLabel(startsAt)}` : `Week ${weekNumber}`;
 }
