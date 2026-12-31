@@ -6015,9 +6015,10 @@ a per-course term is drawn the grid instead**, described next.
 
 ### The Coursework tab of an intake: the grid
 
-The page asks the tab's one gate once (`openCoursework`, so the same people
-reach it and everybody else is answered as before), then chooses by the
-term's kind: a combined form's programme keeps the table above, its flags,
+The page reads the term's kind (one read of the term, which says nothing to
+anybody), then asks the tab's one gate in either branch (`openCoursework`, so
+the same people reach it and everybody else is answered as before): a
+combined form's programme keeps the table above, its flags,
 its filters and "Waiting for feedback" exactly; an intake is drawn the grid
 (`loadCourseworkGrid` in `src/lib/courses/coursework/gridLoad.ts`, its rules
 pure in `grid.ts`, its words in `gridWords.ts`, the components in

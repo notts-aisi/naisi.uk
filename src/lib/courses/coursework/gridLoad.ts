@@ -85,8 +85,8 @@ import { ALL_GROUPS, EVERYBODY, FACILITATING, NOBODY_HERE, cellLabelWords, NOT_I
  * page asks): never the reader's own row. Such a row is drawn with what its
  * owner handed in and never with a mark, its cells open nothing, and the
  * counts at the top leave it out. The page is handed names, words and
- * addresses, never anything a person wrote (`tests/course-coursework-grid.test.mjs`
- * holds the fields).
+ * addresses, never anything a person wrote (`tests/course-hub-coursework-intake.test.mjs`,
+ * section 10, holds the fields).
  *
  * THE READING LIST'S WEEK is the newest week that asks for something to be
  * handed in and whose last session, across every live group's own calendar,
