@@ -544,6 +544,10 @@ const ASKS_LESS = new Map([
     "src/app/(app)/learn/[runId]/survey/[surveyId]/page.tsx",
     { below: [APPROVED, RUN_LAYOUT], kind: "own", why: "Reads the survey the address names and the caller's own row on it, by their uid, and shows the survey only to somebody that row names; anybody else is told it is not theirs." },
   ],
+  [
+    "src/app/(app)/learn/facilitate/invited/[inviteId]/page.tsx",
+    { below: [APPROVED], kind: "door", why: "Asks the session, then loadInvitationPage reads the invitation and answers not-yours to anybody it was not sent to." },
+  ],
 ]);
 
 /**

@@ -102,6 +102,10 @@ const CREST_READERS = new Map([
     "src/lib/applications/intakes/home/courses.ts",
     "hands the Courses page's card the intake view's crest, which the resolver chose (`crestForProgramme` in the intake view), never a stored one",
   ],
+  [
+    "src/lib/courses/facilitating/invitationPage.ts",
+    "hands the person's own page for an invitation to facilitate the intake view's crest, which the resolver chose (`crestForProgramme` in the intake view), never a stored one",
+  ],
 ]);
 
 /**

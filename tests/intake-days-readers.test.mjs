@@ -567,6 +567,31 @@ const READERS = {
     why: "the AI at Nottingham survey's definition",
     byString: "a key of the survey's own, never read off an intake",
   },
+  // ---- Inviting somebody to facilitate ----
+  "src/lib/courses/facilitating/invite.ts": {
+    days: ["week1"],
+    audience: "both",
+    says: "no invitation goes while week 1 is not set, refused in the by-hand add's sentence that says where to set it; the email names week 1's day only once it is set",
+    why: "an invitation to facilitate on an intake's Facilitators view: its refusals to staff, and the day its email says",
+  },
+  "src/lib/courses/facilitating/invitationPage.ts": {
+    days: ["week1"],
+    audience: "outside",
+    says: "with no week 1 the line under the page's heading leaves out the weeks and the day and says its last sentence alone",
+    why: "the person's own page for an invitation to facilitate",
+  },
+  "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/invite/test/route.ts": {
+    days: ["week1"],
+    audience: "staff",
+    says: "with no week 1 the test to its sender is drawn with the sample's day",
+    why: "the test of the invitation to facilitate, to the person who presses it",
+  },
+  "src/lib/applications/intakes/byHand/invitationTest.ts": {
+    days: ["week1"],
+    audience: "staff",
+    says: "hands the test route week 1 as stored, a day or null; the route draws the sample's day for null",
+    why: "who may send the test of the invitation to facilitate, and the course it is drawn for",
+  },
 };
 
 /** Every file whose code names a day, with the days it names, and every one that names a day only in a string. */

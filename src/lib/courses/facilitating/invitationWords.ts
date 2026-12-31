@@ -16,6 +16,8 @@ import { addedGreeting } from "./words";
 export { CANT_THIS_TERM_BUTTON, OPEN_THE_GUIDE, SAID_NO_HEADING, WRONG_COUNT, saidNoText };
 
 const weeksWord = (n: number) => `${n} ${n === 1 ? "week" : "weeks"}`;
+/** A whole number with its thousands marked, as the site writes a limit ("1,000"). */
+const thousands = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
 // ---------------------------------------------------------------------------
 // The email: "Would you facilitate {course} this term?"
@@ -143,7 +145,7 @@ export const remindAfter = (name: string, sent: string, next: string) => `Sent $
 export const NOT_WAITING = "That invitation has been answered, so there is nobody to remind.";
 export const NO_INVITATION_TO_REMIND = "There is no invitation here to remind anybody of.";
 export const CHOOSE_REPLY_BY = "Choose a day to answer by, tomorrow or later.";
-export const LINE_TOO_LONG = `Keep the line to ${INVITATION_LIMITS.line.toLocaleString("en-GB")} characters.`;
+export const LINE_TOO_LONG = `Keep the line to ${thousands(INVITATION_LIMITS.line)} characters.`;
 export const NO_SESSION_WEEKS = "The course’s weeks aren’t set up yet, so the email can’t say how many there are.";
 export const TOO_MANY_INVITATIONS = "This course has as many invitations as it can keep.";
 
@@ -180,6 +182,6 @@ export const SAY_YES_OR_NO = "Say yes or no.";
 export const ANSWERED_ALREADY = "You’ve answered this already.";
 export const CONFIRM_WEEK_FIRST = "Press “Yes, this is right” under your week first.";
 export const SAY_WHY = "Say why you want to facilitate this term, then send.";
-export const WHY_TOO_LONG = `Keep it to ${INVITATION_LIMITS.why.toLocaleString("en-GB")} characters.`;
+export const WHY_TOO_LONG = `Keep it to ${thousands(INVITATION_LIMITS.why)} characters.`;
 export const CLOSED = "This course isn’t running on the site any more, so this has closed.";
 export const COULD_NOT_ANSWER = "We couldn’t record that. Try again in a moment.";
