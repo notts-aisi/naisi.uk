@@ -1127,6 +1127,25 @@ by whoever sent it, the test
 logged as `application-test`). Its `referenceId` is the run's id. It consults
 no preference: it is about the person's own standing.
 
+## The invitation to facilitate, and its reminder
+
+**Transactional.** `course-facilitator-invitation` ("Would you facilitate
+{course} this term?"), sent by `sendInvitationEmail` in
+`src/lib/courses/facilitating/invitationEmail.ts`, to the one person an admin
+or an intake's lead invites to facilitate the course, with one button,
+"Answer", to their own page for the invitation. It goes from "Invite and email
+{Name}", once, after the invitation is created (so two presses send one). Its
+reminder is the same email as it went with one line above it ("A reminder:
+we'd still love an answer by {day}."), the same kind, from "Remind {Name}" and
+then "Email {Name}": only while the invitation waits for an answer, at most
+three, at least twelve hours after the last email about it, counted on the
+invitation before it goes and taken back when it did not. Neither goes until a
+test of the words for that course is on record
+(`intakeSettings.emailTests["facilitator-invitation"]`, whose fingerprint
+takes the reminder's line too; the test logged as `application-test`). Its
+`referenceId` is the run's id. Nothing is emailed when the person answers. It
+consults no preference: it is about the person's own invitation.
+
 ## Which address mail comes from
 
 There are two, so somebody reading their inbox can tell the newsletter from

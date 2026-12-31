@@ -4337,6 +4337,51 @@ today (`tests/facilitator-standing.test.mjs` holds both).
   collection; deleting the account deletes a standing about it and clears
   `byUid` where it added somebody. Nothing ends a standing by the clock.
 
+### Inviting somebody to facilitate
+
+The second way in, on the same Facilitators view: **Invite to facilitate**,
+for an admin or the intake's lead. The invitation is another kind of document
+in `courseFacilitating` (`kind: "invitation"`, at an id the database makes,
+which is the address in its email: `src/lib/courses/facilitating/invitation.ts`,
+one store, `invitationStore.ts`).
+
+- **Who may be invited**: the people Add a facilitator takes (an approved
+  account, not named on one of the run's groups, no standing that holds), and
+  nobody with an invitation on the run still waiting for an answer ("{Name}
+  already has an invitation. Remind them instead."). Refused until the
+  intake's week 1 is set and its weeks have a session: the email says both.
+- **The dialog** names the person, the course, an optional line of the
+  sender's own (at most 600 characters), the day to answer by (tomorrow at the
+  earliest, a day with no time, read as the end of that London day) and the
+  three things they will be asked, which are fixed: when they are free, which
+  campuses they can get to, and why they would like to facilitate. "Invite and
+  email {Name}" creates the invitation and sends one email to that one person
+  (docs/notifications.md), after a test of it to yourself for the intake. An
+  email that did not go leaves nobody invited; they may be invited again at
+  once.
+- **Nothing lapses.** Past the day to answer by the row reads "Was due
+  {day}", and the person can still answer and still be reminded.
+- **Remind {Name}** opens the email first: the same email as it went, with
+  one line above it. At most three, at least twelve hours after the last
+  email about it, only while it waits for an answer.
+- **The person's page**, `/learn/facilitate/invited/<id>`, is theirs alone
+  (anybody else is told it is somebody else's and shown nothing). It shows the
+  course's weeks, the sender's line, their own campuses and week (the free
+  page's own parts, saved through their own route), and asks why. **Send**
+  (their yes) is refused until their main campus is said and their usual week
+  has been confirmed since the invitation was sent; then one transaction
+  records the answer and their why, and writes their standing (`how:
+  "invitation"`, by whoever invited them). Their yes settles it: nobody
+  decides afterwards, and nobody is emailed. **I can’t this term** records the
+  answer alone; nothing of why is kept with it.
+- **Who reads the answers**: admins and the intake's lead, through the one
+  staff reader (`readInvitationsOfRun`); `tests/facilitator-invitation.test.mjs`
+  lists every file that reads them. The Facilitators view lists who is waiting
+  and who said no, never their answers.
+- **Kept and gone.** It goes with the run, and with the person's account
+  (the step that clears the asks finds it by `uid`); who sent it is cleared
+  when their account goes.
+
 ## Updates on a run
 
 An update is a short post to the people on a run: everyone, one group, or
