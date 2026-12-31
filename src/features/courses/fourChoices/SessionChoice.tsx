@@ -35,7 +35,7 @@ import styles from "./fourChoices.module.css";
  * the route's own sentence.
  *
  * `compact`: the shorter shape the miss page and the card after an absence
- * draw ("Wed 24 Feb, 2pm to 4pm", then the group and the room under it).
+ * draw ("Fri 5 Mar, 1pm to 3pm", then the group and the room under it).
  */
 export default function SessionChoice({
   runId,
@@ -49,7 +49,7 @@ export default function SessionChoice({
   runId: string;
   weekNumber: number;
   session: SwapSessionView;
-  /** London's day now, "2027-02-23": "Tomorrow" beside tomorrow's session. */
+  /** London's day now, "2027-03-04": "Tomorrow" beside tomorrow's session. */
   todayKey: string;
   compact?: boolean;
   locked?: boolean;

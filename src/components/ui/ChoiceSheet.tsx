@@ -74,7 +74,7 @@ type Props<T extends string> = {
   foot?: string;
   /** A quiet press under the answers, or none. */
   action?: ChoiceAction;
-  /** A line under the title, in the sheet and at the top of the laptop menu ("Group C, 6pm to 8pm. Pick what suits you."). */
+  /** A line under the title, in the sheet and at the top of the laptop menu ("Group K, 5pm to 7pm. Pick what suits you."). */
   lead?: string;
   /**
    * At or below this width it is a sheet from the bottom; wider, a menu under

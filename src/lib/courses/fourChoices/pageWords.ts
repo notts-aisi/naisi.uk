@@ -10,8 +10,8 @@ import { namesWords } from "./words";
  * Every slot is filled from what the server answered (`FourChoicesView`):
  * names, days, times, places and who is told are never worked out here. The
  * only thing done to an answer is to SAY it: an instant the card was handed
- * ("6pm", "Tue 23 Feb", read in London) and a list of names ("Ines and
- * Bram"). No count against what a certificate needs is said anywhere here.
+ * ("5pm", "Thu 4 Mar", read in London) and a list of names ("Juno and
+ * Tove"). No count against what a certificate needs is said anywhere here.
  *
  * Pure, with no server import, so the pages, the cards in the browser and
  * the tests read the same sentences. No dash of either kind.
@@ -23,13 +23,13 @@ const at = (iso: string | null): Date | null => {
   return Number.isNaN(when.getTime()) ? null : when;
 };
 
-/** "6pm", from an instant the card was handed; "" with none. */
+/** "5pm", from an instant the card was handed; "" with none. */
 export function clockOf(iso: string | null): string {
   const when = at(iso);
   return when ? londonClockLabel(when) : "";
 }
 
-/** "6pm to 8pm", from a session's two instants; the start alone with no end; "" with no start. */
+/** "5pm to 7pm", from a session's two instants; the start alone with no end; "" with no start. */
 export function hoursOf(startsAt: string | null, endsAt: string | null): string {
   const start = clockOf(startsAt);
   const end = clockOf(endsAt);
@@ -37,13 +37,13 @@ export function hoursOf(startsAt: string | null, endsAt: string | null): string 
   return end ? `${start} to ${end}` : start;
 }
 
-/** "Tue 23 Feb", London, of an instant; "" with none. */
+/** "Thu 4 Mar", London, of an instant; "" with none. */
 export function dayOf(iso: string | null): string {
   const when = at(iso);
   return when ? londonDayLabel(when) : "";
 }
 
-/** "2027-02-23", London, of a moment: the day a page is drawn on, beside a session's own `dateKey`. */
+/** "2027-03-04", London, of a moment: the day a page is drawn on, beside a session's own `dateKey`. */
 export function londonKeyOf(now: Date): string {
   const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);
   const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
@@ -52,14 +52,14 @@ export function londonKeyOf(now: Date): string {
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
-/** "Tuesday", from a London civil date ("2027-02-23"); "" for none. The server's own reading (`weekdayOf`), for the browser. */
+/** "Thursday", from a London civil date ("2027-03-04"); "" for none. The server's own reading (`weekdayOf`), for the browser. */
 export function weekdayOfKey(dateKey: string): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return "";
   const day = new Date(`${dateKey}T12:00:00Z`);
   return Number.isNaN(day.getTime()) ? "" : WEEKDAYS[day.getUTCDay()];
 }
 
-/** The day after a London civil date ("2027-02-23" to "2027-02-24"). */
+/** The day after a London civil date ("2027-03-04" to "2027-03-05"). */
 export function nextDayKey(dateKey: string): string {
   const day = new Date(`${dateKey}T12:00:00Z`);
   if (Number.isNaN(day.getTime())) return "";
@@ -71,13 +71,13 @@ export function nextDayKey(dateKey: string): string {
 // The card's button, and the sheet it opens
 // ---------------------------------------------------------------------------
 
-/** The sheet's title: "Can’t make tonight?" for a session this evening, else "Can’t make Tue 23 Feb?". */
+/** The sheet's title: "Can’t make tonight?" for a session this evening, else "Can’t make Thu 4 Mar?". */
 export function cantMakeTitleWords(input: { tonight: boolean; day: string }): string {
   if (input.tonight) return "Can’t make tonight?";
   return input.day.trim() ? `Can’t make ${input.day.trim()}?` : "Can’t make it?";
 }
 
-/** Under the title: "Group C, 6pm to 8pm. Pick what suits you." */
+/** Under the title: "Group K, 5pm to 7pm. Pick what suits you." */
 export function sheetLeadWords(groupName: string, hours: string): string {
   const where = [groupName.trim(), hours.trim()].filter(Boolean).join(", ");
   return where ? `${where}. Pick what suits you.` : "Pick what suits you.";
@@ -99,12 +99,12 @@ export const MOVE_FOR_GOOD = "Move to another group for good";
 // Another session this week
 // ---------------------------------------------------------------------------
 
-/** Under the page's title: "Every group is on week 3. It happens at once, both facilitators are told, and you’re back in Group C next week." */
+/** Under the page's title: "Every group is on week 4. It happens at once, both facilitators are told, and you’re back in Group K next week." */
 export function swapIntroWords(weekNumber: number, groupName: string): string {
   return `Every group is on week ${weekNumber}. It happens at once, both facilitators are told, and you’re back in ${groupName.trim() || "your group"} next week.`;
 }
 
-/** A session's day over it: "Tomorrow · Wed 24 Feb" for tomorrow's, else its day. */
+/** A session's day over it: "Tomorrow · Fri 5 Mar" for tomorrow's, else its day. */
 export function sessionDayWords(input: { dateKey: string; day: string }, todayKey: string): string {
   return input.dateKey && input.dateKey === nextDayKey(todayKey) ? `Tomorrow · ${input.day}` : input.day;
 }
@@ -112,13 +112,13 @@ export function sessionDayWords(input: { dateKey: string; day: string }, todayKe
 export const ROOM_LABEL = "Room";
 export const GROUP_LABEL = "Group";
 
-/** "Group D with Sam", or the group's name alone when it has no facilitator (then "Facilitator to be confirmed" under it). */
+/** "Group L with Odo", or the group's name alone when it has no facilitator (then "Facilitator to be confirmed" under it). */
 export function groupWithWords(groupName: string, facilitators: readonly string[]): string {
   const names = namesWords(facilitators);
   return names ? `${groupName} with ${names}` : groupName;
 }
 
-/** "Sam is covering". */
+/** "Odo is covering". */
 export function coveringWords(name: string): string {
   return `${name.trim()} is covering`;
 }
@@ -127,7 +127,7 @@ export const GO_TO_THIS_ONE = "Go to this one";
 export const GOING = "Going…";
 export const ALREADY_OVER_HEADING = "Already over";
 
-/** One session already over: "Mon 22 Feb, 5pm to 7pm · Group A". */
+/** One session already over: "Wed 3 Mar, 4pm to 5pm · Group M". */
 export function overLineWords(input: { day: string; hours: string; groupName: string }): string {
   const when = [input.day, input.hours].filter(Boolean).join(", ");
   return [when, input.groupName].filter(Boolean).join(" · ");
@@ -142,19 +142,19 @@ export const NOTHING_TO_SWAP = "Nothing to swap to this week: every other sessio
 
 export const SWAPPED_THIS_WEEK = "You’ve swapped for this week";
 
-/** "Ines and Sam have been told.", "Sam has been told."; "" with nobody. */
+/** "Juno and Odo have been told.", "Odo has been told."; "" with nobody. */
 export function haveBeenToldWords(names: readonly string[]): string {
   const said = names.map((name) => name.trim()).filter(Boolean);
   if (said.length === 0) return "";
   return `${namesWords(said)} ${said.length === 1 ? "has" : "have"} been told.`;
 }
 
-/** "This week you’re with Group D". */
+/** "This week you’re with Group L". */
 export function withGroupThisWeekWords(groupName: string): string {
   return `This week you’re with ${groupName}`;
 }
 
-/** "With Sam", or "" with nobody. */
+/** "With Odo", or "" with nobody. */
 export function withNamesWords(names: readonly string[]): string {
   const said = namesWords(names);
   return said ? `With ${said}` : "";
@@ -163,7 +163,7 @@ export function withNamesWords(names: readonly string[]): string {
 export const CHANGED_YOUR_MIND = "Changed your mind?";
 
 /**
- * "You can go back until 6pm today. Otherwise you’re back in Group C on Tue 2
+ * "You can go back until 5pm today. Otherwise you’re back in Group K on Tue 2
  * Mar." The second sentence only when their own group's next session after
  * the week is known.
  */
@@ -176,7 +176,7 @@ export function goBackUntilWords(input: { until: string | null; now: Date; group
   return [first, second].filter(Boolean).join(" ");
 }
 
-/** "Go back to tonight’s session", or "Go back to Tuesday’s session". */
+/** "Go back to tonight’s session", or "Go back to Thursday’s session". */
 export function goBackWords(input: { tonight: boolean; weekday: string }): string {
   if (input.tonight) return "Go back to tonight’s session";
   return input.weekday ? `Go back to ${input.weekday}’s session` : "Go back to your session";
@@ -186,7 +186,7 @@ export function goBackWords(input: { tonight: boolean; weekday: string }): strin
 // Missing a week
 // ---------------------------------------------------------------------------
 
-/** "Week 3 · Group C, Tue 23 Feb, 6pm to 8pm". */
+/** "Week 4 · Group K, Thu 4 Mar, 5pm to 7pm". */
 export function missSessionWords(input: { weekNumber: number; groupName: string; day: string; hours: string }): string {
   return `Week ${input.weekNumber} · ${[input.groupName, input.day, input.hours].filter(Boolean).join(", ")}`;
 }
@@ -201,14 +201,14 @@ export function insteadWords(hasRule: boolean): string {
     : "It’s done at once, and both facilitators are told.";
 }
 
-/** "Or join Group C online". */
+/** "Or join Group K online". */
 export function orJoinOnlineWords(groupName: string): string {
   return `Or join ${groupName.trim() || "your group"} online`;
 }
 
 export const IF_YOU_CANT_MAKE_ANY = "If you can’t make any of them";
 
-/** The outlined button: "Tell Rahul I’ll miss week 3"; with nobody to name, "I’ll miss week 3". */
+/** The outlined button: "Tell Wren I’ll miss week 4"; with nobody to name, "I’ll miss week 4". */
 export function tellMissWords(names: readonly string[], weekNumber: number): string {
   const said = namesWords(names);
   return said ? `Tell ${said} I’ll miss week ${weekNumber}` : `I’ll miss week ${weekNumber}`;
@@ -225,12 +225,12 @@ export function nobodyApprovesMissWords(lastWeekday: string): string {
 // After an absence
 // ---------------------------------------------------------------------------
 
-/** The card's heading, the server's sentence with its full stop taken off: "You missed Tuesday’s session". */
+/** The card's heading, the server's sentence with its full stop taken off: "You missed Thursday’s session". */
 export function missedHeadingWords(words: string): string {
   return words.trim().replace(/\.$/, "");
 }
 
-/** "You can still come this week. Go to one of these and week 3 counts just the same." */
+/** "You can still come this week. Go to one of these and week 4 counts just the same." */
 export function stillComeWords(weekNumber: number): string {
   return `You can still come this week. Go to one of these and week ${weekNumber} counts just the same.`;
 }
@@ -269,7 +269,7 @@ export const WEEK_STATE_WORDS: Record<WeekState, string> = {
 export type YourWeek = {
   weekNumber: number;
   dateKey: string;
-  /** "Tue 23 Feb". */
+  /** "Thu 4 Mar". */
   day: string;
   groupName: string;
   room: string;
@@ -280,12 +280,12 @@ export type YourWeek = {
   ahead: boolean;
 };
 
-/** A week's line under its date: "Group C, Portland A21" for a week that has been, "Group C, 6pm to 8pm" for one to come. */
+/** A week's line under its date: "Group K, Room B4" for a week that has been, "Group K, 5pm to 7pm" for one to come. */
 export function weekLineWords(input: { groupName: string; room: string; hours: string; past: boolean }): string {
   return [input.groupName, input.past ? input.room : input.hours].filter(Boolean).join(", ");
 }
 
-/** Choosing a later week: "Week 4, Tue 2 Mar". */
+/** Choosing a later week: "Week 4, Thu 11 Mar". */
 export function weekChoiceWords(weekNumber: number, day: string): string {
   return day ? `Week ${weekNumber}, ${day}` : `Week ${weekNumber}`;
 }

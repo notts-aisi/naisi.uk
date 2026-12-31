@@ -43,7 +43,7 @@ import styles from "./fourChoices.module.css";
  *    with who was told, and under the card "Changed your mind?" with "Go back
  *    to tonight’s session": today's cancel, pressed at once. After that, the
  *    card for the host's session alone.
- *  - `AbsenceCard`: "You missed Tuesday’s session", said only when the answer
+ *  - `AbsenceCard`: "You missed Thursday’s session", said only when the answer
  *    says so (the register is finished and does not say they came), with the
  *    week's sessions still to come to go to instead, what a certificate needs
  *    where the course has a rule, and "See your sessions". Where they stand
@@ -66,10 +66,10 @@ export function SwapDoneCard({
   runId: string;
   view: FourChoicesView;
   visit: OverviewVisit;
-  /** "Your next session · week 3", or "". */
+  /** "Your next session · week 4", or "". */
   label: string;
   ownGroupName: string;
-  /** Their own group's next session after the week, "Tue 2 Mar", or "" when not known. */
+  /** Their own group's next session after the week, "Thu 11 Mar", or "" when not known. */
   backOn: string;
   /** The card's buttons ("Can’t make it", "I’m joining online"), or nothing. */
   answers: ReactNode;
