@@ -53,7 +53,8 @@ export async function yourSessionsFor(
       const data = registers.get(id);
       if (!data) return null;
       const register = normalizeCourseAttendance(id, data);
-      return { held: register.held, pushedAt: register.pushedAt, status: register.records[place.uid] ?? null, online: register.online[place.uid] === true };
+      // A session called off through Change a session did not happen, whatever its register says (the line asks it too).
+      return { held: !session.cancelled && register.held, pushedAt: register.pushedAt, status: register.records[place.uid] ?? null, online: register.online[place.uid] === true };
     },
   };
   const todayKey = londonKeyOf(now);

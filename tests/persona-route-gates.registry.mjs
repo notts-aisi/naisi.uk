@@ -7597,6 +7597,18 @@ export const PAGES = {
       "programme here', and an application not there, not sent or the caller's own 'not here', each with a 200. Nothing " +
       "here writes. The lead persona is admitted as an approveCourse holder is (appointing a lead sets the flag the tree reads).",
   },
+  "/(app)/learn/[runId]/miss": {
+    expect: everyone("learn", { anonymous: "login", pending: "pendingApproval", rejected: "home" }),
+    why:
+      "A run under /learn: the run layout sends every approved account back to /learn when the run is " +
+      "missing, and the page sends anybody not taking part in it, and every course an intake does not name, to the run's home.",
+  },
+  "/(app)/learn/[runId]/sessions": {
+    expect: everyone("learn", { anonymous: "login", pending: "pendingApproval", rejected: "home" }),
+    why:
+      "A run under /learn: the run layout sends every approved account back to /learn when the run is " +
+      "missing, and the page sends anybody not taking part in it, and every course an intake does not name, to the run's home.",
+  },
 };
 
 // ===========================================================================
@@ -11154,6 +11166,16 @@ export const REAL_PAGES = {
       participant: c("dashboard", "Holding a place is not a role on the form: the admissions tree sends a plain member to the dashboard."),
     },
   },
+  "/(app)/learn/[runId]/miss": learnPage({
+    admin: c("run", "An admin holds no place on the run: sent to the run's home."),
+    facilitator: c("run", "Holds a told place, on a course a combined form names: there is no Miss this week page there, so the run's home."),
+    participant: c("run", "Holds a told place, on a course a combined form names: there is no Miss this week page there, so the run's home."),
+  }),
+  "/(app)/learn/[runId]/sessions": learnPage({
+    admin: c("run", "An admin holds no place on the run: sent to the run's home."),
+    facilitator: c("run", "Holds a told place, on a course a combined form names: there is no Your sessions page there, so the run's home."),
+    participant: c("run", "Holds a told place, on a course a combined form names: there is no Your sessions page there, so the run's home."),
+  }),
 };
 
 /** A tab of an event's own page that the whole events area opens: what each draws differs, never whether it opens. */

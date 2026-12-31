@@ -294,8 +294,8 @@ export default async function RunHomePage({
       excused={excused}
       anotherSession={anotherSession}
       changeGroup={changeGroup}
-      fourChoices={fourChoices}
-      acceptGroupFirst={acceptGroupFirst}
+      {...(fourChoices ? { fourChoices } : {})}
+      {...(acceptGroupFirst ? { acceptGroupFirst } : {})}
       viewAs={viewAs}
       uid={access.user.uid}
       {...(guide ? { guide } : {})}

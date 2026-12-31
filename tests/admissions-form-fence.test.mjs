@@ -8275,6 +8275,14 @@ const PER_COURSE_READERS = new Map([
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/people/facilitate/[uid]/page.tsx",
     { doors: [], why: "one application to facilitate under an intake's tabs, through readFacilitatorGate and readFacilitatorApplicationForStaff; hands its client part fields" },
   ],
+  [
+    "src/lib/courses/nextSession/answers.ts",
+    { doors: [], why: "the session card's answers: whether a place asked to accept its group is on an intake's course, which says to accept it first; hands nothing of the term on" },
+  ],
+  [
+    "src/features/courses/fourChoices/pageData.ts",
+    { doors: [], why: "a participant's pages for the four choices: whether the run is an intake's course, else the page is today's or sends them home; hands nothing of the term on" },
+  ],
 ]);
 
 /**

@@ -265,6 +265,10 @@ const STYLESHEETS = [
   // The card's parts for changing group for good draw with the same stylesheet.
   "../visitRequest/VisitRequest.module.css",
   "./AskedAgainCard.module.css",
+  // ADDED: on an intake's course the card's "Can't make it" opens the kit's choice sheet (its box among it), and its parts draw with their own stylesheet.
+  "./ChoiceSheet.module.css",
+  "./Input.module.css",
+  "./fourChoices.module.css",
 ];
 
 /** A component stood in by its name and nothing else: the words around it are what a suite reads. */

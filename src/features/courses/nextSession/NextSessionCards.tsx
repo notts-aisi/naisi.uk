@@ -144,6 +144,8 @@ export default function NextSessionCards({
   const choices = answers?.fourChoices ?? null;
   const acceptFirst = choices ? null : (answers?.acceptGroupFirst ?? null);
   const intake = choices !== null || acceptFirst !== null;
+  // What a certificate needs, as the run home says it, for the four choices' sheet and cards.
+  const ruleSentence = data.certificateNeeds ?? null;
   // What they said about joining a session online, as each press saved it.
   const [saidBySession, setSaidBySession] = useState<Record<string, boolean>>({});
   const saidOf = (view: JoiningOnlineView | null) => (view ? (saidBySession[view.sessionKey] ?? view.said) : false);
@@ -204,7 +206,7 @@ export default function NextSessionCards({
         runId={runId}
         weekNumber={facts.weekNumber}
         view={choices}
-        certificateNeeds={data.certificateNeeds ?? null}
+        certificateNeeds={ruleSentence}
         locked={locked}
         onSaidOnline={hearSaid(ownJoiningOnline)}
       />
@@ -263,7 +265,7 @@ export default function NextSessionCards({
             answers={
               onThis || more ? (
                 <>
-                  {more && <CantMakeItChoices runId={runId} weekNumber={visit.weekNumber} view={choices} certificateNeeds={data.certificateNeeds ?? null} locked={locked} />}
+                  {more && <CantMakeItChoices runId={runId} weekNumber={visit.weekNumber} view={choices} certificateNeeds={ruleSentence} locked={locked} />}
                   {onThis && (
                     <TicketAnswers key={onThis.sessionKey} cantMakeIt={null} joiningOnline={onThis} hasLink={visit.meetingUrl !== null} locked={locked} facilitatorFirstNames={visit.hostFacilitatorFirstNames} />
                   )}
@@ -367,7 +369,7 @@ export default function NextSessionCards({
   // After an absence the server's card for it comes first, with the week's sessions left; next week's card under it.
   const absence =
     choices?.afterAbsence && facts && facts.weekNumber > choices.weekNumber ? (
-      <AbsenceCard runId={runId} view={choices} certificateNeeds={data.certificateNeeds ?? null} locked={locked} />
+      <AbsenceCard runId={runId} view={choices} certificateNeeds={ruleSentence} locked={locked} />
     ) : null;
   const ownCard =
     group && facts && eyebrowInput ? (
