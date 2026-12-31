@@ -42,7 +42,8 @@ import styles from "./fourChoices.module.css";
  * any other week (Your sessions, and next week's card after an absence) it
  * reads that week's answer first through the page's writes
  * (`weekChoices`), so "See it as" reads nothing. `locked`, a view-as
- * session: drawn, and nothing can be pressed (every route refuses it too).
+ * session: drawn, the button opens the four choices so they can be seen,
+ * and none of them can be pressed (every route refuses it too).
  */
 
 /** Where the four choices' pages are, for one week. Built from the run's id alone. */
@@ -209,7 +210,7 @@ export default function CantMakeItChoices({
         aria-expanded={open}
         aria-label={label === CANT_MAKE_IT && shown ? cantMakeItLabel(shown.own.day) : undefined}
         onClick={() => void press()}
-        disabled={!hydrated || locked || busy}
+        disabled={!hydrated || busy}
       >
         {label}
       </button>

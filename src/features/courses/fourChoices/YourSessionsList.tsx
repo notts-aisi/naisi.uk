@@ -102,7 +102,8 @@ export default function YourSessionsList({
             aria-haspopup="dialog"
             aria-expanded={picking || picked !== null}
             onClick={() => setPicking(true)}
-            disabled={!hydrated || locked}
+            // Opened in a view-as session too, so its weeks and their four choices can be seen; none of them can be pressed.
+            disabled={!hydrated}
           >
             {CANT_MAKE_A_LATER_WEEK}
           </button>

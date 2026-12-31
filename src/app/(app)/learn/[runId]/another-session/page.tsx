@@ -46,9 +46,9 @@ import { getImpersonator, markerIsLive } from "@/lib/firebase/impersonation";
  * ON AN INTAKE'S COURSE nobody asks: the page is the week's other sessions
  * to go to at once (`SwapList`), for the card's week or the week asked with
  * `?week=N`, from the card's own answer; somebody asked to accept their group
- * who has not reads the one sentence the routes answer; anybody with nothing
- * to swap that week goes back to the course's home. A combined form's page
- * is everything above, unchanged.
+ * who has not reads the one sentence the routes answer; anybody the four
+ * choices say nothing to for that week goes back to the course's home. A
+ * combined form's page is everything above, unchanged.
  */
 
 export const dynamic = "force-dynamic";

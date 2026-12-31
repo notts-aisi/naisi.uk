@@ -135,6 +135,10 @@ export function overLineWords(input: { day: string; hours: string; groupName: st
 
 /** With no session to go to this week. */
 export const NOTHING_TO_SWAP = "Nothing to swap to this week: every other session is full or over.";
+/** Whether "Nothing to swap to this week: …" is why nothing is offered: there are other sessions, and every one is full or over. */
+export function everySessionFullOrOver(sessions: ReadonlyArray<{ full: boolean; over: boolean }>): boolean {
+  return sessions.length > 0 && sessions.every((each) => each.full || each.over);
+}
 
 // ---------------------------------------------------------------------------
 // After a swap

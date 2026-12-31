@@ -12,6 +12,7 @@ import {
   NOTHING_TO_SWAP,
   SEE_YOUR_SESSIONS,
   SWAPPED_THIS_WEEK,
+  everySessionFullOrOver,
   goBackUntilWords,
   weekdayOfKey,
   goBackWords,
@@ -188,9 +189,9 @@ export function AbsenceCard({
               ))}
             </div>
           </>
-        ) : (
+        ) : everySessionFullOrOver(view.swap.sessions) ? (
           <p className={styles.quiet}>{NOTHING_TO_SWAP}</p>
-        )}
+        ) : null}
         <div className={styles.part}>
           <p className={styles.noticeTitle}>{IF_YOU_CANT_MAKE_EITHER}</p>
           {STANDING}

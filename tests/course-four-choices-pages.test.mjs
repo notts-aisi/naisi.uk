@@ -49,7 +49,11 @@ const FIRESTORE =
     "export class Timestamp { static now() { return new Date(); } static fromDate(date) { return date; } static fromMillis(ms) { return new Date(ms); } }",
   ) + " export class FieldPath extends String { constructor(...segments) { super(segments.join('.')); } }";
 
-const w = await makeWeeksTabWorld("__fourChoicesPages", [["firebase-admin/firestore", FIRESTORE]]);
+// Drawn as the browser draws a page once it has hydrated, so a press is disabled only for what the page says.
+const w = await makeWeeksTabWorld("__fourChoicesPages", [
+  ["firebase-admin/firestore", FIRESTORE],
+  ["@/hooks/useHydrated", "export function useHydrated() { return true; }"],
+]);
 const { world, loadTs } = w;
 const LEARN = join("app", "(app)", "learn", "[runId]");
 const pages = {
@@ -162,13 +166,25 @@ describe("1. somebody with a place on an intake's course", () => {
     assert.doesNotMatch(page.text, /\b\d+ of \d+\b/, "no count against the rule");
   });
 
-  test("in a view-as session each page is drawn and nothing on it can be pressed", async () => {
-    world.viewAs = true;
-    for (const page of [pages.swap, pages.miss]) {
-      const drawn = await draw("mo", page);
-      assert.equal(drawn.to, null);
-      for (const button of drawn.html.match(/<button[^>]*>/g) ?? []) assert.match(button, /disabled/, button);
+  test("in a view-as session each page is drawn, the four choices can be opened to be seen, and nothing else can be pressed", async () => {
+    // CHANGED ON PURPOSE: drawn hydrated, so this fails when the view-as session is not what disables a press, and
+    // the sheet's openers stay open to be seen (the presses inside are disabled).
+    const buttons = (html) => [...html.matchAll(/<button([^>]*)>([\s\S]*?)<\/button>/g)].map(([, attrs, inner]) => ({ attrs, text: textOf(inner) }));
+    const opener = (button) => /data-four-choices/.test(button.attrs) || button.text === "Can’t make a later week?";
+    for (const viewAs of [false, true]) {
+      for (const page of [pages.swap, pages.miss, pages.sessions]) {
+        world.viewAs = viewAs;
+        const drawn = await draw("mo", page);
+        assert.equal(drawn.to, null);
+        const found = buttons(drawn.html);
+        assert.ok(found.length > 0, "nothing to press is drawn");
+        for (const button of found) {
+          const disabled = /\sdisabled=""/.test(button.attrs);
+          assert.equal(disabled, viewAs && !opener(button), `${viewAs ? "view-as" : "Mo"}: ${button.text}`);
+        }
+      }
     }
+    assert.ok(buttons((await draw("mo", pages.sessions)).html).some(opener), "Your sessions draws no opener to hold");
   });
 });
 
@@ -470,5 +486,36 @@ describe("9. Your sessions keeps the weeks spent in a group archived since", () 
     const page = await draw("mo", pages.sessions);
     assert.match(page.text, /1 Wed 10 Feb Spring Wednesdays, Room S1/);
     assert.doesNotMatch(page.text, /Spring Wednesdays, Room S1 In person/);
+  });
+});
+
+describe("10. what a page says is true of what happened", () => {
+  const NOTHING = "Nothing to swap to this week: every other session is full or over.";
+
+  test("Nothing to swap is said when every other session is full, and the full one is drawn with no button", async () => {
+    world.db.poke(`courseGroups/${THURSDAYS}`, { capacity: 1 });
+    const { fourChoices: view } = await answersFor("mo");
+    const thursdays = view.swap.sessions.find((each) => each.groupId === THURSDAYS);
+    assert.deepEqual([thursdays.full, thursdays.offered], [true, false], JSON.stringify(thursdays));
+    const page = await draw("mo", pages.swap);
+    assert.ok(page.text.includes(NOTHING), page.text);
+    assert.match(page.text, /Full this week/);
+    assert.doesNotMatch(page.text, /Go to this one/);
+  });
+
+  test("after a swap of their own, the week's page offers nothing and says nothing of why", async () => {
+    const swapped = await w.call("mo", routes.swap.POST, { runId: SPRING }, { body: { weekNumber: 1, groupId: THURSDAYS }, course: true });
+    assert.equal(swapped.status, 200, JSON.stringify(swapped.body));
+    const { fourChoices: view } = await answersFor("mo");
+    assert.equal(view.swap.offered, false);
+    const page = await draw("mo", pages.swap, { searchParams: { week: "1" } });
+    assert.equal(page.to, null, page.to);
+    assert.ok(!page.text.includes(NOTHING), page.text);
+  });
+
+  test("the rule the two pages ask: other sessions, and every one full or over", () => {
+    assert.equal(words.everySessionFullOrOver([]), false, "no other session is not why");
+    assert.equal(words.everySessionFullOrOver([{ full: true, over: false }, { full: false, over: true }]), true);
+    assert.equal(words.everySessionFullOrOver([{ full: false, over: false }]), false);
   });
 });
