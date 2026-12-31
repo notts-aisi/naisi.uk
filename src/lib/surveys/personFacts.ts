@@ -107,7 +107,7 @@ export async function confidentialFactsFor(
     facilitatorNames,
     namesOffOn: survey.namesOffOn ?? "",
     programmeKind: survey.programmeKind,
-    ...(course ? { courseLeaving: { course: survey.programmeName ?? "" } } : {}),
+    ...(course ? { courseLeaving: { name: survey.programmeName ?? "" } } : {}),
   };
 }
 

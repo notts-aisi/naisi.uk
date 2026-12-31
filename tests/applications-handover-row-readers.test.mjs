@@ -163,6 +163,14 @@ const READERS = {
       "and the two pages that offer the way out, and for the person whose seat Remove takes off, behind Remove's own " +
       "gate, so their place on the form goes back as leaving gives it",
   },
+  "lib/applications/intakes/apply/ownPlace.ts": {
+    kind: "own",
+    proof: ['db.collection("courseApplications").doc(courseApplicationId(course.runId, uid))', "row.uid === uid && row.runId === course.runId"],
+    why:
+      "whether a person holds a place on a course of a per-course term, for a survey's card on their own pages: " +
+      "their own row on the run's list, at the one id that is theirs, read only for whether it is accepted when nothing " +
+      "was sent on their own application, and nothing of it handed back but a yes or a no",
+  },
   "lib/courses/facilitatorAsks/answer.ts": {
     kind: "own",
     proof: ["courseApplicationId(ask.runId, actor.uid)", "listedRow.uid === actor.uid"],

@@ -333,7 +333,7 @@ export type ConfidentialFacts = {
    * applications): the course's name, for the line at the top of its box.
    * Absent on every other survey, whose box says what it always said.
    */
-  courseLeaving?: { course: string };
+  courseLeaving?: { name: string };
 };
 
 export const CONFIDENTIAL_HEADING = "Confidential";
@@ -373,7 +373,7 @@ export function confidentialPoints(facts: ConfidentialFacts): { points: string[]
     // programme's; the rest of the leaving box is the programme's.
     return {
       points: [
-        courseLeavingTopLine(facts.leadName, facts.courseLeaving.course),
+        courseLeavingTopLine(facts.leadName, facts.courseLeaving.name),
         ...(facilitatorsLine ? [facilitatorsLine] : []),
         "Nothing you say changes your account or a future application.",
         "Totals may go in reports to the committee and our funder, Kairos.",

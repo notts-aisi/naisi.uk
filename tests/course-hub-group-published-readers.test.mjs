@@ -302,6 +302,19 @@ const READERS = {
       "not, ends the place their record holds, so the page stops saying they have one; it writes nothing and shows " +
       "nobody a placement or a group",
   },
+  // ADDED (December 2026): a course's own survey's card asks the person's own seat whether they still hold a place.
+  "lib/applications/intakes/apply/ownPlace.ts": {
+    kind: "writer",
+    proof: [
+      'db.collection("courseEnrolments").doc(courseEnrolmentId(course.runId, uid))',
+      'if (ownSeat && (ownSeat.status === "withdrawn" || ownSeat.status === "removed")) return false;',
+    ],
+    why:
+      "whether a person holds a place on a course of a per-course term, for a survey's card on their own pages: their " +
+      "own learner's seat on the intake's run, read by their uid and never shown. A seat they left or were taken off " +
+      "ends the place; a seat, told or not, holds one only where nothing was sent on their own application; it writes " +
+      "nothing and shows nobody a placement or a group",
+  },
   "lib/courses/placeNoGroup/door.ts": {
     kind: "told",
     asks: 1,
