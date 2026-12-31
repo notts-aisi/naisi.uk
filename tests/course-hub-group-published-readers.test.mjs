@@ -1207,7 +1207,7 @@ const READERS = {
       "heldReader(reader);",
       'db.getAll(...seatIds.map((id) => db.collection("courseEnrolments").doc(id)))',
       "sessions: sessionsWords(seat?.attendance ?? null),",
-      "const own = ownGroupForWeek(seat, row.weekNumber);",
+      "const own = ownGroupOf(seat, row.weekNumber);",
     ],
     why:
       "the admins' list of people suggested for the committee, behind a reader forAdmin mints (an admin alone): each " +

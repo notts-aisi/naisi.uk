@@ -2,15 +2,9 @@ import "server-only";
 import { isAddressableId } from "@/lib/addressableId";
 import { londonDayLabel } from "@/lib/courses/londonLabels";
 import { runSessionPlaces } from "@/lib/courses/sessionReports/readers";
+import { dueSessionOf, ownGroupOf, type DuePlace } from "@/lib/courses/dueAt/rule";
 import { visitingFromWords } from "@/lib/courses/visit/words";
-import {
-  courseEnrolmentId,
-  normalizeCourseEnrolment,
-  ownGroupForWeek,
-  visitInWeek,
-  type CourseEnrolmentDoc,
-  type EnrolmentAttendanceRollup,
-} from "@/lib/firestore/courseEnrolments";
+import { courseEnrolmentId, normalizeCourseEnrolment, type EnrolmentAttendanceRollup } from "@/lib/firestore/courseEnrolments";
 import { normalizeCourseRun } from "@/lib/firestore/courses";
 import { COURSE_SESSION_REPORTS_COLLECTION, committeeSettledPatch, normalizeSessionReport } from "@/lib/firestore/courseSessionReports";
 import { openSuggestionsIn, type NoteRow } from "./model";
@@ -141,19 +135,20 @@ export async function committeeRows(reader: NotesAdminReader): Promise<Committee
 
 /**
  * "Visiting from {group}", the host's register's own words, when the note is
- * about a session the person came to on a one-week visit: their place holds
- * a visit that week to the report's group, which is not the group they
- * belong to that week. "" otherwise. `groupNameOf` names a group of the run.
+ * about a session the person came to on a one-week visit: by the one rule of
+ * who is due where (`dueSessionOf`), they were due that week at the report's
+ * group's session as a visitor, from the group they belong to that week
+ * (`ownGroupOf`). "" otherwise. `groupNameOf` names a group of the run.
  */
 export function visitingWordsOf(
-  seat: Pick<CourseEnrolmentDoc, "groupId" | "groupsByWeek" | "visits"> | null,
+  seat: DuePlace | null,
   row: Pick<NoteRow, "groupId" | "weekNumber">,
   groupNameOf: (groupId: string) => string,
 ): string {
   if (!seat) return "";
-  const visit = visitInWeek(seat, row.weekNumber);
-  const own = ownGroupForWeek(seat, row.weekNumber);
-  if (!visit || visit.groupId !== row.groupId || !own || own === row.groupId) return "";
+  const due = dueSessionOf(seat, row.weekNumber);
+  const own = ownGroupOf(seat, row.weekNumber);
+  if (!due || due.how !== "visiting" || due.groupId !== row.groupId || !own) return "";
   return visitingFromWords(groupNameOf(own));
 }
 

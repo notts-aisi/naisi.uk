@@ -571,6 +571,11 @@ const READERS = {
     kinds: ["now"],
     why: "an intake's home counts the people in each group now, for its lead and admins while groups are being made, off the group each active seat names; This week's rows and registers come from the Attendance tab's own reading (listGroups), which says each week's group itself",
   },
+  // ADDED: the admins' list of people suggested for the committee.
+  "lib/courses/facilitatorNotes/committee.ts": {
+    kinds: ["week", "own"],
+    why: "the admins' list of people suggested for the committee says a note is about a visitor when, by the one rule, the person was due that week at the report's group's session on a one-week visit (dueSessionOf), and names the group they belong to that week (ownGroupOf) as \"Visiting from\" it; the row itself sits under the report's group, and it is an admin's alone",
+  },
   "lib/applications/intakes/everybody/load.ts": {
     kinds: ["now"],
     why: "everybody on a course says the group each place is in now, the group its seat names, and the group a facilitator runs now; a session given to somebody is named by its own register's group and week as the register holds them, never worked out from a place",
