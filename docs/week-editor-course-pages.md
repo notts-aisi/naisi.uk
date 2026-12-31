@@ -29,7 +29,10 @@ Weeks, the course and term over "Course pages" and the page's name, the
 saved line, See it as, the page's menu and Save, with one quiet line under
 Save saying a Save is live at once. A page can name its own words for both:
 `crumb` (in place of "Course pages") and `saveNote` (the line under Save);
-Start here and the Glossary pass neither. Leaving with anything unsaved asks
+Start here and the Glossary pass neither. The frame keeps where you are at
+least 15rem wide in the kit's top bar (`--top-where-least`, as the week
+editor does), so a line beside See it as moves the tools to a row of their
+own rather than squeezing the page's name out. Leaving with anything unsaved asks
 "Leave without saving?" (by Weeks, or by the browser's Back, with the week
 editor's own `useBackGuard`), and closing the tab gives the browser's own
 warning.

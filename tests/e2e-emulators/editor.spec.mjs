@@ -62,8 +62,9 @@
  * of its own (the run's Start here and Glossary written by the step and put
  * back as it found them): the lead puts First day into Start here from the
  * toolbar's Date from the course, sees its chip say the run's first day,
- * finds the toolbar and the chips inside a window 320 px wide,
- * saves, finds the slot's name stored and never the date, and See it as reads
+ * finds the toolbar and the chips inside a window 320 px wide, presses See it
+ * as with that not saved and finds the top bar keeps the page's name whole and
+ * Save in the window at 1,050, 850 and 320 px, saves, finds the slot's name stored and never the date, and See it as reads
  * the date in the words; then opens the Glossary from the Weeks tab, adds a
  * term, types it and what it means, and saves. Then a step
  * that stands alone (a week
@@ -225,6 +226,40 @@ function phoneWordsFacts(check) {
       document.documentElement.scrollWidth <= width,
   );
   return check ? ok : { ok, width, scrollWidth: document.documentElement.scrollWidth, last: last?.getAttribute("aria-label") ?? null, lastBox, chips };
+}
+
+/**
+ * A course page's top bar (Start here's and the Glossary's frame), with See it as's line showing: the page's name
+ * drawn whole, Save inside the window, and the back link, where you are, See it as, its line, the page's menu and
+ * Save each clear of the others, with nothing running past the window's side. Given `true`, whether all of that
+ * holds; given `false`, the boxes.
+ */
+function courseBarFacts(check) {
+  const header = [...document.querySelectorAll("header")].find((el) => [...el.querySelectorAll("button")].some((b) => b.textContent.trim() === "Save"));
+  const width = document.documentElement.clientWidth;
+  const box = (el) => (el ? el.getBoundingClientRect().toJSON() : null);
+  const press = (test) => (header ? ([...header.querySelectorAll("button")].find(test) ?? null) : null);
+  const name = header ? header.querySelector('[class*="pageName"]') : null;
+  const parts = {
+    back: box(header ? header.querySelector("a") : null),
+    where: box(header ? header.children[1] : null),
+    see: box(press((b) => b.textContent.trim() === "See it as")),
+    line: box(header ? ([...header.querySelectorAll('[role="status"]')].find((el) => el.textContent.trim() === "Save first: See it as shows what is saved.") ?? null) : null),
+    menu: box(press((b) => (b.getAttribute("aria-label") ?? "").startsWith("More for"))),
+    save: box(press((b) => b.textContent.trim() === "Save")),
+  };
+  const apart = (a, b) => a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
+  const keys = Object.keys(parts);
+  const overlaps = [];
+  for (let i = 0; i < keys.length; i += 1) {
+    for (let j = i + 1; j < keys.length; j += 1) if (parts[keys[i]] && parts[keys[j]] && !apart(parts[keys[i]], parts[keys[j]])) overlaps.push(`${keys[i]}/${keys[j]}`);
+  }
+  const whole = Boolean(name && name.textContent.trim() && name.getBoundingClientRect().width > 0 && name.scrollWidth <= name.clientWidth);
+  const { save } = parts;
+  const ok = Boolean(
+    Object.values(parts).every(Boolean) && whole && save.left >= 0 && save.right <= width && overlaps.length === 0 && document.documentElement.scrollWidth <= width,
+  );
+  return check ? ok : { ok, width, scrollWidth: document.documentElement.scrollWidth, name: name?.textContent ?? null, whole, overlaps, ...parts };
 }
 
 /** "Wed 7 May": a civil date in the house's words, as the site draws one (in London, read at noon). */
@@ -1642,6 +1677,22 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
           assert.fail(`at 320 px, Start here's toolbar and chips: ${JSON.stringify(await own.evaluate(phoneWordsFacts, false))}`);
         }
         await own.setViewportSize(wide);
+
+        // See it as with something not saved says so beside it, and the course page's top bar keeps the page's name
+        // whole, Save in the window and nothing over anything else, at three widths (850 px is where a line beside
+        // See it as once squeezed the name out). Held until true at each, the boxes said if never.
+        await own.getByRole("button", { name: "See it as", exact: true, disabled: false }).click();
+        await own.getByText("Save first: See it as shows what is saved.", { exact: true }).waitFor({ timeout: WAIT });
+        for (const barWidth of [1050, 850, 320]) {
+          await own.setViewportSize({ width: barWidth, height: 720 });
+          try {
+            await own.waitForFunction(courseBarFacts, true, { timeout: WAIT });
+          } catch {
+            assert.fail(`at ${barWidth} px, Start here's top bar: ${JSON.stringify(await own.evaluate(courseBarFacts, false))}`);
+          }
+        }
+        await own.setViewportSize(wide);
+        assert.equal(new URL(own.url()).pathname, START_HERE_EDITOR, "and See it as stayed on the page");
 
         const saved = own.waitForResponse((res) => new URL(res.url()).pathname === START_HERE_SAVE && res.request().method() === "PUT", { timeout: WAIT });
         await own.getByRole("button", { name: "Save", exact: true }).click();
