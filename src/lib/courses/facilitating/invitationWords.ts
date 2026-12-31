@@ -9,8 +9,8 @@ import { addedGreeting, nameInside, nameOpening } from "./words";
  * people on the Facilitators view, the person's own page and every refusal.
  * Pure, so a client component and a route say the same words.
  *
- * The email and its reminder line are the owner's words, kept with his
- * straight apostrophes. Signed NAISI by the template.
+ * The email and its reminder line are the owner's words, kept with their
+ * straight apostrophes as written. Signed NAISI by the template.
  */
 
 export { CANT_THIS_TERM_BUTTON, OPEN_THE_GUIDE, SAID_NO_HEADING, WRONG_COUNT, saidNoText };

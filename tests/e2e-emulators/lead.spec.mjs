@@ -554,12 +554,13 @@ test("lead: decisions, the test before a send, the send, and the person on hold"
           assert.deepEqual([started?.kind, started?.sentAt ?? null, started?.answers?.[FACILITATE_QUESTION.id]], ["application", null, FACILITATE_ANSWER]);
 
           // Their week: the main campus, an evening typed in, then Yes, this is right.
+          // Held first on a control that is live only once the page has hydrated, so the campus press is never dropped.
+          const typing = applier.locator("button:not([disabled])").filter({ hasText: "Add times by typing instead" });
+          await typing.waitFor({ timeout: WAIT });
           const mainCampus = applier.getByRole("group", { name: "Your main campus" });
           await mainCampus.getByText("Jubilee", { exact: true }).waitFor({ timeout: WAIT });
           await mainCampus.getByText("Jubilee", { exact: true }).click();
           assert.ok(await applier.getByRole("radio", { name: "Jubilee" }).isChecked(), "the main campus is not chosen");
-          const typing = applier.locator("button:not([disabled])").filter({ hasText: "Add times by typing instead" });
-          await typing.waitFor({ timeout: WAIT });
           await typing.click();
           const from = applier.getByLabel("From", { exact: true });
           await from.waitFor({ timeout: WAIT });
@@ -726,12 +727,13 @@ test("lead: decisions, the test before a send, the send, and the person on hold"
           await member.getByText(`“${INVITATION_LINE}”`).waitFor({ timeout: WAIT });
           await member.getByText(IW.readsYourAnswers(PEOPLE.lead.displayName.split(" ")[0])).waitFor({ timeout: WAIT });
 
+          // Held first on a control that is live only once the page has hydrated, so the campus press is never dropped.
+          const typing = member.locator("button:not([disabled])").filter({ hasText: "Add times by typing instead" });
+          await typing.waitFor({ timeout: WAIT });
           const mainCampus = member.getByRole("group", { name: "Your main campus" });
           await mainCampus.getByText("Jubilee", { exact: true }).waitFor({ timeout: WAIT });
           await mainCampus.getByText("Jubilee", { exact: true }).click();
           assert.ok(await member.getByRole("radio", { name: "Jubilee" }).isChecked(), "the main campus is not chosen");
-          const typing = member.locator("button:not([disabled])").filter({ hasText: "Add times by typing instead" });
-          await typing.waitFor({ timeout: WAIT });
           await typing.click();
           const from = member.getByLabel("From", { exact: true });
           await from.waitFor({ timeout: WAIT });
