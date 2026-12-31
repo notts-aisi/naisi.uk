@@ -1092,7 +1092,7 @@ describe("12. an admin's Resend of the week's email from a finished register of 
 
   test("a register of the older combined form: an admin's answer about a finished register is as it was, with nothing about a Resend", async () => {
     const path = `courseAttendance/${RUN.agi}__${B}__w01`;
-    world.db.seed(path, { pushedAt: new Date("2026-10-01T20:00:00Z"), pushedByUid: "zach", records: {} });
+    world.db.seed(path, { pushedAt: new Date("2026-10-01T20:17:00Z"), pushedByUid: "zach", records: {} });
     const got = await getRegister("zach", B);
     assert.equal(got.status, 200);
     const finished = got.body.sessions.filter((session) => session.pushedAt).map((session) => session.sessionKey);
