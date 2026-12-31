@@ -671,6 +671,25 @@ describe("4. the person invited", () => {
     });
   });
 
+  test("once the intake is gone, the person invited is shown closed with no course line, never told to sign in as themselves", async () => {
+    fresh();
+    const inviteId = await invited();
+    const term = read(termPath);
+    const programmes = { ...term.programmes };
+    delete programmes[INTAKE];
+    world.db.seed(termPath, { ...term, programmes });
+    assert.deepEqual(await pageAs("pia", inviteId), { kind: "closed", course: null });
+    // Anybody else is still shown the page is somebody else's, and nothing of it.
+    for (const who of ["tess", "zach", "quinn"]) assert.deepEqual(await pageAs(who, inviteId), { kind: "not-yours" }, who);
+    const pageFile = readFileSync(join(ROOT, "src", "app", "(app)", "learn", "facilitate", "invited", "[inviteId]", "page.tsx"), "utf8");
+    const start = pageFile.indexOf('if (model.kind === "closed")');
+    assert.ok(start > 0, "the page has a closed answer");
+    const closedBranch = pageFile.slice(start, pageFile.indexOf("\n  }\n", start));
+    assert.match(closedBranch, /\{model\.course \? <CourseLine course=\{model\.course\} \/> : null\}/, "the course line is drawn only with a course");
+    assert.match(closedBranch, /\{I\.PAGE_HEADING\}/);
+    assert.match(closedBranch, /\{I\.CLOSED\}/);
+  });
+
   for (const status of ["completed", "cancelled"]) {
     test(`a yes on a run that is ${status} is closed, and writes nothing`, async () => {
       await yesAfter(() => world.db.poke(`courseRuns/${SPRING}`, { status }));
@@ -693,7 +712,7 @@ describe("4. the person invited", () => {
       for (const [who, inviteId] of [["pia", open], ["quinn", said], ["nobody", turnedDown.body.inviteId]]) {
         const model = await pageAs(who, inviteId);
         assert.equal(model.kind, "closed", `${who}: the form or the answer is drawn on a course that is ${status}`);
-        assert.equal(model.courseName, COURSE, `${who}: the course line`);
+        assert.equal(model.course?.courseName, COURSE, `${who}: the course line`);
       }
     });
   }

@@ -23,7 +23,10 @@ import { readInvitation } from "./invitationStore";
  * THE PAGE AN INVITATION TO FACILITATE OPENS (`/learn/facilitate/invited/<id>`),
  * as one model, for the person invited and nobody else. Anybody else, and an
  * invitation whose email never went, is shown that the page is somebody
- * else's and nothing of the invitation.
+ * else's and nothing of the invitation. Their own invitation on a course no
+ * longer on the site (its intake or term gone, the intake naming another run,
+ * the run gone, being destroyed, completed or cancelled) is closed, in every
+ * state, with the course line while there is a course to name.
  *
  * WHAT IT SHOWS: the course and the term; how many weeks have a session and
  * week 1's first day, from the course as it stands now; the sender's line
@@ -37,9 +40,13 @@ import { readInvitation } from "./invitationStore";
  * admits them (`facilitatorGuideReader`).
  */
 
+/** The page's course line: the course, the term and the course's crest. */
+export type InvitationCourseLine = { courseName: string; term: string; shownCrest: ShownCrest };
+
 export type InvitationPageModel =
   | { kind: "not-yours" }
-  | { kind: "closed"; courseName: string; term: string; shownCrest: ShownCrest }
+  /** Closed: with the course line, or with none once the intake (or its term) is gone and there is no course to name. */
+  | { kind: "closed"; course: InvitationCourseLine | null }
   | {
       kind: "invitation";
       inviteId: string;
@@ -78,9 +85,11 @@ export async function loadInvitationPage(db: Firestore, actor: SessionUser, invi
   if (!invitation || invitation.uid !== actor.uid || !invitationLive(invitation)) return { kind: "not-yours" };
 
   const loaded = await loadApplyContext(db, readerOf(db), invitation.termId, invitation.intakeId, now, { withSets: false });
-  if (!loaded.ok) return { kind: "not-yours" };
+  // Their own invitation, its intake or term gone: closed, with no course line to draw (never "sign in with the account
+  // the invitation was sent to", which they are signed in with). The yes is refused the same way.
+  if (!loaded.ok) return { kind: "closed", course: null };
   const ctx = loaded.context;
-  const head = { courseName: ctx.entry.name, term: ctx.term.round.label, shownCrest: ctx.view.crest };
+  const head: InvitationCourseLine = { courseName: ctx.entry.name, term: ctx.term.round.label, shownCrest: ctx.view.crest };
 
   const leads = courseLeadUids(ctx.entry);
   const [runSnap, weekSnap, leadSnap] = await Promise.all([
@@ -89,10 +98,10 @@ export async function loadInvitationPage(db: Firestore, actor: SessionUser, invi
     leads[0] ? db.collection("users").doc(leads[0]).get() : Promise.resolve(null),
   ]);
   const runData = runSnap.exists ? (runSnap.data() ?? {}) : null;
-  if (!runData || runData.destroying === true || ctx.entry.runId !== invitation.runId) return { kind: "closed", ...head };
+  if (!runData || runData.destroying === true || ctx.entry.runId !== invitation.runId) return { kind: "closed", course: head };
   const run = normalizeCourseRun(runSnap.id, runData);
   // A course that is over (completed or cancelled) has closed too, in every state: its yes is refused the same way.
-  if (courseIsOver(run.status)) return { kind: "closed", ...head };
+  if (courseIsOver(run.status)) return { kind: "closed", course: head };
 
   const stored = weekSnap.exists ? ((weekSnap.data() ?? {}) as Record<string, unknown>) : null;
   const record = normaliseAvailability(stored);

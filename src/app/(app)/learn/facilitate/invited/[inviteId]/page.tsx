@@ -7,7 +7,7 @@ import styles from "@/features/courses/facilitating/Facilitating.module.css";
 import InvitationAnswer from "@/features/courses/facilitating/InvitationAnswer";
 import own from "@/features/courses/facilitating/Invitation.module.css";
 import { isAddressableId } from "@/lib/addressableId";
-import { loadInvitationPage, type InvitationPageModel } from "@/lib/courses/facilitating/invitationPage";
+import { loadInvitationPage, type InvitationCourseLine, type InvitationPageModel } from "@/lib/courses/facilitating/invitationPage";
 import * as I from "@/lib/courses/facilitating/invitationWords";
 import { courseAndTerm } from "@/lib/courses/facilitating/words";
 import { getAdminDb } from "@/lib/firebase/admin";
@@ -23,7 +23,10 @@ import { getCurrentUser } from "@/lib/firebase/session";
  *
  * FOR THE PERSON INVITED, SIGNED IN, AND NOBODY ELSE. Anybody else is told
  * the page is somebody else's, in the ask page's own words, and shown nothing
- * of the invitation, the same as for an address that names none. A view-as
+ * of the invitation, the same as for an address that names none. Their own
+ * invitation on a course no longer on the site draws the heading and the
+ * sentence that it has closed, under the course line while there is a course
+ * to name, never the form. A view-as
  * session sees the notice and nothing of the member's is read. Every value is
  * from records (`loadInvitationPage`), and the client parts take fields,
  * never a document.
@@ -45,11 +48,11 @@ function Shell({ title, children }: { title: string; children: React.ReactNode }
   );
 }
 
-function CourseLine({ model }: { model: Extract<InvitationPageModel, { courseName: string }> }) {
+function CourseLine({ course }: { course: InvitationCourseLine }) {
   return (
     <p className={own.courseLine}>
-      <ProgrammeMark shown={model.shownCrest} size={28} />
-      <span>{courseAndTerm(model.courseName, model.term)}</span>
+      <ProgrammeMark shown={course.shownCrest} size={28} />
+      <span>{courseAndTerm(course.courseName, course.term)}</span>
     </p>
   );
 }
@@ -82,7 +85,7 @@ export default async function InvitedToFacilitatePage({ params }: { params: Prom
   if (model.kind === "closed") {
     return (
       <div className={styles.page}>
-        <CourseLine model={model} />
+        {model.course ? <CourseLine course={model.course} /> : null}
         <h1 className={styles.heading}>{I.PAGE_HEADING}</h1>
         <p className={styles.closed} role="status">
           {I.CLOSED}
@@ -94,7 +97,7 @@ export default async function InvitedToFacilitatePage({ params }: { params: Prom
   return (
     <div className={styles.page}>
       <div>
-        <CourseLine model={model} />
+        <CourseLine course={model} />
         <h1 className={styles.heading} tabIndex={-1} id="facilitate-heading">
           {model.state === "yes" ? I.facilitatingHeading(model.courseName) : I.PAGE_HEADING}
         </h1>
