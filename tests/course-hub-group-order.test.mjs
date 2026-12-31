@@ -400,6 +400,14 @@ const READS_WITHOUT_A_LIST = new Map([
         "and lists none.",
     },
   ],
+  [
+    "src/lib/courses/facilitating/add.ts",
+    {
+      why:
+        "Adding a facilitator by hand reads the run's groups only to find whether the person already facilitates one, which " +
+        "the found card's line and the add's refusal name in a sentence. It lists none.",
+    },
+  ],
 ]);
 
 /** Modules the walk reaches that fetch an address it cannot read, each with what they fetch and why it lists no run's groups. */
@@ -762,6 +770,13 @@ const FETCHES_IT_CANNOT_READ = new Map([
     "The placing board's Ask if they can get elsewhere, drawn by its panel and by Suggest groups, through one helper " +
       "(post(path, body)): the ask and its test, each a POST to the ask route addressed by the term's and the intake's ids. " +
       "Neither lists a run's groups.",
+  ],
+  // ADDED, with Add a facilitator on an intake's Groups tab.
+  [
+    "src/features/applications/groups/facilitators/FacilitatorsWithNoGroup.tsx",
+    "Add a facilitator's reads and presses through one helper (post(url, body)) and the address the base names: finding an " +
+      "account, the add, its test and Ask for their availability, each addressed by the term's and the intake's ids, and the " +
+      "run's facilitators read for its list of people with no group. It lists no run's groups.",
   ],
 ]);
 

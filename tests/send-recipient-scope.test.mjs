@@ -1980,6 +1980,39 @@ const RECIPIENT_SOURCES = new Map([
       why:"The de-duplicated form of the argument above, which is what the send loop walks.",
     },
   ],
+  [
+    "src/lib/courses/facilitating/add.ts#group.facilitatorUids",
+    {
+      reads: 1,
+      origin: "roster",
+      writtenBy: "src/lib/courses/groupFacilitators.ts",
+      why:
+        "The facilitators of each live group of the intake's run, written by the group's own facilitators route, never by the " +
+        "request: read only to say who already facilitates a group (the found card's line and the add's refusal). Nobody is " +
+        "emailed from them.",
+    },
+  ],
+  [
+    "src/lib/courses/facilitating/add.ts#input.email",
+    {
+      reads: 1,
+      origin: "caller",
+      filteredBy: "if (input.email) {",
+      why: "Whether to email the person added as a facilitator: a yes or a no, which names nobody.",
+    },
+  ],
+  [
+    "src/lib/courses/facilitating/addEmail.ts#input.uid",
+    {
+      reads: 6,
+      origin: "caller",
+      filteredBy: "if (!claim.ok) return { kind: \"refused\", error: claim.refusal };",
+      why:
+        "The one person the email asks when they are free, named by an admin or the intake's lead (asked before the body is " +
+        "read): the email goes only once the claim on THEIR standing on this run passes (it holds, their availability is " +
+        "needed, no ask yet today), to that account's own address and nobody else.",
+    },
+  ],
 ]);
 
 // ---------------------------------------------------------------------------

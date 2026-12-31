@@ -2652,7 +2652,14 @@ now sits in Group B as one of its people, so Group F comes back with no
 facilitator. Add one on Facilitators."), and the restore takes them off
 through the one writer of a group's facilitators (`writeFacilitatorChange`),
 with its usual `facilitator-removed` History line; their place is untouched.
-So does a facilitator who now holds a place on the run in no group.
+So does a facilitator who now holds a place on the run in no group. On a
+course of a per-course term, so does a facilitator who was added to the course
+by hand after the group was archived and has not given their availability
+(the question the two naming routes ask, `allNeedingAvailability`): the
+question names them ("… won’t be put back on Group F: we don’t know when
+they’re free and their main campus yet. Ask for their availability from the
+facilitators’ list."), and the restore leaves them off the same way. A
+combined form's course restores exactly as before.
 
 **A restore emails nobody, later as well as now, and nothing asks for a
 register of a session that passed while the group was archived.** Those
@@ -4167,6 +4174,44 @@ answer, the email exactly as it went, and for a case the admin's sentence),
 the run's training, and the last test of each email.
 Destroying the run drains it; deleting an account deletes every ask sent to
 it, and clears the account's uid where it asked somebody or set the training.
+
+### Facilitators before any group
+
+On a course of a per-course term, somebody can be a facilitator before any
+group exists. Their STANDING is one document in `courseFacilitating`,
+`{runId}__standing__{uid}` (`src/lib/courses/facilitating/standing.ts`): the
+run, the term and intake, the person, the role ("facilitator", or
+"co-facilitator", a participant who also reads the facilitators' side), how
+they came to it ("by-hand", "invitation" or "application"), who did it and
+when, the last email asking when they are free and how many went, and when it
+ended and by whom. One writer, `standingStore.ts`, called by the add alone
+today (`tests/facilitator-standing.test.mjs` holds both).
+
+- **What it gives, and what it does not.** It writes no group's list and no
+  seat. A group's own list of facilitators stays the only thing that gives a
+  register, a group's people or anything a group's facilitator has. Their own
+  page for when they are free (`/applications/<term>/<course>/free`) opens to
+  them while it holds, with no place needed.
+- **Add a facilitator**, on the intake's Groups tab, Facilitators view, for an
+  admin or the intake's lead: an approved account that is not already named
+  on one of the run's groups and holds no standing that has not ended. They
+  are a facilitator at once. With the box ticked, one email asks when they
+  are free and which campuses they can get to (docs/notifications.md); a
+  test of it to yourself for the intake comes first.
+- **Availability needed** is worked out, never stored: added by hand, and no
+  main campus with a usual week confirmed since they were added (a by-hand
+  standing with no moment on it reads as needed whatever they hold). Their
+  own page counts the same confirmation for somebody added by hand, and any
+  confirmation they hold for somebody who came by an invitation or an
+  application, which ask the week as they answer. While it
+  reads so they cannot be given a group: the group's facilitators route and
+  Start the group refuse them in one sentence and write nothing. Somebody
+  with no standing is named as before, and a combined form's run never asks.
+  "Ask for their availability", on the list of facilitators with no group,
+  sends the same email again, at most once a London day.
+- **Kept and gone.** Destroying the run drains it with the rest of the
+  collection; deleting the account deletes a standing about it and clears
+  `byUid` where it added somebody. Nothing ends a standing by the clock.
 
 ## Updates on a run
 

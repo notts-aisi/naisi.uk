@@ -559,6 +559,14 @@ const USES_THE_ROLE = new Map([
     "src/lib/applications/intakes/write.ts",
     "asks roleOnIntake whether the caller is an admin or the intake's lead before an intake's configuration is changed (its dates, places, weeks, where sessions are held, its checked marks), and that only an admin sends who leads, how people join, the switch or taking a course off; no application is read or shown, and the only applications it counts (whether anybody holds a place) are counted, never named",
   ],
+  [
+    "src/lib/applications/intakes/byHand/facilitatorTest.ts",
+    "asks isDecider whether the caller may send the email to somebody added as a facilitator to themselves as a test (an admin or that intake's lead, asked before the send and again inside the transaction that records it); the email is drawn with a made-up first name, addressed to the caller, so no application is read, shown or decided and there is no applicant to leave out",
+  ],
+  [
+    "src/lib/courses/facilitating/add.ts",
+    "asks roleOnIntake again, of the term its transaction read, whether the caller is an admin or the intake's lead before it writes a facilitator's standing; no application is read, shown or decided, so there is no applicant to leave out",
+  ],
 ]);
 
 function sourceFiles(dir = SRC, found = []) {

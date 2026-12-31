@@ -6,6 +6,11 @@ import { getCurrentUser, type Role } from "@/lib/firebase/session";
 import { compareGroupsByMeeting, normalizeCourseGroup } from "@/lib/firestore/courseGroups";
 import { normalizeCourseRun } from "@/lib/firestore/courses";
 import { isEligibleAdmissionsReviewer } from "@/lib/firestore/users";
+import { intakeNamingRun } from "@/lib/applications/intakes/placing/intakeRun";
+import { availabilityGivenAt, availabilityNeeded, standingHolds } from "@/lib/courses/facilitating/standing";
+import { readAvailabilitiesOf, readStandingsOfRun } from "@/lib/courses/facilitating/standingStore";
+import { greetedFirstNameOf } from "@/lib/courses/facilitating/words";
+import { londonDayLabel } from "@/lib/courses/londonLabels";
 
 /**
  * A RUN'S GROUPS, WHO FACILITATES EACH, AND WHO COULD: what the Facilitators
@@ -29,6 +34,17 @@ import { isEligibleAdmissionsReviewer } from "@/lib/firestore/users";
  * The roster's tier is decided from the session before anything is read. A
  * run that is not there is a 404 only for somebody who could read a roster
  * anyway.
+ *
+ * ON A RUN AN INTAKE NAMES, for an admin and the intake's lead alone (not a
+ * run's track lead by that alone), the answer also carries `waiting`: the
+ * facilitators of the course with NO group yet, from their standing
+ * (`src/lib/courses/facilitating/standing.ts`): each one's uid and name, the
+ * first name the email asking for their availability greets them by (so its
+ * preview greets them as the email will), how they came to facilitate, the
+ * day they were added, whether their
+ * availability is needed, the day they were last asked and the day they gave
+ * it. Never an address, never anything of their week but that day. Every
+ * other run, and every other caller, has no `waiting`.
  */
 
 type Ctx = { params: Promise<{ runId: string }> };
@@ -57,9 +73,31 @@ function fullNameOf(data: Record<string, unknown>): string {
 /** Somebody the facilitators route would accept. */
 export type FacilitatorCandidate = { uid: string; name: string; role: Role };
 
+/** A facilitator of an intake's course with no group yet, as the list draws them. */
+export type WaitingFacilitator = {
+  uid: string;
+  name: string;
+  /**
+   * The first name the email asking for their availability greets them by, worked out by the email's own function
+   * (`greetedFirstNameOf`): "" when it greets "Hi there,". The preview and its button are drawn from it.
+   */
+  first: string;
+  how: "by-hand" | "invitation" | "application";
+  /** The day they became one, as a London day label (`londonDayLabel`), or null. */
+  addedOn: string | null;
+  /** Added by hand and not yet said when they are free and their main campus since. */
+  availabilityNeeded: boolean;
+  /** The day they were last emailed to ask, or null. */
+  askedOn: string | null;
+  /** The day they gave it, or null. */
+  givenOn: string | null;
+};
+
 export type RunFacilitatorsPayload = {
   groups: RunFacilitatorGroup[];
   people: FacilitatorCandidate[];
+  /** On a run an intake names, for an admin and the intake's lead: the facilitators with no group yet. */
+  waiting?: WaitingFacilitator[];
 };
 
 export async function GET(_req: Request, ctx: Ctx) {
@@ -81,7 +119,8 @@ export async function GET(_req: Request, ctx: Ctx) {
     return NextResponse.json({ error: "Run not found" }, { status: 404 });
   }
   const run = normalizeCourseRun(runSnap.id, runSnap.data() ?? {});
-  if (!doesTrackLeadWork(await runStaffingOf(db, actor, run))) {
+  const staffing = await runStaffingOf(db, actor, run);
+  if (!doesTrackLeadWork(staffing)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -98,6 +137,7 @@ export async function GET(_req: Request, ctx: Ctx) {
     })
     .sort((a, b) => a.name.localeCompare(b.name, "en") || a.uid.localeCompare(b.uid));
   const nameOf = new Map(people.map((person) => [person.uid, person.name] as const));
+  const greetedOf = new Map(peopleSnap.docs.map((doc) => [doc.id, greetedFirstNameOf(doc.data() ?? {})] as const));
 
   // The groups that still run, Monday first, as the allocation board orders
   // its columns (`compareGroupsByMeeting`). A facilitator who is no longer an
@@ -115,5 +155,28 @@ export async function GET(_req: Request, ctx: Ctx) {
     }));
 
   const payload: RunFacilitatorsPayload = { groups, people };
+  // On a run an intake names, for an admin and the intake's lead: who facilitates the course with no group yet.
+  if ((staffing.isAdmin || staffing.leadOf !== null) && (await intakeNamingRun(db, runId)) !== null) {
+    const grouped = new Set(groups.flatMap((group) => group.facilitators.map((each) => each.uid)));
+    const standings = (await readStandingsOfRun(db, runId)).filter((each) => standingHolds(each) && !grouped.has(each.uid));
+    const weeks = await readAvailabilitiesOf(db, standings.map((each) => each.uid));
+    const day = (at: Date | null) => (at ? londonDayLabel(at) : null);
+    payload.waiting = standings
+      .map((each) => {
+        const week = weeks.get(each.uid) ?? null;
+        const given = availabilityGivenAt(each, week);
+        return {
+          uid: each.uid,
+          name: nameOf.get(each.uid) ?? "NAISI member",
+          first: greetedOf.get(each.uid) ?? "",
+          how: each.how,
+          addedOn: day(each.at),
+          availabilityNeeded: availabilityNeeded(each, week),
+          askedOn: day(each.availabilityAskedAt),
+          givenOn: given ? day(new Date(given)) : null,
+        };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name, "en") || a.uid.localeCompare(b.uid));
+  }
   return NextResponse.json(payload);
 }

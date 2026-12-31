@@ -1915,6 +1915,11 @@ const USERS = new Map([
     "renders the kit's ten-button rating scale, a .tsx component, to HTML with its stylesheet stubbed, and runs its two key " +
       "rules as plain functions",
   ],
+  [
+    "facilitator-standing.test.mjs",
+    "it executes `src/lib/courses/facilitating/standing.ts` and the availability model it reads for real: the standing's " +
+      "normaliser and Availability needed are pure, so its graph is those two modules and nothing is stubbed but server-only",
+  ],
 ]);
 
 /**

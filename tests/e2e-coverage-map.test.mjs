@@ -3021,6 +3021,16 @@ const NOT_COVERED = {
     coverWhen:
       "When the end-to-end fixtures can seed an intake whose people hold places with saved weeks and campuses, so a browser spec can open the placing board as its lead, press Suggest groups and use them.",
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/add/test": {
+    reason:
+      "Send me the test in Add a facilitator, before its email can go, an admin's or the intake's lead's press; tests/facilitator-add-by-hand.test.mjs executes it as every kind of caller, to the caller's own address only, and the record it leaves. The emulator lead journey adds a facilitator with the box unticked, which needs no test, so it never sends one.",
+    coverWhen: "When a step in the emulator suite's lead journey adds a facilitator with the box ticked, sending the test first and reading it from the mail catcher.",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/availability": {
+    reason:
+      "Ask for their availability on the list of facilitators with no group, an admin's or the intake's lead's press; tests/facilitator-add-by-hand.test.mjs executes it as every kind of caller, with once a London day and the refusal once availability is given. The emulator lead journey shows the button on the person it adds and does not press it: it emails, and only after a test.",
+    coverWhen: "When a step in the emulator suite's lead journey presses Ask for their availability after the test and reads the email from the mail catcher.",
+  },
 };
 
 /* -------------------------------------------------------------------------

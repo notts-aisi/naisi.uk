@@ -154,6 +154,14 @@ const READERS = {
       "line's own \"changed since you opened it\"; it shows nobody a placement and names no group (who is a row was already " +
       "decided by the register's lister, which asks the rule)",
   },
+  "lib/courses/facilitating/add.ts": {
+    kind: "staff",
+    proof: ['if (seat.runId === runId && seat.uid === uids[at] && seat.role === "learner" && !enrolmentHasLeft(seat.status)) out.add(uids[at]);'],
+    why:
+      "finding an account for Add a facilitator, for an admin or the intake's lead alone (asked by the route first): each " +
+      "found person's seat on the run, read by id only to say whether they take part in the course (\"Has an account.\" " +
+      "in place of \"Not on this course yet.\"), never which group, so no placement is shown",
+  },
   "lib/applications/intakes/decide/reverse.ts": {
     kind: "writer",
     proof: ['db.collection("courseEnrolments")'],

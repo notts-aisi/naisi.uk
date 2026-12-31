@@ -175,6 +175,13 @@ const UNSCANNABLE_FIELDS = {
       "that address a response by the caller instead.",
     addressedBy: /RESPONSES_SUBCOLLECTION\)\.doc\(\s*(?:actor|user|viewer|session)[?!]?\.uid\s*\)/,
   },
+  "courseFacilitating.uid": {
+    why:
+      "A facilitator's standing is addressed by its run and the caller's own uid (`readStanding`, or the id " +
+      "`standingId`), so `uid` is again the wrong thing to grep for and the walk is over the files that read a " +
+      "standing about the caller instead.",
+    addressedBy: /(?:readStanding|standingId|standingRef)\(\s*(?:db\s*,\s*)?[\w.\[\]"'` ]+,\s*(?:actor|user|viewer|session|caller|reader)[?!]?\.uid\s*\)/,
+  },
 };
 
 /**
@@ -860,6 +867,7 @@ const MATRIX = {
   "circulations.staffUids": "-- - Y - Y Y Y".replace(/ /g, ""),
   "tasks.completerUids": "-- Y Y - Y Y Y".replace(/ /g, ""),
   "tasks.reviewerUids": "-- Y Y - Y Y Y".replace(/ /g, ""),
+  "courseFacilitating.uid": "-- Y Y - Y Y Y".replace(/ /g, ""),
 };
 
 describe("the bars, executed", () => {

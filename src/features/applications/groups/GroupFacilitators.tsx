@@ -70,6 +70,8 @@ import {
 import { FACILITATING_LIMITS } from "@/lib/courses/facilitatorAsks/model";
 import { GROUP_FIELD_LIMITS } from "@/lib/firestore/courseGroups";
 import { normalizeUser, type UserDoc } from "@/lib/firestore/users";
+import FacilitatorsWithNoGroup from "./facilitators/FacilitatorsWithNoGroup";
+import { NEEDS_AVAILABILITY_FIRST } from "@/lib/courses/facilitating/words";
 import styles from "./GroupFacilitators.module.css";
 
 /**
@@ -95,7 +97,11 @@ import styles from "./GroupFacilitators.module.css";
  * Save again says it was shown and goes through.
  */
 
-type Props = { runId: string };
+type Props = {
+  runId: string;
+  /** On an intake of a per-course term, its term's label: Add a facilitator and who has no group yet are drawn only then. */
+  intake?: { termLabel: string } | null;
+};
 
 type Said = { tone: "ok" | "problem"; text: string };
 
@@ -178,7 +184,7 @@ function Letter({ email, to }: { email: AskEmail; to: string }) {
   );
 }
 
-export default function GroupFacilitators({ runId }: Props) {
+export default function GroupFacilitators({ runId, intake = null }: Props) {
   const hydrated = useHydrated();
   const ids = useId();
   const [model, setModel] = useState<FacilitatorsModel | null>(null);
@@ -211,6 +217,8 @@ export default function GroupFacilitators({ runId }: Props) {
 
   // ---- Change, by hand -----------------------------------------------------
   const [candidates, setCandidates] = useState<RunFacilitatorsPayload["people"] | null>(null);
+  // On an intake's course, who cannot be given a group yet: shown in the picker and not pressable (the route refuses too).
+  const [held, setHeld] = useState<Record<string, string>>({});
   const [editing, setEditing] = useState<{ groupId: string; uids: string[] } | null>(null);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -225,10 +233,12 @@ export default function GroupFacilitators({ runId }: Props) {
       .then(async (response) => {
         const body = (await response.json().catch(() => null)) as (RunFacilitatorsPayload & { error?: string }) | null;
         if (!response.ok || !body || !Array.isArray(body.people)) throw new Error(body?.error ?? COULD_NOT_READ);
-        return body.people;
+        return body;
       })
-      .then((people) => {
-        if (!cancelled) setCandidates(people);
+      .then((body) => {
+        if (cancelled) return;
+        setCandidates(body.people);
+        setHeld(Object.fromEntries((body.waiting ?? []).filter((each) => each.availabilityNeeded).map((each) => [each.uid, NEEDS_AVAILABILITY_FIRST])));
       })
       .catch((err: unknown) => {
         if (!cancelled) setProblem(err instanceof Error ? err.message : COULD_NOT_READ);
@@ -655,6 +665,7 @@ export default function GroupFacilitators({ runId }: Props) {
                   label={`Facilitators of ${each.name}`}
                   role="facilitator"
                   max={GROUP_FIELD_LIMITS.maxFacilitators}
+                  heldUids={held}
                 />
               ) : (
                 <p className={styles.muted} role="status">
@@ -989,6 +1000,21 @@ export default function GroupFacilitators({ runId }: Props) {
             </table>
           </div>
         </section>
+      ) : null}
+      {/* On an intake's course alone: Add a facilitator, and who facilitates it with no group yet. */}
+      {intake ? (
+        <FacilitatorsWithNoGroup
+          runId={runId}
+          roundId={model.roundId}
+          programmeId={model.programmeId}
+          courseName={model.programmeName}
+          termLabel={intake.termLabel}
+          onChanged={() => {
+            // Who is held back in the picker may have changed: read it again when Change is next opened.
+            setCandidates(null);
+            reload();
+          }}
+        />
       ) : null}
     </div>
   );

@@ -23,7 +23,9 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  * run's groups and who facilitates each, changed by hand; nobody is listed as
  * having offered to facilitate (an intake's form asks no such question), and
  * the people an admin may make the case to are not read (see
- * `loadFacilitatorsModel`), so nothing on the page asks anybody.
+ * `loadFacilitatorsModel`), so nothing on the page asks anybody. Only there
+ * is Add a facilitator and the list of facilitators with no group drawn
+ * (`intake`), so a combined form's view reads nothing more than it did.
  */
 export default async function ProgrammeFacilitatorsPage({
   params,
@@ -50,7 +52,11 @@ export default async function ProgrammeFacilitatorsPage({
   );
   return (
     <GroupsFrame views={views}>
-      {view.run ? <GroupFacilitators runId={view.run.id} /> : <RunBlank view={view} />}
+      {view.run ? (
+        <GroupFacilitators runId={view.run.id} intake={isPerCourseReading(outcome.form) ? { termLabel: outcome.form.round.label } : null} />
+      ) : (
+        <RunBlank view={view} />
+      )}
     </GroupsFrame>
   );
 }

@@ -316,6 +316,17 @@
   background: var(--color-accent-soft);
 }
 
+/* Somebody who cannot be picked yet: the words beside them say why, so the
+   muted colour is never the only signal. */
+.listRowHeld {
+  cursor: not-allowed;
+  color: var(--color-text-muted);
+}
+
+.listRowHeld:hover {
+  background: transparent;
+}
+
 /* Checkbox: use the system control but recolour with accent-color so the
    check tick matches the rest of the brand (iOS / Chrome default-blue is
    the giveaway that nothing here was styled). Sized up slightly so the

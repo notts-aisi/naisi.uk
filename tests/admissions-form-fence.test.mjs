@@ -2490,6 +2490,46 @@ const ROUND_SURFACES = {
       "reads a suggestion of groups for the people holding a place on an intake, as counts, names and words, and uses it through " +
       "the start and allocate routes. It reaches the round only through readPlacingWeeks, which answers 'none' for a round that is not a per-course term",
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/add": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "adds a facilitator by hand on an intake, through readAddGate, which reads the round as a per-course term and answers a " +
+      "combined form and a round of the older kind as the one \"Not found\", and addFacilitatorByHand, which asks again in its transaction",
+    why:
+      "adds somebody as a facilitator of an intake's course by hand. It reaches the round only through readAddGate and the add, which " +
+      "answer anything but a per-course term as \"Not found\"",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/add/test": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "the email to somebody added as a facilitator as a test to its sender, through readAddGate, prepareFacilitatorTest and " +
+      "recordFacilitatorTest, which read the round as a per-course term and answer a combined form and a round of the older kind as no intake",
+    why:
+      "the per-course term's own door to the email to somebody added as a facilitator as a test. It reaches the round only through " +
+      "readAddGate and readTerm, which answer anything but a per-course term as the one \"Not found\"",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/availability": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "Ask for their availability, through readAddGate, which reads the round as a per-course term and answers a combined form " +
+      "and a round of the older kind as the one \"Not found\", so nobody is emailed for either",
+    why:
+      "emails somebody added as a facilitator by hand to ask when they are free. It reaches the round only through readAddGate, " +
+      "which answers anything but a per-course term as \"Not found\"",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/find": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "finding an account for Add a facilitator, through readAddGate, which reads the round as a per-course term and answers a " +
+      "combined form and a round of the older kind as the one \"Not found\", before anybody is read",
+    why:
+      "finds accounts for an intake's lead or an admin to add as a facilitator. It reaches the round only through readAddGate, " +
+      "which answers anything but a per-course term as \"Not found\"",
+  },
 };
 
 const SURFACE_FILES = { "route.ts": "route", "page.tsx": "page", "layout.tsx": "layout" };
@@ -3908,6 +3948,32 @@ const ROUND_READERS = new Map([
       why:
         "the daily reminder to confirm a place, the form's own job. It asks the database for forms " +
         "only, and asks each stored document the question again before it reads it as one",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/byHand/facilitatorTest.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "reads a round and one intake's settings to record a test of the email to somebody added as a facilitator by hand, after asking readTerm what the round is",
+      asks: 0,
+      proof: ['if (!term || term.kind !== "per-course") return null;'],
+      why: "the record of a test of the email to somebody added as a facilitator by hand, on one intake of a per-course term; anything else is the one \"Not found\"",
+    },
+  ],
+  [
+    "src/lib/courses/facilitating/add.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "adding a facilitator by hand on one intake of a per-course term: the transaction reads the term again and asks what it is, who may and whether it takes writes before it writes the standing",
+      asks: 1,
+      asksPerCourse: 1,
+      proof: ["if (!stored || isApplicationForm(stored) || !isPerCourseTerm(stored)) return false;", "const closed = termRefusesWrites(stored);"],
+      why:
+        "adds somebody as a facilitator by hand. Its read of the round asks what it is first: a combined form and a round of the older kind are no intake, answered as the one \"Not found\" before anything is written",
     },
   ],
 ]);
@@ -7628,6 +7694,33 @@ const PER_COURSE_READERS = new Map([
   [
     "src/lib/courses/facilitatorNotes/reader.ts",
     { doors: [], why: "programmeLedBy as the gate of the reader of facilitators' notes on the run it is asked about: an intake's lead is admitted on their own intake's run, and nothing of the term is read" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/add/route.ts",
+    { doors: [], why: "a press of Add a facilitator on an intake's Groups tab, through readAddGate, addFacilitatorByHand and its email" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/add/test/route.ts",
+    { doors: [], why: "a test of the email to somebody added as a facilitator, to its sender, through readAddGate, prepareFacilitatorTest and recordFacilitatorTest" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/availability/route.ts",
+    { doors: [], why: "Ask for their availability, through readAddGate and askForAvailability; answers the line that says it went" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/find/route.ts",
+    { doors: [], why: "finding an account in Add a facilitator, through readAddGate; answers each person found's uid, name, initials, first name and one line" },
+  ],
+  [
+    "src/lib/applications/intakes/byHand/facilitatorTest.ts",
+    { doors: ["prepareFacilitatorTest", "recordFacilitatorTest"], why: "who may send the email to somebody added as a facilitator as a test on an intake, and recording it" },
+  ],
+  [
+    "src/lib/courses/facilitating/add.ts",
+    {
+      doors: ["addFacilitatorByHand"],
+      why: "adding somebody as a facilitator by hand on an intake: the add reads the term again in its transaction to ask who may and whether it takes writes; hands on a first name, the run and the course's name",
+    },
   ],
 ]);
 

@@ -70,6 +70,7 @@ export const STEPS = {
     "an applicant's page shows their own outcome and nothing of the committee's words",
     "reviewers added one at a time, with another view opened and the first opened again between them, are all still named on the server",
     "the review of the person on the waiting list stays open on the lead's page, with one line saying so, and the review of the person offered a place is shut in the site's sentence",
+    "the lead adds a facilitator by hand with the email unticked, they are listed under the facilitators with no group yet as needing their availability and nobody is emailed, and naming them on a new group is refused in the site's sentence with no group made",
   ],
   reviewer: [
     "a reviewer's queue lists every sent application by name, with no address",

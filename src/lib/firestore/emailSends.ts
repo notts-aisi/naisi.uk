@@ -114,6 +114,12 @@ export type EmailSendKind =
   // person with no account is kept. Its `referenceId` is the term's and the
   // intake's ids.
   | "course-join-link"
+  // Somebody added as a facilitator of an intake's course by hand, asked to
+  // say when they are free and which campuses they can get to ("You’re a
+  // facilitator for …"), from the add or from "Ask for their availability".
+  // Its own kind so "was {first name} asked" is answerable without reading
+  // subject lines. Its `referenceId` is the RUN id.
+  | "course-facilitator-added"
   // The ADMISSIONS lifecycle (V3): everything NAISI sends somebody about their
   // application to a round. Kept apart from `course-application`, which means
   // the V2 per-run funnel this replaces, because the deliverability tab has to

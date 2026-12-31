@@ -25,7 +25,8 @@ import styles from "../../../applications.module.css";
  * question the email that links here asks too).
  *
  * It is the signed-in person's own, and theirs only while they hold a place
- * on that course for placing (`loadFreeConfirmPage`): anybody else, and
+ * on that course for placing, or a standing as a facilitator of its run that
+ * has not ended (`loadFreeConfirmPage`, asked of their own session): anybody else, and
  * anybody whose place has ended or was never said yes to, is given the
  * application pages' own answer that there is nothing here. Signed out, it
  * sends them to sign in and back. A view-as session sees the notice and
@@ -75,7 +76,7 @@ export default async function ConfirmFreePage({ params }: Params) {
 
   const db = getAdminDb();
   const page =
-    db && user.role !== "rejected" ? await loadFreeConfirmPage(db, user.uid, roundId, intakeId, new Date()).catch(() => null) : null;
+    db && user.role !== "rejected" ? await loadFreeConfirmPage(db, user.uid, roundId, intakeId, new Date(), user).catch(() => null) : null;
   if (!page || page.state === "missing") {
     return shell(
       <Card padding="lg" className={styles.empty}>

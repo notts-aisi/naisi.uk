@@ -28,3 +28,5 @@ export const answerFitWords = () => loadTs("lib/applications/intakes/apply/answe
 export const siteTime = () => loadTs("lib/datetime/siteTime.ts");
 /** Where a test email may go (src/lib/applications/intakes/testDestination.ts). */
 export const testDestination = () => loadTs("lib/applications/intakes/testDestination.ts");
+/** Adding a facilitator by hand and the list of facilitators with no group (src/lib/courses/facilitating/words.ts). */
+export const facilitatingWords = () => loadTs("lib/courses/facilitating/words.ts");

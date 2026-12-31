@@ -1000,6 +1000,17 @@ const REGISTRY = {
   "src/app/api/messages/test/route.ts#sendEmail": T(
     "\"Send a test to me\" in Messages: the message, marked [TEST], to the address on the presser's own account and nobody else, with no marker and no unsubscribe link. Nobody's preference is passed over, so it is no notice, and it reads no row.",
   ),
+  "src/lib/courses/facilitating/addEmail.ts#sendEmail": T(
+    "Adding somebody as a facilitator of an intake's course by hand with \"Add and email {Name}\", or \"Ask for their availability\" from the list of facilitators with no group: one email to that person (\"You’re a facilitator for …\"), about their own standing as a facilitator, asking when they are free and which campuses they can get to, with a button to their own page for it; only while their availability is needed and at most once a London day, by a claim on the standing. And its test, before it can go from an intake: to the caller's own address alone, its subject marked as a test. Two calls.",
+    2,
+  ),
+  "src/lib/courses/facilitating/add.ts#sendAvailabilityAsk": T(
+    "The two call sites of the email to somebody added as a facilitator by hand: after the add's commit with the box ticked, and \"Ask for their availability\", each to that one person alone.",
+    2,
+  ),
+  "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/add/test/route.ts#sendFacilitatorAddedTest": T(
+    "The call site of \"Send me the “You’re a facilitator” test\" in Add a facilitator: once per press, after who may, to the caller's own session address alone.",
+  ),
 };
 
 // ---------------------------------------------------------------------------

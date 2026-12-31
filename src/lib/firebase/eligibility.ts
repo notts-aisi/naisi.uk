@@ -244,6 +244,19 @@ export const AUTHORITY: Record<string, StandingBar> = {
       "The facilitators route intersects with the same approved-accounts query, and staffing a " +
       "group also upserts a facilitator enrolment, so the two must agree about who is eligible.",
   },
+  // A PERSON'S STANDING AS A FACILITATOR OF A RUN, before or beside any group:
+  // `courseFacilitating/{runId}__standing__{uid}`, whose `uid` names them.
+  "courseFacilitating.uid": {
+    field: "courseFacilitating.uid",
+    appointedBy:
+      "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/add/route.ts, " +
+      "which adds only an approved account (member, committee or admin)",
+    test: isApprovedAccount,
+    why:
+      "Adding somebody as a facilitator by hand takes the same approved accounts a group's facilitators " +
+      "route intersects with, so a standing and a group's list agree about who may facilitate. Nothing " +
+      "ends a standing when the account's role changes, so it is asked again where the standing is used.",
+  },
 
   // ONE SESSION GIVEN TO SOMEBODY. The register's `cover.byUid`, on a cover
   // of kind "given", lets the person it names open that session's register,

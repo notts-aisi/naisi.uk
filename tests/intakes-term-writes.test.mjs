@@ -344,6 +344,10 @@ const WRITERS = {
       "makes a NEW term: there is no stored term to ask, and it writes with create, which refuses an id already " +
       "stored, so it can never write over a term being destroyed",
   },
+  "src/lib/applications/intakes/byHand/facilitatorTest.ts#recordFacilitatorTest": {
+    asks: false,
+    why: "records a decider's test of the email to somebody added as a facilitator by hand: its read of the term asks termRefusesWrites of the term it read, inside the same transaction, and the writer refuses with the answer before it writes",
+  },
 };
 
 function writers() {

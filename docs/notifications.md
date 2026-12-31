@@ -1072,6 +1072,23 @@ Nothing is emailed for an on-hold decision, a decline, a reply, a review or to a
 one test to yourself per intake, current for the words as they are now. A second place on Autumn's
 combined form sends the same second-place email, with the admin's own message, when the place is given.
 
+## The email to a facilitator added by hand
+
+**Transactional.** `course-facilitator-added` ("You’re a facilitator for
+{course}"), sent by `sendAvailabilityAsk` in
+`src/lib/courses/facilitating/addEmail.ts`, to the one person added as a
+facilitator of an intake's course by hand, asking when they are free and which
+campuses they can get to, with a button to their own page for it. It goes from
+"Add and email {Name}" (the box ticked in Add a facilitator) and from "Ask for
+their availability", each pressed by an admin or the intake's lead; only while
+their availability is needed, at most once a London day, claimed on their
+standing (`availabilityAskedAt`, `availabilityAsks`) before it goes and taken
+back when it did not. Never until a test of its words for that course is on
+record (`intakeSettings.emailTests["facilitator-added"]`, one for the intake,
+by whoever sent it, the test
+logged as `application-test`). Its `referenceId` is the run's id. It consults
+no preference: it is about the person's own standing.
+
 ## Which address mail comes from
 
 There are two, so somebody reading their inbox can tell the newsletter from
