@@ -2,10 +2,11 @@ import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { redirect } from "next/navigation";
 import { isAddressableId } from "@/lib/addressableId";
+import { listTermsForHub } from "@/lib/applications/handover/run";
 import { intakeNamingRun } from "@/lib/applications/intakes/placing/intakeRun";
 import { detailsMark, detailsOfCourse } from "@/lib/courses/courseOwnPages/details";
 import type { CourseDetailsEditorData } from "@/lib/courses/courseOwnPages/editorData";
-import { courseOwnPagesGate, type CourseOwnPagesAccess } from "@/lib/courses/courseOwnPages/gate";
+import { courseOwnPagesGate, intakesLedBy, type CourseOwnPagesAccess } from "@/lib/courses/courseOwnPages/gate";
 import { meetsLeadBar, readNamingProgramme } from "@/lib/courses/programmeLead";
 import { editCoursePartPath } from "@/lib/courses/weekEditor/pagePaths";
 import { weeksPath } from "@/lib/courses/weeksTab/paths";
@@ -35,8 +36,13 @@ import { getSessionUser } from "../../runAccess";
  * older course page: an admin is forwarded to the Weeks tab of the programme
  * naming it (a run no form names: My programmes), and anybody else the gate
  * admits (the lead of an intake of the same course in another term) to My
- * programmes, never to another term's address. A course that is not there,
- * or being deleted, has no details to change: back to the intake's Weeks tab.
+ * programmes, never to another term's address. The same for a run ANOTHER
+ * intake names: the page is drawn as that intake's term, with its Weeks tab
+ * as the way back, so anybody but an admin is drawn it only when that intake
+ * is one they lead (`intakesLedBy`, the gate's own list of the intakes a
+ * standing lead leads), and anybody else the gate admits goes to My
+ * programmes. A course that is not there, or being deleted, has no details
+ * to change: back to the intake's Weeks tab.
  *
  * The tree's layout asks `requireCourseDetailsEditor`; the page asks it again
  * through `openCourseDetails`, on purpose: a page whose only protection is a
@@ -69,12 +75,20 @@ async function weeksTabToday(db: Firestore, runId: string): Promise<string> {
   return naming ? weeksPath(naming.roundId, naming.programmeId) : "/learn";
 }
 
+/** Whether the intake naming the run is one the caller leads while they stand: an entry of `intakesLedBy` for that intake and run. */
+async function leadsIntakeNaming(db: Firestore, actor: SessionUser, runId: string, intake: { termId: string; intakeId: string }): Promise<boolean> {
+  const led = intakesLedBy(actor, await listTermsForHub(db));
+  return led.some((each) => each.runId === runId && each.roundId === intake.termId && each.programmeId === intake.intakeId);
+}
+
 /** The gate, then the course's details as the page draws them, or a forward to where the course is changed today. */
 export async function openCourseDetails(runId: string): Promise<CourseDetailsEditorData> {
-  const { db, run, access } = await requireCourseDetailsEditor(runId);
+  const { db, actor, run, access } = await requireCourseDetailsEditor(runId);
   const intake = await intakeNamingRun(db, runId);
   // Another term's address is an admin's to be sent to; a lead of this course goes to their own courses.
   if (!intake) redirect(access.who === "admin" ? await weeksTabToday(db, runId) : "/learn");
+  // Drawn as the intake's term, with its Weeks tab: for anybody but an admin, only an intake they lead.
+  if (access.who !== "admin" && !(await leadsIntakeNaming(db, actor, runId, intake))) redirect("/learn");
   const weeksHref = weeksPath(intake.termId, intake.intakeId);
   const courseSnap = run.courseId && isAddressableId(run.courseId) ? await db.collection("courses").doc(run.courseId).get() : null;
   const raw = courseSnap?.exists ? (courseSnap.data() ?? {}) : null;

@@ -7056,8 +7056,9 @@ const PER_COURSE_READERS = new Map([
       doors: [],
       why:
         "Course details in the editor: courseOwnPagesGate for who may open it, then intakeNamingRun for whether an intake names the run " +
-        "(the page opens only for one) and its two ids, used for nothing but the address of that intake's Weeks tab; readNamingProgramme " +
-        "for where a run no intake names keeps its course; nothing else of the term is read or handed on",
+        "(the page opens only for one) and its two ids, used for nothing but the address of that intake's Weeks tab; for anybody but an " +
+        "admin, every term (listTermsForHub) through intakesLedBy for whether that intake is one they lead, answering only yes or no; " +
+        "readNamingProgramme for where a run no intake names keeps its course; nothing else of the term is read or handed on",
     },
   ],
   [

@@ -516,6 +516,35 @@ describe("3. the page: only an admin and the lead of an intake of the course, in
     assert.equal((await open("zach", { runId: RUN.agi })).to, weeksPath(ROUND, AGI), "an admin is still forwarded to it");
   });
 
+  test("a run another per-course term's intake of the same course names: drawn for its own lead and an admin; this term's lead goes to My programmes, never to that term's address", async () => {
+    // A later term of the same course, made up, whose one intake Yusuf leads. Tess leads the Spring intake, so the course's gate admits Tess.
+    const LATER = "a-made-up-later-term__t3rm0091";
+    const LATER_INTAKE = "agi-strategy-made-up-later";
+    const LATER_RUN = "agi-strategy-made-up-later__run00091";
+    w.reset({
+      ...seedWorld(),
+      [`admissionRounds/${LATER}`]: termDoc({
+        label: "A made-up later term",
+        slug: "a-made-up-later-term",
+        programmeIds: [LATER_INTAKE],
+        programmes: { [LATER_INTAKE]: intakeEntry({ leadUid: "yusuf", reviewerUids: [], runId: LATER_RUN }) },
+        questionSetIds: [],
+      }),
+      [`courseRuns/${LATER_RUN}`]: runDoc({ courseId: COURSE.agi, label: "A made-up later term", status: "draft", startDate: "2027-02-08" }),
+    });
+    assert.equal((await gate("tess"))?.who, "lead");
+    const opened = await open("tess", { runId: LATER_RUN });
+    assert.equal(opened.to, "/learn");
+    assert.ok(!opened.to.includes(LATER) && !opened.to.includes(LATER_INTAKE), "no id of the other term");
+    for (const who of ["zach", "yusuf"]) {
+      const drawn = await open(who, { runId: LATER_RUN });
+      assert.equal(drawn.to, null, who);
+      assert.equal(drawn.element.props.data.weeksHref, weeksPath(LATER, LATER_INTAKE), who);
+    }
+    // The lead on their own run, as before.
+    assert.equal((await open("tess")).element.props.data.weeksHref, weeksPath(TERM, INTAKE));
+  });
+
   test("a course being deleted goes back to the intake's Weeks tab", async () => {
     world.db.poke(COURSE_PATH, { destroying: true });
     assert.equal((await open("tess")).to, weeksPath(TERM, INTAKE));

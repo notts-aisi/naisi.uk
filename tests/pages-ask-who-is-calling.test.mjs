@@ -258,8 +258,13 @@ const GATES = {
   },
   openCourseDetails: {
     from: "@/features/courses/weekEditor/courseDetails/open",
-    proves: "requireCourseDetailsEditor, then the run an intake names and its course, forwarding a run no intake names, and a course gone or being deleted, to where it is changed today",
-    proof: { first: "requireCourseDetailsEditor", refuses: ["!intake", "!raw || raw.destroying === true"] },
+    proves:
+      "requireCourseDetailsEditor, then the run an intake names and its course, forwarding a run no intake names, a run of an intake " +
+      "anybody but an admin does not lead, and a course gone or being deleted, to where it is changed today",
+    proof: {
+      first: "requireCourseDetailsEditor",
+      refuses: ["!intake", 'access.who !== "admin" && !(await leadsIntakeNaming(db, actor, runId, intake))', "!raw || raw.destroying === true"],
+    },
     why: "Course details' page asks the tree's gate again, then reads the course's details",
   },
 };
