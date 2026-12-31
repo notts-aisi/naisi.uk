@@ -70,7 +70,7 @@ const R = {
 const startFrom = await loadTs(join("lib", "courses", "weekEdit", "startFrom.ts"));
 const { saveMarkOf, settleCopiedIds } = await loadTs(join("lib", "courses", "weekEdit", "saveWeek.ts"));
 const { EDIT_REFUSAL, SAVE_WORDS } = await loadTs(join("lib", "courses", "weekEdit", "words.ts"));
-const { REPLACED_LINE, REPLACE_REFUSAL, REPLACE_WORDS } = await loadTs(join("lib", "courses", "weeksTab", "startFromWords.ts"));
+const { REPLACED_LINE, REPLACE_REFUSAL, REPLACE_WORDS, START_FROM_WORDS } = await loadTs(join("lib", "courses", "weeksTab", "startFromWords.ts"));
 const dialog = await loadTs(join("lib", "courses", "weeksTab", "startFromDialog.ts"));
 const { normalizeCourseWeek } = await loadTs(join("lib", "firestore", "courses.ts"));
 const { weekItems } = await loadTs(join("lib", "courses", "weekBlocks", "model.ts"));
@@ -292,6 +292,9 @@ describe("1. pure: the ids a replace keeps, the words, what the dialog decides",
     assert.equal(REPLACE_WORDS.groupCopy("Two made-up groups", 2, 3), "Two made-up groups read their own copies of week 3, which this doesn’t change.");
     assert.equal(REPLACE_WORDS.pageForGood("glossary"), "The Glossary keeps no earlier versions yet: replacing it takes out its words for good.");
     assert.equal(REPLACED_LINE.fromTerm("A term", 2), "Replaced with A term’s week 2.");
+    // The head speaks of the weeks it fills only: a week replaced keeps its own ready mark, and a ready one's row says so.
+    assert.equal(START_FROM_WORDS.fills("A made-up term"), "Fills the empty weeks of A made-up term. Each week it fills arrives as a draft, to change as you like.");
+    assert.equal(REPLACE_WORDS.openNow(2), "Week 2 is open to participants, so they read the new version as soon as it is replaced.");
     const line = [{ line: "a line", people: 2, whole: true }];
     const said = [
       REPLACE_WORDS.haveSomething(3),

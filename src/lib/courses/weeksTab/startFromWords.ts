@@ -33,8 +33,12 @@ const one = (numbers: readonly number[]) => new Set(numbers).size === 1;
 export const START_FROM_WORDS = {
   /** The head's button, and the dialog's title: the outline's own words for it. */
   title: OUTLINE_WORDS.startFromAnotherTerm,
-  /** Under the title: which term it fills, and how each week arrives. */
-  fills: (term: string) => `Fills the empty weeks of ${term}. Each week arrives as a draft, to change as you like.`,
+  /**
+   * Under the title: which term it fills, and how each week it fills arrives.
+   * Of the weeks it fills only: a week replaced keeps its own ready mark, and
+   * a ready one's row says it is open to participants (`REPLACE_WORDS.openNow`).
+   */
+  fills: (term: string) => `Fills the empty weeks of ${term}. Each week it fills arrives as a draft, to change as you like.`,
   /** The choice's legend. */
   startFrom: "Start from",
   /** Under a term of the course that starts before this one: its count of weeks that hold something. */

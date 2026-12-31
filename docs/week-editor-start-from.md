@@ -244,7 +244,10 @@ Nothing is replaced unless it was marked Replace and the press sent it.
 The week's ready mark, published, owner and way of meeting are its own and
 stay, so a ready week replaced is live at once: the row says so when it is
 marked ("Week {n} is open to participants, so they read the new version as
-soon as it is replaced."). A group's own copy of the week is never touched.
+soon as it is replaced."), and the dialog's head says only of the weeks it
+fills that they arrive as drafts ("Fills the empty weeks of {term}. Each
+week it fills arrives as a draft, to change as you like."). A group's own
+copy of the week is never touched.
 
 Nothing is deleted. Ticks, answers, links and picks on what a replace takes
 out stay stored with the people who made them, stop showing and counting,
