@@ -1876,11 +1876,6 @@ function minutesProblems(where: string, minutes: number | null, out: string[]): 
 }
 
 /**
- * What stops these blocks being stored, each in a sentence that says what to
- * change, or `[]` when they can be. The server asks this before it writes;
- * blocks it passes read back from `sanitizeWeekBlocks` unchanged.
- */
-/**
  * A LINE OF THE OUTCOMES WITH NO WORDS, in blocks as typed or as sent (read
  * as anything, so a body nobody checked yet is asked safely): the sentence
  * naming the first such line by its number, as the panel numbers them
@@ -1907,6 +1902,11 @@ export function emptyOutcomeProblem(blocks: readonly unknown[]): string | null {
   return Array.isArray(blocks) ? each(blocks) : null;
 }
 
+/**
+ * What stops these blocks being stored, each in a sentence that says what to
+ * change, or `[]` when they can be. The server asks this before it writes;
+ * blocks it passes read back from `sanitizeWeekBlocks` unchanged.
+ */
 export function weekBlocksProblems(blocks: readonly WeekBlock[]): string[] {
   const out: string[] = [];
   tooMany("The week", "blocks", blocks.length, L.maxWeekBlocks, out);
