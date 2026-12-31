@@ -154,6 +154,7 @@ const NOT_SECRET_QUERY_KEYS = {
   read: "a choice of what a signed-in staff page shows",
   length: "a time slot's length, on a signed-in staff page",
   restored: "whether a signed-in staff page says something was put back",
+  course: "a course record's id, from an asked-again card's link to Ask the team, read signed in and decided on again from the reader's own records",
 };
 
 /** Every page route's folder under `src/app` (`api` aside), as its segments, route groups kept. */
