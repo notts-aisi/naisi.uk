@@ -740,7 +740,12 @@ and week 1's page all ask it. A survey waits for a person while it is **open**
 (`isOpen`), it is **theirs** (they have a row on it that was sent to them,
 and for a programme's survey before it or at its end they still hold the
 place, by `holdsPlaceOn`, the test the reminder asks through
-`placeHoldersOn`), and they **have not answered it**.
+`placeHoldersOn`; for a course's own survey, an intake of a per-course term,
+by their own records alone, `holdsOwnIntakePlace` in
+`src/lib/applications/intakes/apply/ownPlace.ts`: their own application by
+the applicant's rule, `holdsAPlace`, or with nothing sent their own seat or
+row on the course's run, and never once they left, declined or were taken
+off; never the staff's reader of places), and they **have not answered it**.
 
 - **Home** draws "A survey for you" first under the greeting, above the cards
   for a place, in every form a member's Home takes; **My programmes** draws it

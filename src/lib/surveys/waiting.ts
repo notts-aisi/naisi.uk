@@ -2,6 +2,7 @@ import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { hasBeenTold, isInTerm } from "@/lib/applications/decisions";
 import { holdsPlaceOn } from "@/lib/applications/handover/holders";
+import { holdsOwnIntakePlace } from "@/lib/applications/intakes/apply/ownPlace";
 import type { ApplicationForm } from "@/lib/applications/normalise";
 import { loadForm } from "@/lib/applications/repo";
 import { loadApplication, loadDecision } from "@/lib/applications/staffRepo";
@@ -18,6 +19,7 @@ import {
   type SurveyPersonDoc,
 } from "@/lib/firestore/surveys";
 import { CHECK_IN_CARD_WORDS, checkInCardClosesWords } from "./checkIns/words";
+import { isCourseSurvey } from "./courseTerm";
 import { surveyLinkPath } from "./emails";
 import { surveyQuestionsOf } from "./items";
 import { isOpen, ownAnswerOf, readSurvey } from "./repo";
@@ -37,7 +39,10 @@ import { CARD_WORDS, cardSizeWords, closesWords, dateKeyWords, dayWords } from "
  *    programme's survey before it or at its end, they still hold a place on
  *    the programme, by the one test the survey's own reminder asks
  *    (`holdsPlaceOn`, which `placeHoldersOn` asks for everybody), so somebody
- *    who gave their place back or left is not asked again. A follow-up is
+ *    who gave their place back or left is not asked again. On a course's own
+ *    survey (an intake of a per-course term) that is their own place, by
+ *    their own application and seat (`holdsOwnIntakePlace`), so somebody who
+ *    left, declined or was taken off is not asked either. A follow-up is
  *    theirs once it was sent to them: it went because they said yes. A
  *    leaving survey is theirs while their seat on the run still says they
  *    left: their row was made as they left, and somebody put back on the
@@ -121,7 +126,13 @@ export type EndSurvey =
   | { state: "open"; card: SurveyCard }
   | { state: "sent"; surveyId: string; sentOn: string | null; keptUntil: string | null };
 
-/** Whether the person still holds a place on the programme a survey is about: the reminder's own test, for one person. */
+/**
+ * Whether the person still holds a place on the programme a survey is about:
+ * the reminder's own test, for one person. A course's own survey (a course
+ * that takes its own applications, whose term `loadForm` answers null for)
+ * asks their own records instead (`holdsOwnIntakePlace`), never the staff's
+ * reader of places; any other round with no form is no place.
+ */
 async function holdsPlaceNow(
   db: Firestore,
   survey: SurveyDoc,
@@ -131,7 +142,10 @@ async function holdsPlaceNow(
   const { roundId, programmeId } = programmeOf(survey.audience);
   if (!forms.has(roundId)) forms.set(roundId, await loadForm(db, roundId));
   const form = forms.get(roundId) ?? null;
-  if (!form) return false;
+  if (!form) {
+    if (!(await isCourseSurvey(db, survey))) return false;
+    return holdsOwnIntakePlace(db, { termId: roundId, intakeId: programmeId, runId: survey.runId }, uid);
+  }
   const application = await loadApplication(db, form, uid);
   // Their decision is read only once decision day has told them, as week 1's
   // door reads it: `holdsPlaceOn` answers no before then, and a decision

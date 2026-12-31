@@ -48,7 +48,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { walkSource } from "./lib/functionScan.mjs";
-import { AGI, COURSE, INTAKE, INTAKE_TWO, ROUND, SPRING, TERM, THURSDAYS, TUESDAYS, intakeHubSeed } from "./lib/intakeHubWorld.mjs";
+import { AGI, COURSE, INTAKE, INTAKE_TWO, ROUND, RUN, SPRING, TERM, THURSDAYS, TOLD_ON, TUESDAYS, intakeHubSeed } from "./lib/intakeHubWorld.mjs";
 import { stripSource } from "./lib/stripSource.mjs";
 import { withEveryRequired } from "./lib/surveyAnswers.mjs";
 import { makeWeeksTabWorld } from "./lib/weeksTabWorld.mjs";
@@ -91,6 +91,7 @@ const lib = {
   words: await loadTs(join("lib", "surveys", "words.ts")),
   answerView: await loadTs(join("lib", "surveys", "answerView.ts")),
   courseLeaving: await loadTs(join("lib", "surveys", "courseLeaving.ts")),
+  collections: await loadTs(join("lib", "applications", "intakes", "collections.ts")),
   templates: await loadTs(join("lib", "surveys", "templates.ts")),
   records: await loadTs(join("lib", "firestore", "surveys.ts")),
 };
@@ -554,6 +555,99 @@ describe("7. a course's own leaving survey: the approved words, made and opened 
     assert.ok(world.db.read(`surveys/${id}`).firstSentAt, "not opened");
     assert.deepEqual(short(await call("zach", R.create.POST, {}, { body: { roundId: TERM, programmeId: INTAKE, stage: "leaving" } })), [409, "It has its leaving survey already."]);
     assert.equal(world.mail.length, 0, "making or opening it emailed somebody");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 8. A course's own survey's card, on each of the person's own pages
+// ---------------------------------------------------------------------------
+
+// Home's page is not drawn here: its module graph is too large for this world's loader. Home hands the answer of
+// `surveysWaitingFor` straight to its cards, as My programmes does (held in
+// tests/applications-place-in-the-member-area.test.mjs), so Home is asked through that one reader.
+const waiting = await loadTs(join("lib", "surveys", "waiting.ts"));
+const PAGES = {
+  learn: (await loadTs(join("app", "(app)", "learn", "page.tsx"))).default,
+  week: (await loadTs(join("app", "(app)", "learn", "[runId]", "weeks", "[n]", "page.tsx"))).default,
+  run: (await loadTs(join("app", "(app)", "learn", "[runId]", "page.tsx"))).default,
+};
+
+/**
+ * A server page called as `who`, and the element it hands back, never drawn: what the page's own code decided. A
+ * page that sends them elsewhere (somebody who left is sent off the course's pages) hands back nothing.
+ */
+async function pageAs(who, Page, params = {}) {
+  world.user = w.sessionFor(who);
+  world.course = true;
+  try {
+    return await Page({ params: Promise.resolve(params), searchParams: Promise.resolve({}) });
+  } catch (err) {
+    if (err?.message === "NEXT_REDIRECT") return { redirectedTo: err.to ?? "" };
+    throw err;
+  } finally {
+    world.course = false;
+  }
+}
+
+/** The survey cards each of the person's own pages hands its component: Home (by its reader), My programmes, week 1 and the course's own page. */
+const cardsOn = {
+  home: async (uid) => (await waiting.surveysWaitingFor(world.db, { uid }, new Date())).map((card) => card.surveyId),
+  learn: async (uid) => ((await pageAs(uid, PAGES.learn))?.props?.surveys ?? []).map((card) => card.surveyId),
+  week: async (uid) => [(await pageAs(uid, PAGES.week, { runId: SPRING, n: "1" }))?.props?.survey?.surveyId].filter(Boolean),
+  end: async (uid) => {
+    const end = (await pageAs(uid, PAGES.run, { runId: SPRING }))?.props?.endSurvey ?? null;
+    return end?.state === "open" ? [end.card.surveyId] : [];
+  },
+};
+
+/** After a survey was sent: Gwen left, Lena was taken off, and Paula said she can't make it on her own record. */
+function placesEndedSinceTheSend() {
+  world.db.poke(`courseEnrolments/${SPRING}__gwen`, { status: "withdrawn" });
+  world.db.poke(`courseEnrolments/${SPRING}__lena`, { status: "removed" });
+  world.db.seed(`intakeApplications/${lib.collections.intakeApplicationId(TERM, INTAKE, "paula")}`, {
+    via: "form",
+    result: { outcome: "accept", sentAt: TOLD_ON },
+    reply: { answer: "cannot", at: TOLD_ON },
+  });
+}
+
+describe("8. a course's own survey's card, for the person whose place it is, on each of their own pages", () => {
+  test("the survey before it: Home, My programmes and week 1's page draw its card for somebody holding a place, and for nobody who left, was taken off or gave the place back", async () => {
+    world.db.seed(`courseRuns/${SPRING}/weeks/w01`, { ...world.db.read(`courseRuns/${RUN.agi}/weeks/w01`), weekNumber: 1, published: true, ready: true });
+    const id = await sentTo(TERM, INTAKE);
+    for (const uid of ["mo", "gwen", "lena", "paula"]) assert.ok(world.db.read(`surveyPeople/${id}__${uid}`), `${uid} was not sent it`);
+    placesEndedSinceTheSend();
+    for (const page of ["home", "learn", "week"]) {
+      assert.deepEqual(await cardsOn[page]("mo"), [id], `${page}: no card for somebody holding a place`);
+      for (const uid of ["gwen", "lena", "paula"]) assert.deepEqual(await cardsOn[page](uid), [], `${page}: a card for ${uid}`);
+    }
+    // Their own application holding the place, and their seat live: the card again.
+    world.db.seed(`intakeApplications/${lib.collections.intakeApplicationId(TERM, INTAKE, "mo")}`, { via: "form", result: { outcome: "accept", sentAt: TOLD_ON }, reply: { answer: "coming", at: TOLD_ON } });
+    assert.deepEqual(await cardsOn.home("mo"), [id]);
+  });
+
+  test("the survey at the end: the course's own page, once it is over, draws its card for somebody holding a place, and for nobody who left, was taken off or gave the place back", async () => {
+    const before = (await make("zach", INTAKE, "before")).body.survey.id;
+    const lastDay = world.db.read(`surveys/${before}`).namesOffOn.replace(/^(\d{4})/, (year) => String(Number(year) - 2));
+    // The day after the course's last session, at noon in London.
+    const after = new Date(`${lastDay}T12:00:00Z`);
+    after.setUTCDate(after.getUTCDate() + 1);
+    at(after);
+    const closesOn = new Date(after.getTime() + 7 * 86400000).toISOString().slice(0, 10);
+    const made = await call("zach", R.create.POST, {}, { body: { roundId: TERM, programmeId: INTAKE, stage: "after", closesOn } });
+    assert.equal(made.status, 200, JSON.stringify(made.body));
+    const id = made.body.survey.id;
+    assert.equal((await call("zach", R.test.POST, { surveyId: id }, { body: { email: "survey" } })).status, 200);
+    const count = (await call("zach", R.send.POST, { surveyId: id }, { body: { to: "everyone", emails: 0 } })).body.emails;
+    assert.equal((await call("zach", R.send.POST, { surveyId: id }, { body: { to: "everyone", emails: count } })).status, 200);
+    for (const uid of ["mo", "gwen", "lena", "paula"]) assert.ok(world.db.read(`surveyPeople/${id}__${uid}`), `${uid} was not sent it`);
+    placesEndedSinceTheSend();
+    assert.deepEqual(await cardsOn.end("mo"), [id], "no card for somebody holding a place");
+    assert.deepEqual(await cardsOn.home("mo"), [id], "Home: no card for somebody holding a place");
+    for (const uid of ["gwen", "lena", "paula"]) {
+      assert.deepEqual(await cardsOn.end(uid), [], `a card for ${uid}`);
+      assert.deepEqual(await cardsOn.home(uid), [], `Home: a card for ${uid}`);
+    }
   });
 });
 
