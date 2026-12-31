@@ -19,7 +19,10 @@
  *    promises and without which none is sent: the late intake has none
  *    (`NO_GROUPS_DAY`), so the lead spec can show a place refused for it;
  *  - an Autumn-style combined form (`formVersion: 2`) with one sent
- *    application, as the older form stores it.
+ *    application, as the older form stores it;
+ *  - a second per-course term whose one course is under way, with its groups,
+ *    places, registers, weeks, written work and feedback (THE RUNNING COURSE,
+ *    below, whose header says which journey may change what).
  *
  * Dates are relative to the clock the seed runs on, because the routes under
  * test read `new Date()`: the opening, the apply-by day, the results day, the
@@ -35,7 +38,7 @@ import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
 import { ACCEPTED_POLICY_VERSION } from "../lib/firestore.mjs";
 import { AUTH_EMULATOR_HOST, FIRESTORE_EMULATOR_HOST, PROJECT_ID, SEEDED_PASSWORD } from "./config.mjs";
-import { ALL_PEOPLE, AUTUMN, COURSE, INTAKE, PEOPLE, RUN, SETS, TERM, WORDS } from "./people.mjs";
+import { ALL_PEOPLE, AUTUMN, COURSE, INTAKE, PEOPLE, RUN, RUNNING, SETS, TERM, WORDS } from "./people.mjs";
 
 const DAY = 24 * 60 * 60 * 1000;
 const LONDON_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London", year: "numeric", month: "2-digit", day: "2-digit" });
@@ -489,6 +492,481 @@ export function autumnDocuments(now = new Date()) {
   return docs;
 }
 
+/*
+ * ─── THE RUNNING COURSE ─────────────────────────────────────────────────────
+ *
+ * A second per-course term (`RUNNING.term`), apart from `TERM` so neither
+ * moves the other, with one intake whose run is UNDER WAY: week 2 of 3, the
+ * week the seed's own clock is in. Weeks 1 and 2 are marked ready; week 3 is
+ * written and NOT ready, so a register of this week finished by a journey
+ * emails nobody (the group's email about its next session goes only for a week
+ * marked ready). The intake's lead is the suite's lead, and its admin the
+ * suite's admin.
+ *
+ * Every date comes from the seed's clock (`runningDates`), never a written
+ * one. The run starts eight days before today in London, so week 2's seven
+ * days began YESTERDAY, and each group's session is dated as the site dates
+ * one (`src/lib/courses/sessions.ts`: the week's first day plus the days to the
+ * group's weekday, at its London time):
+ *
+ *   group  facilitator   meets (week 2)               people
+ *   A      Tobin         yesterday, 6pm to 8pm        Rhys, Juno, Cass, Wynn, Ottilie
+ *   B      Greer         tomorrow, 6pm to 8pm         Perrin, Sloane (and Wynn this week)
+ *   C      Ansel         the day after, 6pm to 8pm    Hollis
+ *   D      Imogen        yesterday, 2pm to 4pm        Fenna, Lowen, Bram
+ *
+ * Week 1's four sessions are a week earlier, and every week 1 register is
+ * finished, taken by its group's facilitator. Week 1 is therefore over for
+ * every group: it is the coursework's reading list's week, with answers sent
+ * by Rhys, Juno, Cass, Perrin, Hollis and Fenna, none of them read yet, and one
+ * piece of feedback on Rhys's that nobody has emailed.
+ *
+ * Group A this week: Juno said "joining online" and Cass "can't make it", the
+ * day before, as their own presses write them on the session's register; Wynn
+ * goes to B's session instead, as the one-week swap stores it on the place;
+ * Ottilie was placed yesterday morning, so her place runs from week 2. A's
+ * week 2 register is FINISHED by Tobin: Rhys, Juno (online) and Ottilie came,
+ * Cass is excused on her own word.
+ *
+ * Group D this week: Fenna said "joining online" and Lowen "can't make it",
+ * the day before; the register itself is NOT taken.
+ *
+ * WHO MAY CHANGE WHAT. A Finish cannot be undone, so each journey that
+ * finishes something has a session nobody else finishes:
+ *
+ *   journey                        may change                                  may only read
+ *   the session report             Tobin's report on A's week 2 session,       every register, place and
+ *   (session.spec.mjs)             its note about Rhys                         piece of work
+ *   the coursework grid            nothing: it opens and closes the feedback   everything
+ *   (coursework.spec.mjs)          emails' list and sends nothing
+ *   the register (to come)         D's week 2 register (Imogen, Fenna, Lowen,  A's, B's and C's registers;
+ *                                  Bram): its lines and its Finish             nothing of A's week 2 report
+ *   the four choices (to come)     Perrin's and Sloane's word for B's week 2   everything else
+ *                                  session (tomorrow), and a swap into C's
+ *                                  week 2 session
+ *
+ * Mail: nothing here is sent. The journeys above it that press a writer of a
+ * person's word (the four choices) email the group's facilitators as those
+ * writers do; the two built so far email nobody.
+ */
+
+const WEEKDAY = (key) => new Date(`${key}T00:00:00Z`).getUTCDay();
+const LONDON_WALL = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Europe/London",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+const wallOf = (at) => {
+  const parts = Object.fromEntries(LONDON_WALL.formatToParts(at).map((part) => [part.type, part.value]));
+  return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}`;
+};
+
+/**
+ * The instant a London wall clock names (`key` a London day, `time` "HH:MM"): London is an hour ahead of UTC in
+ * summer and level with it in winter, so of the two candidates the one that reads back as that wall clock is it. The
+ * seed only names whole hours from 9am to 8pm, so the hour the clocks skip or repeat never comes up.
+ */
+export function londonInstant(key, time) {
+  const [y, m, d] = key.split("-").map(Number);
+  const [hour, minute] = time.split(":").map(Number);
+  const utc = Date.UTC(y, m - 1, d, hour, minute);
+  for (const offsetMinutes of [0, 60]) {
+    const at = new Date(utc - offsetMinutes * 60_000);
+    if (wallOf(at) === `${key} ${time}`) return at;
+  }
+  throw new Error(`no instant reads as ${key} ${time} in London`);
+}
+
+/** Each group's weekly session, as a group stores it: its weekday (0 is Sunday) from the seed's clock. */
+const RUNNING_SESSIONS = {
+  a: { start: "18:00", minutes: 120, room: "Room 101" },
+  b: { start: "18:00", minutes: 120, room: "Room 102" },
+  c: { start: "18:00", minutes: 120, room: "Room 103" },
+  d: { start: "14:00", minutes: 120, room: "Room 104" },
+};
+
+/**
+ * EVERY DATE OF THE RUNNING COURSE, from one `now`. The run starts eight days before today in London, so week 2's
+ * slot began yesterday: A and D meet on yesterday's weekday, B on tomorrow's and C on the day after's. Every session
+ * is dated as the site dates one: the day its week's slot starts (the run's start plus seven days a week), moved on
+ * to the group's weekday, at the group's London time.
+ */
+export function runningDates(now = new Date()) {
+  const today = londonDay(now);
+  const yesterday = addDays(today, -1);
+  const startDate = addDays(yesterday, -7);
+  const weekdays = { a: WEEKDAY(yesterday), b: WEEKDAY(addDays(today, 1)), c: WEEKDAY(addDays(today, 2)), d: WEEKDAY(yesterday) };
+  /** The London day a group's session of a week falls on, as the site's resolver works it out. */
+  const sessionDay = (group, weekNumber) => {
+    const slot = addDays(startDate, (weekNumber - 1) * 7);
+    return addDays(slot, (weekdays[group] - WEEKDAY(slot) + 7) % 7);
+  };
+  const session = (group, weekNumber) => {
+    const startsAt = londonInstant(sessionDay(group, weekNumber), RUNNING_SESSIONS[group].start);
+    return { startsAt, endsAt: new Date(startsAt.getTime() + RUNNING_SESSIONS[group].minutes * 60_000) };
+  };
+  const at = (dayOffsetFromStart, time) => londonInstant(addDays(startDate, dayOffsetFromStart), time);
+  return {
+    today,
+    yesterday,
+    startDate,
+    weekdays,
+    sessionDay,
+    session,
+    opensAt: at(-50, "09:00"),
+    applyBy: at(-30, "12:00"),
+    resultsBy: addDays(startDate, -12),
+    groupsGoOut: addDays(startDate, -6),
+    /** When Publish told everybody placed before the course began. */
+    toldAt: at(-6, "18:00"),
+    /** When weeks 1 and 2 were marked ready, and week 3 written. */
+    weeksReadyAt: at(-8, "10:00"),
+    /** When the six week 1 answers were sent: after the groups went out, before any of week 1's sessions. */
+    answersSentAt: at(-2, "12:00"),
+    /** When Ottilie was placed and told: week 2's first morning, so her place runs from week 2. */
+    lateJoinerAt: londonInstant(yesterday, "09:00"),
+    /** When Juno, Cass, Wynn, Fenna and Lowen said what they would do this week: the day before. */
+    saidAt: londonInstant(addDays(yesterday, -1), "12:00"),
+    /** When Tobin wrote feedback on Rhys's week 1 answer: the morning after A's week 1 session. */
+    feedbackAt: at(1, "10:00"),
+    startsOn: addDays(startDate, -14),
+    endsOn: addDays(startDate, 35),
+    academicYear: academicYearAt(new Date(`${startDate}T12:00:00Z`)),
+  };
+}
+
+const RUNNING_TITLE = "Running Fellowship";
+const RUNNING_LABEL = "Running term";
+
+/** Who is in which group, and how their place stands. Facilitators hold no place. */
+const RUNNING_PLACES = {
+  runRhys: { group: "a" },
+  runJuno: { group: "a" },
+  runCass: { group: "a" },
+  runWynn: { group: "a", visitsThisWeek: "b" },
+  runOttilie: { group: "a", late: true },
+  runPerrin: { group: "b" },
+  runSloane: { group: "b" },
+  runHollis: { group: "c" },
+  runFenna: { group: "d" },
+  runLowen: { group: "d" },
+  runBram: { group: "d" },
+};
+const RUNNING_FACILITATORS = { a: "runFacA", b: "runFacB", c: "runFacC", d: "runFacD" };
+const RUNNING_GROUP_NAMES = { a: "Alder", b: "Birch", c: "Cedar", d: "Damson" };
+/** Who sent week 1's written answer. */
+const SENT_WEEK_ONE = ["runRhys", "runJuno", "runCass", "runPerrin", "runHollis", "runFenna"];
+
+/** A week of the running course: one part with a reading and a written answer, as the week editor stores blocks. */
+function runningWeek(weekNumber, ready, at) {
+  const k = `rt${weekNumber}`;
+  const text = (words) => [{ type: "p", runs: [{ text: words }] }];
+  return {
+    weekNumber,
+    title: `Running week ${weekNumber}`,
+    summary: "",
+    guideBlocks: [],
+    materials: [],
+    exercises: [],
+    checklist: [],
+    questions: [],
+    estimatedMinutes: null,
+    published: ready,
+    ready,
+    ...(ready ? { readyAt: at, readyByUid: PEOPLE.lead.uid } : {}),
+    blocks: [
+      {
+        id: `${k}-p1`,
+        type: "part",
+        title: `A made-up part of week ${weekNumber}`,
+        time: "About 30 minutes",
+        framing: [],
+        blocks: [
+          {
+            id: `${k}-s1`,
+            type: "source",
+            kind: "read",
+            lead: "",
+            title: `A made-up reading for week ${weekNumber}`,
+            url: "https://example.com/running-reading",
+            by: "A made-up writer",
+            date: "",
+            time: "20 minutes",
+            compute: "",
+            note: [],
+          },
+          {
+            id: RUNNING.answer(weekNumber),
+            type: "writtenAnswer",
+            prompt: text(`Write a few made-up lines about week ${weekNumber}.`),
+            boxes: [],
+            guidance: [],
+            words: null,
+            due: "dayBefore",
+          },
+        ],
+      },
+    ],
+  };
+}
+
+/** A finished register, as marking it and pressing Finish leave it: `lines` is uid to mark, `online` the uids who came online. */
+function finishedRegister({ group, weekNumber, lines, online = [], excusedOnTheirWord = {}, onlineSaid = {}, dates }) {
+  const facilitator = PEOPLE[RUNNING_FACILITATORS[group]].uid;
+  const { startsAt, endsAt } = dates.session(group, weekNumber);
+  const markedAt = new Date(endsAt.getTime() - 30 * 60_000);
+  const pushedAt = new Date(endsAt.getTime() + 5 * 60_000);
+  const records = {};
+  const setBy = {};
+  const where = {};
+  for (const [uid, mark] of Object.entries(lines)) {
+    records[uid] = mark;
+    if (excusedOnTheirWord[uid]) {
+      setBy[uid] = { byUid: uid, at: excusedOnTheirWord[uid], how: "self" };
+      continue;
+    }
+    setBy[uid] = { byUid: facilitator, at: markedAt, how: "facilitator" };
+    where[uid] = online.includes(uid);
+  }
+  const said = Object.keys(excusedOnTheirWord);
+  return {
+    runId: RUNNING.run,
+    groupId: RUNNING.groups[group],
+    weekNumber,
+    occurrence: 1,
+    records,
+    online: where,
+    setBy,
+    ...(said.length ? { excusedInAdvance: Object.fromEntries(said.map((uid) => [uid, excusedOnTheirWord[uid]])), missedEmailed: Object.fromEntries(said.map((uid) => [uid, excusedOnTheirWord[uid]])) } : {}),
+    ...(Object.keys(onlineSaid).length ? { onlineSaid, onlineEmailed: onlineSaid } : {}),
+    facilitatorRecord: { [facilitator]: { state: "there", byUid: facilitator, at: pushedAt, how: "finish" } },
+    markedByUid: facilitator,
+    held: true,
+    shape: 2,
+    sessionAt: startsAt,
+    updatedAt: pushedAt,
+    pushedAt,
+    pushedByUid: facilitator,
+  };
+}
+
+/** A person's attendance figures as Finish rebuilds them, from the finished registers that hold a line of theirs. */
+function rollupFrom(uid, registers) {
+  const rollup = { sessionsHeld: 0, attendedInFull: 0, late: 0, leftEarly: 0, absent: 0, excused: 0, online: 0, lastPushedSessionKey: null, lastComputedAt: null };
+  for (const register of registers) {
+    const mark = register.records[uid];
+    if (!mark || !register.pushedAt) continue;
+    rollup.sessionsHeld += 1;
+    if (mark === "present") rollup.attendedInFull += 1;
+    if (mark === "late") rollup.late += 1;
+    if (mark === "left-early") rollup.leftEarly += 1;
+    if (mark === "absent") rollup.absent += 1;
+    if (mark === "excused") rollup.excused += 1;
+    if (register.online[uid] === true) rollup.online += 1;
+    rollup.lastPushedSessionKey = `w${String(register.weekNumber).padStart(2, "0")}`;
+    rollup.lastComputedAt = register.pushedAt;
+  }
+  return rollup;
+}
+
+/** The documents of the running course, by path. */
+export function runningDocuments(now = new Date()) {
+  const dates = runningDates(now);
+  const docs = {};
+  const uidOf = (key) => PEOPLE[key].uid;
+  const intake = intakeEntry(dates, {
+    name: RUNNING_TITLE,
+    shortName: "Running",
+    leadUid: PEOPLE.lead.uid,
+    runId: RUNNING.run,
+    courseId: RUNNING.course,
+    applications: "closed",
+    opensAt: dates.opensAt,
+    applyBy: dates.applyBy,
+    resultsBy: dates.resultsBy,
+    week1: dates.startDate,
+  });
+  docs[`admissionRounds/${RUNNING.term}`] = {
+    kind: "enrolment",
+    label: RUNNING_LABEL,
+    slug: "running-term",
+    blurb: "",
+    academicYear: dates.academicYear,
+    status: "draft",
+    opensAt: null,
+    closesAt: null,
+    decisionsByDate: null,
+    stageIds: [],
+    availabilityGrid: GRID,
+    applicationCounts: { draft: 0, submitted: 0 },
+    reviewerUids: [PEOPLE.lead.uid],
+    finalDeciderUid: null,
+    reminderOffsets: [],
+    outcomeRunIds: [],
+    archived: false,
+    authorUid: PEOPLE.admin.uid,
+    createdAt: new Date(dates.opensAt.getTime() - 10 * DAY),
+    formVersion: 3,
+    startsOn: dates.startsOn,
+    endsOn: dates.endsOn,
+    sharedLockedAt: null,
+    programmeIds: [RUNNING.intake],
+    programmes: { [RUNNING.intake]: intake },
+    questionSetIds: [],
+  };
+  docs[`intakeSettings/${RUNNING.term}__${RUNNING.intake}`] = {
+    termId: RUNNING.term,
+    intakeId: RUNNING.intake,
+    reviewMode: "everyone",
+    reviewsNeeded: 1,
+    batches: [],
+    emailTests: {},
+    outcomeWording: {},
+    questionsLockedAt: null,
+  };
+  docs[`courses/${RUNNING.course}`] = { title: RUNNING_TITLE, status: "published", kind: "fellowship", colour: "agi-strategy" };
+  docs[`courseRuns/${RUNNING.run}`] = runDoc(RUNNING.course, RUNNING_TITLE, RUNNING_LABEL, {
+    status: "running",
+    academicYear: dates.academicYear,
+    startDate: dates.startDate,
+    groupsGoOutOn: dates.groupsGoOut,
+    weekPlan: [1, 2, 3].map((weekNumber) => ({ kind: "week", weekNumber, weekId: `w0${weekNumber}` })),
+    groupCount: Object.keys(RUNNING.groups).length,
+    enrolledCount: Object.keys(RUNNING_PLACES).length,
+  });
+  for (const weekNumber of [1, 2, 3]) {
+    docs[`courseRuns/${RUNNING.run}/weeks/w0${weekNumber}`] = runningWeek(weekNumber, weekNumber < 3, dates.weeksReadyAt);
+  }
+  for (const [group, groupId] of Object.entries(RUNNING.groups)) {
+    const session = RUNNING_SESSIONS[group];
+    docs[`courseGroups/${groupId}`] = {
+      runId: RUNNING.run,
+      courseId: RUNNING.course,
+      name: RUNNING_GROUP_NAMES[group],
+      facilitatorUids: [uidOf(RUNNING_FACILITATORS[group])],
+      capacity: 8,
+      memberCount: Object.values(RUNNING_PLACES).filter((place) => place.group === group).length,
+      archived: false,
+      session: { weekday: dates.weekdays[group], startTimeLocal: session.start, durationMinutes: session.minutes, location: session.room, meetingUrl: null, notes: "" },
+    };
+  }
+
+  // The registers: every week 1 register finished, A's week 2 finished, D's week 2 holding only what two people said.
+  const ofGroup = (group, without = []) =>
+    Object.entries(RUNNING_PLACES)
+      .filter(([key, place]) => place.group === group && !place.late && !without.includes(key))
+      .map(([key]) => uidOf(key));
+  const present = (uids) => Object.fromEntries(uids.map((uid) => [uid, "present"]));
+  const registers = [];
+  for (const group of Object.keys(RUNNING.groups)) {
+    registers.push(finishedRegister({ group, weekNumber: 1, lines: present(ofGroup(group)), dates }));
+  }
+  const juno = uidOf("runJuno");
+  const cass = uidOf("runCass");
+  registers.push(
+    finishedRegister({
+      group: "a",
+      weekNumber: 2,
+      lines: { ...present([uidOf("runRhys"), juno, uidOf("runOttilie")]), [cass]: "excused" },
+      online: [juno],
+      excusedOnTheirWord: { [cass]: dates.saidAt },
+      onlineSaid: { [juno]: dates.saidAt },
+      dates,
+    }),
+  );
+  for (const register of registers) {
+    docs[`courseAttendance/${RUNNING.run}__${register.groupId}__w0${register.weekNumber}`] = register;
+  }
+  const fenna = uidOf("runFenna");
+  const lowen = uidOf("runLowen");
+  // As the "joining online" and "can't make it" presses leave a register nobody has marked: their words, and nothing else.
+  docs[`courseAttendance/${RUNNING.run}__${RUNNING.groups.d}__w02`] = {
+    runId: RUNNING.run,
+    groupId: RUNNING.groups.d,
+    weekNumber: 2,
+    occurrence: 1,
+    onlineSaid: { [fenna]: dates.saidAt },
+    onlineEmailed: { [fenna]: dates.saidAt },
+    records: { [lowen]: "excused" },
+    excusedInAdvance: { [lowen]: dates.saidAt },
+    missedEmailed: { [lowen]: dates.saidAt },
+    setBy: { [fenna]: { byUid: fenna, at: dates.saidAt, how: "self" }, [lowen]: { byUid: lowen, at: dates.saidAt, how: "self" } },
+    sessionAt: dates.session("d", 2).startsAt,
+  };
+
+  // The places: placed and told their group; Ottilie placed late, from week 2; Wynn's visit to B this week.
+  for (const [key, place] of Object.entries(RUNNING_PLACES)) {
+    const uid = uidOf(key);
+    const toldAt = place.late ? dates.lateJoinerAt : dates.toldAt;
+    docs[`courseEnrolments/${RUNNING.run}__${uid}`] = {
+      runId: RUNNING.run,
+      courseId: RUNNING.course,
+      uid,
+      groupId: RUNNING.groups[place.group],
+      status: "active",
+      role: "learner",
+      selfEnrolled: false,
+      applicationId: null,
+      joinedWeekNumber: place.late ? RUNNING.currentWeek : 1,
+      allocatedEmailAt: toldAt,
+      allocatedEmailDelivery: "sent",
+      toldGroupId: RUNNING.groups[place.group],
+      attendance: rollupFrom(uid, registers),
+      ...(place.visitsThisWeek
+        ? { visits: [{ weekNumber: RUNNING.currentWeek, groupId: RUNNING.groups[place.visitsThisWeek], arrangedByUid: uid, arrangedAt: dates.saidAt }] }
+        : {}),
+      createdAt: toldAt,
+      updatedAt: place.visitsThisWeek ? dates.saidAt : toldAt,
+    };
+  }
+
+  // Week 1's written answers, as its own Send leaves one, and the one piece of feedback nobody has emailed.
+  for (const key of SENT_WEEK_ONE) {
+    const uid = uidOf(key);
+    const text = `A made-up answer to week 1, sent by ${PEOPLE[key].displayName.split(" ")[0]}, in a few short words.`;
+    const sentAt = dates.answersSentAt;
+    docs[`courseExerciseResponses/${RUNNING.run}__${uid}__w01__${RUNNING.answer(1)}`] = {
+      runId: RUNNING.run,
+      uid,
+      weekId: "w01",
+      weekNumber: 1,
+      exerciseId: RUNNING.answer(1),
+      responseType: "text",
+      text,
+      words: text.split(/\s+/).length,
+      firstSentAt: sentAt,
+      submittedAt: sentAt,
+      sentAt,
+      reviewStatus: "unreviewed",
+      firstWrittenAt: new Date(sentAt.getTime() - 60 * 60_000),
+      updatedAt: sentAt,
+    };
+  }
+  docs[`courseFeedback/${RUNNING.feedback}`] = {
+    runId: RUNNING.run,
+    uid: uidOf("runRhys"),
+    weekId: "w01",
+    weekNumber: 1,
+    on: { kind: "writtenAnswer", itemId: RUNNING.answer(1) },
+    text: "A made-up line of feedback on a made-up answer.",
+    aboutSavedAt: dates.answersSentAt,
+    byUid: uidOf("runFacA"),
+    byRole: "facilitator",
+    createdAt: dates.feedbackAt,
+    editedAt: null,
+    emailedAt: null,
+    emailedByUid: "",
+    emailDelivery: null,
+    emailClaimedAt: null,
+    sendId: "",
+  };
+  return docs;
+}
+
 /** Writes a map of path to document. */
 export async function writeDocuments(docs) {
   const db = seedDb();
@@ -517,6 +995,7 @@ export async function seedAll() {
   await seedPeople();
   await writeDocuments(termDocuments());
   await writeDocuments(autumnDocuments());
+  await writeDocuments(runningDocuments());
   return { words: WORDS };
 }
 

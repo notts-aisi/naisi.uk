@@ -207,3 +207,303 @@ test("no date of a real year is written into the seed except the ones listed, ea
   assert.deepEqual(stray, [], "a date of a real year is written into the seed; work it out from `now` instead");
   for (const [, reason] of ALLOWED) assert.ok(reason.length > 20);
 });
+
+/*
+ * THE RUNNING COURSE: every kind of record the seed writes for it is read back
+ * by the site's own reader for that kind, BOTH WAYS. Each kind's list below
+ * names every field the seed writes, with how the reader keeps it; the seed
+ * writing a field not on its list fails (the record has drifted from what the
+ * reader takes), and a field on a list the seed never writes fails too (the
+ * list has gone stale). Then the world is dated at a table of instants through
+ * the site's own session dating, so it is proved at hours nobody runs it.
+ */
+const sessions = await loadTs("lib/courses/sessions.ts");
+const groupsStore = await loadTs("lib/firestore/courseGroups.ts");
+const registersStore = await loadTs("lib/firestore/courseAttendance.ts");
+const placesStore = await loadTs("lib/firestore/courseEnrolments.ts");
+const feedbackStore = await loadTs("lib/firestore/courseFeedback.ts");
+const answers = await loadTs("lib/courses/writtenAnswers/model.ts");
+const weekReady = await loadTs("lib/courses/weekReady.ts");
+const pieces = await loadTs("lib/courses/coursework/pieceFacts.ts");
+const reportModel = await loadTs("lib/courses/sessionReports/model.ts");
+const calendars = await loadTs("lib/courses/groupResolve.ts");
+const { RUNNING } = await import("../scripts/e2e/emulators/people.mjs");
+const { londonInstant, runningDates, runningDocuments } = await import("../scripts/e2e/emulators/seed.mjs");
+
+const running = runningDocuments(NOW);
+const runningUnder = (prefix) => Object.entries(running).filter(([path]) => path.startsWith(prefix) && path.split("/").length === prefix.split("/").length);
+const asTime = (value) => (value instanceof Date ? value.getTime() : value);
+/** A value with its times as numbers and its keys in order, so two records compare whatever order a reader keeps. */
+const plain = (value) => {
+  if (value instanceof Date) return value.getTime();
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}T/.test(value)) return new Date(value).getTime();
+  if (Array.isArray(value)) return value.map(plain);
+  if (value && typeof value === "object") return Object.fromEntries(Object.keys(value).sort().map((key) => [key, plain(value[key])]));
+  return value;
+};
+const same = (a, b) => JSON.stringify(plain(a)) === JSON.stringify(plain(b));
+
+/**
+ * Each kind of record, every field the seed writes on it, and how its reader gives that field back: `true` read back
+ * under the same name and equal, a function (stored, read) that holds it, or a reason it is not read back.
+ */
+const READ_BACK = {
+  group: {
+    read: (path, raw) => groupsStore.normalizeCourseGroup(idOf(path), raw),
+    fields: {
+      runId: true,
+      courseId: true,
+      name: true,
+      facilitatorUids: true,
+      capacity: true,
+      memberCount: true,
+      archived: true,
+      session: (raw, read) => same(read.session, raw.session),
+    },
+  },
+  register: {
+    read: (path, raw) => registersStore.normalizeCourseAttendance(idOf(path), raw),
+    fields: {
+      runId: true,
+      groupId: true,
+      weekNumber: true,
+      occurrence: true,
+      records: true,
+      online: true,
+      setBy: (raw, read) => same(read.setBy, raw.setBy),
+      excusedInAdvance: (raw, read) => same(read.excusedInAdvance, raw.excusedInAdvance),
+      missedEmailed: "read by the can't-make-it press alone, from the stored map, to email the facilitators once",
+      onlineSaid: (raw, read) => same(read.onlineSaid, raw.onlineSaid),
+      onlineEmailed: (raw, read) => same(read.onlineEmailed, raw.onlineEmailed),
+      facilitatorRecord: (raw, read) => same(read.facilitatorRecord, raw.facilitatorRecord),
+      markedByUid: true,
+      held: true,
+      shape: true,
+      sessionAt: (raw, read) => asTime(read.sessionAt) === asTime(raw.sessionAt),
+      updatedAt: (raw, read) => asTime(read.updatedAt) === asTime(raw.updatedAt),
+      pushedAt: (raw, read) => asTime(read.pushedAt) === asTime(raw.pushedAt),
+      pushedByUid: true,
+    },
+  },
+  place: {
+    read: (path, raw) => placesStore.normalizeCourseEnrolment(idOf(path), raw),
+    fields: {
+      runId: true,
+      courseId: true,
+      uid: true,
+      groupId: true,
+      status: true,
+      role: true,
+      selfEnrolled: true,
+      applicationId: true,
+      joinedWeekNumber: true,
+      allocatedEmailAt: (raw, read) => asTime(read.allocatedEmailAt) === asTime(raw.allocatedEmailAt),
+      allocatedEmailDelivery: true,
+      toldGroupId: true,
+      attendance: (raw, read) => same(read.attendance, raw.attendance),
+      visits: (raw, read) => same(read.visits, raw.visits),
+      createdAt: (raw, read) => asTime(read.createdAt) === asTime(raw.createdAt),
+      updatedAt: (raw, read) => asTime(read.updatedAt) === asTime(raw.updatedAt),
+    },
+  },
+  answer: {
+    read: (path, raw) => answers.readWrittenAnswer(raw),
+    fields: {
+      runId: "the row's address part, read by the queries that find it",
+      uid: "the row's owner, read by the queries that find it and by `ownRow`",
+      weekId: "the row's address part, read by the queries that find it",
+      weekNumber: "the row's week, read by the queries that find it",
+      exerciseId: "the answer's block id, read by the queries that find it",
+      responseType: "the older review page's kind of answer: text",
+      text: true,
+      words: true,
+      firstSentAt: (raw, read) => asTime(read.firstSentAt) === asTime(raw.firstSentAt),
+      submittedAt: "stamped with the first send, as every older reader of a sent answer reads it",
+      sentAt: (raw, read) => asTime(read.sentAt) === asTime(raw.sentAt),
+      reviewStatus: "the older review page's state, unreviewed",
+      firstWrittenAt: "when the first words were written, read by the week page alone",
+      updatedAt: (raw, read) => asTime(read.savedAt) === asTime(raw.updatedAt),
+    },
+  },
+  feedback: {
+    read: (path, raw) => feedbackStore.normalizeCourseFeedback(idOf(path), raw),
+    fields: Object.fromEntries(
+      ["runId", "uid", "weekId", "weekNumber", "on", "text", "aboutSavedAt", "byUid", "byRole", "createdAt", "editedAt", "emailedAt", "emailedByUid", "emailDelivery", "emailClaimedAt", "sendId"].map((key) => [
+        key,
+        (raw, read) => same(read[key], raw[key]),
+      ]),
+    ),
+  },
+};
+
+const KIND_OF = [
+  ["courseGroups/", "group"],
+  ["courseAttendance/", "register"],
+  ["courseEnrolments/", "place"],
+  ["courseExerciseResponses/", "answer"],
+  ["courseFeedback/", "feedback"],
+];
+
+test("every record of the running course is read back whole by the site's reader for its kind, and every field it writes is on that kind's list", () => {
+  const written = new Map(Object.keys(READ_BACK).map((kind) => [kind, new Set()]));
+  for (const [prefix, kind] of KIND_OF) {
+    const records = runningUnder(prefix);
+    assert.ok(records.length > 0, `the running course writes no ${kind}`);
+    const { read, fields } = READ_BACK[kind];
+    for (const [path, raw] of records) {
+      const back = read(path, raw);
+      for (const [key, value] of Object.entries(raw)) {
+        written.get(kind).add(key);
+        const how = fields[key];
+        assert.ok(how !== undefined, `${path}: the seed writes ${key}, which is not on the ${kind}'s list: add it with how its reader keeps it, or stop writing it`);
+        if (how === true) assert.ok(same(back[key], value), `${path}.${key} is not read back as it was written`);
+        else if (typeof how === "function") assert.ok(how(raw, back), `${path}.${key} is not read back as it was written`);
+        else assert.ok(typeof how === "string" && how.length > 20, `${path}.${key} has no reason`);
+      }
+    }
+  }
+  for (const [kind, { fields }] of Object.entries(READ_BACK)) {
+    for (const key of Object.keys(fields)) assert.ok(written.get(kind).has(key), `the ${kind}'s list names ${key}, which no seeded ${kind} writes: take it off the list`);
+  }
+});
+
+test("the running term reads as a per-course term, its one intake whole, its course and run, and its weeks with the ready marks", () => {
+  const stored = running[`admissionRounds/${RUNNING.term}`];
+  const term = intakes.normalisePerCourseTerm(RUNNING.term, stored);
+  assert.deepEqual(term.programmeIds, [RUNNING.intake]);
+  assert.equal(term.startsOn, stored.startsOn);
+  assert.equal(term.endsOn, stored.endsOn);
+  const raw = stored.programmes[RUNNING.intake];
+  const read = term.programmes[RUNNING.intake];
+  assert.equal(read.datesUnreadable, false);
+  for (const key of ["name", "shortName", "kind", "leadUid", "runId", "courseId", "joinMode", "applications", "places", "resultsBy", "week1"]) {
+    assert.deepEqual(read[key], raw[key], `${RUNNING.intake}.${key}`);
+  }
+  const settings = intakes.normaliseIntakeSettings(`${RUNNING.term}__${RUNNING.intake}`, running[`intakeSettings/${RUNNING.term}__${RUNNING.intake}`]);
+  assert.equal(settings.termId, RUNNING.term);
+  assert.equal(settings.reviewModeUnreadable, false);
+  const course = courses.normalizeCourse(RUNNING.course, running[`courses/${RUNNING.course}`]);
+  assert.equal(course.kind, "fellowship");
+  const runRaw = running[`courseRuns/${RUNNING.run}`];
+  const run = courses.normalizeCourseRun(RUNNING.run, runRaw);
+  for (const key of ["courseId", "courseTitle", "label", "status", "startDate", "groupsGoOutOn", "groupCount", "enrolledCount"]) assert.deepEqual(run[key], runRaw[key], `the run's ${key}`);
+  assert.equal(run.status, "running");
+  assert.equal(run.startDate, raw.week1, "the run does not start on the intake's week 1");
+  assert.deepEqual(run.weekPlan.map((w) => w.weekNumber), [1, 2, 3]);
+  const weeks = runningUnder(`courseRuns/${RUNNING.run}/weeks/`);
+  assert.equal(weeks.length, 3);
+  for (const [path, weekRaw] of weeks) {
+    const week = courses.normalizeCourseWeek(idOf(path), weekRaw);
+    assert.equal(week.weekNumber, weekRaw.weekNumber, path);
+    assert.equal(week.title, weekRaw.title, path);
+    // Weeks 1 and 2 ready; the week after the current one is not, so a register of this week emails nobody when finished.
+    assert.equal(weekReady.weekIsReady(weekRaw), weekRaw.weekNumber < 3, `${path}: ready is not as the world says`);
+    const found = pieces.weekPiecesOf(weekRaw);
+    assert.deepEqual(found.filter((p) => p.kind === "answer").map((p) => p.id), [RUNNING.answer(weekRaw.weekNumber)], `${path}: its written answer is not found as a piece`);
+  }
+});
+
+test("the running course's places are told, Ottilie's runs from the week under way, and Wynn's visit is to B this week", () => {
+  const places = new Map(runningUnder("courseEnrolments/").map(([path, raw]) => [raw.uid, placesStore.normalizeCourseEnrolment(idOf(path), raw)]));
+  assert.equal(places.size, 11);
+  for (const place of places.values()) assert.equal(placesStore.placementIsTold(place), true, `${place.uid} is not told their group`);
+  assert.equal(places.get(PEOPLE.runOttilie.uid).joinedWeekNumber, RUNNING.currentWeek);
+  assert.deepEqual(places.get(PEOPLE.runWynn.uid).visits.map((v) => [v.weekNumber, v.groupId]), [[RUNNING.currentWeek, RUNNING.groups.b]]);
+  const groups = runningUnder("courseGroups/").map(([path, raw]) => groupsStore.normalizeCourseGroup(idOf(path), raw));
+  for (const group of groups) {
+    const members = [...places.values()].filter((p) => p.groupId === group.id).length;
+    assert.equal(group.memberCount, members, `${group.name}'s count of members is not its places`);
+    assert.equal(group.facilitatorUids.some((uid) => places.has(uid)), false, `${group.name}'s facilitator holds a place`);
+  }
+});
+
+/**
+ * THE CLOCK TABLE. The world built at each instant and dated through the site's own resolver: London midnight from
+ * both sides in winter and in summer, a Sunday, both days the clocks change and the days after them, a week whose
+ * first session is before a change and whose second is after it, and the real clock.
+ */
+const RUNNING_CLOCKS = {
+  "the real clock": new Date(),
+  "a minute before London midnight in winter": new Date("2027-01-12T23:59:00Z"),
+  "a minute after London midnight in winter": new Date("2027-01-13T00:01:00Z"),
+  "a minute before London midnight in summer": new Date("2027-06-15T22:59:00Z"),
+  "a minute after London midnight in summer": new Date("2027-06-15T23:01:00Z"),
+  "a Sunday": new Date("2027-02-14T12:00:00Z"),
+  "the Sunday the clocks go forward": new Date("2027-03-28T12:00:00Z"),
+  "the day after the clocks go forward": new Date("2027-03-29T08:00:00Z"),
+  "a week after the clocks go forward, week 1 before it and week 2 after": new Date("2027-04-02T12:00:00Z"),
+  "the Sunday the clocks go back": new Date("2027-10-31T12:00:00Z"),
+  "the day after the clocks go back": new Date("2027-11-01T08:00:00Z"),
+  "a week after the clocks go back, week 1 before it and week 2 after": new Date("2027-11-05T12:00:00Z"),
+};
+
+const wall = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+const timeOf = (at) => wall.format(at);
+
+for (const [name, now] of Object.entries(RUNNING_CLOCKS)) {
+  test(`the running course is the same world when it is built at ${name}`, () => {
+    const built = runningDocuments(now);
+    const dates = runningDates(now);
+    const today = londonDay(now);
+    const run = courses.normalizeCourseRun(RUNNING.run, built[`courseRuns/${RUNNING.run}`]);
+    const groupOf = (key) => groupsStore.normalizeCourseGroup(RUNNING.groups[key], built[`courseGroups/${RUNNING.groups[key]}`]);
+    const sessionOf = (key, weekNumber) => {
+      const found = sessions.resolveSessions(run, groupOf(key)).find((s) => s.weekNumber === weekNumber);
+      assert.ok(found, `${key} has no week ${weekNumber} session`);
+      return { ...found, ...sessions.sessionInstants(found) };
+    };
+    // The week under way, by the site's own calendar, for every group.
+    for (const key of Object.keys(RUNNING.groups)) {
+      const current = calendars.memberCurrentWeek(run, groupOf(key), now);
+      assert.equal(current.phase, "running", `${key}: the run is not under way`);
+      assert.equal(current.weekNumber, RUNNING.currentWeek, `${key}: the week under way is not week ${RUNNING.currentWeek}`);
+    }
+    // A met yesterday, 6pm to 8pm; D yesterday 2pm to 4pm; B meets tomorrow and C the day after, at 6pm.
+    const expected = { a: [addDays(today, -1), "18:00", "20:00"], d: [addDays(today, -1), "14:00", "16:00"], b: [addDays(today, 1), "18:00", "20:00"], c: [addDays(today, 2), "18:00", "20:00"] };
+    for (const [key, [day, starts, ends]] of Object.entries(expected)) {
+      const s = sessionOf(key, RUNNING.currentWeek);
+      assert.equal(s.dateKey, day, `${key}'s week ${RUNNING.currentWeek} session is not on ${day}`);
+      assert.equal(londonDay(s.startsAt), day);
+      assert.equal(timeOf(s.startsAt), starts, `${key} does not start at ${starts} in London`);
+      assert.equal(timeOf(s.endsAt), ends, `${key} does not end at ${ends} in London`);
+      assert.equal(s.startsAt.getTime(), dates.session(key, RUNNING.currentWeek).startsAt.getTime(), `the seed dates ${key}'s session apart from the site`);
+      if (key === "a" || key === "d") assert.ok(s.endsAt.getTime() < now.getTime(), `${key}'s session has not ended`);
+      else assert.ok(s.startsAt.getTime() > now.getTime(), `${key}'s session has started`);
+      // Week 1 is over for every group, so it is the reading list's week.
+      const first = sessionOf(key, 1);
+      assert.ok(first.endsAt.getTime() < now.getTime(), `${key}'s week 1 session has not ended`);
+      assert.equal(first.startsAt.getTime(), dates.session(key, 1).startsAt.getTime());
+    }
+    // Every finished register is finished after its session ended and before now, and keeps the site's start.
+    for (const [path, raw] of Object.entries(built).filter(([p]) => p.startsWith("courseAttendance/"))) {
+      const register = registersStore.normalizeCourseAttendance(idOf(path), raw);
+      const key = Object.keys(RUNNING.groups).find((k) => RUNNING.groups[k] === register.groupId);
+      const s = sessionOf(key, register.weekNumber);
+      assert.equal(raw.sessionAt.getTime(), s.startsAt.getTime(), `${path} keeps a start the site does not give it`);
+      if (register.pushedAt) assert.ok(s.endsAt.getTime() < register.pushedAt.getTime() && register.pushedAt.getTime() < now.getTime(), `${path} is finished outside its session's end and now`);
+      for (const at of Object.values(register.onlineSaid)) assert.ok(at.getTime() < s.startsAt.getTime(), `${path}: a word was said after the session started`);
+      for (const at of Object.values(register.excusedInAdvance)) assert.ok(at.getTime() < s.startsAt.getTime(), `${path}: a word was said after the session started`);
+    }
+    // A's week 2 report is open now, as the report page decides it, and stays open until A's week 3 session.
+    const windowOfA = reportModel.reportWindowOf(sessions.resolveSessions(run, groupOf("a")), "w02");
+    assert.equal(reportModel.windowStateAt(windowOfA, now), "open", "A's week 2 report is not open");
+    // Ottilie's place runs from the week the site gives somebody placed when she was.
+    assert.equal(calendars.joinedWeekFor(run, groupOf("a"), dates.lateJoinerAt), RUNNING.currentWeek, "a place made when Ottilie's was would not run from the week under way");
+    // Wynn's swap was made before the earlier of the two sessions, as the swap requires.
+    assert.ok(dates.saidAt.getTime() < sessionOf("a", RUNNING.currentWeek).startsAt.getTime());
+    // The answers were sent after the groups went out and the weeks were ready, before week 1's first session.
+    assert.ok(dates.toldAt.getTime() < dates.answersSentAt.getTime() && dates.weeksReadyAt.getTime() < dates.answersSentAt.getTime());
+    assert.ok(dates.answersSentAt.getTime() < Math.min(...Object.keys(RUNNING.groups).map((k) => sessionOf(k, 1).startsAt.getTime())));
+    // The term's days hold the run, and its academic year is the site's.
+    const term = built[`admissionRounds/${RUNNING.term}`];
+    assert.ok(term.startsOn <= run.startDate && run.startDate < term.endsOn);
+    assert.equal(term.academicYear, users.currentAcademicYear(new Date(`${run.startDate}T12:00:00Z`)));
+  });
+}
+
+test("the seed's London wall clock is the site's own, on both sides of both clock changes", async () => {
+  const weekPlan = await loadTs("lib/courses/weekPlan.ts");
+  for (const [key, time] of [["2027-03-27", "18:00"], ["2027-03-28", "09:00"], ["2027-03-29", "14:00"], ["2027-10-30", "20:00"], ["2027-10-31", "09:00"], ["2027-11-01", "18:00"], ["2027-01-15", "12:00"], ["2027-07-15", "12:00"]]) {
+    assert.equal(londonInstant(key, time).getTime(), weekPlan.londonWallClockToInstant(key, time).getTime(), `${key} ${time}`);
+  }
+});
