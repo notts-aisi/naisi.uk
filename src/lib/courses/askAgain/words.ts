@@ -1,5 +1,6 @@
 import { londonClockLabel, londonDayLabel } from "../londonLabels";
 import type { HandedInKind } from "../coursework/pieceState";
+import { leadNamesOf, leadsInWords, type LeadNames } from "../leadNames";
 import { dayKeyInstant, type AskReason, type AskerRole } from "./model";
 import type { PersonAsk } from "./person";
 
@@ -98,16 +99,16 @@ export function sentAndKeptWords(at: Date | null): string {
 
 /**
  * "Only you, your group’s facilitators, Odile and NAISI’s admins can see this."
- * For a facilitator's own work (`ownWork`), which only the course's lead and
+ * For a facilitator's own work (`ownWork`), which only the course's leads and
  * the admins read: "Only you, Odile and NAISI’s admins can see this." (with no
  * lead: "Only you and NAISI’s admins can see this."), naming nobody who does
- * not read it.
+ * not read it. Every lead is named, the lead first ("Only you, Odile, Pim and
+ * NAISI’s admins can see this."); one lead, and none, read as above.
  */
-export function whoCanSeeWords(leadName: string | null, { ownWork = false }: { ownWork?: boolean } = {}): string {
-  if (ownWork) return leadName ? `Only you, ${leadName} and NAISI’s admins can see this.` : "Only you and NAISI’s admins can see this.";
-  return leadName
-    ? `Only you, your group’s facilitators, ${leadName} and NAISI’s admins can see this.`
-    : "Only you, your group’s facilitators and NAISI’s admins can see this.";
+export function whoCanSeeWords(leadName: LeadNames, { ownWork = false }: { ownWork?: boolean } = {}): string {
+  const leads = leadNamesOf(leadName);
+  if (ownWork) return `Only ${leadsInWords(["you", ...leads, "NAISI’s admins"])} can see this.`;
+  return `Only ${leadsInWords(["you", "your group’s facilitators", ...leads, "NAISI’s admins"])} can see this.`;
 }
 
 export const NOT_SURE_WHATS_WANTED = "Not sure what’s wanted?";
@@ -184,13 +185,13 @@ export type AskEmailWords = {
 /**
  * THE ASK'S EMAIL, to the person alone (transactional: about their own work).
  * For a facilitator's own work (`readers.ownWork`) its line of who can see it
- * names the same people as the card: the person, the course's lead
+ * names the same people as the card: the person, every lead of the course
  * (`readers.leadName`) and the admins.
  */
 export function askEmailWords(
   ask: PersonAsk,
   piece: { title: string; weekNumber: number },
-  readers: { ownWork: boolean; leadName: string | null } = { ownWork: false, leadName: null },
+  readers: { ownWork: boolean; leadName: LeadNames } = { ownWork: false, leadName: null },
 ): AskEmailWords {
   const noun = pieceNounWords(ask.kind, piece.title);
   const who = ask.askerName ? `${ask.askerName}, ${PART_WORDS[ask.part]},` : SOMEBODY_ON_THE_TEAM;

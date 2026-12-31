@@ -17,7 +17,7 @@ import { askEmailWords } from "./words";
  * about the person's own work and owed to them by the press, so no row is
  * consulted and it carries no notice marker, as the feedback email does.
  * For a facilitator's own work (`ownWork`) its line of who can see it names
- * the person, the course's lead (read where the card reads it,
+ * the person, every lead of the course (read where the card reads it,
  * `leadNameForThePerson`) and the admins, as the card does.
  * Sent by the asking route after its write, outside the transaction; it
  * answers whether it went, and never throws.

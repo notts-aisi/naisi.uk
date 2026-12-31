@@ -174,6 +174,18 @@ describe("1. the course's own gate: an admin, or the lead of an intake of this c
     assert.equal(await gate("nadia", COURSE.agi), null);
   });
 
+  test("a co-lead of the intake who stands is admitted as the lead is and saves; one named without the lead's bar is refused", async () => {
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE}.coLeadUids`]: ["yusuf", "mo"] });
+    const co = await gate("yusuf");
+    assert.equal(co?.who, "lead");
+    assert.deepEqual([co.intake.roundId, co.intake.programmeId, co.intake.runId], [TERM, INTAKE, SPRING]);
+    assert.equal(await gate("yusuf", COURSE_TWO), null, "a co-lead of one course is nobody on another");
+    // Mo holds a place on the course and is named a co-lead below the lead's bar: Mo holds nothing.
+    assert.equal(await gate("mo"), null);
+    const saved = await save("yusuf", await body());
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  });
+
   for (const [why, change] of [
     ["the intake is closed on its term", () => world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE}.closed`]: true })],
     ["its run is marked completed", () => world.db.poke(RUN_PATH, { status: "completed" })],

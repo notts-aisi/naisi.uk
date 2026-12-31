@@ -1348,3 +1348,68 @@ describe("11. the report in two parts, a course's own leaving survey, a move for
     assert.match(code("lib", "applications", "intakes", "byHand", "facilitatorTest.ts"), /coLeadUids: entry\.coLeadUids,/);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 12. Asking for a piece again, Start here and the Glossary, a task read only: every lead named or let in
+// ---------------------------------------------------------------------------
+
+const askAgainWords = await lib("courses", "askAgain", "words.ts");
+const askAgainLead = await lib("courses", "askAgain", "lead.ts");
+const answerAccess = await lib("courses", "writtenAnswers", "access.ts");
+const intakeLead = await lib("courses", "intakeLead.ts");
+const handInWords = await lib("courses", "handIns", "words.ts");
+const OTHER_RUN = "alignment-research-spring-2027__run00005";
+
+describe("12. asking for a piece again, Start here and the Glossary, and a task drawn read only name or let in every lead", () => {
+  test("who can see a piece asked for again names every lead, the lead first; one lead and none word for word as before", () => {
+    const groupLine = (names) => `Only you, your group’s facilitators, ${names}NAISI’s admins can see this.`;
+    assert.equal(askAgainWords.whoCanSeeWords("Imogen"), groupLine("Imogen and "), "one lead: as before");
+    assert.equal(askAgainWords.whoCanSeeWords(["Imogen"]), groupLine("Imogen and "));
+    assert.equal(askAgainWords.whoCanSeeWords(PAIR), groupLine("Imogen, Rafe and "));
+    assert.equal(askAgainWords.whoCanSeeWords([]), "Only you, your group’s facilitators and NAISI’s admins can see this.");
+    assert.equal(askAgainWords.whoCanSeeWords(null), "Only you, your group’s facilitators and NAISI’s admins can see this.");
+    const own = { ownWork: true };
+    assert.equal(askAgainWords.whoCanSeeWords("Imogen", own), "Only you, Imogen and NAISI’s admins can see this.", "one lead: as before");
+    assert.equal(askAgainWords.whoCanSeeWords(PAIR, own), "Only you, Imogen, Rafe and NAISI’s admins can see this.");
+    assert.equal(askAgainWords.whoCanSeeWords([], own), "Only you and NAISI’s admins can see this.");
+    const ask = { askerName: "Imogen", askerFirstName: "Imogen", part: "lead", at: new Date("2029-03-14T10:00:00Z"), why: "other", kind: "answer", wanted: "w", wantedBy: "2029-03-16" };
+    assert.equal(askAgainWords.askEmailWords(ask, { title: "", weekNumber: 2 }, { ownWork: true, leadName: PAIR }).kept, "Your earlier version is kept. Only you, Imogen, Rafe and NAISI’s admins can see this.");
+    assert.equal(askAgainWords.askEmailWords(ask, { title: "", weekNumber: 2 }, { ownWork: true, leadName: ["Imogen"] }).kept, "Your earlier version is kept. Only you, Imogen and NAISI’s admins can see this.");
+  });
+
+  test("the person asked is told every lead who stands, the lead first, from the one reader", async () => {
+    fresh();
+    assert.deepEqual(await askAgainLead.leadNameForThePerson(world.db, RUN.agiSpring), ["Tess"], "one lead: as before");
+    fresh(["yusuf", "claudia"]);
+    assert.deepEqual(await askAgainLead.leadNameForThePerson(world.db, RUN.agiSpring), ["Tess", "Yusuf", "Claudia"]);
+    fresh(["cole"]);
+    assert.deepEqual(await askAgainLead.leadNameForThePerson(world.db, RUN.agiSpring), ["Tess"], "a co-lead below the bar is not named");
+    assert.deepEqual(await askAgainLead.leadNameForThePerson(world.db, "no-such-run__run00999"), [], "nobody leads a run no intake names");
+  });
+
+  test("a co-lead who stands asks for a piece again and saves Start here and the Glossary as the lead does; nobody else gains either", async () => {
+    fresh(["yusuf"]);
+    for (const uid of ["tess", "yusuf"]) {
+      assert.equal((await answerAccess.reviewerFactsOf(world.db, userOf(uid), RUN.agiSpring)).isLead, true, `${uid} asks as the course's lead`);
+      assert.deepEqual(await intakeLead.intakeLedBy(world.db, userOf(uid), RUN.agiSpring), { roundId: TERM, programmeId: INTAKE }, `${uid} saves the course's pages`);
+    }
+    assert.equal((await answerAccess.reviewerFactsOf(world.db, userOf("yusuf"), OTHER_RUN)).isLead, false, "a co-lead of one intake is nobody on the other");
+    assert.equal(await intakeLead.intakeLedBy(world.db, userOf("yusuf"), OTHER_RUN), null);
+    fresh();
+    assert.equal((await answerAccess.reviewerFactsOf(world.db, userOf("yusuf"), RUN.agiSpring)).isLead, false, "named on nothing");
+    assert.equal(await intakeLead.intakeLedBy(world.db, userOf("yusuf"), RUN.agiSpring), null);
+    fresh(["cole"]);
+    assert.equal((await answerAccess.reviewerFactsOf(world.db, userOf("cole"), RUN.agiSpring)).isLead, false, "a co-lead below the bar holds nothing");
+    assert.equal(await intakeLead.intakeLedBy(world.db, userOf("cole"), RUN.agiSpring), null);
+  });
+
+  test("a task or a link box drawn read only names every lead, and a lead who facilitates the group once", () => {
+    assert.equal(handInWords.facilitatorTaskReadersWords("Imogen", false), "Only Imogen and the admins can read this, with your name.", "one lead: as before");
+    assert.equal(handInWords.facilitatorTaskReadersWords(PAIR, false), "Only Imogen, Rafe and the admins can read this, with your name.");
+    assert.equal(handInWords.facilitatorTaskReadersWords(null, false), "Only the admins can read this, with your name.");
+    assert.equal(handInWords.facilitatorTaskReadersWords(PAIR), "Only Imogen, Rafe and the admins can read this, with your name. You can change it later.");
+    const block = readFileSync(join(SRC, "features", "courses", "weekBlocks", "BlockWeek.tsx"), "utf8");
+    assert.match(block, /taskReadersWords\(\[\.\.\.groupFacilitatorNames, \.\.\.leadsBeyondFacilitators\], false\)/, "under a piece drawn read only, as above it");
+    assert.match(block, /facilitatorTaskReadersWords\(leadFirstName, false\)/);
+  });
+});
