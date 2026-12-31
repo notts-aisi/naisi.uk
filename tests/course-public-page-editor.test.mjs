@@ -795,7 +795,7 @@ const FULL = {
   weeklyThemes: [{ weekNumber: 1, title: "A made-up theme", blurb: "A made-up blurb." }],
   sampleWeekNumber: 1,
   faq: [{ q: "A made-up question?", a: "A made-up answer." }],
-  journey: [{ label: "A made-up step", detail: "A made-up detail", dateKey: "2027-03-01" }],
+  journey: [{ label: "A made-up step", detail: "A made-up detail", dateKey: "2027-05-27" }],
 };
 
 /** Each field given another value of its own kind. */
@@ -805,7 +805,7 @@ const OTHER = {
   weeklyThemes: [{ weekNumber: 1, title: "Another made-up theme", blurb: "Another made-up blurb." }],
   sampleWeekNumber: 2,
   faq: [{ q: "Another made-up question?", a: "Another made-up answer." }],
-  journey: [{ label: "Another made-up step", detail: "Another made-up detail", dateKey: "2027-03-08" }],
+  journey: [{ label: "Another made-up step", detail: "Another made-up detail", dateKey: "2027-06-03" }],
 };
 const otherOf = (field, now) => {
   const other = OTHER[field];
@@ -832,7 +832,7 @@ function intakeDrawing(kind, page) {
   const intake = {
     termId: TERM,
     termLabel: "A made-up term",
-    termStartsOn: "2027-02-08",
+    termStartsOn: "2027-05-24",
     intakeId: INTAKE,
     courseId: COURSE.agi,
     kind: "fellowship",
@@ -851,7 +851,7 @@ function intakeDrawing(kind, page) {
     opensAt: null,
     applyBy: null,
     resultsBy: null,
-    week1: "2027-02-08",
+    week1: "2027-05-24",
     timeline: { phases: [], weeks: [{ number: 1, title: "A made-up week", summary: "A made-up summary.", phaseId: null }, { number: 2, title: "Another made-up week", summary: "", phaseId: null }] },
   };
   const whole = { ...normalizeCoursePage(COURSE.agi, {}), ...page };
