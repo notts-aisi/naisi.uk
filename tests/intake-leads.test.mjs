@@ -588,6 +588,8 @@ const READERS = {
   "lib/applications/intakes/byHand/facilitatorTest.ts": [ASKS, "the facilitators' email test's gate hands isDecider the co-leads, as Add a facilitator's own gate does"],
   "lib/courses/facilitating/add.ts": [ASKS, "adding a facilitator by hand asks roleOnIntake again in its transaction with the co-leads, as the route's gate does"],
   "lib/courses/facilitating/formStore.ts": [ASKS, "the facilitators' form and its Settings card: the gate hands roleOnIntake the co-leads"],
+  "lib/applications/intakes/byHand/invitationTest.ts": [ASKS, "the invitation to facilitate's email test: its gate hands isDecider the co-leads, as the facilitators' email test's does"],
+  "lib/courses/facilitating/invitationPage.ts": [ASKS, "the invited person's page names every lead (leadsOf) the intake's gate lets read the answers, asked with the co-leads"],
   "lib/applications/intakes/confirmationRecord.ts": [ASKS, "the confirmation test's gate hands isDecider the co-leads"],
   "lib/applications/intakes/decide/outcomeRecord.ts": [ASKS, "the outcome tests' gate hands isDecider the co-leads"],
   "lib/applications/intakes/everybody/load.ts": [ASKS, "reads every lead's account and hands the co-leads to the model"],
@@ -970,6 +972,7 @@ describe("7. every caller of the one-lead reader says why one name is enough", (
       "lib/applications/intakes/apply/groupAskWords.ts",
       "lib/courses/fourChoices/words.ts",
       "lib/courses/facilitating/applyWords.ts",
+      "lib/courses/facilitating/invitationWords.ts",
     ];
     for (const path of words) {
       const code = readFileSync(join(SRC, path), "utf8");

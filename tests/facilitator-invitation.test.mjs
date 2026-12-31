@@ -648,6 +648,28 @@ describe("4. the person invited", () => {
     assert.equal((await pageAs("pia", inviteId)).leadFirst, "Tess", "an admin who leads the course reads the answers");
   });
 
+  // An intake may have co-leads beside its lead: each is named as reading the answers while the intake's gate lets
+  // them read them, the lead first, and a co-lead sends the invitation's test as the lead does.
+  test("with co-leads, every lead the intake's gate lets read the answers is named, and a co-lead who stands may send the test", async () => {
+    fresh();
+    const inviteId = await invited();
+    const termPath = `admissionRounds/${TERM}`;
+    const term = read(termPath);
+    // Yusuf (SU-recognised committee) stands; Quinn, a member, is named and below the bar.
+    world.db.seed(termPath, { ...term, programmes: { ...term.programmes, [INTAKE]: { ...term.programmes[INTAKE], coLeadUids: ["yusuf", "quinn"] } } });
+    const first = (uid) => goBy(uid).split(/\s+/)[0];
+    const theirs = await pageAs("pia", inviteId);
+    assert.deepEqual(theirs.leadFirst, [first("tess"), first("yusuf")], "the lead, then the co-lead who stands; never one below the bar");
+    assert.equal(I.readsYourAnswers(theirs.leadFirst), `${first("tess")}, ${first("yusuf")} and NAISI’s admins read your answers.`);
+    assert.equal(theirs.senderLeads, true, "the lead who sent it still leads the course");
+    assert.equal((await testLib.prepareInvitationTest(world.db, made.sessionOf("yusuf"), TERM, INTAKE)).ok, true, "a co-lead who stands sends the test");
+    assert.equal((await testLib.prepareInvitationTest(world.db, made.sessionOf("quinn"), TERM, INTAKE)).status, 404, "a co-lead below the bar does not");
+    // With the lead below the bar, the co-lead alone is named, as one name.
+    world.db.poke("users/tess", { suRecognised: false });
+    assert.equal((await pageAs("pia", inviteId)).leadFirst, first("yusuf"));
+    assert.equal(I.readsYourAnswers(null), "The course’s lead and NAISI’s admins read your answers.");
+  });
+
   test("the answer route: anybody else, and a guessed address, is \"There is no invitation here\"; view-as and signed out first", async () => {
     fresh();
     const inviteId = await invited();

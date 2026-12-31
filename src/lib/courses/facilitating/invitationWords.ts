@@ -1,5 +1,6 @@
 import { testFirst } from "@/lib/applications/intakes/decide/model";
 import { NO as CANT_THIS_TERM_BUTTON, OPEN_THE_GUIDE, SAID_NO_HEADING, WRONG_COUNT, saidNoText } from "../facilitatorAsks/words";
+import { leadNamesOf, leadsInWords, type LeadNames } from "@/lib/courses/leadNames";
 import { INVITATION_LIMITS, type SentInvitationEmail } from "./invitation";
 import { addedGreeting, nameInside, nameOpening } from "./words";
 
@@ -164,9 +165,14 @@ export function pageLede(weeks: number, from: string | null): string {
 /** Under the sender's line: "{name}, who leads the course" when they lead it, else the name alone. */
 export const senderUnder = (name: string, leads: boolean) => (leads ? `${name}, who leads the course` : name);
 export const WHY_HINT = "A few sentences is plenty.";
-/** Who reads the answers: the lead by first name, or "The course’s lead" where the intake has none. */
-export const readsYourAnswers = (leadFirst: string | null) =>
-  `${leadFirst?.trim() || "The course’s lead"} and NAISI’s admins read your answers.`;
+/**
+ * Who reads the answers: the lead by first name, every lead where an intake has co-leads ("{a}, {b} and NAISI’s
+ * admins read your answers."), or "The course’s lead" where the intake has none.
+ */
+export const readsYourAnswers = (leadFirst: LeadNames) => {
+  const leads = leadNamesOf(leadFirst);
+  return `${leadsInWords([...(leads.length > 0 ? leads : ["The course’s lead"]), "NAISI’s admins"])} read your answers.`;
+};
 export const SEND = "Send";
 export const facilitatingHeading = (course: string) => `You’re facilitating ${course}.`;
 /** The approved sentence of the facilitator's yes. */
