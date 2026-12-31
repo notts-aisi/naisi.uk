@@ -336,6 +336,14 @@ function scanTree() {
  * guards is dead code.
  */
 const RAW_SITES = {
+  "src/lib/courses/coursework/deskLoad.ts": {
+    role: "not-a-gate",
+    matches: { facilitatorUids: 1 },
+    why:
+      "Not a gate. The one comparison leaves the reader out of the names under the ask's button (\"Odile sees it in " +
+      "Thursday group's coursework.\"). Who may read the person's week is each door's gate and `writtenReviewRole`; who " +
+      "may ask is `mayAskAgain`, which asks `isNamedWithStanding`; this list grants nothing.",
+  },
   "src/lib/memberNotes/store.ts": {
     role: "not-a-gate",
     matches: { authorUid: 1 },

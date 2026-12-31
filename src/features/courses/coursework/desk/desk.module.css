@@ -699,7 +699,7 @@
   .phoneBar {
     position: fixed;
     right: 0;
-    bottom: 0;
+    bottom: var(--app-bottom-inset, 0px);
     left: 0;
     z-index: 20;
     display: flex;

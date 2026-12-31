@@ -327,7 +327,7 @@ export async function loadDesk(db: Firestore, actor: SessionUser, input: DeskInp
   const counts = listed.map((person) => wordOf(person.uid));
   const read = counts.filter((word) => word !== null && readingOf(word) === "read").length;
   const left = counts.filter((word) => word !== null && readingOf(word) === "to-read").length;
-  const groupLabel = chosen === null ? (groupName(view.person.groupId ?? null) ?? view.person.groupName ?? ALL_GROUPS) : chosen === "all" ? ALL_GROUPS : chosen === NO_GROUP ? NOT_IN_A_GROUP_YET : (groupName(chosen) ?? ALL_GROUPS);
+  const groupLabel = chosen === null ? (groupName(drawn?.groupId ?? null) ?? view.person.groupName ?? ALL_GROUPS) : chosen === "all" ? ALL_GROUPS : chosen === NO_GROUP ? NOT_IN_A_GROUP_YET : (groupName(chosen) ?? ALL_GROUPS);
 
   // ---- The menu of groups: the programme's side alone -----------------------
   const menu =
