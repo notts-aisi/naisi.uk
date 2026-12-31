@@ -6260,7 +6260,12 @@ lock.
 `courses-asked-again-reminders` job, which ships switched off (see
 docs/notifications.md). Its records are `courseNudges` of kind
 `ask-again-reminder`, deleted with the person's account; the asks go with
-their week records and with the run's destroy.
+their week records and with the run's destroy. Before it is switched on:
+its read of the day's records is three equalities, one of them on null
+(`claimedAt == null`, which every record is written with), with no declared
+index, and the emulator
+enforces none; run that query once, read only, against the dev project, to
+prove Firestore serves it without one.
 
 **Not built**: taking an ask back, and anything about the certificate (the
 card leaves a named place for it).
