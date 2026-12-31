@@ -320,6 +320,28 @@ export function resendOffer(
   return line?.kind === "sends" && line.emails > 0 ? { emails: line.emails, again: false, line, offered: { claimed: false } } : null;
 }
 
+/**
+ * WHETHER THE WAY ON TO THE SESSION REPORT IS DRAWN under the register
+ * ("Next: two minutes on how it went."). Asked as the older grid asks it:
+ * of a reader the GET says writes this session's report (its
+ * `caller.sessions[key].reports`, the one answer `registerSessionAccess`
+ * gives both registers: the group's facilitators, and whoever took this
+ * session's register in a facilitator's place), on a session that was held.
+ * The grid offers it from the session's start; this register offers it once
+ * the register is finished, whenever the reader comes back to it, and
+ * straight after a Finish pressed on this page that stayed to say the push's
+ * answer (`justFinished`, before the register is read again). Never to an
+ * admin or a lead who did not take the session: they write no report.
+ */
+export function reportOffered(
+  data: Pick<RegisterData, "caller">,
+  session: Pick<AttendanceSession, "held">,
+  view: Pick<RegisterView, "key" | "finished">,
+  justFinished: boolean,
+): boolean {
+  return data.caller?.sessions[view.key]?.reports === true && session.held && (view.finished || justFinished);
+}
+
 /** Whether Finish can be pressed: every line due is set, on a stored register not finished. */
 export function finishReady(view: RegisterView, data: RegisterData): boolean {
   const counts = registerCounts(view.lines);

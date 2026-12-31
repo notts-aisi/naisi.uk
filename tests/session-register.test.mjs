@@ -24,6 +24,8 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { createLoader } from "./lib/tsLoader.mjs";
 import { stripSource } from "./lib/stripSource.mjs";
 
@@ -866,5 +868,88 @@ describe("9. an admin's Resend, and no instruction a reader cannot follow", () =
     assert.ok(pushRoute.includes(W.ADMIN_ONLY_INSTRUCTIONS[1]), "the push's own instruction");
     assert.ok(endingWords.includes(`"${W.ADMIN_ONLY_INSTRUCTIONS[0]}"`), "the push's words for an admin");
     assert.match(component(), /const says = W\.finishSaysWords\(pushed, [^)]*, admin\);/, "the page says it as the reader may act on it");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 10. A finished register leads on to its report whenever its writer comes back
+// ---------------------------------------------------------------------------
+
+/** The report's link drawn as the site draws it, its `next/link` an anchor and its stylesheet stubbed. */
+const LINK_HANDLE = "__sessionRegisterReportLink";
+globalThis[LINK_HANDLE] = { h: createElement };
+const linkLoader = createLoader({
+  stubs: new Map([
+    ["next/link", `export default ({ href, className, children }) => globalThis[${JSON.stringify(LINK_HANDLE)}].h("a", { href, className }, children);`],
+    ["./sessionReport.module.css", "export default { next: 'next' };"],
+  ]),
+});
+const { default: ReportLink } = await linkLoader.loadTs("features/courses/report/ReportLink.tsx");
+
+describe("10. a finished register offers its report to the reader who writes one, whenever they come back to it", () => {
+  const PUSHED = "2027-05-11T19:04:00.000Z";
+  const REPORT = "/learn/run-q/group/g1/report";
+  const finished = (over = {}) => world({ sessions: [{ ...SESSION, pushedAt: PUSHED }], ...over });
+  /** The GET as it answers a reader of another standing, who writes this session's report or not. */
+  const readerOf = (standing, reports, over = {}) => {
+    const caller = world().caller;
+    return { caller: { ...caller, standing, facilitates: standing === "facilitator", ...over, sessions: { [KEY]: { ...caller.sessions[KEY], reports } } } };
+  };
+  const offered = (data, justFinished = false) => {
+    const session = M.sessionShown(data, KEY);
+    return M.reportOffered(data, session, M.registerView(data, session, "ola"), justFinished);
+  };
+  const component = () => stripSource(read("features", "courses", "sessionRegister", "SessionRegister.tsx"), { keepStrings: true });
+
+  test("a facilitator opens a register finished earlier: the way on to the report, in the words and to the address of the grid's own link", () => {
+    assert.equal(offered(finished()), true, "nothing pressed on this page");
+    const html = renderToStaticMarkup(createElement(ReportLink, { href: REPORT, sessionKey: KEY }));
+    assert.ok(html.includes(`href="${REPORT}?session=${KEY}"`), html);
+    assert.ok(html.includes(">Next: two minutes on how it went.<"), html);
+    const code = component();
+    assert.match(code, /const offersReport = reportOffered\(data, session, view, Boolean\(said\) && finishedHere === view\.key\);/);
+    assert.match(code, /\{\(problem \|\| said \|\| offer \|\| offersReport\) && \(\s*<div className=\{styles\.footSaid\}>/, "its place under the lines opens for it alone");
+    assert.match(code, /\{offersReport && <ReportLink href=\{props\.reportHref\} sessionKey=\{view\.key\} \/>\}/);
+    assert.equal((code.match(/<ReportLink\b/g) ?? []).length, 1, "drawn in one place");
+    // The grid's own link, and the one address the page hands both registers.
+    assert.match(code, /import ReportLink from "\.\.\/report\/ReportLink";/);
+    assert.match(read("features", "courses", "AttendanceGrid.tsx"), /import ReportLink from "\.\/report\/ReportLink";/);
+    const body = stripSource(read("features", "courses", "register", "RegisterPageBody.tsx"), { keepStrings: true });
+    assert.match(body, /<AttendanceGrid [^>]*reportHref=\{reportHref\}/);
+    assert.match(body, /<SessionRegister[^>]*reportHref=\{reportHref\}/);
+  });
+
+  test("a reader who writes no report for the session is never offered it, finished or straight after Finish: an admin or the course's lead who did not take it", () => {
+    for (const standing of ["admin", "lead", "given"]) {
+      assert.equal(offered(finished(readerOf(standing, false))), false, standing);
+      assert.equal(offered(finished(readerOf(standing, false)), true), false, `${standing}, straight after Finish`);
+    }
+    assert.equal(offered(finished({ caller: null })), false, "a GET that says nothing of the reader");
+    // Whoever took the register in a facilitator's place writes the report, as the grid offers it them.
+    assert.equal(offered(finished(readerOf("given", true, { holdsCover: true }))), true, "somebody given the session who took it");
+  });
+
+  test("the grid asks the same: the register's answer of who writes the report, on a session that was held", () => {
+    const grid = stripSource(read("features", "courses", "AttendanceGrid.tsx"), { keepStrings: true });
+    assert.match(grid, /const panelAccess = panelKey && caller \? \(caller\.sessions\[panelKey\] \?\? null\) : null;/);
+    assert.match(grid, /const writesReport = panelAccess \? panelAccess\.reports : Boolean\(reportHref\);/);
+    assert.match(grid, /const reportFor = panelSession && reportHref && writesReport && panelSession\.held \? panelSession : null;/);
+    assert.match(read("features", "courses", "sessionRegister", "model.ts"), /return data\.caller\?\.sessions\[view\.key\]\?\.reports === true && session\.held && \(view\.finished \|\| justFinished\);/);
+  });
+
+  test("a register not finished: not offered, whoever reads it", () => {
+    assert.equal(offered(world()), false, "the facilitator, while it is taken");
+    assert.equal(offered(world(readerOf("admin", false))), false, "an admin");
+  });
+
+  test("straight after a Finish that stayed to say the push's answer: offered as before, before the register is read again and after", () => {
+    assert.equal(offered(world(), true), true, "the register not read again yet");
+    assert.equal(offered(finished(), true), true, "read again, finished");
+    assert.equal(offered(world(readerOf("lead", false)), true), false, "never to a reader who writes none");
+  });
+
+  test("a session that did not happen has no report: never offered, as the grid offers none", () => {
+    assert.equal(offered(world({ sessions: [{ ...SESSION, pushedAt: PUSHED, held: false }] })), false);
+    assert.equal(offered(world({ sessions: [{ ...SESSION, pushedAt: PUSHED, held: false }] }), true), false);
   });
 });

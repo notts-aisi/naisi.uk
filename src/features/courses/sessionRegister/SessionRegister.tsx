@@ -36,6 +36,7 @@ import {
   registerCounts,
   registerStored,
   registerView,
+  reportOffered,
   resendOffer,
   sessionEnded,
   sessionShown,
@@ -239,6 +240,8 @@ export default function SessionRegister(props: SessionRegisterProps) {
   // An admin, as the grid asks it: the Resend is theirs, and so is every instruction in the push's reasons.
   const admin = data.canEditPushed === true;
   const offer = resendOffer(data, view, { failed: failedHere, resent: resentFor });
+  // The way on to the report: on a finished register, to a reader who writes one, as the grid offers it; and straight after Finish said the push's answer.
+  const offersReport = reportOffered(data, session, view, Boolean(said) && finishedHere === view.key);
   // While a press is saving, the presses say so (aria-disabled) and ignore a
   // second press; none is disabled for it, so the one that has focus keeps it.
   const saving = busy !== null;
@@ -503,7 +506,7 @@ export default function SessionRegister(props: SessionRegisterProps) {
 
         {/* Under the lines: a refusal or a sentence has its own place here, in the flow, so no line moves under a finger;
             and outside the foot that sticks on a phone, so a refusal never grows it over the lines under a thumb. */}
-        {(problem || said || offer) && (
+        {(problem || said || offer || offersReport) && (
           <div className={styles.footSaid}>
             {problem && (
               <p className={styles.problem} role="alert">
@@ -515,7 +518,7 @@ export default function SessionRegister(props: SessionRegisterProps) {
                 {said}
               </p>
             )}
-            {said && finishedHere === view.key && reports && <ReportLink href={props.reportHref} sessionKey={view.key} />}
+            {offersReport && <ReportLink href={props.reportHref} sessionKey={view.key} />}
             {offer && (
               <div className={styles.resend}>
                 <Button
