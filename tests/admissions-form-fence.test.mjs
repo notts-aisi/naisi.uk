@@ -8393,6 +8393,13 @@ const PER_COURSE_READERS = new Map([
     "src/lib/courses/seeItAs/home.ts",
     { doors: [], why: "See it as's course home: whether the run is an intake's course and where its sessions are held, for the four choices drawn for nobody; hands nothing of the term on" },
   ],
+  [
+    "src/lib/courses/feedback/send.ts",
+    {
+      doors: [],
+      why: "readNamingProgramme for the course's short name in the feedback email's subject, only for a run no combined form names (an intake's); a combined form's programme is read as ever, and nothing of the term is handed on",
+    },
+  ],
 ]);
 
 /**

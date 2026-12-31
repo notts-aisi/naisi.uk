@@ -2034,3 +2034,18 @@ describe("12. the reading view of one person's week on an intake", () => {
     assert.ok(!html.includes("Save and next"), "a desk with no panel draws Save and next");
   });
 });
+
+// ---------------------------------------------------------------------------
+// 13. What rode with the reading view: the grid's own loose ends
+// ---------------------------------------------------------------------------
+
+describe("13. the grid's loose ends", () => {
+  test("the feedback email's subject names an intake's course, as a combined form's does", async () => {
+    reset();
+    feedbackOnMo();
+    world.mail.length = 0;
+    const answer = await w.call("zach", feedbackTest.POST, { runId: SPRING }, { body: {} });
+    assert.equal(answer.status, 200, JSON.stringify(answer.body));
+    assert.deepEqual(world.mail.map((message) => message.subject), ["[TEST] New feedback on your AGI Strategy work"]);
+  });
+});
