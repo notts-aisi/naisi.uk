@@ -36,8 +36,8 @@ export type AskPress =
   | {
       topic: TeamTopic;
       words: string;
-      /** The course the card's link carried, as the body names it, or null: decided on again before anything is stored. */
-      course: string | null;
+      /** The course (its run's id) the card's link carried, as the body's `course` names it, or null: decided on again before anything is stored. */
+      cardRunId: string | null;
     }
   | { topic: typeof ACCESS_TOPIC; words: string; tellFacilitator: boolean };
 
@@ -50,10 +50,10 @@ const MAX_COURSE = 128;
  * (too long, or holding a "/") is read as no course, which is how the send
  * route handles any course the sender may not name.
  */
-function courseOf(value: unknown): { ok: true; course: string | null } | { ok: false } {
-  if (value === undefined || value === null || value === "") return { ok: true, course: null };
+function courseOf(value: unknown): { ok: true; runId: string | null } | { ok: false } {
+  if (value === undefined || value === null || value === "") return { ok: true, runId: null };
   if (typeof value !== "string") return { ok: false };
-  return { ok: true, course: value.length <= MAX_COURSE && !value.includes("/") && value !== "." && value !== ".." ? value : null };
+  return { ok: true, runId: value.length <= MAX_COURSE && !value.includes("/") && value !== "." && value !== ".." ? value : null };
 }
 
 /** What would help, from the access form: needed, up to 2,000 characters, and the tick, off unless a true. Never a course. */
@@ -79,12 +79,12 @@ export function parseAsk(raw: unknown): Parsed<AskPress> {
     return { ok: false, error: ASK_REFUSAL.notOffered };
   }
   if (body.words !== undefined && body.words !== null && typeof body.words !== "string") return { ok: false, error: ASK_REFUSAL.body };
-  const course = courseOf(body.course);
-  if (!course.ok) return { ok: false, error: ASK_REFUSAL.body };
+  const named = courseOf(body.course);
+  if (!named.ok) return { ok: false, error: ASK_REFUSAL.body };
   const words = typeof body.words === "string" ? body.words.replace(/\r\n?/g, "\n").trim() : "";
   if (!words) return { ok: false, error: ASK_REFUSAL.empty };
   if (words.length > TEAM_MESSAGE_LIMITS.words) return { ok: false, error: ASK_REFUSAL.long };
-  return { ok: true, value: { topic: body.topic as TeamTopic, words, course: course.course } };
+  return { ok: true, value: { topic: body.topic as TeamTopic, words, cardRunId: named.runId } };
 }
 
 /** A reply: needed, one paragraph, no link, capped. */

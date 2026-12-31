@@ -62,7 +62,7 @@ export async function sendTeamMessage(db: Firestore, user: SessionUser, press: A
   const todayKey = londonDateKey(now);
   // The course a card named, kept only for a sender that card is for; an access ask carries none.
   const aboutRunId =
-    press.topic !== ACCESS_TOPIC && press.course !== null && (await courseTheSenderMayName(db, user.uid, press.course)) !== null ? press.course : null;
+    press.topic !== ACCESS_TOPIC && press.cardRunId !== null && (await courseTheSenderMayName(db, user.uid, press.cardRunId)) !== null ? press.cardRunId : null;
   let tellsAdmins = false;
   const outcome = await db.runTransaction(async (tx): Promise<TeamAskOutcome> => {
     tellsAdmins = false;

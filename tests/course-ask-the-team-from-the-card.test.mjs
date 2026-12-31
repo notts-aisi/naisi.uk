@@ -519,7 +519,8 @@ describe("3. access needs never carry a course and never reach a lead", () => {
   test("an access ask sent with a course is stored and read exactly as one without", async () => {
     const parsed = model.parseAsk({ topic: "access", words: MARKER, tellFacilitator: true, course: CARD });
     assert.equal(parsed.ok, true);
-    assert.equal("course" in parsed.value, false, "the parse kept a course on an access ask");
+    assert.equal("cardRunId" in parsed.value, false, "the parse kept a course on an access ask");
+    assert.equal(model.parseAsk({ topic: "else", words: WORDS, course: CARD }).value.cardRunId, CARD, "a message's parse lost the course");
 
     const id = await sent("chloe", { topic: "access", words: MARKER, tellFacilitator: true, course: CARD });
     const doc = read(`courseRequests/${id}`);
@@ -652,13 +653,13 @@ describe("5. what goes with the message", () => {
 
 describe("6. the words, exactly", () => {
   test("who it goes to, the form's intro, and the staff page's line", () => {
-    assert.equal(words.goesToWords({ leadFirstNames: ["Ines"], course: "Tide Tables" }), "Goes to NAISI’s admins and Ines, who leads Tide Tables.");
-    assert.equal(words.goesToWords({ leadFirstNames: [], course: "Tide Tables" }), "Goes to NAISI’s admins.");
-    assert.equal(words.goesToWords({ leadFirstNames: [""], course: "Tide Tables" }), "Goes to NAISI’s admins and the lead of Tide Tables.");
-    assert.equal(words.goesToWords({ leadFirstNames: ["Ines"], course: " " }), "Goes to NAISI’s admins and Ines, who leads the course.");
+    assert.equal(words.goesToWords({ leadFirstNames: ["Ines"], courseName: "Tide Tables" }), "Goes to NAISI’s admins and Ines, who leads Tide Tables.");
+    assert.equal(words.goesToWords({ leadFirstNames: [], courseName: "Tide Tables" }), "Goes to NAISI’s admins.");
+    assert.equal(words.goesToWords({ leadFirstNames: [""], courseName: "Tide Tables" }), "Goes to NAISI’s admins and the lead of Tide Tables.");
+    assert.equal(words.goesToWords({ leadFirstNames: ["Ines"], courseName: " " }), "Goes to NAISI’s admins and Ines, who leads the course.");
     // Several leads, once a course can have them: every first name, and "lead".
-    assert.equal(words.goesToWords({ leadFirstNames: ["Ines", "Ola"], course: "Tide Tables" }), "Goes to NAISI’s admins and Ines and Ola, who lead Tide Tables.");
-    assert.equal(words.goesToWords({ leadFirstNames: ["Ines", "Ola", "Bo"], course: "Tide Tables" }), "Goes to NAISI’s admins and Ines, Ola and Bo, who lead Tide Tables.");
+    assert.equal(words.goesToWords({ leadFirstNames: ["Ines", "Ola"], courseName: "Tide Tables" }), "Goes to NAISI’s admins and Ines and Ola, who lead Tide Tables.");
+    assert.equal(words.goesToWords({ leadFirstNames: ["Ines", "Ola", "Bo"], courseName: "Tide Tables" }), "Goes to NAISI’s admins and Ines, Ola and Bo, who lead Tide Tables.");
     assert.equal(words.cardIntroWords("Goes to NAISI’s admins."), "Goes to NAISI’s admins. You’ll get a reply here and by email.");
     assert.equal(words.PAGE_WORDS.intro, "Goes to the people running NAISI. You’ll get a reply here and by email.");
     assert.equal(words.PAGE_WORDS.sent, "Sent. You’ll get a reply here and by email.");
@@ -668,9 +669,9 @@ describe("6. the words, exactly", () => {
     );
     assert.equal(words.askTheTeamAboutHref("a run/with odd bits"), "/ask-the-team?course=a%20run%2Fwith%20odd%20bits");
     const built = [
-      words.goesToWords({ leadFirstNames: ["Ines"], course: "C" }),
-      words.goesToWords({ leadFirstNames: [], course: "C" }),
-      words.goesToWords({ leadFirstNames: [""], course: "C" }),
+      words.goesToWords({ leadFirstNames: ["Ines"], courseName: "C" }),
+      words.goesToWords({ leadFirstNames: [], courseName: "C" }),
+      words.goesToWords({ leadFirstNames: [""], courseName: "C" }),
       words.MESSAGES_WHO_SEES,
     ].join(" ");
     for (const banned of [/—|–/, /\brun\b/i, /\bround\b/i, /\bprogramme\b/i, /\bform\b/i]) assert.doesNotMatch(built, banned, String(banned));

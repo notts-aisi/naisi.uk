@@ -409,6 +409,15 @@ const READS_WITHOUT_A_LIST = new Map([
         "the found card's line and the add's refusal name in a sentence. It lists none.",
     },
   ],
+  // ADDED (December 2026): Ask the team opened from an asked-again card.
+  [
+    "src/lib/courses/teamAsk/course.ts",
+    {
+      why:
+        "Whether a message to the team keeps the course an asked-again card names reads the run's groups to ask whether " +
+        "the sender's place is in a live one or the sender facilitates one, a yes or no: never a list of groups on a page.",
+    },
+  ],
 ]);
 
 /** Modules the walk reaches that fetch an address it cannot read, each with what they fetch and why it lists no run's groups. */

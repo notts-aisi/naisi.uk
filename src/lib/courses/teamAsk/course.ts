@@ -87,7 +87,7 @@ export async function courseTheSenderMayName(db: Firestore, uid: string, runId: 
     .map((doc) => normalizeCourseGroup(doc.id, doc.data() ?? {}))
     .filter((group) => group.runId === runId && !group.archived);
   const place = placeSnap.exists ? normalizeCourseEnrolment(placeSnap.id, placeSnap.data() ?? {}) : null;
-  const holdsPlace =
+  const seated =
     place !== null &&
     place.uid === uid &&
     place.runId === runId &&
@@ -96,7 +96,7 @@ export async function courseTheSenderMayName(db: Firestore, uid: string, runId: 
     place.groupId !== null &&
     liveGroups.some((group) => group.id === place.groupId) &&
     placementIsTold(place);
-  if (!holdsPlace && !facilitatesOnRun(uid, liveGroups)) return null;
+  if (!seated && !facilitatesOnRun(uid, liveGroups)) return null;
   // Decided once per run: only a course an intake of a per-course term names asks for a piece again.
   if (!(await runNamedByIntake(db, runId))) return null;
   return normalizeCourseRun(runSnap.id, runSnap.data() ?? {});
@@ -116,7 +116,7 @@ export async function courseOfTheForm(db: Firestore, user: SessionUser, runId: s
   const run = await courseTheSenderMayName(db, user.uid, runId);
   if (!run) return null;
   const leads = await courseLeadsForThePerson(db, run.id);
-  return { runId: run.id, goesTo: goesToWords({ leadFirstNames: leads.map((lead) => lead.firstName), course: run.courseTitle }) };
+  return { runId: run.id, goesTo: goesToWords({ leadFirstNames: leads.map((lead) => lead.firstName), courseName: run.courseTitle }) };
 }
 
 /**

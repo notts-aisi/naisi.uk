@@ -78,8 +78,8 @@ function andList(names: readonly string[]): string {
  * A lead whose account holds no name is "the lead of {course}". Several
  * leads, once a course can have them, are named together and "lead".
  */
-export function goesToWords(input: { leadFirstNames: readonly string[]; course: string }): string {
-  const course = input.course.trim() || "the course";
+export function goesToWords(input: { leadFirstNames: readonly string[]; courseName: string }): string {
+  const course = input.courseName.trim() || "the course";
   const leads = input.leadFirstNames.map((name) => name.trim());
   if (leads.length === 0) return "Goes to NAISI’s admins.";
   if (leads.some((name) => name === "")) return `Goes to NAISI’s admins and the ${leads.length === 1 ? "lead" : "leads"} of ${course}.`;
