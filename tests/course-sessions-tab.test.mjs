@@ -139,14 +139,14 @@ const PLACES = [
 
 const NAMES = {
   p1: "Ada Quill",
-  p2: "Ben Ruff",
+  p2: "Bo Ruff",
   p3: "Cy Sand",
   p4: "Dee Tarn",
   p5: "Eli Vane",
   p6: "Fen Wold",
   p7: "Gil Yarr",
   p8: "Hal Zest",
-  p9: "Ivy Abel",
+  p9: "Isa Abel",
   p10: "Jo Bell",
   p11: "Kit Cole",
 };

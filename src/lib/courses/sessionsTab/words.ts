@@ -41,7 +41,7 @@ export function shortDayOf(dateKey: string): string {
 }
 
 /**
- * "Mon, 5pm to 7pm", a group's weekly slot under its name. "Mon, 5pm" with no
+ * "Tue, 6:30pm to 8pm", a group's weekly slot under its name. "Tue, 6:30pm" with no
  * length, and null while it has no day or time. The end is the start plus the
  * length on the wall clock: a label, never an instant.
  */
@@ -201,27 +201,27 @@ export function personWeekWords(facts: PersonWeekFacts): string {
   }
 }
 
-/** "2 of 3": of the weeks that count so far, how many they came to. */
+/** "4 of 5": of the weeks that count so far, how many they came to. */
 export function soFarWords(came: number, of: number): string {
   return `${came} of ${of}`;
 }
 
-/** "Showing 20 of 38: swaps this week first, then by surname." */
+/** "Showing 20 of 31: swaps this week first, then by surname." */
 export function showingWords(shown: number, total: number): string {
   return `Showing ${shown} of ${total}: swaps this week first, then by surname.`;
 }
 
-/** "Show all 38". */
+/** "Show all 31". */
 export function showAllWords(total: number): string {
   return `Show all ${total}`;
 }
 
-/** "3 waiting for you", the way to the requests from By person. */
+/** "2 waiting for you", the way to the requests from By person. */
 export function waitingWords(count: number): string {
   return `${count} waiting for you`;
 }
 
-/** A group's name as the person list's Group column draws it: "C" for "Group C", the name otherwise. */
+/** A group's name as the person list's Group column draws it: "Q" for "Group Q", the name otherwise. */
 export function groupShortWords(name: string): string {
   const after = /^group\s+(\S{1,3})$/i.exec(name.trim());
   return after ? after[1].toUpperCase() : name.trim();
