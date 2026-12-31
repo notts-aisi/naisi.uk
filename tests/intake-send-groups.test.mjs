@@ -1795,10 +1795,10 @@ describe("14c. a facilitator who holds a place, given their seat in the group th
         answer: null,
         answeredAt: null,
         delivery: "sent",
-        email: { subject: "A question of our own", greeting: "Hello,", paragraphs: ["A line of our own."], button: { label: "Answer", href: "/courses" }, signOff: { name: "Tess", role: "Lead" } },
+        email: { subject: "A question of our own", greeting: "Hello,", paragraphs: ["A line of our own."], button: { label: "Answer", href: "/courses" }, signOff: { name: "The course's lead", role: "Lead" } },
         toName: PEOPLE.remy,
         firstName: "Remy",
-        leadName: "Tess",
+        leadName: "The course's lead",
       };
       atTuesday(seeded);
       const said = await call("remy", askAnswerRoute.POST, { askId: "ask-for-remy" }, { body: { answer: "yes" }, course: true });
