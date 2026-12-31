@@ -58,6 +58,7 @@
  *     go; a send that goes clears either.
  * 17. A No whose person has since been made a facilitator by hand: no press,
  *     and Send the email again refused in the house's sentence.
+ * 18. The presser's account going lets go a claim they held.
  */
 import { describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
@@ -1153,5 +1154,40 @@ describe("17. Send the email again never tells somebody No who has since been ma
     world.mail.length = 0;
     assert.equal((await look("tess", "quinn")).body.application.email.again.kind, "no");
     assert.equal((await sendAgain("tess", "quinn")).body.emailed, true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 18. The presser's account
+// ---------------------------------------------------------------------------
+
+describe("18. a claim on a decision's email goes with the account that pressed", () => {
+  test("the presser's deletion lets go a claim they held; one they also decided loses both; nobody else's claim is touched", async () => {
+    fresh();
+    const decided = (by) => ({ decision: "no", byUid: by, decidedAt: new Date(NOW.getTime() - 30 * 60 * 1000), message: "" });
+    const left = (by) => ({ byUid: by, since: new Date(NOW.getTime() - 20 * 60 * 1000) });
+    world.db.seed(appPath("pia"), sentApplication("pia", 300, { ...decided("tess"), sending: left("tess") }));
+    world.db.seed(appPath("quinn"), sentApplication("quinn", 200, { ...decided("zach"), sending: left("tess") }));
+    world.db.seed(appPath("orla"), sentApplication("orla", 100, { ...decided("tess"), sending: left("zach") }));
+    await deletion.clearFacilitatorAsks(world.db, "tess");
+    assert.deepEqual([read(appPath("pia")).byUid, read(appPath("pia")).sending], ["", null], "decided and claimed by them: both cleared");
+    assert.deepEqual([read(appPath("quinn")).byUid, read(appPath("quinn")).sending], ["zach", null], "claimed by them: the claim let go, the decider kept");
+    assert.deepEqual([read(appPath("orla")).byUid, read(appPath("orla")).sending], ["", left("zach")], "somebody else's claim kept");
+    assert.equal(read(appPath("pia")).decision, "no", "the decision stays");
+  });
+
+  test("a record deleted with the account is not written again", async () => {
+    fresh();
+    world.db.seed(appPath("pia"), sentApplication("pia", 300, { decision: "no", byUid: "zach", decidedAt: NOW, sending: { byUid: "pia", since: NOW } }));
+    await deletion.clearFacilitatorAsks(world.db, "pia");
+    assert.equal(read(appPath("pia")), undefined);
+  });
+
+  test("the sweep finds the claim by its one equality", () => {
+    const code = codeOf("src/lib/firestore/accountDeletion.ts");
+    const from = code.indexOf("export async function clearFacilitatorAsks(");
+    const sweep = code.slice(from, code.indexOf("\n}\n", from));
+    assert.match(sweep, /rows\.where\("sending\.byUid", "==", uid\)\.get\(\)/);
+    assert.match(sweep, /batch\.update\(doc\.ref, \{ sending: null \}\)/);
   });
 });

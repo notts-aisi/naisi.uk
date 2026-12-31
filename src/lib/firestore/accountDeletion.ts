@@ -1019,15 +1019,21 @@ export async function clearCourseFinishing(db: Firestore, uid: string): Promise<
  * equality and keeps everything but who did it, which is cleared, because it
  * is about somebody else or about the run. An invitation to facilitate this
  * account sent carries it as `byUid` too, and is cleared of their name
- * (`senderName`) with it. Counted once per document.
+ * (`senderName`) with it. A claim this account held on the email of a
+ * decision on an application to facilitate (`sending.byUid`, left on the
+ * record only by a send that never finished) is let go (`sending: null`),
+ * found by its one equality, by an update of its own, so a record they also
+ * decided loses both; a record deleted above is not written again. Counted
+ * once per document.
  */
 export async function clearFacilitatorAsks(db: Firestore, uid: string): Promise<number> {
   const rows = db.collection(FACILITATING_COLLECTION);
-  const [about, asked, trained, tested] = await Promise.all([
+  const [about, asked, trained, tested, claimed] = await Promise.all([
     rows.where("uid", "==", uid).get(),
     rows.where("askedByUid", "==", uid).get(),
     rows.where("setByUid", "==", uid).get(),
     rows.where("byUid", "==", uid).get(),
+    rows.where("sending.byUid", "==", uid).get(),
   ]);
   const writes: Array<(batch: ReturnType<Firestore["batch"]>) => void> = [];
   const touched = new Set<string>();
@@ -1049,6 +1055,12 @@ export async function clearFacilitatorAsks(db: Firestore, uid: string): Promise<
       const sentAnInvitation = field === "byUid" && doc.get("kind") === "invitation";
       writes.push((batch) => batch.update(doc.ref, sentAnInvitation ? { byUid: "", senderName: "" } : { [field]: "" }));
     }
+  }
+  const deleted = new Set(about.docs.map((doc) => doc.id));
+  for (const doc of claimed.docs) {
+    if (deleted.has(doc.id)) continue;
+    touched.add(doc.id);
+    writes.push((batch) => batch.update(doc.ref, { sending: null }));
   }
   for (let at = 0; at < writes.length; at += 400) {
     const batch = db.batch();
