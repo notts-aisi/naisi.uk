@@ -31,6 +31,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -234,6 +235,14 @@ const BASELINE_COLLECTIONS = [
 const HOLDS_NOTHING_ABOUT_A_PERSON = new Map();
 
 /**
+ * A name of the tree above that the code no longer names, with why. The tree
+ * above is pinned to the policy version (section 5), so a name the code drops
+ * stays in it and comes here, until the next version is written and the tree
+ * is pinned again. Empty: the code names every one of them.
+ */
+const NO_LONGER_NAMED_COLLECTIONS = new Map();
+
+/**
  * The calls whose collection is decided at run time, keyed by file and the
  * call's own text with its white space taken out (no line number, so an edit
  * above it does not move the key), each with where its names come from. Both
@@ -276,24 +285,30 @@ const UNRESOLVED_COLLECTION_SITES = new Map([
 ]);
 
 /**
- * Where each name stands: on no list, on two or more, or listed and no longer
- * in the tree. One function of the names found and the three lists, so the
- * red cases below run the very check the tree is held to.
+ * Where each name stands against the lists of one kind of thing (here the
+ * collections; the email kinds and surfaces, and the outside hosts and
+ * packages, below): on no list, on two or more, listed and no longer in the
+ * tree, or said to be no longer named and still named (or never in the tree
+ * the guard starts from). One function of the names found and the lists, so
+ * the red cases below run the very check the tree is held to.
  */
-function sortCollections(found, { baseline, awaiting, holdsNothing }) {
-  const lists = [
-    ["the tree this guard starts from", new Set(baseline)],
-    ["an entry of tests/policy-awaiting.registry.mjs", new Set(awaiting)],
-    ["HOLDS_NOTHING_ABOUT_A_PERSON", new Set(holdsNothing)],
-  ];
+function sortNames(found, { baseline, awaiting, holdsNothing, noLongerNamed = [] }, nothingName = "HOLDS_NOTHING_ABOUT_A_PERSON") {
   const foundSet = new Set(found);
+  const dropped = new Set(noLongerNamed);
+  const lists = [
+    ["the tree this guard starts from", new Set(baseline.filter((name) => !dropped.has(name)))],
+    ["an entry of tests/policy-awaiting.registry.mjs", new Set(awaiting)],
+    [nothingName, new Set(holdsNothing)],
+  ];
   const all = [...new Set(lists.flatMap(([, names]) => [...names]))];
   return {
     unlisted: [...foundSet].filter((name) => lists.every(([, names]) => !names.has(name))).sort(),
     twice: all.filter((name) => lists.filter(([, names]) => names.has(name)).length > 1).sort(),
     gone: lists.flatMap(([where, names]) => [...names].filter((name) => !foundSet.has(name)).map((name) => `${name} (${where})`)).sort(),
+    notGone: [...dropped].filter((name) => foundSet.has(name) || !baseline.includes(name)).sort(),
   };
 }
+const sortCollections = (found, lists) => sortNames(found, lists);
 
 /** Which calls the walk could not read have no entry, and which entries match no call. */
 function sortUnresolved(sites, registered) {
@@ -311,6 +326,7 @@ const LISTS = {
   baseline: BASELINE_COLLECTIONS,
   awaiting: AWAITING_COLLECTIONS,
   holdsNothing: [...HOLDS_NOTHING_ABOUT_A_PERSON.keys()],
+  noLongerNamed: [...NO_LONGER_NAMED_COLLECTIONS.keys()],
 };
 
 describe("2. every collection the code names is on exactly one list", () => {
@@ -325,7 +341,7 @@ describe("2. every collection the code names is on exactly one list", () => {
   });
 
   test("every name is on exactly one list, and every listed name is still in the tree", () => {
-    const { unlisted, twice, gone } = sortCollections(FOUND, LISTS);
+    const { unlisted, twice, gone, notGone } = sortCollections(FOUND, LISTS);
     assert.deepEqual(
       unlisted,
       [],
@@ -335,7 +351,15 @@ describe("2. every collection the code names is on exactly one list", () => {
         "repository; one that keeps nothing about a person goes in HOLDS_NOTHING_ABOUT_A_PERSON, with why.",
     );
     assert.deepEqual(twice, [], `these collections are on two lists: ${ONE_OR_THE_OTHER}`);
-    assert.deepEqual(gone, [], "these collections are listed and the code no longer names them. Take each off its list.");
+    assert.deepEqual(
+      gone,
+      [],
+      "these collections are listed and the code no longer names them. Take each off an entry or " +
+        "HOLDS_NOTHING_ABOUT_A_PERSON; one in the tree this guard starts from goes in NO_LONGER_NAMED_COLLECTIONS, " +
+        "with why, because that tree is pinned to the policy version.",
+    );
+    assert.deepEqual(notGone, [], "these are in NO_LONGER_NAMED_COLLECTIONS and the code names them, or the tree this guard starts from never had them.");
+    for (const [name, why] of NO_LONGER_NAMED_COLLECTIONS) assert.ok(typeof why === "string" && why.length > 40, `${name} needs a reason of its own`);
   });
 
   test("each list holds a name once, and a new collection is one entry's", () => {
@@ -381,6 +405,14 @@ describe("2. every collection the code names is on exactly one list", () => {
 
   test("red: a name on two lists fails", () => {
     assert.deepEqual(sortCollections(FOUND, { ...LISTS, awaiting: ["users"] }).twice, ["users"]);
+  });
+
+  test("red: a name of the tree this guard starts from that the code drops is said to be gone, and one said to be gone that the code still names fails", () => {
+    const tree = FOUND.filter((name) => name !== "users");
+    assert.deepEqual(sortCollections(tree, LISTS).gone, ["users (the tree this guard starts from)"]);
+    assert.deepEqual(sortCollections(tree, { ...LISTS, noLongerNamed: ["users"] }).gone, []);
+    assert.deepEqual(sortCollections(FOUND, { ...LISTS, noLongerNamed: ["users"] }).notGone, ["users"]);
+    assert.deepEqual(sortCollections(FOUND, { ...LISTS, noLongerNamed: ["madeUpRecords"] }).notGone, ["madeUpRecords"]);
   });
 
   test("red: a call the walk cannot read with no entry fails, and so does an entry with no call", () => {
@@ -454,6 +486,165 @@ describe("2. every collection the code names is on exactly one list", () => {
 });
 
 // ---------------------------------------------------------------------------
+// Pinned to the policy version
+// ---------------------------------------------------------------------------
+
+/**
+ * The privacy policy's current version: the highest `vN.tsx` under
+ * `src/content/legal/privacy` (the policy test holds that set of files to the
+ * site's own list of versions, both ways).
+ */
+function currentPolicyVersion(root) {
+  const versions = readdirSync(join(root, "src", "content", "legal", "privacy"))
+    .map((name) => /^v(\d+)\.tsx$/.exec(name))
+    .filter(Boolean)
+    .map((match) => Number(match[1]));
+  return versions.length === 0 ? null : Math.max(...versions);
+}
+
+/** What a baseline is pinned by: its names, one a line, through SHA-256. */
+const digestOf = (names) => createHash("sha256").update(names.join("\n")).digest("hex");
+
+/**
+ * What a promoter does, in order, once the registry holds anything a pull
+ * request into main would carry. Said by every failure of a pin, and by the
+ * refusal below.
+ */
+const PROMOTION_STEPS =
+  "In this order: (1) write the next privacy policy version from the list the ids name, in one pass; " +
+  "(2) resolve each entry against its sentences: each file it holds goes on the list of " +
+  "tests/privacy-policy.test.mjs of the walk it is held for, with a reason true of the new version, and each " +
+  "name it holds into its tree in tests/policy-awaiting.test.mjs; (3) record the ids as resolved by that version, " +
+  "as PINNED[<version>].resolves; (4) start that version's set of entered ids, empty, as PINNED[<version>].entered, " +
+  "and empty AWAITING; (5) pin each tree's digest for that version.";
+
+/**
+ * Each version of the privacy policy from the one current when this guard was
+ * written, and what is pinned to it: the digest of each tree this guard starts
+ * from (the names that version was written against), the ids entered in the
+ * registry while it is current, and the ids it resolved, which are every id
+ * entered while the version before it was current. While a version is
+ * current, every id entered under it is still waiting: an entry leaves only
+ * when a newer version resolves it, so neither emptying the registry nor
+ * adding a name to a tree is an edit of a list.
+ *
+ * A new entry adds its id to the registry AND to the current version's
+ * `entered`. Nothing here changes otherwise until the next version is written.
+ */
+const PINNED = {
+  25: {
+    collections: "03384b0174d01e94cc5dafdeb14e67fad31782fee11ec1e914fe72fb2d08748a",
+    entered: [
+      "PL-001", "PL-002", "PL-003", "PL-004", "PL-005", "PL-006", "PL-007", "PL-008", "PL-009", "PL-010",
+      "PL-011", "PL-012", "PL-013", "PL-014", "PL-015", "PL-016",
+    ],
+    resolves: [],
+  },
+};
+
+/** The trees a version pins, by the key its record names each with. */
+const PINNED_TREES = { collections: BASELINE_COLLECTIONS };
+
+/**
+ * What is wrong with the pins, as sentences; none when every pin holds. One
+ * function of the current version, the pins, the registry and the trees, so
+ * the red cases below run the very check the tree is held to.
+ */
+function pinProblems({ current, pinned, awaiting, trees }) {
+  if (current === null) return ["no version of the privacy policy was found under src/content/legal/privacy"];
+  const record = pinned[current];
+  if (!record) return [`version ${current} of the privacy policy is current and nothing is pinned to it. ${PROMOTION_STEPS}`];
+  const problems = [];
+  const later = Object.keys(pinned).map(Number).filter((version) => version > current);
+  if (later.length > 0) problems.push(`versions ${later.join(", ")} are pinned and are newer than the current version, ${current}`);
+  for (const [key, names] of Object.entries(trees)) {
+    if (record[key] !== digestOf(names)) {
+      problems.push(
+        `the tree of ${key} this guard starts from is not the one pinned to version ${current}: a name was added to ` +
+          "it, or taken out, while that version is current. A new name goes in the entry of the step that adds it, " +
+          "or in the list of things that hold nothing about a person, with why; a name the code no longer names stays, " +
+          `and goes in the list of names no longer named, with why. The tree changes only with a new version. ${PROMOTION_STEPS}`,
+      );
+    }
+  }
+  const ids = awaiting.map((entry) => entry.id);
+  const entered = record.entered ?? [];
+  const dropped = entered.filter((id) => !ids.includes(id));
+  if (dropped.length > 0) {
+    problems.push(
+      `${dropped.join(", ")} entered the registry while version ${current} is current and are no longer in it. ` +
+        `An entry leaves only when a newer version resolves it. ${PROMOTION_STEPS}`,
+    );
+  }
+  const unrecorded = ids.filter((id) => !entered.includes(id));
+  if (unrecorded.length > 0) {
+    problems.push(`${unrecorded.join(", ")} are in the registry and not in PINNED[${current}].entered: add each id there too.`);
+  }
+  const earlier = Object.keys(pinned).map(Number).filter((version) => version < current);
+  const before = earlier.length > 0 ? Math.max(...earlier) : null;
+  const owed = before === null ? [] : pinned[before].entered ?? [];
+  const resolves = record.resolves ?? [];
+  if (JSON.stringify([...resolves].sort()) !== JSON.stringify([...owed].sort())) {
+    problems.push(
+      `version ${current} must resolve exactly the ids entered while version ${before ?? "(none pinned)"} was current ` +
+        `(${owed.join(", ") || "none"}), and PINNED[${current}].resolves names ${resolves.join(", ") || "none"}.`,
+    );
+  }
+  const everyId = Object.values(pinned).flatMap((pin) => pin.entered ?? []);
+  const reused = [...new Set(everyId.filter((id, at) => everyId.indexOf(id) !== at))];
+  if (reused.length > 0) problems.push(`${reused.join(", ")} entered under more than one version: a number is never reused`);
+  return problems;
+}
+
+describe("pinned to the policy version: neither way out is an edit of a list", () => {
+  const CURRENT = currentPolicyVersion(REPO_ROOT);
+  const now = { current: CURRENT, pinned: PINNED, awaiting: AWAITING, trees: PINNED_TREES };
+
+  test("the pins hold for the version that is current", () => {
+    assert.ok(CURRENT >= 25, `read version ${CURRENT} as current`);
+    assert.deepEqual(pinProblems(now), []);
+  });
+
+  test("red: an entry deleted, or the registry emptied, without a newer version fails", () => {
+    assert.equal(pinProblems({ ...now, awaiting: AWAITING.slice(1) }).length, 1);
+    assert.match(pinProblems({ ...now, awaiting: AWAITING.slice(1) })[0], new RegExp(`^${AWAITING[0].id} entered the registry while version ${CURRENT} is current`));
+    assert.match(pinProblems({ ...now, awaiting: [] })[0], /An entry leaves only when a newer version resolves it\. In this order: \(1\) write the next privacy policy version/);
+  });
+
+  test("red: an entry added to the registry alone fails until its id is entered under the current version", () => {
+    const added = { id: ["PL", "903"].join("-"), files: [], collections: [], labels: [] };
+    assert.match(pinProblems({ ...now, awaiting: [...AWAITING, added] }).join(" "), /are in the registry and not in PINNED\[\d+\]\.entered/);
+    const pinned = { ...PINNED, [CURRENT]: { ...PINNED[CURRENT], entered: [...PINNED[CURRENT].entered, added.id] } };
+    assert.deepEqual(pinProblems({ ...now, pinned, awaiting: [...AWAITING, added] }), []);
+  });
+
+  test("red: a name appended to the tree this guard starts from fails while the same version is current", () => {
+    const trees = { collections: [...BASELINE_COLLECTIONS, "zzMadeUpRecords"] };
+    const problems = pinProblems({ ...now, trees });
+    assert.equal(problems.length, 1);
+    assert.match(problems[0], /A new name goes in the entry of the step that adds it, or in the list of things that hold nothing about a person, with why/);
+  });
+
+  test("both done properly, with a made-up version: the next version written, every entry resolved, a new set started and the tree pinned again", () => {
+    const before = 98;
+    const next = 99;
+    const ids = [["PL", "904"].join("-"), ["PL", "905"].join("-")];
+    const trees = { collections: [...BASELINE_COLLECTIONS, "zzMadeUpRecords"] };
+    const pinned = {
+      [before]: { collections: digestOf(BASELINE_COLLECTIONS), entered: ids, resolves: [] },
+      [next]: { collections: digestOf(trees.collections), entered: [], resolves: ids },
+    };
+    assert.deepEqual(pinProblems({ current: next, pinned, awaiting: [], trees }), []);
+    // And each step left out fails.
+    assert.match(pinProblems({ current: next, pinned: { [before]: pinned[before] }, awaiting: [], trees })[0], /nothing is pinned to it/);
+    assert.equal(pinProblems({ current: next, pinned: { ...pinned, [next]: { ...pinned[next], resolves: ids.slice(1) } }, awaiting: [], trees }).length, 1);
+    assert.equal(pinProblems({ current: next, pinned: { ...pinned, [next]: { ...pinned[next], collections: digestOf(BASELINE_COLLECTIONS) } }, awaiting: [], trees }).length, 1);
+    assert.equal(pinProblems({ current: next, pinned: { ...pinned, [next]: { ...pinned[next], entered: [ids[0]] } }, awaiting: [], trees }).length, 2, "an id resolved by this version entered again, and missing from the registry");
+    assert.equal(pinProblems({ current: before, pinned, awaiting: ids.map((id) => ({ id })), trees: { collections: BASELINE_COLLECTIONS } }).length, 1, "a pinned version newer than the tree");
+  });
+});
+
+// ---------------------------------------------------------------------------
 // 3. Nothing that waits is promoted
 // ---------------------------------------------------------------------------
 
@@ -469,10 +660,7 @@ function promotionRefusal(awaiting, env) {
   return (
     `This pull request is into main, and tests/policy-awaiting.registry.mjs holds ${awaiting.length} ` +
     `${awaiting.length === 1 ? "entry" : "entries"} (${awaiting.map((entry) => entry.id).join(", ")}) that wait for ` +
-    "the next privacy policy version. Nothing that waits is promoted before that version is. Write the version " +
-    "from the list the ids name, in one pass; move each entry's files into the lists of " +
-    "tests/privacy-policy.test.mjs against the sentences that now say what they do, and its collections into " +
-    "BASELINE_COLLECTIONS here; then empty AWAITING."
+    `the next privacy policy version. Nothing that waits is promoted before that version is. ${PROMOTION_STEPS}`
   );
 }
 
@@ -584,9 +772,16 @@ describe("3. nothing that waits is promoted", () => {
     const refusal = promotionRefusal([entry], { GITHUB_BASE_REF: "main" });
     assert.ok(refusal, "a pull request into main with an entry waiting must fail");
     assert.match(refusal, new RegExp(`holds 1 entry \\(${entry.id}\\)`));
-    assert.match(refusal, /Write the version from the list the ids name, in one pass/);
-    assert.match(refusal, /move each entry's files into the lists of tests\/privacy-policy\.test\.mjs/);
-    assert.match(refusal, /then empty AWAITING/);
+    // What the promoter does, in order.
+    const steps = [
+      "(1) write the next privacy policy version from the list the ids name, in one pass",
+      "(2) resolve each entry against its sentences",
+      "(3) record the ids as resolved by that version",
+      "(4) start that version's set of entered ids, empty",
+      "(5) pin each tree's digest for that version",
+    ].map((step) => refusal.indexOf(step));
+    assert.ok(steps.every((at) => at > 0), "the refusal no longer says every step");
+    assert.deepEqual([...steps].sort((a, b) => a - b), steps, "the refusal says the steps out of order");
   });
 
   test("it passes into any other branch, on a run that is no pull request, and once the registry is empty", () => {
