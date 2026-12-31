@@ -1,9 +1,12 @@
 import FeedbackFrame from "@/features/applications/feedback/FeedbackFrame";
 import FeedbackRefusal from "@/features/applications/feedback/FeedbackRefusal";
-import WeekHead from "@/features/applications/feedback/WeekHead";
+import LookedAtBeacon from "@/features/applications/feedback/LookedAtBeacon";
+import ParticipantsWeek from "@/features/applications/feedback/ParticipantsWeek";
+import PhoneReports from "@/features/applications/feedback/PhoneReports";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
-import { frameOf, openFeedbackTab } from "@/lib/surveys/feedbackTab/frame";
+import { openFeedbackTab } from "@/lib/surveys/feedbackTab/frame";
+import { participantsPage } from "@/lib/surveys/feedbackTab/pages";
 import { weekAskedOf } from "@/lib/surveys/feedbackTab/paths";
 
 export const dynamic = "force-dynamic";
@@ -11,14 +14,18 @@ export const dynamic = "force-dynamic";
 /**
  * AN INTAKE'S FEEDBACK TAB, From participants: the tab's own address. The
  * switch between its three views, the line of weeks, and the chosen week
- * (`?week=2`, else the newest week whose check-ins are fixed).
+ * (`?week=2`, else the newest week whose check-ins are fixed): its
+ * check-in as totals and comments with the lead's floors, for an admin too,
+ * never a name (`participantsPage`); on a phone, the week's reports as rows
+ * under it.
  *
  * FOR AN ADMIN AND THE INTAKE'S LEAD (`openFeedbackTab`, the Surveys tab's
  * gate), decided from the term before anything of the run is read; the
  * intake's reviewer is told the tab is the lead's and admins', anybody with
  * no role on it, and a programme of a combined form, that there is no
  * programme here. The admin area is closed during a view-as session
- * (`(app)/admin/layout.tsx`). The page writes nothing.
+ * (`(app)/admin/layout.tsx`). The page writes nothing: once the view has
+ * shown, its beacon records the reader's look (`LookedAtBeacon`).
  */
 export default async function IntakeFeedbackPage({
   params,
@@ -34,11 +41,12 @@ export default async function IntakeFeedbackPage({
   ]);
   const db = getAdminDb();
   const opening = db ? await openFeedbackTab(db, user, roundId, programmeId, new Date()) : null;
-  if (!opening || opening.status !== "ok") return <FeedbackRefusal opening={opening} roundId={roundId} programmeId={programmeId} />;
-  const frame = frameOf(opening, "participants", weekAskedOf(query.week));
+  if (!db || !opening || opening.status !== "ok") return <FeedbackRefusal opening={opening} roundId={roundId} programmeId={programmeId} />;
+  const { frame, week, reports } = await participantsPage(db, opening, user, weekAskedOf(query.week));
   return (
     <FeedbackFrame frame={frame}>
-      <WeekHead heading={frame.heading} />
+      <LookedAtBeacon runId={frame.runId} view="participants" />
+      {week && <ParticipantsWeek heading={frame.heading} week={week} phoneReports={reports && <PhoneReports week={reports} />} />}
     </FeedbackFrame>
   );
 }

@@ -408,6 +408,10 @@ const RUN_COUNT_KEYS = [
   // `runId`, added with its stage in the same change; nothing can read a week
   // of a run that is gone, so it dies with the run.
   "checkInWeeks",
+  // `courseLookedAt`, when each member of staff last looked at each view of
+  // the run's Feedback tab. Keyed by `runId`, added with its stage in the same
+  // change; a page's memory for one reader dies with the run.
+  "lookedAt",
   // Each week's `history` and `editLock` subcollections, the in-place
   // editor's record of every save and who is editing a week now
   // (src/lib/courses/weekEdit/). Under the week documents, so a week's delete
@@ -490,7 +494,7 @@ test("GUARD — the survivors are not counted as deaths, and the arithmetic foll
   const counts = Object.fromEntries(
     [...RUN_COUNT_KEYS, ...COURSE_COUNT_KEYS].map((k) => [k, 10]),
   );
-  // Fifty-five counters at ten rows each: forty-nine that die,
+  // Fifty-six counters at ten rows each: fifty that die,
   // `materialNotes`, `auditRows`, `schedulerMarkers`, the V3 `coursePages`,
   // the V3 W2 `registerTasks`, the course hub's `pitches`, `updates`,
   // `groupNotes`, `groupSharedNotes`, `sessionReports`, `placementNotes`, `requests`, v13's `bestAnswers`
@@ -499,17 +503,18 @@ test("GUARD — the survivors are not counted as deaths, and the arithmetic foll
   // the end-of-week notes' `noteDrafts`, `packsAndCases`, the week you submit's `weekWork`
   // and `workLog`, feedback's `feedback` and `feedbackSends`, `pairs`, `teams`,
   // `teamEntries`, `finishing`, `facilitating`, `ratings`, `certificates`,
-  // `anonymousFeedback`, `predictions`, `recordOpenings`, `checkInWeeks`,
+  // `anonymousFeedback`, `predictions`, `recordOpenings`, `checkInWeeks`, `lookedAt`,
   // the weeks' `weekHistory` and `weekEditLocks`,
   // and the course's `facilitatorGuide` and `testimonials` among them, plus the six survivors
   // (`admissionSeatOffers` is released, `dataExportRows` is retained,
   // `certificatesKept` stays without its run, `workRatingsKept` stays with
   // the person rated).
-  assert.equal(sumCounts(counts), 550);
+  // CHANGED ON PURPOSE (Thu 31 Dec 2026): `lookedAt`, a counter that dies, moves both numbers by ten.
+  assert.equal(sumCounts(counts), 560);
   // The progress denominator counts only what actually dies, so a large
   // retained counter cannot inflate it into a bar that never fills. Adding a
   // survivor must not move this number; adding a DESTROYED counter must.
-  assert.equal(destroyedTotal(counts), 490);
+  assert.equal(destroyedTotal(counts), 500);
 });
 
 test("MODEL — every key the cascade can report has copy, including the ones the manifest never shows", () => {
@@ -777,6 +782,9 @@ test("MODEL — the cascade's declared stage order is the one the contract needs
     // Which check-ins each week showed the programme's lead: a run-keyed leaf
     // that names no group or week document, drained with the other leaves.
     "checkInWeeks",
+    // When each member of staff last looked at the Feedback tab: a run-keyed
+    // leaf that names no group or week document, drained with the other leaves.
+    "lookedAt",
     "groups",
     // Each week's history and edit lock: subcollections of the week documents,
     // which Firestore does not delete with their parent, so drained week by

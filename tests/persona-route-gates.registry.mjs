@@ -5842,6 +5842,17 @@ export const ROUTES = {
         "hands out; everyone else is forbidden with one 403.",
     },
   },
+  "/api/courses/runs/[runId]/looked-at": {
+    POST: {
+      expect: signedIn(400),
+      why:
+        "Records that the caller looked at a view of a course's Feedback tab (the view's beacon, after it has shown): " +
+        "view-as is refused first, then the session, then the body (which view) is checked before anything is read, so " +
+        "every signed-in persona meets the same 400 on an empty one. Once a valid body arrives the tab's own gate, every " +
+        "refusal the same 404: the run must be one an intake of a per-course term names, and the caller that intake's " +
+        "lead or an admin. It writes only the caller's own record and answers { ok: true }.",
+    },
+  },
   "/api/courses/runs/[runId]/work-read": {
     POST: {
       expect: signedIn(400),
@@ -10537,6 +10548,11 @@ export const REAL_ROUTES = {
           eventCollaborator: c(409, "Helps run the event, so may send themselves a test of its survey: it has none set up, so nothing is sent."),
         },
       },
+    ),
+  },
+  "/api/courses/runs/[runId]/looked-at": {
+    POST: bodyFirst(
+      "Then the Feedback tab's own gate, every refusal from it the same 404: the run must be one an intake of a per-course term names (the world's runs are named by a combined form's programmes, so a whole body would meet a 404 from everybody, the lead and admins included), then the intake's lead or an admin. The real answers are executed by tests/feedback-tab.test.mjs.",
     ),
   },
   "/api/courses/runs/[runId]/work-read": {

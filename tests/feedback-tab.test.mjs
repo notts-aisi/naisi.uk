@@ -33,7 +33,7 @@ import { beforeEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { AGI, INTAKE, INTAKE_PATH, PERSONAS, PROGRAMME_PATH, ROUND, SPRING, TERM, THURSDAYS, TUESDAYS, intakeHubSeed } from "./lib/intakeHubWorld.mjs";
+import { AGI, INTAKE, INTAKE_PATH, PERSONAS, PROGRAMME_PATH, ROUND, RUN, SPRING, TERM, THURSDAYS, TUESDAYS, intakeHubSeed } from "./lib/intakeHubWorld.mjs";
 import { account } from "./lib/hubAttendanceWorld.mjs";
 import { makeWeeksTabWorld } from "./lib/weeksTabWorld.mjs";
 
@@ -217,6 +217,11 @@ beforeEach(() => {
   world.db.poke("users/nadia", { admissionsReviewer: true });
 });
 
+/** Take a document away, as the store's own delete does. */
+const remove = async (path) => {
+  const [collection, id] = path.split("/");
+  await world.db.collection(collection).doc(id).delete();
+};
 const everything = () => JSON.stringify(world.db.paths().sort().map((path) => [path, world.db.read(path)]));
 const at = (over = {}) => ({ roundId: TERM, programmeId: INTAKE, ...over });
 /** The text of the element with `aria-label` or the tag given, from a drawn page. */
@@ -318,5 +323,439 @@ describe("1. the frame: who opens the tab, its three views and its line of weeks
     assert.ok(bar.some((tab) => tab.segment === "feedback" && tab.label === "Feedback"));
     assert.ok(!bar.some((tab) => tab.segment === "surveys"));
     assert.equal(PROGRAMME_PATH.includes(INTAKE), false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 2. From participants
+// ---------------------------------------------------------------------------
+
+/** Every answerer's account id and name, which nothing drawn for either reader may carry. */
+function assertNamesNobody(page, label) {
+  const served = `${page.html}\n${JSON.stringify(page.element, (key, value) => (typeof value === "function" ? undefined : value))}`;
+  for (const uid of Object.values(ANSWERED).flat()) {
+    assert.ok(!served.includes(`"${uid}"`) && !new RegExp(`\\b${uid}\\b`).test(page.text), `${label}: ${uid}'s account id`);
+    const name = world.db.read(`users/${uid}`)?.displayName ?? "";
+    assert.ok(name.includes(" "), `${label}: no account for ${uid} to scan for`);
+    assert.ok(!served.includes(name) && !served.includes(name.split(" ")[0] + " "), `${label}: ${name}`);
+  }
+}
+
+describe("2. From participants: a fixed week as totals and comments, one set of floors, never a name", () => {
+  test("the week's choice questions as bars with numbers and their summary lines, its line and the way to its reports, for the lead and an admin alike", async () => {
+    for (const who of ["tess", "zach"]) {
+      const page = await draw(who, PAGES.participants, at());
+      const text = page.text;
+      assert.ok(text.includes("6 of the 6 people asked answered the check-in. Whoever runs a session isn’t asked. It closed on Fri 12 Feb."), text);
+      for (const line of [
+        "How useful was today’s session? 4 of 6 chose 4 or 5 5 · Very 2 4 2 3 1 2 1 1 · Not at all 0",
+        "How confident do you feel about this week’s topic now? 3 of 6 chose 4 or 5 5 · Could explain it 1 4 2 3 1 2 1 1 · Lost 1",
+        "How much of this week’s reading did you do before the session? 4 of 6 did most or all of it All 2 Most 2 Some 1 None 1",
+        "Was anything unclear? People could choose more than one section 1 · Reading the forecasts 2 2 · The case in pairs 2 Something else 1 Nothing was unclear 2",
+      ]) {
+        assert.ok(text.includes(line), `${who}: ${line}\n${text}`);
+      }
+      assert.match(page.html, new RegExp(`href="${INTAKE_PATH}/feedback/facilitators\\?week=1"[^>]*>Read the report<`), who);
+      // The comments, every group's together, in the order of their words.
+      assert.ok(text.includes("In their words 9"), text);
+      for (const said of [...SAID.most, ...SAID.better]) assert.ok(text.includes(`“${said}”`), `${who}: ${said}`);
+      assert.ok(text.includes("Totals show from 3 answers and comments from 5. Comments are in alphabetical order, never the order they came in. Only NAISI’s admins can see who said what. Facilitators never see this page."));
+      assertNamesNobody(page, who);
+      assert.ok(!page.html.includes(SAID.openWeek) && !page.html.includes(SAID.mention), who);
+    }
+  });
+
+  test("the comments are listed by their words, question by question", async () => {
+    const page = await draw("tess", PAGES.participants, at());
+    const section = (title) => {
+      const at = page.html.indexOf(`>${title}</h4>`);
+      assert.ok(at !== -1, title);
+      const end = page.html.indexOf("</ul>", at);
+      return [...page.html.slice(at, end).matchAll(/“([^”]+)”/g)].map((match) => match[1]);
+    };
+    assert.deepEqual(section("What could have gone better?"), [...SAID.better].sort((a, b) => a.localeCompare(b, "en-GB")));
+    assert.deepEqual(section("What was the most useful thing?"), [...SAID.most, ...SAID.most].sort((a, b) => a.localeCompare(b, "en-GB")));
+  });
+
+  test("an admin alone has each group's check-in one press away; the lead never has it", async () => {
+    const admin = await draw("zach", PAGES.participants, at());
+    assert.ok(admin.text.includes("Each group’s check-in"), admin.text);
+    for (const id of [CI.tue1, CI.thu1]) assert.ok(admin.html.includes(`href="/admin/surveys/${id}/results"`), id);
+    assert.ok(admin.text.includes("Spring Tuesdays · 3 of 3") && admin.text.includes("Spring Thursdays · 3 of 3"), admin.text);
+    // Week 2's open check-in is reached from here too, with nothing of its answers.
+    const second = await draw("zach", PAGES.participants, at(), { searchParams: { week: "2" } });
+    assert.ok(second.html.includes(`href="/admin/surveys/${CI.tue2}/results"`));
+    assert.ok(!/Spring Tuesdays · \d+ of/.test(second.text), second.text);
+    const lead = await draw("tess", PAGES.participants, at());
+    assert.ok(!lead.text.includes("Each group’s check-in") && !lead.html.includes("/admin/surveys/"), lead.text);
+  });
+
+  test("a week not fixed shows nothing of its check-in, for an admin too; below three answers only how many answered; below five no comments", async () => {
+    for (const who of ["tess", "zach"]) {
+      const second = await draw(who, PAGES.participants, at(), { searchParams: { week: "2" } });
+      assert.ok(second.text.includes("No check-in for this week yet."), second.text);
+      assert.ok(!second.html.includes(SAID.openWeek) && !second.text.includes("chose 4 or 5"), who);
+    }
+    // Take week 1 down to four answers: totals, no comments; then to two: the count alone.
+    for (const uid of ["lena", "bram"]) await remove(`surveyAnswers/${CI.thu1}__${uid}`);
+    for (const who of ["tess", "zach"]) {
+      const four = await draw(who, PAGES.participants, at());
+      assert.ok(four.text.includes("4 of the 6 people asked answered") && four.text.includes("chose 4 or 5"), four.text);
+      assert.ok(!four.text.includes("In their words") && !four.text.includes("“"), four.text);
+    }
+    for (const uid of ["gwen", "orla"]) await remove(`surveyAnswers/${CI.tue1}__${uid}`);
+    for (const who of ["tess", "zach"]) {
+      const two = await draw(who, PAGES.participants, at());
+      assert.ok(two.text.includes("2 of the 6 people asked answered"), two.text);
+      assert.ok(!two.text.includes("chose 4 or 5") && !two.text.includes("In their words"), two.text);
+    }
+  });
+
+  test("New since you last looked: for an admin each comment that came after their last look, and the week; for the lead the week alone", async () => {
+    // Never looked: everything is new.
+    const zach = await draw("zach", PAGES.participants, at());
+    assert.match(linksIn(navOf(zach.html, "Weeks"))[0].text, /Week 1 9 new/);
+    assert.ok(zach.text.includes("New since you last looked 9"), zach.text);
+    const tess = await draw("tess", PAGES.participants, at());
+    assert.match(linksIn(navOf(tess.html, "Weeks"))[0].text, /Week 1 New /);
+    assert.ok(!tess.text.includes("New since you last looked") && !tess.html.includes("9 new"), tess.text);
+    // Looked between Tuesday's answers and Thursday's: Thursday's three comments are new for the admin.
+    const between = new Date("2027-02-10T12:00:00Z");
+    for (const uid of ["zach", "tess"]) {
+      world.db.seed(`courseLookedAt/${SPRING}__${uid}`, { runId: SPRING, uid, feedback: { participants: between }, updatedAt: between });
+    }
+    const later = await draw("zach", PAGES.participants, at());
+    assert.match(linksIn(navOf(later.html, "Weeks"))[0].text, /Week 1 3 new/);
+    assert.ok(later.text.includes("New since you last looked 3"), later.text);
+    assert.equal((later.html.match(/>New</g) ?? []).length, 3 * 2, "each new comment marked, on the laptop's list and the phone's");
+    const leadLater = await draw("tess", PAGES.participants, at());
+    assert.match(linksIn(navOf(leadLater.html, "Weeks"))[0].text, /Week 1 New /);
+    assert.ok(!/>New</.test(leadLater.html.slice(leadLater.html.indexOf("In their words"))), "no comment marked for the lead");
+    // Looked after the week was fixed: nothing is new for either.
+    const after = new Date("2027-02-13T09:00:00Z");
+    for (const uid of ["zach", "tess"]) world.db.seed(`courseLookedAt/${SPRING}__${uid}`, { runId: SPRING, uid, feedback: { participants: after }, updatedAt: after });
+    for (const who of ["zach", "tess"]) {
+      const page = await draw(who, PAGES.participants, at());
+      assert.ok(!/\bnew\b|>New</i.test(navOf(page.html, "Weeks")), `${who}: ${navOf(page.html, "Weeks")}`);
+      assert.ok(!page.text.includes("New since you last looked"), who);
+    }
+    // Another reader's record is never read for this one.
+    await remove(`courseLookedAt/${SPRING}__zach`);
+    assert.match(linksIn(navOf((await draw("zach", PAGES.participants, at())).html, "Weeks"))[0].text, /Week 1 9 new/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 3. From facilitators
+// ---------------------------------------------------------------------------
+
+describe("3. From facilitators: a card a report, part two alone, then the groups with none in", () => {
+  test("the report in two parts: who, which group and when, Wants a hand and New, its three answers; never its notes about people", async () => {
+    for (const who of ["tess", "zach"]) {
+      const page = await draw(who, PAGES.facilitators, at());
+      const text = page.text;
+      assert.ok(text.includes("1 of 2 reports are in. 1 facilitator wants a hand."), text);
+      assert.ok(text.includes("Fern Adler Spring Tuesdays · Sent Tue 9 Feb, 9:30pm Wants a hand New"), text);
+      assert.ok(text.includes("How did it go? Well"), text);
+      assert.ok(text.includes(`Anything Tess should know? “${SAID.forLead}”`), text);
+      assert.ok(text.includes(`Do you want a hand with anything? “${SAID.hand}”`), text);
+      // Part one is never drawn here, nor anything of a check-in.
+      assert.ok(!page.html.includes(SAID.mention) && !text.includes("Hadn’t done the reading") && !text.includes("Mo Lindgren"), who);
+      assert.ok(!page.html.includes(SAID.most[0]), who);
+      // The group whose session met with no report in, by its facilitator.
+      assert.ok(text.includes("Kai Robertson Spring Thursdays · Met on Thu 11 Feb, 6pm. Not in yet"), text);
+      assert.ok(text.includes("Only the lead and admins read these."), text);
+      assert.ok(!text.includes("Follow up") && !text.includes("Remind"), "the presses are not on the cards yet");
+      assert.match(linksIn(navOf(page.html, "Weeks"))[0].text, /Week 1 1 new/);
+    }
+  });
+
+  test("the order: wants a hand, new, the rest by group, then not in; an older report of the eight questions draws today's card", async () => {
+    // Kai's report on week 1, an older one of the eight questions, sent after the lead last looked; Fern's before it.
+    world.db.seed(`courseSessionReports/${SPRING}__${THURSDAYS}__w01__kai`, {
+      runId: SPRING,
+      groupId: THURSDAYS,
+      sessionKey: "w01",
+      weekNumber: 1,
+      occurrence: 1,
+      writerUid: "kai",
+      answers: { how: 4, wentWell: "The timeline exercise landed.", didnt: "", unclear: [], engaged: [], notRead: [], needsHand: [], forLead: "" },
+      parts: [],
+      coveringFor: [],
+      sentAt: new Date("2027-02-11T21:00:00Z"),
+      updatedAt: new Date("2027-02-11T21:00:00Z"),
+    });
+    const looked = new Date("2027-02-10T09:00:00Z");
+    world.db.seed(`courseLookedAt/${SPRING}__tess`, { runId: SPRING, uid: "tess", feedback: { facilitators: looked }, updatedAt: looked });
+    // Fern's no longer wants a hand: Kai's (new) comes first, then Fern's.
+    world.db.poke(`courseSessionReports/${SPRING}__${TUESDAYS}__w01__fern`, { answers: { how: null, forLead: SAID.forLead, howWord: "mixed", wantsHand: false, handNote: "", mentions: [] } });
+    const page = await draw("tess", PAGES.facilitators, at());
+    const text = page.text;
+    assert.ok(text.indexOf("Kai Robertson") < text.indexOf("Fern Adler"), text);
+    assert.ok(text.includes("The timeline exercise landed."), "today's card for the eight questions");
+    assert.ok(text.includes("Do you want a hand with anything? No, all fine."), text);
+    assert.ok(text.includes("2 of 2 reports are in.") && !text.includes("Not in yet"), text);
+    assert.match(linksIn(navOf(page.html, "Weeks"))[0].text, /Week 1 1 new/);
+  });
+
+  test("a week with nothing yet says so; a group that has not met yet is not counted as not in", async () => {
+    const page = await draw("tess", PAGES.facilitators, at(), { searchParams: { week: "3" } });
+    assert.ok(page.text.includes("Nothing from this week yet."), page.text);
+    const second = await draw("tess", PAGES.facilitators, at(), { searchParams: { week: "2" } });
+    // Tuesday's session met with no report; Thursday's has not met.
+    assert.ok(second.text.includes("Fern Adler Spring Tuesdays · Met on Tue 16 Feb, 6pm. Not in yet") && !second.text.includes("Kai Robertson"), second.text);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 4. New since you last looked: the record, its beacon, and what takes it away
+// ---------------------------------------------------------------------------
+
+const lookedAt = await w.courseRoute("runs", "[runId]", "looked-at");
+const store = await loadTs(join("lib", "firestore", "courseLookedAt.ts"));
+const look = (who, body, { viewAs = false, runId = SPRING } = {}) => w.call(who, lookedAt.POST, { runId }, { body, course: true, viewAs });
+
+describe("4. the record of when a reader last looked, and its beacon", () => {
+  test("the beacon writes the caller's own record of the view they looked at, by the server's clock, for the intake's lead and an admin alone; everybody else is refused and nothing is written", async () => {
+    for (const [who, what] of PERSONAS) {
+      const before = everything();
+      const answer = await look(who, { view: "participants" });
+      if (who === "zach" || who === "tess") {
+        assert.equal(answer.status, 200, `${what}: ${JSON.stringify(answer.body)}`);
+        assert.deepEqual(answer.body, { ok: true });
+        const record = world.db.read(`courseLookedAt/${SPRING}__${who}`);
+        assert.equal(record.runId, SPRING);
+        assert.equal(record.uid, who);
+        assert.equal(new Date(record.feedback.participants).getTime(), NOW.getTime(), what);
+        assert.equal(record.feedback.facilitators, undefined, what);
+      } else {
+        assert.equal(answer.status, who === null ? 401 : 404, `${what}: ${JSON.stringify(answer.body)}`);
+        assert.equal(everything(), before, `${what} wrote something`);
+      }
+    }
+    // A second view is kept beside the first; nobody else's record moves.
+    mock.timers.setTime(NOW.getTime() + 60 * 60 * 1000);
+    assert.equal((await look("tess", { view: "facilitators" })).status, 200);
+    const tess = world.db.read(`courseLookedAt/${SPRING}__tess`);
+    assert.equal(new Date(tess.feedback.participants).getTime(), NOW.getTime());
+    assert.equal(new Date(tess.feedback.facilitators).getTime(), NOW.getTime() + 60 * 60 * 1000);
+    assert.equal(new Date(world.db.read(`courseLookedAt/${SPRING}__zach`).feedback.participants).getTime(), NOW.getTime());
+  });
+
+  test("a view-as session is refused first, whoever it views as, and writes nothing", async () => {
+    for (const who of ["tess", "zach"]) {
+      const before = everything();
+      const answer = await look(who, { view: "participants" }, { viewAs: true });
+      assert.equal(answer.status, 403, who);
+      assert.equal(everything(), before, who);
+    }
+  });
+
+  test("the body is read before anything else: no view, or a view that is not one of the three, is a 400", async () => {
+    for (const body of [{}, { view: "everything" }, { view: 3 }, []]) {
+      const before = everything();
+      assert.equal((await look("tess", body)).status, 400, JSON.stringify(body));
+      assert.equal(everything(), before);
+    }
+  });
+
+  test("a run no intake names, a combined form's run, and the lead of another course: the same 404, nothing written", async () => {
+    const before = everything();
+    for (const [who, runId] of [["claudia", RUN.agi], ["zach", RUN.agi], ["nadia", SPRING], ["tess", "nothing-here__run00099"], ["tess", "a/b"]]) {
+      assert.equal((await look(who, { view: "participants" }, { runId })).status, 404, `${who}, ${runId}`);
+    }
+    assert.equal(everything(), before);
+  });
+
+  test("the route has no GET, and the beacon is drawn on both views once the gate has answered; a refusal draws none", async () => {
+    assert.equal(typeof lookedAt.GET, "undefined");
+    for (const [Page, view] of [[PAGES.participants, "participants"], [PAGES.facilitators, "facilitators"]]) {
+      const page = await draw("tess", Page, at());
+      const beacons = [];
+      const find = (element) => {
+        if (!element || typeof element !== "object") return;
+        if (Array.isArray(element)) return element.forEach(find);
+        if (element.type?.name === "LookedAtBeacon") beacons.push(element.props);
+        find(element.props?.children);
+      };
+      find(page.element);
+      assert.deepEqual(beacons, [{ runId: SPRING, view }], view);
+      const refused = await draw("lloyd", Page, at());
+      assert.ok(!JSON.stringify(refused.element ?? {}).includes("LookedAtBeacon"), view);
+    }
+  });
+
+  test("the record goes with its reader's account, and with the run's destroy; the rules shut it to every browser", async () => {
+    for (const uid of ["tess", "zach"]) assert.equal((await look(uid, { view: "participants" })).status, 200);
+    world.db.seed(`courseLookedAt/other-run__tess`, { runId: "other-run", uid: "tess", feedback: { participants: NOW }, updatedAt: NOW });
+    assert.equal(await store.deleteCourseLookedAtOf(world.db, "tess"), 2);
+    assert.equal(world.db.read(`courseLookedAt/${SPRING}__tess`), undefined);
+    assert.equal(world.db.read(`courseLookedAt/other-run__tess`), undefined);
+    assert.ok(world.db.read(`courseLookedAt/${SPRING}__zach`), "another reader's record stays");
+    const cascade = readFileSync(join(REPO_ROOT, "src", "lib", "firestore", "accountDeletion.ts"), "utf8").replace(/\s+/g, " ");
+    assert.match(cascade, /try \{ await deleteCourseLookedAtOf\(db, uid\); \} catch \(err\) \{[^}]*partialFailure = true;/);
+    const destroy = readFileSync(join(REPO_ROOT, "src", "lib", "firestore", "courseDeletion.ts"), "utf8");
+    assert.match(destroy, /drainQuery\(db, COURSE_LOOKED_AT_COLLECTION, byRunId\(COURSE_LOOKED_AT_COLLECTION\), budget\)/);
+    assert.match(readFileSync(join(REPO_ROOT, "firestore.rules"), "utf8"), /match \/courseLookedAt\/\{id\} \{\s*allow read, write: if false;\s*\}/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 5. Home's Feedback card
+// ---------------------------------------------------------------------------
+
+const HomePage = await tabsPage("home", "page.tsx");
+
+describe("5. Home's Feedback card", () => {
+  test("the newest fixed week: its check-in count, its reports, who asked for a hand and one comment, for the lead and an admin; never a name", async () => {
+    for (const who of ["tess", "zach"]) {
+      const page = await draw(who, HomePage, at());
+      const at0 = page.text.indexOf("Feedback Open feedback");
+      assert.ok(at0 !== -1, page.text);
+      const card = page.text.slice(at0, at0 + 400);
+      assert.ok(card.includes("Week 1 check-in 6 of 6 answered"), card);
+      assert.ok(card.includes("Facilitators’ reports 1 of 2 in"), card);
+      assert.ok(card.includes("Asked for a hand 1 facilitator"), card);
+      const first = [...SAID.most, ...SAID.better].sort((a, b) => a.localeCompare(b, "en-GB"))[0];
+      assert.ok(card.includes(`“${first}” One of 9 comments this week. Only NAISI’s admins can see who said what.`), card);
+      assert.match(page.html, new RegExp(`href="${INTAKE_PATH}/feedback\\?week=1"[^>]*>Open feedback<`));
+      // The home's People card names everybody on the course; the Feedback card names nobody who answered.
+      const section = /<section[^>]*aria-labelledby="home-feedback"[^>]*>.*?<\/section>/s.exec(page.html)?.[0] ?? "";
+      assert.ok(section.includes("Open feedback"), "the card's own section");
+      for (const uid of Object.values(ANSWERED).flat()) {
+        const name = world.db.read(`users/${uid}`)?.displayName ?? uid;
+        assert.ok(!section.includes(name) && !section.includes(name.split(" ")[0]), `${who}, home: ${name}`);
+      }
+    }
+  });
+
+  test("below the comments floor the card has no comment; with no fixed week there is no card", async () => {
+    for (const uid of ["lena", "bram"]) await remove(`surveyAnswers/${CI.thu1}__${uid}`);
+    const four = await draw("tess", HomePage, at());
+    assert.ok(four.text.includes("Week 1 check-in 4 of 6 answered") && !four.text.includes("comments this week"), four.text);
+    await remove(`checkInWeeks/${SPRING}__w01`);
+    const none = await draw("tess", HomePage, at());
+    assert.ok(!none.text.includes("Open feedback"), none.text);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// G. The guards: no name on this tab, and the floors are leadWeekOf's alone
+// ---------------------------------------------------------------------------
+
+const { openFeedbackTab } = await loadTs(join("lib", "surveys", "feedbackTab", "frame.ts"));
+const { participantsPage, facilitatorsPage } = await loadTs(join("lib", "surveys", "feedbackTab", "pages.ts"));
+
+/**
+ * EVERY KEY THE PARTICIPANTS' VIEW HANDS ITS PAGE (the frame and the week),
+ * with why it is nobody's. Held both ways: a key handed over that is not here
+ * fails, and so does a key here that no reader is handed in this world.
+ */
+const PARTICIPANT_KEYS = {
+  frame: "the switch and the line of weeks",
+  week: "the week open below the line",
+  runId: "the course run's id: the beacon's address",
+  reader: "admin or lead: which marks of what is new the reader is given",
+  view: "which of the three views is on screen",
+  views: "the switch's three views",
+  key: "a view's name",
+  label: "a view's, a tile's or a bar's words",
+  short: "a view's shorter words on a phone",
+  href: "an address on this site: a view, a week, a report or a check-in's results",
+  tiles: "the line of weeks",
+  weekNumber: "a week's number",
+  open: "whether the tile is the week open below",
+  marks: "a tile's pills",
+  tone: "a pill's colour, repeating its words",
+  words: "a pill's or a press's words, or a folded bar's numbers in words",
+  opens: "the day a week's first session is, for a week not begun",
+  answered: "how many answered of how many were asked: a count for the week, or for one group's check-in (an admin's)",
+  reports: "the way to the week's reports, while it has any",
+  chosen: "the week open below the line",
+  heading: "the week's heading",
+  state: "where the week's check-in stands: not fixed, none, too few, shown",
+  line: "how many answered, and the day the week's check-ins closed",
+  phoneLine: "the same, shorter",
+  questions: "the week's choice questions, or its written questions' comments",
+  id: "a question's fixed id",
+  title: "a question's own words",
+  summary: "a question's summary line",
+  folded: "a question's line on a phone, folded",
+  foldedBar: "a question's one bar on a phone, folded",
+  count: "how many chose one option, or how many in a folded bar",
+  of: "how many answered the question",
+  share: "a bar's length",
+  bars: "a question's bars",
+  comments: "the comments, every group's together, in the order of their words",
+  total: "how many comments",
+  fresh: "how many comments are new to the admin (0 for the lead)",
+  text: "a comment's words",
+  isNew: "whether a comment came after the admin last looked (never true for the lead)",
+  groups: "an admin's way to each group's check-in",
+  groupName: "a group's name",
+};
+
+/** Every key and value under `value`, with the path to it. */
+function walk(value, path = "", out = []) {
+  if (Array.isArray(value)) value.forEach((each) => walk(each, `${path}[]`, out));
+  else if (value && typeof value === "object" && !(value instanceof Date)) {
+    for (const [key, each] of Object.entries(value)) {
+      out.push({ key, path: `${path}.${key}`, value: each });
+      walk(each, `${path}.${key}`, out);
+    }
+  }
+  return out;
+}
+
+/** Why what is handed over is not allowed, or [] when it is. */
+function namesSomebody(handed, keys) {
+  const problems = [];
+  const people = Object.values(ANSWERED).flat();
+  const names = people.map((uid) => world.db.read(`users/${uid}`)?.displayName ?? uid);
+  for (const { key, path, value } of walk(handed)) {
+    if (keys && !(key in keys)) problems.push(`${path}: a key nobody said is nobody's`);
+    if (value instanceof Date) problems.push(`${path}: a time`);
+    if (typeof value === "string" && (people.includes(value) || names.some((name) => value.includes(name)))) problems.push(`${path}: somebody who answered`);
+  }
+  return problems;
+}
+
+describe("G. the guards", () => {
+  test("what the participants' view hands its page: only the keys listed, no time, no account and no name of anybody who answered, for the lead and an admin", async () => {
+    const seen = new Set();
+    for (const who of ["tess", "zach"]) {
+      const user = w.sessionFor(who);
+      const opened = await openFeedbackTab(world.db, user, TERM, INTAKE, NOW);
+      assert.equal(opened.status, "ok", who);
+      for (const asked of [1, 2, 3]) {
+        const page = await participantsPage(world.db, opened, user, asked);
+        const handed = { frame: page.frame, week: page.week };
+        assert.deepEqual(namesSomebody(handed, PARTICIPANT_KEYS), [], `${who}, week ${asked}`);
+        for (const { key } of walk(handed)) seen.add(key);
+        // The reports' rows under it, and From facilitators, name their writers, never anybody who answered a check-in.
+        assert.deepEqual(namesSomebody(page.reports, null).filter((problem) => !problem.endsWith(": a time")), [], `${who}, week ${asked}, the rows`);
+        const facilitators = await facilitatorsPage(world.db, opened, user, asked);
+        assert.ok(!JSON.stringify(facilitators).includes(SAID.mention), `${who}: part one`);
+      }
+    }
+    assert.deepEqual(Object.keys(PARTICIPANT_KEYS).filter((key) => !seen.has(key)), [], "listed and never handed over in this world");
+  });
+
+  test("the guard's own red case: a planted account, name, time or unlisted key is caught", () => {
+    const caught = namesSomebody({ week: { comments: { questions: [{ comments: [{ text: "x", isNew: false, respondent: "mo" }] }] } }, at: new Date(), who: "Orla Venn" }, PARTICIPANT_KEYS);
+    assert.ok(caught.some((problem) => problem.includes("respondent: a key")), caught.join("\n"));
+    assert.ok(caught.some((problem) => problem.includes("respondent: somebody")), caught.join("\n"));
+    assert.ok(caught.some((problem) => problem.endsWith("at: a time")), caught.join("\n"));
+    assert.ok(caught.some((problem) => problem.startsWith(".who: somebody")), caught.join("\n"));
+  });
+
+  test("the floors are asked of leadWeekOf alone: nothing under feedbackTab/ names a floor or compares a count with one", () => {
+    const dir = join(REPO_ROOT, "src", "lib", "surveys", "feedbackTab");
+    const sources = ["source.ts", "participants.ts", "facilitators.ts", "frame.ts", "tiles.ts", "pages.ts", "home.ts"].map((file) => readFileSync(join(dir, file), "utf8"));
+    for (const code of sources) {
+      assert.doesNotMatch(code, /\b(TOTALS_FROM|COMMENTS_FROM)\b/);
+      assert.doesNotMatch(code.replace(/\/\*[\s*][\s\S]*?\*\//g, ""), /[<>]=?\s*[35]\b/);
+    }
+    assert.match(sources[0], /\bleadWeekOf\(/, "the source asks leadWeekOf for each week");
   });
 });

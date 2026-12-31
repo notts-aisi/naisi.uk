@@ -455,6 +455,11 @@ const COUNT_META: Record<string, CountMeta> = {
     fate: "destroyed",
     note: "Which check-ins each week of this run showed the programme's lead, fixed the first time the week showed. Ids only, nothing anybody wrote, so they go with the run. The check-ins themselves are surveys, and a destroy leaves surveys alone.",
   },
+  lookedAt: {
+    label: "When staff last looked at Feedback",
+    fate: "destroyed",
+    note: "When each member of staff last looked at each view of this run’s Feedback tab, so it could mark what was new. Nothing anybody wrote, so it goes with the run.",
+  },
   weekHistory: {
     label: "Each week’s history of changes",
     fate: "destroyed",

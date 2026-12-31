@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import styles from "./feedback.module.css";
 
 /**
- * THE HEAD OF THE WEEK OPEN BELOW THE LINE: "Week 2 · How models learn", the
+ * THE HEAD OF THE WEEK OPEN BELOW THE LINE: "Week 4 · Reading a case", the
  * view's line under it, and the view's one press beside it. Nothing when the
  * run has no week with a session.
  */

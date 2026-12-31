@@ -6,7 +6,7 @@ import { FEEDBACK_WORDS, answeredWords, newCountWords, opensWords, reportsInWord
  * THE LINE OF WEEKS ALONG THE TOP OF AN INTAKE'S FEEDBACK TAB, pure: one tile
  * a week of the run that has a session (a week of the plan with none has no
  * tile), each with how many answered its check-in, how many of its groups'
- * reports are in, and one of "This week", "Opens Mon 1 Mar" or what is new
+ * reports are in, and one of "This week", "Opens Thu 8 Apr" or what is new
  * since the reader last looked at the view on screen; the chosen week open.
  *
  *  - HOW MANY ANSWERED is drawn only once the week's check-ins are fixed and

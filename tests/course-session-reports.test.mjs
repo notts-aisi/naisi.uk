@@ -1155,6 +1155,11 @@ const READER_CALLERS = {
   // or the intake's lead), as the Surveys tab's Overview counts them.
   "lib/applications/intakes/home/load.ts":
     "an intake's home, after its own gate (an admin or the intake's lead): which groups have a report on the week under way, the ids alone, never a word a report says or who wrote it",
+  // An intake's Feedback tab, after its page's gate (`openFeedbackTab`: an admin or the intake's lead).
+  "lib/surveys/feedbackTab/source.ts":
+    "an intake's Feedback tab's source, after its page's gate (an admin or the intake's lead): each week's count of reports and the groups with one in, the ids alone, never a word a report says or who wrote it",
+  "lib/surveys/feedbackTab/facilitators.ts":
+    "an intake's Feedback tab, From facilitators, and Home's Feedback card's count of hands asked for, after the tab's gate or the home's (an admin or the intake's lead): each report whole for those two, part two of a report in two parts alone, never part one's notes about people",
   "lib/courses/weekReview/gather.ts":
     "the admins' week review, after its admin-only door: a week's reports by account, held to each version 15 moment and labelled before Claude, and their picks as the site's own facts; never a note",
 };

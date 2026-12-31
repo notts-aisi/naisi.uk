@@ -1,4 +1,3 @@
-import { redirect } from "next/navigation";
 import { NoProgrammeHere, ReviewerRefusal } from "@/features/applications/editor/Refusals";
 import RunBlank from "@/features/applications/groups/RunBlank";
 import { SurveysFrame } from "@/features/applications/surveys/SurveysViews";
@@ -9,7 +8,6 @@ import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
 import { readRunSessionReports } from "@/lib/courses/sessionReports/readers";
 import { RUN_REPORTS_WORDS, reportAnchorId, sessionName } from "@/lib/courses/sessionReports/words";
 import { getAdminDb } from "@/lib/firebase/admin";
-import { feedbackViewPath } from "@/lib/surveys/feedbackTab/paths";
 import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
 
 export const dynamic = "force-dynamic";
@@ -35,11 +33,6 @@ export const dynamic = "force-dynamic";
  * own report on their own page, and never the people a report is about. The
  * admin area is closed during a view-as session (`(app)/admin/layout.tsx`).
  * Nothing here writes, and nothing is filed in the notes kept about a person.
- *
- * AN INTAKE of a term whose courses each take their own applications reads
- * its reports on its Feedback tab's From facilitators view: this address
- * forwards its admins and its lead there once the gate has answered, and
- * reads no report.
  */
 export default async function ProgrammeSessionReportsPage({
   params,
@@ -64,11 +57,11 @@ export default async function ProgrammeSessionReportsPage({
     );
   }
   const { view } = outcome;
-  // An intake: its reports are read on its Feedback tab.
-  if (isPerCourseReading(outcome.form)) redirect(feedbackViewPath(view.roundId, view.programmeId, "facilitators"));
+  // An intake's row of views draws only the views that open for one.
+  const perCourse = isPerCourseReading(outcome.form);
   if (!view.run) {
     return (
-      <SurveysFrame roundId={view.roundId} programmeId={view.programmeId} current="reports">
+      <SurveysFrame roundId={view.roundId} programmeId={view.programmeId} perCourse={perCourse} current="reports">
         <RunBlank view={view} />
       </SurveysFrame>
     );
@@ -76,7 +69,7 @@ export default async function ProgrammeSessionReportsPage({
   // Named as this reader is shown people (`nameForViewer`).
   const weeks = await readRunSessionReports(db, view.run.id, user);
   return (
-    <SurveysFrame roundId={view.roundId} programmeId={view.programmeId} current="reports">
+    <SurveysFrame roundId={view.roundId} programmeId={view.programmeId} perCourse={perCourse} current="reports">
       <div className={styles.page}>
         <header className={styles.head}>
           <h2 className={styles.title}>{RUN_REPORTS_WORDS.title}</h2>

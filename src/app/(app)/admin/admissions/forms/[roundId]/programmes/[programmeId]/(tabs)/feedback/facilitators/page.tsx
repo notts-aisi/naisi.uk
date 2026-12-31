@@ -1,9 +1,11 @@
 import FeedbackFrame from "@/features/applications/feedback/FeedbackFrame";
+import FacilitatorsWeek from "@/features/applications/feedback/FacilitatorsWeek";
 import FeedbackRefusal from "@/features/applications/feedback/FeedbackRefusal";
-import WeekHead from "@/features/applications/feedback/WeekHead";
+import LookedAtBeacon from "@/features/applications/feedback/LookedAtBeacon";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
-import { frameOf, openFeedbackTab } from "@/lib/surveys/feedbackTab/frame";
+import { openFeedbackTab } from "@/lib/surveys/feedbackTab/frame";
+import { facilitatorsPage } from "@/lib/surveys/feedbackTab/pages";
 import { weekAskedOf } from "@/lib/surveys/feedbackTab/paths";
 
 export const dynamic = "force-dynamic";
@@ -19,7 +21,8 @@ export const dynamic = "force-dynamic";
  * it, and a programme of a combined form, that there is no programme here.
  * Never a group's facilitators, who each read only their own report on their
  * own page. The admin area is closed during a view-as session
- * (`(app)/admin/layout.tsx`). The page writes nothing.
+ * (`(app)/admin/layout.tsx`). The page writes nothing: once the view has
+ * shown, its beacon records the reader's look (`LookedAtBeacon`).
  */
 export default async function IntakeFeedbackFacilitatorsPage({
   params,
@@ -35,11 +38,12 @@ export default async function IntakeFeedbackFacilitatorsPage({
   ]);
   const db = getAdminDb();
   const opening = db ? await openFeedbackTab(db, user, roundId, programmeId, new Date()) : null;
-  if (!opening || opening.status !== "ok") return <FeedbackRefusal opening={opening} roundId={roundId} programmeId={programmeId} />;
-  const frame = frameOf(opening, "facilitators", weekAskedOf(query.week));
+  if (!db || !opening || opening.status !== "ok") return <FeedbackRefusal opening={opening} roundId={roundId} programmeId={programmeId} />;
+  const { frame, week } = await facilitatorsPage(db, opening, user, weekAskedOf(query.week));
   return (
     <FeedbackFrame frame={frame}>
-      <WeekHead heading={frame.heading} />
+      <LookedAtBeacon runId={frame.runId} view="facilitators" />
+      {week && <FacilitatorsWeek heading={frame.heading} week={week} />}
     </FeedbackFrame>
   );
 }

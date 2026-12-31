@@ -59,35 +59,35 @@ export function weekWords(weekNumber: number): string {
   return `Week ${weekNumber}`;
 }
 
-/** "Week 2 · How models learn", or "Week 2" for a week with no title. */
+/** "Week 4 · Reading a case", or "Week 4" for a week with no title. */
 export function weekHeadingWords(weekNumber: number, title: string): string {
   const named = title.replace(/\s+/g, " ").trim();
   return named ? `${weekWords(weekNumber)} · ${named}` : weekWords(weekNumber);
 }
 
-/** "27 of 30 answered". */
+/** "12 of 13 answered". */
 export function answeredWords(answered: number, of: number): string {
   return `${answered} of ${of} answered`;
 }
 
-/** "4 of 5 reports in". */
+/** "2 of 3 reports in". */
 export function reportsInWords(reports: number, of: number): string {
   return `${reports} of ${of} reports in`;
 }
 
-/** "Opens Mon 1 Mar". */
+/** "Opens Thu 8 Apr". */
 export function opensWords(day: string): string {
   return `Opens ${day}`;
 }
 
-/** "3 new", the tile's mark when it can say how many. */
+/** "2 new", the tile's mark when it can say how many. */
 export function newCountWords(count: number): string {
   return `${count} new`;
 }
 
 /**
- * The week's line under its heading: "27 of the 30 people asked answered the
- * check-in. Whoever runs a session isn’t asked. It closed on Sat 20 Feb."
+ * The week's line under its heading: "12 of the 13 people asked answered the
+ * check-in. Whoever runs a session isn’t asked. It closed on Thu 8 Apr."
  * The last sentence is left out when no close can be said.
  */
 export function askedLine(answered: number, of: number, closedOn: string | null): string {
@@ -95,7 +95,7 @@ export function askedLine(answered: number, of: number, closedOn: string | null)
   return closedOn ? `${first} It closed on ${closedOn}.` : first;
 }
 
-/** The phone's shorter line: "27 of the 30 people asked answered. Whoever runs a session isn’t asked." */
+/** The phone's shorter line: "12 of the 13 people asked answered. Whoever runs a session isn’t asked." */
 export function askedLinePhone(answered: number, of: number): string {
   return `${answered} of the ${of} ${of === 1 ? "person" : "people"} asked answered. Whoever runs a session isn’t asked.`;
 }
@@ -105,7 +105,7 @@ export function readReportsWords(count: number): string {
   return count === 1 ? "Read the report" : `Read the ${count} reports`;
 }
 
-/** "21 of 27 chose 4 or 5", under a question rated 1 to 5. */
+/** "9 of 12 chose 4 or 5", under a question rated 1 to 5. */
 export function choseTopWords(top: number, of: number, max: number): string {
   return `${top} of ${of} chose ${max - 1} or ${max}`;
 }
@@ -115,7 +115,7 @@ export function choseTopShortWords(max: number): string {
   return `Chose ${max - 1} or ${max}`;
 }
 
-/** "20 of 27 did most or all of it", under the reading question. */
+/** "8 of 12 did most or all of it", under the reading question. */
 export function readMostWords(most: number, of: number): string {
   return `${most} of ${of} did most or all of it`;
 }
@@ -123,17 +123,17 @@ export function readMostWords(most: number, of: number): string {
 /** The phone's folded reading question. */
 export const READ_MOST_SHORT = "Did most or all of it";
 
-/** "14 of 27", beside a folded question's one bar. */
+/** "9 of 12", beside a folded question's one bar. */
 export function ofWords(count: number, of: number): string {
   return `${count} of ${of}`;
 }
 
-/** The phone's folded "Was anything unclear?": "Named most: 2 · A training step". */
+/** The phone's folded "Was anything unclear?": "Named most: 3 · The case in pairs". */
 export function namedMostWords(label: string): string {
   return `Named most: ${label}`;
 }
 
-/** A section of the week in "Was anything unclear?": "2 · A training step". */
+/** A section of the week in "Was anything unclear?": "3 · The case in pairs". */
 export function sectionWords(number: number, title: string): string {
   return `${number} · ${title}`;
 }
@@ -148,29 +148,29 @@ export function questionCountWords(title: string, count: number): string {
   return `${title} · ${count}`;
 }
 
-/** "4 of 5 reports are in. 1 facilitator wants a hand." */
+/** "2 of 3 reports are in. 1 facilitator wants a hand." */
 export function reportsLine(reports: number, of: number, hand: number): string {
   const first = `${reports} of ${of} reports are in.`;
   if (hand === 0) return first;
   return `${first} ${hand} ${hand === 1 ? "facilitator wants" : "facilitators want"} a hand.`;
 }
 
-/** "Group C · Sent Tue 16 Feb, 9pm". */
+/** "Wednesdays · Sent Wed 7 Apr, 8:30pm". */
 export function sentWords(groupName: string, day: string, time: string): string {
   return `${groupName} · Sent ${day}, ${time}`;
 }
 
-/** "Group E · Met on Fri 19 Feb, 1pm." */
+/** "Wednesdays · Met on Wed 7 Apr, 6pm." */
 export function metWords(groupName: string, day: string, time: string): string {
   return `${groupName} · Met on ${day}, ${time}.`;
 }
 
-/** The phone's report row: "Group C · Well", or "Group E · Not in yet". */
+/** The phone's report row: "Wednesdays · Well", or "Wednesdays · Not in yet". */
 export function rowWords(groupName: string, said: string): string {
   return said ? `${groupName} · ${said}` : groupName;
 }
 
-/** "4 of 5 in for week 2", over the phone's rows of reports. */
+/** "2 of 3 in for week 4", over the phone's rows of reports. */
 export function inForWeekWords(reports: number, of: number, weekNumber: number): string {
   return `${reports} of ${of} in for week ${weekNumber}`;
 }
@@ -180,7 +180,7 @@ export function homeCheckInWords(weekNumber: number): string {
   return `Week ${weekNumber} check-in`;
 }
 
-/** Home's card: "4 of 5 in". */
+/** Home's card: "2 of 3 in". */
 export function homeReportsWords(reports: number, of: number): string {
   return `${reports} of ${of} in`;
 }

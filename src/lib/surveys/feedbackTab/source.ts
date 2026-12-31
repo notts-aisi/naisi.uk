@@ -21,8 +21,9 @@ import { marksOf, ofProgramme, readRunWeeks, sessionsOf, weekNumbersOf } from ".
  *    opened for (`weekNumbersOf`, as the lead's Check-ins reader has them).
  *  - THE CHECK-INS ARE READ A WEEK AT A TIME, ONCE THE WEEK IS FIXED, for an
  *    admin as for the lead: only the check-ins the week was fixed with
- *    (`checkInWeeks`, written by the scheduler's job the first time the week
- *    was whole), and their answers only then. A week not fixed yet is read
+ *    (the week's record, read through `readCheckInWeeks`, written by the
+ *    scheduler's job the first time the week was whole), and their answers
+ *    only then. A week not fixed yet is read
  *    not at all, not even how many have answered it so far. The floors are
  *    the lead's, asked of `leadWeekOf` alone: totals from three answers and
  *    comments from five, counted as people who answered the week.
@@ -57,6 +58,12 @@ export type WeekSource = {
   frozenAt: Date | null;
   /** The check-ins the week was fixed with, with their answers. Empty while it is not fixed. */
   sets: CheckInSetRead[];
+  /**
+   * Every check-in opened for the week, fixed with it or not, by when its
+   * session started: an id and its group's name, nothing of its answers. An
+   * admin's way to each group's check-in on the admins' own pages.
+   */
+  checkIns: Array<{ id: string; groupName: string }>;
   /** When its last check-in closed, or null when none can be said. */
   closedAt: Date | null;
   /** Each session of the week that is not called off, of a group that still meets, by when it starts. */
@@ -155,6 +162,9 @@ export async function readFeedbackSource(
       fixed: record !== null,
       frozenAt: record ? (record.frozenAt ?? null) : null,
       sets,
+      checkIns: checkIns
+        .filter((survey) => survey.audience.weekNumber === weekNumber)
+        .map((survey) => ({ id: survey.id, groupName: survey.checkIn.groupName || names.get(survey.audience.groupId) || "Untitled group" })),
       closedAt: lastClose(sets),
       sessions: own,
       begun: record !== null || weekHasBegun(weekNumber, sessions, marks, now),

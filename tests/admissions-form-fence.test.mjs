@@ -782,9 +782,8 @@ const ROUND_SURFACES = {
     kind: "form",
     perCourse: "serves",
     perCourseWhy:
-      "the session reports' address for an intake of a per-course term too, through loadHubProgrammeRun, which " +
-      "reads a term of either kind; for an intake it forwards the lead and admins to its Feedback tab's From " +
-      "facilitators view, and reads no report",
+      "the session reports for an intake of a per-course term too, through loadHubProgrammeRun, which reads a " +
+      "term of either kind; the reports are the run's own, read as for a programme",
     why:
       "a programme's session reports, for its lead and admins. It reaches the round only through " +
       "loadHubProgrammeRun, which reads a combined form as the form's own loader does and answers 'none' for a " +
@@ -7769,6 +7768,16 @@ const PER_COURSE_READERS = new Map([
     },
   ],
   [
+    "src/app/api/courses/runs/[runId]/looked-at/route.ts",
+    {
+      doors: [],
+      why:
+        "the Feedback tab's beacon: the intake that names the run (intakeNamingRun), then the tab's own gate through " +
+        "loadHubProgrammeRun, a term of either kind; a combined form's run is named by no intake, so it is answered 404 " +
+        "before any term is read; writes the caller's own record of the view looked at, nothing of the term",
+    },
+  ],
+  [
     "src/lib/surveys/feedbackTab/frame.ts",
     {
       doors: ["openFeedbackTab"],
@@ -8112,7 +8121,7 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/reports/page.tsx",
-    { doors: [], why: "the session reports' address: for an intake, after the gate, it forwards the lead and admins to its Feedback tab's From facilitators view, and reads no report" },
+    { doors: [], why: "the session reports, for an intake as for a programme: the reports on the run the intake names" },
   ],
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/ratings/page.tsx",

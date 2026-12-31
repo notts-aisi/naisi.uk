@@ -58,7 +58,7 @@ export type FeedbackFrameView = {
   tiles: WeekTile[];
   /** The week open below the line, or null when the run has no week with a session. */
   chosen: number | null;
-  /** "Week 2 · How models learn", for the chosen week. */
+  /** "Week 4 · Reading a case", for the chosen week. */
   heading: string | null;
 };
 

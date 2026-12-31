@@ -47,6 +47,7 @@ import { COURSE_WORK_RATINGS_COLLECTION } from "./courseWorkRatings";
 import { COURSE_PREDICTIONS_COLLECTION } from "./coursePredictions";
 import { RECORD_OPENINGS_COLLECTION } from "./recordOpenings";
 import { CHECK_IN_WEEKS_COLLECTION } from "./checkInWeeks";
+import { COURSE_LOOKED_AT_COLLECTION } from "./courseLookedAt";
 import { WEEK_HISTORY_SUBCOLLECTION, WEEK_LOCK_SUBCOLLECTION } from "@/lib/courses/weekEdit/paths";
 import { COURSE_PAIRS_COLLECTION } from "./coursePairs";
 import { COURSE_UPDATES_COLLECTION } from "./courseUpdates";
@@ -524,6 +525,13 @@ export type RunDestroyCounts = {
    * which a destroy leaves alone (docs/surveys.md, "Deletion").
    */
   checkInWeeks: number;
+  /**
+   * `courseLookedAt` rows: when each member of staff last looked at each
+   * view of this run's Feedback tab (`src/lib/firestore/courseLookedAt.ts`).
+   * Keyed by `runId` on the row; a page's memory for one reader, which no
+   * page can draw once the run is gone, so it dies with the run.
+   */
+  lookedAt: number;
   /**
    * Each week's `history` subcollection (`courseRuns/{runId}/weeks/{weekId}/
    * history`, src/lib/courses/weekEdit/history.ts): one record for every save
@@ -1402,6 +1410,7 @@ export async function countRunDestroyTargets(
     predictions,
     recordOpenings,
     checkInWeeks,
+    lookedAt,
     schedulerMarkerCounts,
     emailSendCounts,
     exportCounts,
@@ -1528,6 +1537,8 @@ export async function countRunDestroyTargets(
     countAgg(db.collection(RECORD_OPENINGS_COLLECTION).where("runId", "==", runId)),
     // The same single equality the check-in weeks stage drains on.
     countAgg(db.collection(CHECK_IN_WEEKS_COLLECTION).where("runId", "==", runId)),
+    // The same single equality the staff's looks stage drains on.
+    countAgg(db.collection(COURSE_LOOKED_AT_COLLECTION).where("runId", "==", runId)),
     Promise.all(markerCountPromises),
     Promise.all(emailCountPromises),
     Promise.all(exportCountPromises),
@@ -1579,6 +1590,7 @@ export async function countRunDestroyTargets(
     predictions,
     recordOpenings,
     checkInWeeks,
+    lookedAt,
     weekHistory: weekRecords.history,
     weekEditLocks: weekRecords.locks,
     schedulerMarkers: schedulerMarkerCounts.reduce((a, b) => a + b, 0),
@@ -2348,6 +2360,15 @@ export async function destroyRunCascade(
       // scheduler's job, reads the run first and leaves alone one being
       // destroyed, so nothing recreates one behind the cascade.
       drain: () => drainQuery(db, CHECK_IN_WEEKS_COLLECTION, byRunId(CHECK_IN_WEEKS_COLLECTION), budget),
+    },
+    {
+      key: "lookedAt",
+      // When each member of staff last looked at the run's Feedback tab: a
+      // leaf keyed by `runId` that names no group or week document. Its one
+      // writer, the beacon route, asks for an intake naming the run through
+      // its programme's run, which a run being destroyed no longer answers,
+      // so nothing recreates one behind the cascade.
+      drain: () => drainQuery(db, COURSE_LOOKED_AT_COLLECTION, byRunId(COURSE_LOOKED_AT_COLLECTION), budget),
     },
     {
       key: "groups",

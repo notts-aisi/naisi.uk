@@ -3808,6 +3808,17 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // === courseLookedAt ===
+    // When one member of staff last looked at each view of a course's
+    // Feedback tab (src/lib/firestore/courseLookedAt.ts): a run, an account
+    // and three instants. Written only by the beacon route on the Admin SDK,
+    // for a reader the tab admits; read only on the server, by the tab's
+    // pages, for the reader's own record; deleted with the account and with
+    // the run's destroy.
+    match /courseLookedAt/{id} {
+      allow read, write: if false;
+    }
+
     // === eventCheckIns ===
     // Check-in (src/lib/firestore/eventCheckIns.ts): who came to an event, how
     // and when, and a walk-in's email for that event's survey. Written only by
