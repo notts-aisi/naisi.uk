@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import ProgrammeMark from "@/components/ProgrammeMark";
 import Chip, { type ChipTone } from "@/components/ui/Chip";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
-import { CalmNotice, EditorBack, EditorTopBar } from "@/components/ui/EditorParts";
+import { CalmNotice, EditorBack, EditorTopBar, useTopBarHeight } from "@/components/ui/EditorParts";
 import { HydratedUiButton } from "@/components/ui/Hydrated";
 import { useWeekLock } from "@/features/applications/weeks/edit/useWeekLock";
 import blockStyles from "@/features/courses/weekBlocks/blockWeek.module.css";
@@ -98,16 +98,7 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
   // The rail and the panel stick just under the top bar at its height as drawn (`--editor-top`), which grows with its
   // line and with its tools wrapping, so neither starts under it when the page is scrolled.
   const frame = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const editor = frame.current;
-    const bar = editor?.querySelector(":scope > header");
-    if (!editor || !bar || typeof ResizeObserver === "undefined") return;
-    const follow = () => editor.style.setProperty("--editor-top", `${bar.getBoundingClientRect().height}px`);
-    follow();
-    const watch = new ResizeObserver(follow);
-    watch.observe(bar);
-    return () => watch.disconnect();
-  }, []);
+  useTopBarHeight(frame);
   const heldElsewhere = lock.heldBy !== null;
   // Nothing is typed while somebody else holds the week, or while a Save is on its way: the Save's answer
   // replaces the week as typed, and words typed in between would be lost under it.

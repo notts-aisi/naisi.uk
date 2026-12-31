@@ -103,6 +103,7 @@ export const STEPS = {
     "the Weeks tab says week 1's sections, its minutes so far and what it lacks, and its Edit opens the editor",
     "outcomes with two lines put in order and Go further with a piece and its link are saved and seen as a participant",
     "Start here opened from the Weeks tab takes a heading typed in place, is saved, and See it as shows the new section",
+    "a long Start here, scrolled at 1,050 and 320 px, keeps its toolbar under the top bar and Date from the course in view",
     "a Google Doc brought in from the week's menu shows what it made, is added, undone, added again and stored by Save",
     "the lead fills the empty week 2 from an earlier term with Start from another term, ids kept, and opens it in the editor",
     "In the session switched to people working in pairs is saved, and the group's pairs page asks for pairs for that week",

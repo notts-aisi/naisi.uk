@@ -104,6 +104,9 @@ test("every step of every spec that runs is named by at least one row, so no ste
     "editor:outcomes with two lines put in order and Go further with a piece and its link are saved and seen as a participant",
     // A course's Start here in the editor, on a page of its own: the course editor's again, which no audit of that journey covers.
     "editor:Start here opened from the Weeks tab takes a heading typed in place, is saved, and See it as shows the new section",
+    // Start here's toolbar under the course page's top bar, measured scrolled in a real browser at two widths: the course
+    // editor's own, which no audit covers.
+    "editor:a long Start here, scrolled at 1,050 and 320 px, keeps its toolbar under the top bar and Date from the course in view",
     "editor:a Google Doc brought in from the week's menu shows what it made, is added, undone, added again and stored by Save",
     "editor:the lead fills the empty week 2 from an earlier term with Start from another term, ids kept, and opens it in the editor",
     "editor:In the session switched to people working in pairs is saved, and the group's pairs page asks for pairs for that week",

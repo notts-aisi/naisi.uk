@@ -48,7 +48,12 @@
  * lead opens Start here from the Weeks tab's Course pages card, makes a
  * paragraph a Heading from the text toolbar, types a word into it and saves;
  * after a reload, See it as shows the saved page as a participant reads it,
- * the new section among its headings. Then, on a week and a page of its own (week 1 put back
+ * the new section among its headings. Then a step of its own (the run's Start
+ * here written by the step, long, and put back as it found it): the lead types
+ * at the end of a long Start here and, scrolled, at windows 1,050 and 320 px
+ * wide, finds the text toolbar whole under the top bar, however many rows
+ * each takes, and Date from the course inside the window; nothing is saved.
+ * Then, on a week and a page of its own (week 1 put back
  * as it found it), the lead opens Bring in a document from the week's menu, pastes a Google Doc's whole week, reads
  * what it made and the one thing to check that names a block, adds it, finds it on the page and nothing stored,
  * takes it back with the notice's Undo, adds it again, saves, and after a reload finds the new sections. Then, with week 2
@@ -203,6 +208,9 @@ const NEW_MEANING = "What the made-up term means.";
 /** The paragraph the Start here step makes a heading, and what it types after it. */
 const TO_HEADING = "A paragraph to make a heading";
 const TYPED_ON = " now";
+/** The last paragraph of the long Start here the toolbar step writes, and what it types at its end. */
+const LONG_LAST = "The last made-up paragraph of a long page";
+const LONG_TYPED = ", typed on";
 
 /** The course's own document, where its details are stored, Course details in the editor, its Save and the course's public page. */
 const COURSE_PATH = `courses/${COURSE.policy}`;
@@ -248,6 +256,51 @@ function startHereSeed() {
     sections: [{ heading: "A first made-up section", level: 2, body: [p("Words under the first section."), p(TO_HEADING), p("Words for the new section.")] }],
     credit: [],
   };
+}
+
+/** A Start here long enough that its page scrolls at any width: an opening, and one section of many paragraphs, the last named. */
+function longStartHere() {
+  const body = Array.from({ length: 40 }, (_, n) => p(`Made-up words for paragraph ${n + 1} of a long page, enough to fill a line or two at any width.`));
+  return { title: "A made-up fellowship: fellow guide", lead: [p("A made-up opening for a long page.")], sections: [{ heading: "A long made-up section", level: 2, body: [...body, p(LONG_LAST)] }], credit: [] };
+}
+
+/**
+ * Scrolled down a long Start here, its text toolbar sits whole under the top bar, Date from the course inside the
+ * window, from the boxes of the bar, the toolbar, that press and the words: with the words' top passed under the bar,
+ * so the toolbar is held where it is by its own stickiness, not by where it stands on the page. Given `true`, whether
+ * it does; given `false`, the boxes.
+ */
+function stuckToolbarFacts(check) {
+  const header = [...document.querySelectorAll("header")].find((el) => [...el.querySelectorAll("button")].some((b) => b.textContent.trim() === "Save"));
+  const toolbar = document.querySelector('[role="toolbar"][aria-label="Text"]');
+  const date = toolbar ? ([...toolbar.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === "Date from the course") ?? null) : null;
+  const words = document.querySelector('[role="textbox"][aria-label="Start here’s words"]');
+  const box = (el) => (el ? el.getBoundingClientRect().toJSON() : null);
+  const [bar, tools, press, text] = [box(header), box(toolbar), box(date), box(words)];
+  const width = document.documentElement.clientWidth;
+  const height = window.innerHeight;
+  const ok = Boolean(
+    bar &&
+      tools &&
+      press &&
+      text &&
+      window.scrollY > 0 &&
+      text.top < bar.bottom &&
+      tools.top >= bar.bottom - 0.5 &&
+      tools.bottom <= height &&
+      press.left >= 0 &&
+      press.right <= width &&
+      press.top >= bar.bottom - 0.5 &&
+      press.bottom <= height,
+  );
+  return check ? ok : { ok, width, height, scrolled: window.scrollY, bar, toolbar: tools, date: press, words: text };
+}
+
+/** The window scrolled so the middle of Start here's words is in its middle: the words' top far above it, under the bar. */
+function scrollIntoTheWords() {
+  const words = document.querySelector('[role="textbox"][aria-label="Start here’s words"]');
+  const box = words.getBoundingClientRect();
+  window.scrollTo(0, window.scrollY + box.top + box.height / 2 - window.innerHeight / 2);
 }
 
 /** Start here and a Glossary of one term, as the course page's Save stores them, for the dates step. */
@@ -1517,6 +1570,71 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
     });
 
     await step(STEPS.editor[15], async () => {
+      // STANDS ALONE: it leans on nothing an earlier step left but the lead signed in. It writes the run's Start here
+      // itself, long enough that the page scrolls, works on a page of its own, saves nothing, and puts the run's
+      // document back as it found it at the end.
+      const runRef = seedDb().doc(RUN_PATH);
+      const found = (await runRef.get()).data();
+      const own = await page.context().newPage();
+      try {
+        await runRef.set({ ...found, startHere: longStartHere() });
+        await own.setViewportSize({ width: 1050, height: 720 });
+        await own.goto(`${origin}${WEEKS}`, { waitUntil: "domcontentloaded" });
+        await own.getByRole("link", { name: "Edit Start here", exact: true }).click();
+        await own.waitForURL((url) => url.pathname === START_HERE_EDITOR, { timeout: WAIT });
+        const words = own.getByRole("textbox", { name: "Start here’s words", exact: true });
+        await words.waitFor({ timeout: WAIT });
+        await own.waitForFunction((el) => Boolean(el.editor), await words.elementHandle(), { timeout: WAIT });
+
+        // The caret at the end of the last paragraph, through the page, held until the editor has it there; then words
+        // typed, held until the editor holds every key. The toolbar is drawn while the words have the keyboard.
+        const last = words.locator("p", { hasText: LONG_LAST });
+        await last.click();
+        await last.evaluate((el) => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          range.collapse(false);
+          const chosen = window.getSelection();
+          chosen.removeAllRanges();
+          chosen.addRange(range);
+        });
+        await own.waitForFunction(
+          ([el, want]) => {
+            const state = el.editor?.state;
+            const { $from } = state?.selection ?? {};
+            return Boolean(el.editor?.isFocused && state.selection.empty && $from.parent.textContent === want && $from.parentOffset === want.length);
+          },
+          [await words.elementHandle(), LONG_LAST],
+          { timeout: WAIT },
+        );
+        await own.keyboard.type(LONG_TYPED);
+        await own.waitForFunction(([el, want]) => el.editor?.state.selection.$from.parent.textContent === want, [await words.elementHandle(), `${LONG_LAST}${LONG_TYPED}`], {
+          timeout: WAIT,
+        });
+        await own.getByText("Not saved yet", { exact: true }).waitFor({ timeout: WAIT });
+        const toolbar = own.locator('[role="toolbar"][aria-label="Text"]');
+        await toolbar.waitFor({ timeout: WAIT });
+
+        // Scrolled into the words at each width, the toolbar sits whole under the bar, however many rows each takes
+        // (three of each at 320 px), with Date from the course inside the window. Held until true, the boxes said if never.
+        for (const width of [1050, 320]) {
+          await own.setViewportSize({ width, height: 720 });
+          await toolbar.waitFor({ timeout: WAIT });
+          await own.evaluate(scrollIntoTheWords);
+          try {
+            await own.waitForFunction(stuckToolbarFacts, true, { timeout: WAIT });
+          } catch {
+            assert.fail(`at ${width} px, scrolled, Start here's toolbar and the top bar: ${JSON.stringify(await own.evaluate(stuckToolbarFacts, false))}`);
+          }
+        }
+        assert.deepEqual((await runRef.get()).data().startHere, longStartHere(), "nothing typed is stored");
+      } finally {
+        await own.close();
+        await runRef.set(found);
+      }
+    });
+
+    await step(STEPS.editor[16], async () => {
       // STANDS ALONE, as the Ready step does: a week and a page of its own, the week put back as it was found.
       const found = (await seedDb().doc(WEEK_PATH).get()).data();
       const own = await page.context().newPage();
@@ -1583,7 +1701,7 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
       }
     });
 
-    await step(STEPS.editor[16], async () => {
+    await step(STEPS.editor[17], async () => {
       // Stands by what it sets up: it keeps week 2 of the journey's run as it finds it and empties it, makes an earlier
       // term of the same course holding week 2 written as blocks, fills from it on a page of its own (whatever is typed
       // on the journey's page is left alone), and at the end, whatever happened, puts week 2 back as it found it and
@@ -1647,7 +1765,7 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
       }
     });
 
-    await step(STEPS.editor[17], async () => {
+    await step(STEPS.editor[18], async () => {
       // STANDS ALONE, as the Ready step does: a week and a page of its own, and a group of its own on the course's run
       // (no group is seeded there); the week put back and the group taken away at the end, whatever happened.
       const found = (await seedDb().doc(WEEK_PATH).get()).data();
@@ -1699,7 +1817,7 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
       }
     });
 
-    await step(STEPS.editor[18], async () => {
+    await step(STEPS.editor[19], async () => {
       // STANDS ALONE: it leans on nothing an earlier step left but the lead signed in. It writes the run's Start here
       // and Glossary itself, works on a page of its own, and puts the run's document back as it found it at the end.
       const runRef = seedDb().doc(RUN_PATH);
@@ -1824,7 +1942,7 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
       }
     });
 
-    await step(STEPS.editor[19], async () => {
+    await step(STEPS.editor[20], async () => {
       // STANDS ALONE: it leans on nothing an earlier step left but the lead signed in. It keeps the course's document
       // as it finds it, works on a page of its own, and puts the document back as it found it at the end. No other
       // spec opens this course's public page, whose read of the course is kept for a minute once it is asked, so the
@@ -1866,7 +1984,7 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
       }
     });
 
-    await step(STEPS.editor[20], async () => {
+    await step(STEPS.editor[21], async () => {
       // Stands by what it sets up: it keeps week 2 of the journey's run as it finds it, writes week 2 holding a reading
       // and somebody's tick on it, makes another term of the same course holding a week 2 without that reading, replaces
       // week 2 from it on a page of its own (whatever is typed on the journey's page is left alone), and at the end,
@@ -1939,7 +2057,7 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
       }
     });
 
-    await step(STEPS.editor[21], async () => {
+    await step(STEPS.editor[22], async () => {
       // STANDS ALONE: it leans on nothing an earlier step left but the lead signed in. It works on the Draft course,
       // whose public page draws a journey; it keeps that course's page as it finds it, writes one of its own (one
       // journey step with no date), works on a page of its own, and puts the course's page back as it found it at the
@@ -1988,7 +2106,7 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
       }
     });
 
-    await step(STEPS.editor[22], async () => {
+    await step(STEPS.editor[23], async () => {
       // STANDS ALONE: it leans on nothing an earlier step left but the lead signed in. It keeps the week as it finds
       // it, writes a week of its own, opens it on a page of its own (whatever is typed on the journey's page is left
       // alone), and puts the week back as it found it at the end, whatever happened.
@@ -2021,7 +2139,7 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
       }
     });
 
-    await step(STEPS.editor[23], async () => {
+    await step(STEPS.editor[24], async () => {
       // STANDS ALONE, as the Ready step does: a week and a page of its own, the week put back as it was found.
       const found = (await seedDb().doc(WEEK_PATH).get()).data();
       const own = await page.context().newPage();
