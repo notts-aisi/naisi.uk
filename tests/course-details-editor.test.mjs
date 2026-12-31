@@ -39,6 +39,8 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { cloneElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
 import { groupDoc, runDoc } from "./lib/handoverWorld.mjs";
 import { account } from "./lib/hubAttendanceWorld.mjs";
@@ -500,6 +502,18 @@ describe("3. the page: only an admin and the lead of an intake of the course, in
     assert.deepEqual([data.admin, data.courseId, data.weeksHref, data.stored.mark], [false, COURSE.agi, weeksPath(TERM, INTAKE), await markNow()]);
     assert.deepEqual({ ...data.stored, mark: undefined }, { ...DETAILS, mark: undefined });
     assert.equal(everything(), before);
+  });
+
+  test("the top bar names the course as the page holds it stored, so after a rename it shows the new name", async () => {
+    const page = await open("zach");
+    const { data } = page.element.props;
+    // The page's stored details are what a Save replaces; the opened name is the frame's until then.
+    const renamed = cloneElement(page.element, {
+      data: { ...data, courseName: "A made-up name as opened", stored: { ...data.stored, title: "A made-up name as saved" } },
+    });
+    const text = renderToStaticMarkup(renamed);
+    assert.ok(text.includes(`A made-up name as saved · ${data.termLabel}`), "the stored name in the top bar");
+    assert.ok(!text.includes("A made-up name as opened"), "not the name the page was opened with");
   });
 
   test("an admin: the name as a field, with its hint", async () => {
