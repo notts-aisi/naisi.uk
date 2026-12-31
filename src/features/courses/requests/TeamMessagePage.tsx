@@ -91,7 +91,8 @@ export default function TeamMessagePage({ view }: { view: TeamMessagePageView })
               {view.subject.name}
             </h2>
             {view.places.length === 0 ? (
-              <p className={styles.line}>{T.NO_PLACE_THIS_TERM}</p>
+              // A lead reads the place on their own course alone: none there says nothing about the term.
+              view.saysNoPlace && <p className={styles.line}>{T.NO_PLACE_THIS_TERM}</p>
             ) : (
               view.places.map((place, index) => (
                 <p key={`${place.programmeName}-${index}`} className={styles.line}>

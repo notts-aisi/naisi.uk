@@ -147,6 +147,14 @@ export type TeamMessagePageView = {
   subjectFirstName: string;
   /** Each place they hold this term: "AGI Strategy · Group I with Lucy Turner", as parts. */
   places: { programmeName: string; groupName: string; facilitatorNames: string[] }[];
+  /**
+   * Whether no place is said in words ("Not on a programme this term."): on
+   * an admin's page, which reads every place they hold this term. Never on a
+   * lead's, which reads the place on their own course alone, so having none
+   * there (a facilitator asked again about their own work) says nothing true
+   * about the term: nothing is drawn in its place.
+   */
+  saysNoPlace: boolean;
   /** What they wrote, line breaks kept. */
   words: string;
   replies: { text: string; by: Named; at: string }[];
@@ -200,6 +208,7 @@ export async function loadTeamMessagePage(db: Firestore, actor: SessionUser, req
       subject: named(message.subjectUid),
       subjectFirstName: firstNames.get(message.subjectUid) ?? "",
       places: places.map((place) => ({ programmeName: place.programmeName, groupName: place.groupName, facilitatorNames: place.facilitatorNames })),
+      saysNoPlace: isAdmin,
       words: message.words,
       replies: message.replies.map((reply) => ({ text: reply.text, by: named(reply.byUid), at: reply.at.toISOString() })),
       decidedBy: message.decidedByUid ? named(message.decidedByUid) : null,
@@ -259,7 +268,7 @@ export async function accessNeedsRows(db: Firestore, asks: readonly AccessNeedsD
  * reader may open it. NEVER what they wrote and never the tick: the page asks
  * for those by a press (`POST .../team/open`), which records the opening.
  */
-export type AccessNeedsPageView = Omit<TeamMessagePageView, "kind" | "topic" | "words" | "history"> & {
+export type AccessNeedsPageView = Omit<TeamMessagePageView, "kind" | "topic" | "words" | "history" | "saysNoPlace"> & {
   kind: "access-needs";
   history: { what: AccessNeedsEvent; by: Named; at: string }[];
   /** The reader may open what they wrote: an admin, and not the sender. */

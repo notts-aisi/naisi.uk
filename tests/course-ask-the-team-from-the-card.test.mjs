@@ -521,6 +521,14 @@ describe("2. sent from anywhere else, it reaches whom it reached before", () => 
     const id = await sent("sofia");
     assert.equal(read(`courseRequests/${id}`).aboutRunId, CARD);
     assert.equal((await pageFor("claudia", id)).status, "ok");
+    // The lead's page says nothing untrue of a facilitator: with no learner's place on the course, nothing in its place.
+    const leadPage = await w.draw(requestPage, "claudia", { requestId: id }, {});
+    assert.ok(leadPage.text.includes(WORDS), leadPage.text);
+    assert.ok(!leadPage.text.includes("Not on a programme this term."), "the lead's page says a facilitator of their course is on no programme");
+    assert.equal((await pageFor("claudia", id)).view.saysNoPlace, false);
+    // An admin's page, which reads every place this term, says it as today.
+    const adminPage = await w.draw(requestPage, "zach", { requestId: id }, {});
+    assert.ok(adminPage.text.includes("Not on a programme this term."), adminPage.text);
     // Rahul facilitates the same group and was never asked for anything again.
     const rahul = await sent("rahul");
     assert.equal("aboutRunId" in read(`courseRequests/${rahul}`), false);

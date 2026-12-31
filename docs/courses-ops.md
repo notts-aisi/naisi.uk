@@ -5349,7 +5349,9 @@ public footer already gives the society's address.
   so after a change of lead the next lead reads it and the one before does
   not) lists it on the Requests page (one equality on
   `aboutRunId` for each run they lead), reads its page (with the person's
-  place on that course alone), takes it and replies; nobody else does, and
+  place on that course alone, and nothing in its place when they hold no
+  learner's place there, as a facilitator asked again about their own work
+  does not), takes it and replies; nobody else does, and
   the lead of another course, a facilitator, a reviewer and a member are
   refused as for any message. A course that is being destroyed, or gone,
   has no lead who reads it (`coursesTheirLeadReads`, asked by the list and
