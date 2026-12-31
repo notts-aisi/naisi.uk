@@ -119,6 +119,15 @@ test("every step of every spec that runs is named by at least one row, so no ste
     "lead:a member on nothing applies to facilitate: answers, confirms their week, sends, reloads, sees it sent, no email",
     // The week editor's top bar measured in a real browser at one width: the course editor's own, which no audit covers.
     "editor:at 1,050 px the top bar keeps Save in the window and See it as clear of the menu, and the rail and panel sit under it",
+    // An intake's People list and a person's panel: the course's own staff pages, which no audit of the apply, review
+    // and decide journey covers.
+    "people:an intake's lead opens People, shows its participants and finds one by name, and the list draws those rows alone",
+    "people:a name pressed opens that person's panel beside the list with focus on its heading, the filter and search kept",
+    "people:a note half typed for one person is gone when another name is pressed, and that panel's empty box saves nothing",
+    "people:closing the panel gives the keyboard back to the name that opened it, and the list is as it was",
+    "people:an admin makes a reviewer a lead from the panel and takes them off again, the pills following and nobody emailed",
+    "people:taking off the one lead left says the intake would then have no lead, and Keep as lead changes nothing",
+    "people:on a phone a name far down the list opens the person's page at its top, with their panel in view",
   ]);
   for (const [spec, list] of Object.entries(STEPS)) {
     for (const step of list) {
