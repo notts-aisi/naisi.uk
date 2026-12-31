@@ -30,6 +30,7 @@ import {
   kindUnread,
   lastSavedAt,
   linesEveryoneElseSets,
+  readOrder,
   noteToSend,
   registerCounts,
   registerStored,
@@ -104,11 +105,15 @@ export default function SessionRegister(props: SessionRegisterProps) {
   const key = `${groupId} ${week ?? ""} ${nonce}`;
   const [store, setStore] = useState<Store>({ key: "", data: null, error: null });
   const reload = useCallback(() => setNonce((n) => n + 1), []);
+  const order = useRef(readOrder());
 
   useEffect(() => {
     let cancelled = false;
+    const token = order.current.begin();
     void readRegister(groupId, week).then((answer) => {
       if (cancelled) return;
+      // Read before a save landed: dropped, and read again, so that line is never redrawn as it was.
+      if (!order.current.current(token)) return setNonce((n) => n + 1);
       setStore((prev) => ({ key, data: answer.ok ? answer.body : prev.data, error: answer.ok ? null : answer.error }));
     });
     return () => {
@@ -145,6 +150,7 @@ export default function SessionRegister(props: SessionRegisterProps) {
       setBusy(null);
       const how = data.caller?.facilitates ? "facilitator" : "cover";
       if (answered.ok) {
+        order.current.saved();
         const lineNote = answered.body.lineNote;
         setStore((prev) =>
           prev.data ? { ...prev, data: withLineSaved(prev.data, sessionKey, answered.body.line, lineNote ? { text: lineNote.text, at: lineNote.at } : null, how) } : prev,
@@ -164,7 +170,10 @@ export default function SessionRegister(props: SessionRegisterProps) {
       // The line moved on since the page last read it: the route sends it as it is now.
       const now = body.line as LineNow | undefined;
       if (answered.status === 409 && now && typeof now.uid === "string") {
+        order.current.saved();
         setStore((prev) => (prev.data ? { ...prev, data: withLineSaved(prev.data, sessionKey, now, null, how) } : prev));
+        // Somebody with a place elsewhere: the other session may have changed too (a place given up), so read it all again.
+        if (line.kind !== "due") reload();
       }
       setProblem(answered.error);
     },

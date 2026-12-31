@@ -549,3 +549,36 @@ describe("5. a read that could not say the register's kind", () => {
     assert.equal(W.REGISTER_UNREAD, "This register couldn’t be read just now. Try again in a moment.");
   });
 });
+
+// ---------------------------------------------------------------------------
+// 6. A read that started before a save never redraws the line unset
+// ---------------------------------------------------------------------------
+
+describe("6. the order of a read and a save", () => {
+  test("a read held past a save that landed is dropped and read again; the read after it is drawn", async () => {
+    const order = M.readOrder();
+    let release;
+    const held = new Promise((resolve) => {
+      release = resolve;
+    });
+    // The register's GET starts (after "Everyone else is here", say) and is held.
+    const token = order.begin();
+    const drawn = held.then((body) => (order.current(token) ? body : "read again"));
+    // A tap's save lands while it is held.
+    order.saved();
+    release({ line: "unset" });
+    assert.equal(await drawn, "read again", "the older read is never drawn over the save");
+    const again = order.begin();
+    assert.equal(order.current(again), true, "the read started after the save is drawn");
+    // With no save between, a read is drawn as it comes.
+    const quiet = M.readOrder();
+    assert.equal(quiet.current(quiet.begin()), true);
+  });
+
+  test("the page asks the order on every read and moves it on every save that lands, and reads again after a line elsewhere changed", () => {
+    const component = stripSource(read("features", "courses", "sessionRegister", "SessionRegister.tsx"), { keepStrings: true });
+    assert.match(component, /const token = order\.current\.begin\(\);\s*void readRegister\(groupId, week\)\.then\(\(answer\) => \{\s*if \(cancelled\) return;\s*[\s\S]{0,140}if \(!order\.current\.current\(token\)\) return setNonce\(\(n\) => n \+ 1\);/);
+    assert.match(component, /if \(answered\.ok\) \{\s*order\.current\.saved\(\);/);
+    assert.match(component, /if \(answered\.status === 409 && now && typeof now\.uid === "string"\) \{\s*order\.current\.saved\(\);[\s\S]{0,260}if \(line\.kind !== "due"\) reload\(\);/);
+  });
+});

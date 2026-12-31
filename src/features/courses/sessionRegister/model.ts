@@ -115,6 +115,24 @@ export function kindUnread(data: RegisterData, session: Pick<AttendanceSession, 
   return !isLineRegister(data, session.sessionKey) && !registerStored(data, session.sessionKey) && session.held && session.pushedAt === null;
 }
 
+/**
+ * A READ STARTED BEFORE A SAVE LANDED IS NEVER DRAWN: it was read before the
+ * save's commit, so it would redraw that line as it was. Each read takes a
+ * token as it starts; a save that lands moves the order on; a read whose
+ * token is older than the last save is dropped, and the register is read
+ * again.
+ */
+export function readOrder(): { begin: () => number; saved: () => void; current: (token: number) => boolean } {
+  let saves = 0;
+  return {
+    begin: () => saves,
+    saved: () => {
+      saves += 1;
+    },
+    current: (token) => token === saves,
+  };
+}
+
 /** A week number from a session key, for the GET's `?week=`: "w03" is 3, "w03-2" is 3; null for anything else. */
 export function weekOfSessionKey(key: string | null): number | null {
   const match = key ? /^w(\d{2})(?:-\d)?$/.exec(key) : null;
