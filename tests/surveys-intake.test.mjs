@@ -120,9 +120,22 @@ const BEFORE_WHOLE = new Date("2027-02-12T22:00:00Z");
 /** Sat 13 Feb 2027, noon: every check-in of week 1 has closed. */
 const WHOLE = new Date("2027-02-13T12:00:00Z");
 
+/**
+ * CHANGED ON PURPOSE: a register on an intake's course is taken one line at a
+ * time, and the older save refuses to TAKE one there. A register this suite
+ * takes through the older save is one taken that way before the register on
+ * an intake's course existed: the suite says so first (`markedByUid`), and
+ * the older save then goes on exactly as it always did.
+ */
+function takenTheOlderWayBefore(path, uid) {
+  if (world.db.read(path)) world.db.poke(path, { markedByUid: uid });
+  else world.db.seed(path, { markedByUid: uid });
+}
+
 /** A group's facilitator marks its first register and opens its check-in for the people marked there; the check-in's id. */
 async function markAndOpen(who, groupId, uids, when) {
   at(when);
+  takenTheOlderWayBefore(`courseAttendance/${SPRING}__${groupId}__w01`, who);
   const marked = await call(who, R.register.POST, { groupId }, { body: { weekNumber: 1, marks: uids.map((uid) => ({ uid, status: "present" })) }, course: true });
   assert.equal(marked.status, 200, JSON.stringify(marked.body));
   const opened = await call(who, R.checkIn.POST, { groupId }, { body: { session: "w01", people: uids.length }, course: true });

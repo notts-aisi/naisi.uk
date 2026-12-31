@@ -79,6 +79,18 @@ const read = (path) => world.db.read(path);
 const mailed = () => world.mail.map((message) => String(message.to).split("@")[0]);
 const placePath = (uid, runId = SPRING) => `courseEnrolments/${runId}__${uid}`;
 const registerPath = (groupId, week) => `courseAttendance/${SPRING}__${groupId}__w0${week}`;
+
+/**
+ * CHANGED ON PURPOSE: a register on an intake's course is taken one line at a
+ * time, and the older save refuses to TAKE one there. A register this suite
+ * takes through the older save is one taken that way before the register on
+ * an intake's course existed: the suite says so first (`markedByUid`), and
+ * the older save then goes on exactly as it always did.
+ */
+function takenTheOlderWayBefore(path, uid) {
+  if (world.db.read(path)) world.db.poke(path, { markedByUid: uid });
+  else world.db.seed(path, { markedByUid: uid });
+}
 /** Every document of one collection, as [id, data]. */
 const listed = (collection) =>
   world.db
@@ -102,6 +114,7 @@ after(() => mock.timers.reset());
 /** Fern marks Mo on Tuesdays' first register, during the session. */
 async function fernMarksMo(status) {
   at(DURING_TUESDAY);
+  takenTheOlderWayBefore(registerPath(TUESDAYS, 1), "fern");
   const marked = await ask("fern", R.register.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1, marks: [{ uid: "mo", status }] } });
   assert.equal(marked.status, 200, JSON.stringify(marked.body));
 }
@@ -109,6 +122,7 @@ async function fernMarksMo(status) {
 /** Fern takes Tuesdays' first register during the session with `marks`, and finishes it. */
 async function fernFinishes(marks) {
   at(DURING_TUESDAY);
+  takenTheOlderWayBefore(registerPath(TUESDAYS, 1), "fern");
   const marked = await ask("fern", R.register.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1, marks } });
   assert.equal(marked.status, 200, JSON.stringify(marked.body));
   const finished = await ask("fern", R.push.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1 } });
@@ -339,6 +353,7 @@ describe("2. after an absence a person can still go to a later session that week
     assert.equal(untaken.swap.sessions.find((each) => each.groupId === THURSDAYS).offered, true);
     // A draft: Fern marked Gwen and has not finished it.
     at(DURING_TUESDAY);
+    takenTheOlderWayBefore(registerPath(TUESDAYS, 1), "fern");
     assert.equal((await ask("fern", R.register.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1, marks: [{ uid: "gwen", status: "present" }] } })).status, 200);
     at(WEDNESDAY);
     assert.equal((await choicesOf("mo")).afterAbsence, null, "a draft register says nothing yet");
@@ -508,6 +523,7 @@ describe("3. missing a week needs nobody, and stores no reason", () => {
     const stillThere = (what) => assert.deepEqual(read(registerPath(TUESDAYS, 1)).missedEmailed, stamp, what);
     // A line saved, during the session; and the register's page never carries the stamp.
     at(DURING_TUESDAY);
+    takenTheOlderWayBefore(registerPath(TUESDAYS, 1), "fern");
     const saved = await ask("fern", R.register.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1, marks: [{ uid: "mo", status: "present" }] } });
     assert.equal(saved.status, 200, JSON.stringify(saved.body));
     stillThere("a line saved");

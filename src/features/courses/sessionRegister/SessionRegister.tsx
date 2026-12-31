@@ -27,6 +27,7 @@ import {
   finishReady,
   finishSummary,
   isLineRegister,
+  kindUnread,
   lastSavedAt,
   linesEveryoneElseSets,
   noteToSend,
@@ -182,6 +183,23 @@ export default function SessionRegister(props: SessionRegisterProps) {
     );
   }
   if (!session) return null;
+  // The GET could not say which kind this session takes: try again, never the older grid.
+  if (kindUnread(data, session)) {
+    return (
+      <Notice tone="warning" title={W.REGISTER_UNREAD}>
+        <Button
+          variant="secondary"
+          onClick={() => {
+            router.refresh();
+            reload();
+          }}
+          disabled={!hydrated}
+        >
+          {TRY_AGAIN_WORDS}
+        </Button>
+      </Notice>
+    );
+  }
   // Taken the older way before this register existed: the grid, as it always was.
   if (!isLineRegister(data, session.sessionKey)) return <>{props.olderWay}</>;
 

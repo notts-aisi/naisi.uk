@@ -99,6 +99,18 @@ const outcomeWords = await loadTs(join("features", "applications", "applyIntake"
 
 const at = (when) => mock.timers.setTime(new Date(when).getTime());
 const read = (path) => world.db.read(path);
+
+/**
+ * CHANGED ON PURPOSE: a register on an intake's course is taken one line at a
+ * time, and the older save refuses to TAKE one there. A register this suite
+ * takes through the older save is one taken that way before the register on
+ * an intake's course existed: the suite says so first (`markedByUid`), and
+ * the older save then goes on exactly as it always did.
+ */
+function takenTheOlderWayBefore(path, uid) {
+  if (world.db.read(path)) world.db.poke(path, { markedByUid: uid });
+  else world.db.seed(path, { markedByUid: uid });
+}
 async function settle() {
   for (let i = 0; i < 25; i += 1) await new Promise((resolve) => setImmediate(resolve));
 }
@@ -230,6 +242,7 @@ function oldWaySeed() {
 /** Spring Tuesdays' first register, taken by Fern during the session and not finished. */
 async function tuesdayTaken() {
   at("2027-02-09T19:30:00Z");
+  takenTheOlderWayBefore(`courseAttendance/${SPRING}__${TUESDAYS}__w01`, "fern");
   const marked = await call("fern", R.register.POST, { groupId: TUESDAYS }, {
     body: { weekNumber: 1, marks: [{ uid: "mo", status: "present" }, { uid: "gwen", status: "absent" }] },
     course: true,

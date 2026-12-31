@@ -519,3 +519,33 @@ describe("4. Finish says what the push answered", () => {
     assert.match(component, /<ReportLink href=\{props\.reportHref\} sessionKey=\{view\.key\} \/>/);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 5. A read that failed never takes a session the older way
+// ---------------------------------------------------------------------------
+
+describe("5. a read that could not say the register's kind", () => {
+  const empty = { records: {}, online: {}, onlineSaid: {}, setBy: {}, covers: {}, heldOnlineForAll: {}, lineNotes: {}, lateBy: {} };
+
+  test("no kind sent and nothing stored: a read that failed, never the older grid", () => {
+    assert.equal(M.kindUnread(world({ ...empty, shape: undefined }), SESSION), true);
+    assert.equal(M.kindUnread(world({ ...empty, shape: {} }), SESSION), true);
+  });
+
+  test("a session of the new kind, and one taken the older way before, are drawn as they are", () => {
+    assert.equal(M.kindUnread(world(), SESSION), false, "the new kind");
+    assert.equal(M.kindUnread(world({ shape: {} }), SESSION), false, "marks stored with no kind: taken the older way");
+    assert.equal(M.kindUnread(world({ ...empty, shape: {} }), { ...SESSION, pushedAt: "2027-05-11T19:10:00.000Z" }), false, "finished");
+    assert.equal(M.kindUnread(world({ ...empty, shape: {} }), { ...SESSION, held: false }), false, "said not to have happened");
+    assert.equal(M.kindUnread(world({ ...empty, shape: {}, onlineSaid: { [KEY]: ["tomas"] } }), SESSION), false, "a word in advance is stored: the grid, whose first save the server refuses");
+  });
+
+  test("the page draws Try again for it, ahead of the older grid, and reads the page and the register again", () => {
+    const component = stripSource(read("features", "courses", "sessionRegister", "SessionRegister.tsx"), { keepStrings: true });
+    const unread = component.indexOf("if (kindUnread(data, session))");
+    const older = component.indexOf("if (!isLineRegister(data, session.sessionKey)) return <>{props.olderWay}</>;");
+    assert.ok(unread > 0 && older > unread, "asked before the older grid is drawn");
+    assert.match(component.slice(unread, older), /title=\{W\.REGISTER_UNREAD\}[\s\S]*router\.refresh\(\);\s*reload\(\);[\s\S]*TRY_AGAIN_WORDS/);
+    assert.equal(W.REGISTER_UNREAD, "This register couldn’t be read just now. Try again in a moment.");
+  });
+});

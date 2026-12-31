@@ -29,6 +29,8 @@ export const SAVES_AS_YOU_GO = "Saves as you go";
 export const EVERYONE_ELSE_IS_HERE = "Everyone else is here";
 export const FINISH_THE_REGISTER = "Finish the register";
 export const NOBODY_ELSE_AWAY = "Nobody else is at another session this week.";
+/** When the GET could not say which kind of register this session takes. */
+export const REGISTER_UNREAD = "This register couldn’t be read just now. Try again in a moment.";
 
 /** What the second button reads once a line is set: the answer, short. */
 export const SECOND_BUTTON = {

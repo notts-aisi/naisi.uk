@@ -88,7 +88,8 @@ import {
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { accountNamesOf, nameForViewer } from "@/lib/names/staffName";
 import { reachLateMarks } from "@/lib/surveys/checkIns/lateMark";
-import { intakeNamingRun } from "@/lib/applications/intakes/placing/intakeRun";
+import { intakeNamingRun, runNamedByIntakeIfKnown } from "@/lib/applications/intakes/placing/intakeRun";
+import { OLDER_SAVE_REFUSAL } from "@/lib/courses/registerLine/words";
 import { marksLateBy } from "@/lib/courses/registerLine/answers";
 import { lateByGoes } from "@/lib/courses/registerLine/reading";
 import { intakeHoldsSessionsOnline, sessionHeldOnline } from "@/lib/courses/registerLine/startsOnline";
@@ -1362,6 +1363,12 @@ class RegisterLockedError extends Error {}
 class RegisterNotYoursError extends Error {}
 /** POST asked a session to be marked as not held, which Change this week now does. */
 class NotHeldMovedError extends Error {}
+/** A save that would take an untaken register the older way on a course an intake names, or cannot tell whether one does. */
+class TakesTheOlderWayError extends Error {
+  constructor(readonly unknown: boolean) {
+    super(unknown ? OLDER_SAVE_REFUSAL.unknown : OLDER_SAVE_REFUSAL.intake);
+  }
+}
 /** A save by somebody who does not decide excusals set excused where none stands, or absent or not marked where one does; its message is the sentence. */
 class ExcusedRefusedError extends Error {}
 /** POST met a session the group, read in the transaction, no longer holds as it did. */
@@ -1461,6 +1468,17 @@ export async function POST(
   let held = true;
   const now = new Date();
 
+  // ON A COURSE AN INTAKE NAMES, A REGISTER IS TAKEN ONE LINE AT A TIME (the
+  // line route), so this save never takes one the older way there: a grid
+  // drawn there by mistake (a read that failed) cannot stamp the session for
+  // the rest of term. Asked only while the register is untaken and not stored
+  // as the new kind; when it cannot be known, nothing is stored and the
+  // caller is told to try again. A run a combined form names goes on exactly
+  // as before (`runNamedByIntakeIfKnown` answers false there).
+  const before = await ref.get();
+  const couldTake = !registerIsTaken(before.data() ?? {}) && (before.data() ?? {}).shape !== INTAKE_REGISTER_SHAPE;
+  const intakeNamed = couldTake ? await runNamedByIntakeIfKnown(db, runId) : false;
+
   try {
     // A TRANSACTION for one document, because the 40-key cap is a property of
     // the MERGED map: two facilitators marking the same session concurrently
@@ -1493,6 +1511,9 @@ export async function POST(
       // again here, against the register as it is now.
       if (!prepared.ctx.isAdmin && !facilitates && !prepared.ctx.leads && !holdsGivenCover(stored.cover, actor.uid, now)) {
         throw new RegisterNotYoursError();
+      }
+      if (intakeNamed !== false && !registerIsTaken(data) && data.shape !== INTAKE_REGISTER_SHAPE) {
+        throw new TakesTheOlderWayError(intakeNamed === null);
       }
 
       const raw = (data.records ?? {}) as Record<string, unknown>;
@@ -1719,6 +1740,9 @@ export async function POST(
     }
     if (err instanceof NotHeldMovedError) {
       return NextResponse.json({ error: REGISTER_COVER_REFUSAL.didNotHappen }, { status: 409 });
+    }
+    if (err instanceof TakesTheOlderWayError) {
+      return NextResponse.json({ error: err.message }, { status: err.unknown ? 503 : 409 });
     }
     if (err instanceof RegisterLockedError) {
       return NextResponse.json(

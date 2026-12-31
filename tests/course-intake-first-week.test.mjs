@@ -150,6 +150,18 @@ const read = (path) => world.db.read(path);
 const mailed = () => world.mail.map((message) => String(message.to).split("@")[0]);
 const registerPath = (groupId, week, runId = SPRING) => `courseAttendance/${runId}__${groupId}__w0${week}`;
 
+/**
+ * CHANGED ON PURPOSE: a register on an intake's course is taken one line at a
+ * time, and the older save refuses to TAKE one there. A register this suite
+ * takes through the older save is one taken that way before the register on
+ * an intake's course existed: the suite says so first (`markedByUid`), and
+ * the older save then goes on exactly as it always did.
+ */
+function takenTheOlderWayBefore(path, uid) {
+  if (world.db.read(path)) world.db.poke(path, { markedByUid: uid });
+  else world.db.seed(path, { markedByUid: uid });
+}
+
 /** Spring's first week, with its run on: the intake's world, the run taking applications, Nadia admitted by the admissions pages' gate. */
 function firstWeekSeed() {
   const seed = intakeHubSeed();
@@ -169,6 +181,7 @@ beforeEach(() => start());
 /** Spring Tuesdays' first register, marked by Fern during the session: Mo there, Gwen not. */
 async function tuesdayTaken() {
   at(DURING_TUESDAY);
+  takenTheOlderWayBefore(registerPath(TUESDAYS, 1), "fern");
   const marked = await ask("fern", R.register.POST, { groupId: TUESDAYS }, {
     body: { weekNumber: 1, marks: [{ uid: "mo", status: "present" }, { uid: "gwen", status: "absent" }] },
   });
@@ -399,6 +412,7 @@ describe("3. the check-in card is offered on the intake's register, as Autumn's 
       start();
       world.db.poke(`courseEnrolments/${SPRING}__gwen`, { groupReplyBy: "2027-02-18" });
       at(DURING_TUESDAY);
+      takenTheOlderWayBefore(registerPath(TUESDAYS, 1), "fern");
       const marked = await ask("zach", R.register.POST, { groupId: TUESDAYS }, {
         body: { weekNumber: 1, marks: [{ uid: "mo", status: "present" }, { uid: "gwen", status: "present" }] },
       });
@@ -772,6 +786,7 @@ describe("8. the intake's lead gives Spring Tuesdays' first session to Iris, who
     }
     const register = await ask("iris", R.register.GET, { groupId: TUESDAYS });
     assert.equal(register.status, 200, JSON.stringify(register.body));
+    takenTheOlderWayBefore(registerPath(TUESDAYS, 1), "iris");
     const marked = await ask("iris", R.register.POST, { groupId: TUESDAYS }, {
       body: { weekNumber: 1, marks: [{ uid: "mo", status: "present" }, { uid: "gwen", status: "present" }] },
     });
@@ -850,6 +865,7 @@ describe("9. the register reminder, the unmarked registers card and the next wee
     at(TUESDAY_NOON);
     assert.equal((await ask("tess", R.cover.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1, person: "iris" } })).status, 200);
     at(DURING_TUESDAY);
+    takenTheOlderWayBefore(registerPath(TUESDAYS, 1), "iris");
     assert.equal((await ask("iris", R.register.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1, marks: [{ uid: "mo", status: "present" }] } })).status, 200);
     world.mail.length = 0;
     await runJob(registerRemindersJob, new Date("2027-02-11T09:00:00Z"));

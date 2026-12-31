@@ -67,6 +67,18 @@ async function settle() {
 const ask = (who, handler, params, { body, viewAs = false, query = "" } = {}) => call(who, handler, params, { body, course: true, viewAs, query });
 const read = (path) => world.db.read(path);
 const W1 = `courseAttendance/${SPRING}__${TUESDAYS}__w01`;
+
+/**
+ * CHANGED ON PURPOSE: a register on an intake's course is taken one line at a
+ * time, and the older save refuses to TAKE one there. A register this suite
+ * takes through the older save is one taken that way before the register on
+ * an intake's course existed: the suite says so first (`markedByUid`), and
+ * the older save then goes on exactly as it always did.
+ */
+function takenTheOlderWayBefore(path, uid) {
+  if (world.db.read(path)) world.db.poke(path, { markedByUid: uid });
+  else world.db.seed(path, { markedByUid: uid });
+}
 const line = (who, body, groupId = TUESDAYS) => ask(who, R.line.POST, { groupId }, { body: { sessionKey: "w01", ...body } });
 const tap = (who, uid, answer, seen, lateBy) => line(who, { line: { uid, answer, seen, ...(lateBy ? { lateBy } : {}) } });
 const getRegister = (who, groupId = TUESDAYS) => ask(who, R.register.GET, { groupId }, { query: "?week=1" });
@@ -547,8 +559,36 @@ describe("6. corrections carry how late", () => {
     assert.deepEqual([read(W1).records.mo, Object.hasOwn(read(W1).lateBy, "mo"), read(W1).lateBy.gwen], ["late", false, 15], "the entry left beside Here is taken away, not read back");
   });
 
+  test("the older save never takes a register the older way on an intake's course, and stores nothing when it cannot tell", async () => {
+    const { OLDER_SAVE_REFUSAL } = await loadTs(join("lib", "courses", "registerLine", "words.ts"));
+    at(DURING_TUESDAY);
+    const marks = { weekNumber: 1, marks: [{ uid: "mo", status: "present" }] };
+    const refused = await ask("fern", R.register.POST, { groupId: TUESDAYS }, { body: marks });
+    assert.deepEqual([refused.status, refused.body.error], [409, OLDER_SAVE_REFUSAL.intake]);
+    assert.equal(read(W1), undefined, "nothing is written: the session is not taken the older way");
+    // Neither the terms nor the combined forms can be read: not known, so nothing is stored either.
+    const collection = world.db.collection.bind(world.db);
+    world.db.collection = (name) => {
+      if ((name === "admissionRounds" || name === "applicationForms") && /runNamedByIntakeIfKnown/.test(new Error().stack ?? "")) throw new Error("unavailable");
+      return collection(name);
+    };
+    let unknown;
+    try {
+      unknown = await ask("fern", R.register.POST, { groupId: TUESDAYS }, { body: marks });
+    } finally {
+      world.db.collection = collection;
+    }
+    assert.deepEqual([unknown.status, unknown.body.error], [503, OLDER_SAVE_REFUSAL.unknown]);
+    assert.equal(read(W1), undefined);
+    // The register taken the new way first: the older save goes on writing into it, as before.
+    assert.equal((await tap("fern", "gwen", "here", null)).status, 200);
+    assert.equal((await ask("fern", R.register.POST, { groupId: TUESDAYS }, { body: marks })).status, 200);
+    assert.equal(read(W1).shape, 2);
+  });
+
   test("on a register taken the older way, a correction with how late stores none", async () => {
     at(DURING_TUESDAY);
+    takenTheOlderWayBefore(W1, "fern");
     assert.equal((await ask("fern", R.register.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1, marks: [{ uid: "mo", status: "present" }, { uid: "gwen", status: "present" }] } })).status, 200);
     at(WEDNESDAY);
     assert.equal((await ask("fern", R.push.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1 } })).status, 200);
@@ -560,6 +600,7 @@ describe("6. corrections carry how late", () => {
 
   test("on a register taken the older way, an ask drops how late, as a correction does", async () => {
     at(DURING_TUESDAY);
+    takenTheOlderWayBefore(W1, "fern");
     const marked = await ask("fern", R.register.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1, marks: [{ uid: "mo", status: "late" }, { uid: "gwen", status: "present" }] } });
     assert.equal(marked.status, 200, JSON.stringify(marked.body));
     at(WEDNESDAY);

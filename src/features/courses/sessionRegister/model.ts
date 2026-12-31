@@ -102,6 +102,19 @@ export function isLineRegister(data: Pick<RegisterData, "shape">, key: string): 
   return data.shape?.[key] === 2;
 }
 
+/**
+ * WHETHER THE GET COULD NOT SAY WHICH KIND THIS SESSION'S REGISTER IS: no
+ * kind sent for it, and nothing stored on it (no mark, stamp, word in
+ * advance, cover or switch; not finished; not "didn't happen"). This register
+ * is drawn only on a course an intake names, where the GET sends the new
+ * kind for every session not taken the older way, so that is a read that
+ * failed: the page asks the reader to try again and never draws the older
+ * grid, whose first save would take the session the older way for good.
+ */
+export function kindUnread(data: RegisterData, session: Pick<AttendanceSession, "sessionKey" | "held" | "pushedAt">): boolean {
+  return !isLineRegister(data, session.sessionKey) && !registerStored(data, session.sessionKey) && session.held && session.pushedAt === null;
+}
+
 /** A week number from a session key, for the GET's `?week=`: "w03" is 3, "w03-2" is 3; null for anything else. */
 export function weekOfSessionKey(key: string | null): number | null {
   const match = key ? /^w(\d{2})(?:-\d)?$/.exec(key) : null;

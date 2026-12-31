@@ -65,6 +65,18 @@ export const LINE_REFUSAL = {
   oneThing: "Save one thing at a time: a line, a note, held online for everybody, or everyone else is here.",
 } as const;
 
+/**
+ * The older save's refusal on a course an intake names, where a register is
+ * taken one line at a time: a page that drew the older grid by mistake (its
+ * read failed) is told to reload, and nothing is stored.
+ */
+export const OLDER_SAVE_REFUSAL = {
+  /** An intake names the run and the register is not taken yet. */
+  intake: "This wasn’t saved: this register is taken one line at a time now. Reload the page to take it.",
+  /** Whether an intake names the run could not be read. */
+  unknown: "This wasn’t saved: the register couldn’t be read just now. Try again in a moment.",
+} as const;
+
 /** "Thu": the day of a session's date, in London, from its date key; "" for none. */
 function dayOf(dateKey: string): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return "";
