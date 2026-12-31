@@ -1,4 +1,6 @@
+import { WEEK_BLOCK_LIMITS } from "../weekBlocks/limits";
 import { allBlocks, emptyOutcomeProblem, sanitizeWeekBlocks, weekBlocksProblems, type WeekBlock } from "../weekBlocks/model";
+import { EDIT_REFUSAL } from "../weekEdit/words";
 import type { ReadingChoice } from "../weekEdit/model";
 import { weekIsReady } from "../weekReady";
 import { blockById } from "./outline";
@@ -270,6 +272,29 @@ export function stillTypedProblem(words: string, blocks: readonly WeekBlock[]): 
   } catch {
     return false;
   }
+}
+
+/**
+ * A REFUSAL OF WHAT IS TYPED AS IT NOW READS of `blocks`, or null once its
+ * cause is gone. An empty line of the outcomes is said while ANY line is
+ * empty, as the lines now stand (`emptyOutcomeProblem`), so its number
+ * follows a line taken out or moved; any other is said as it was, while the
+ * typing's checks still say it (`stillTypedProblem`). A page that keeps the
+ * refusal lets it go once this is null, so it never comes back by itself.
+ */
+export function typedProblemNow(words: string, blocks: readonly WeekBlock[]): string | null {
+  if (!saysAnEmptyOutcome(words)) return stillTypedProblem(words, blocks) ? words : null;
+  try {
+    return emptyOutcomeProblem(blocks);
+  } catch {
+    return null;
+  }
+}
+
+/** Whether `words` is the sentence for an empty line of the outcomes, whichever line it names. */
+function saysAnEmptyOutcome(words: string): boolean {
+  for (let line = 1; line <= WEEK_BLOCK_LIMITS.maxOutcomes; line += 1) if (EDIT_REFUSAL.emptyOutcome(line) === words) return true;
+  return false;
 }
 
 /** What the page does with a Save's answer. */

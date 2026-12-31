@@ -18,7 +18,7 @@ import { LOCK_NOTICE, PANEL_WORDS } from "@/lib/courses/weekEdit/pageWords";
 import { countsFor, type WeekEditorData } from "@/lib/courses/weekEditor/pageData";
 import { cardsOf } from "@/lib/courses/weekEditor/outline";
 import { publicMarksOf } from "@/lib/courses/weekEditor/publicMarks";
-import { THIS_WEEK, editorReducer, openEditor, saveBodyOf, stillTypedProblem, weekStateOf } from "@/lib/courses/weekEditor/store";
+import { THIS_WEEK, editorReducer, openEditor, saveBodyOf, stillTypedProblem, typedProblemNow, weekStateOf } from "@/lib/courses/weekEditor/store";
 import { EDITOR_WORDS } from "@/lib/courses/weekEditor/words/page";
 import { shownOwner } from "@/lib/courses/weeksTab/owners";
 import { STATE_WORDS } from "@/lib/courses/weeksTab/words";
@@ -304,15 +304,21 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
   const cards = cardsOf(blocks);
   const held = lock.heldBy;
   // What the Save said of the typing (the page's own check, or the route's refusal of an empty line of the
-  // outcomes), each only while the typing still has it: gone as soon as its cause is.
+  // outcomes), each only while the typing still has it and as it now reads (`typedProblemNow`): gone as soon as its
+  // cause is, and then let go, so it never comes back by itself.
   const saidNow = useMemo((): Said | null => {
     if (said?.kind === "problems") {
-      const still = said.problems.filter((problem) => stillTypedProblem(problem, blocks));
+      const still = said.problems.map((problem) => typedProblemNow(problem, blocks)).filter((problem): problem is string => problem !== null);
       return still.length > 0 ? { kind: "problems", problems: still } : null;
     }
-    if (said?.kind === "outcome" && said.typed && said.outcome.kind === "refused" && !stillTypedProblem(said.outcome.error, blocks)) return null;
+    if (said?.kind === "outcome" && said.typed && said.outcome.kind === "refused") {
+      const now = typedProblemNow(said.outcome.error, blocks);
+      if (now === null) return null;
+      return now === said.outcome.error ? said : { ...said, outcome: { ...said.outcome, error: now } };
+    }
     return said;
   }, [said, blocks]);
+  if (said !== null && saidNow === null) setSaid(null);
 
   const card = (key: string, children: ReactNode) => (
     <section key={key} className={styles.card}>

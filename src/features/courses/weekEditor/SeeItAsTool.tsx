@@ -7,7 +7,7 @@ import SeeAsTypedWeek from "@/features/courses/seeItAs/SeeAsTypedWeek";
 import { readsAsAGroup, type SeeAsRole } from "@/lib/courses/seeItAs/roles";
 import type { SeeTypedAnswer } from "@/lib/courses/seeItAs/typed";
 import { SEE_IT_AS } from "@/lib/courses/seeItAs/words";
-import { stillTypedProblem } from "@/lib/courses/weekEditor/store";
+import { stillTypedProblem, typedProblemNow } from "@/lib/courses/weekEditor/store";
 import { SEE_TYPED_WORDS } from "@/lib/courses/weekEditor/words/seeItAs";
 import type { ToolProps } from "./tools";
 import styles from "./seeItAs.module.css";
@@ -34,16 +34,18 @@ import styles from "./seeItAs.module.css";
  * (`onLine`), which draws it under the top bar's row, so it never pushes Save
  * off the row. A refusal for something typed (an empty line of the outcomes,
  * or anything else the typing's own checks find: `stillTypedProblem`) goes as
- * soon as the typing no longer has it, not only at the next press.
+ * soon as the typing no longer has it, not only at the next press, and is let
+ * go then, so it never comes back by itself; an empty line of the outcomes is
+ * said as the lines now stand while any is empty (`typedProblemNow`).
  */
 
 /** The one line the tool has to say, for the page to draw under the top bar's row; null when it has none. */
 export type SeeItAsLine = { words: string; alert: boolean } | null;
 
-/** A refusal still to be said of the week as typed: one the typing brought, while the typing still has it; any other as it was. */
+/** A refusal still to be said of the week as typed: one the typing brought, as it now reads while the typing still has its cause; any other as it was. */
 export function problemStillSo(problem: { words: string; typed: boolean } | null, blocks: readonly WeekBlock[]): string | null {
   if (!problem) return null;
-  return !problem.typed || stillTypedProblem(problem.words, blocks) ? problem.words : null;
+  return problem.typed ? typedProblemNow(problem.words, blocks) : problem.words;
 }
 
 /** What a press came to: the week drawn, or one sentence saying why not. */
@@ -119,6 +121,8 @@ export default function SeeItAsTool({ data, title, blocks, facts, select, onLine
 
   // The one line under the top bar's row, while the view is not open: the request on its way, or why not.
   const said = problemStillSo(problem, blocks);
+  // Its cause gone, the refusal is let go: the same cause typed again later says nothing until the next press.
+  if (problem && said === null) setProblem(null);
   const lineWords = shown ? null : busy ? SEE_TYPED_WORDS.drawing : said;
   const lineAlert = !shown && !busy && said !== null;
   useEffect(() => {
