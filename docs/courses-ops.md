@@ -6225,7 +6225,9 @@ one thing, through `newVersionReadBy`, whether their new version has been read
 and by whom. Three states: asked; a new version in ("You can change it until
 somebody reads it."); read (on the week's page alone, above the piece). Once a
 new version handed in after the latest ask has been read, the person's save,
-Send, Finish and link routes refuse a change with 409.
+Send, Finish and link routes refuse a change with 409, and so does the week's
+older Submit when it would send such an answer (nothing of that press is
+written).
 
 **The reminder**: once, the day before the day wanted, by the
 `courses-asked-again-reminders` job, which ships switched off (see

@@ -36,6 +36,7 @@ import { fileURLToPath } from "node:url";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { walkEachFrom } from "./lib/clientGraph.mjs";
+import { walkRoutes } from "./lib/routeScan.mjs";
 import { stripSource } from "./lib/stripSource.mjs";
 import { AGI, B, NOW, ROUND, RUN, facilitatorWeekSeed, makeFacilitatorWeekWorld } from "./lib/facilitatorWeekWorld.mjs";
 import { enrolment } from "./lib/hubAttendanceWorld.mjs";
@@ -60,6 +61,7 @@ const R = {
   finish: await w.courseRoute("runs", "[runId]", "tasks", "[taskId]", "finish"),
   link: await w.courseRoute("runs", "[runId]", "link-boxes", "[boxId]"),
   read: await w.courseRoute("runs", "[runId]", "work-read"),
+  submit: await w.courseRoute("runs", "[runId]", "weeks", "[weekId]", "submit"),
 };
 
 const run = (text) => ({ text });
@@ -448,6 +450,7 @@ function drawn(uid, ids) {
 const markRead = (who, uid, ids) => w.call(who, R.read.POST, { runId: RUN.agi }, { body: { uid, weekId: "w03", read: drawn(uid, ids) }, course: true });
 const save = (who, text) => w.call(who, R.write.PUT, { runId: RUN.agi, answerId: "k3-wa" }, { body: { weekId: "w03", text }, course: true });
 const send = (who) => w.call(who, R.send.POST, { runId: RUN.agi, answerId: "k3-wa" }, { body: { weekId: "w03" }, course: true });
+const submit = (who) => w.call(who, R.submit.POST, { runId: RUN.agi, weekId: "w03" }, { body: { submit: true }, course: true });
 
 describe("4. the versions kept, and the lock once a new version is read", () => {
   test("the first change after an ask keeps the version asked about; a new version can be changed until it is read, then not", async () => {
@@ -481,6 +484,32 @@ describe("4. the versions kept, and the lock once a new version is read", () => 
     assert.deepEqual([unsent.status, unsent.body], [409, { error: words.READ_SINCE_LOCKED }]);
     // The earlier answer asked about is kept beside the new one.
     assert.ok(w.world.db.read(row("chloe", "k3-wa")).earlierVersions.some((version) => version.savedAt.getTime() === SENT.getTime()));
+  });
+
+  test("the week's older Submit sends a new version until it is read, then is refused for words saved after the Send and before the read", async () => {
+    assert.equal((await askAs("rahul", askBody("chloe"))).status, 200);
+    later(10);
+    assert.equal((await save("chloe", "The top lock, because the boats wait longest there.")).status, 200);
+    later(1);
+    assert.equal((await send("chloe")).status, 200);
+    // Saved after the Send, not yet read: the older Submit sends it, as the answer's own Send would.
+    later(10);
+    assert.equal((await save("chloe", "The top lock, because the boats wait longest there, at dusk.")).status, 200);
+    later(1);
+    const open = await submit("chloe");
+    assert.equal(open.status, 200, JSON.stringify(open.body));
+    assert.deepEqual(open.body.sent.map((one) => one.id), ["k3-wa"]);
+    // Saved again after that send and before the read; then read.
+    later(10);
+    assert.equal((await save("chloe", "Words saved after the send and before anybody read them.")).status, 200);
+    later(10);
+    assert.equal((await markRead("rahul", "chloe", ["k3-wa"])).status, 200);
+    later(10);
+    const before = w.everything();
+    const refused = await submit("chloe");
+    assert.deepEqual([refused.status, refused.body], [409, { error: words.READ_SINCE_LOCKED }]);
+    // Nothing of the press is written: no send stamped, no submit stamped, nothing logged.
+    assert.equal(w.everything(), before);
   });
 
   test("a task and a link box: changed until read, then refused; finishing again too", async () => {
@@ -619,6 +648,34 @@ describe("5. the guards on the tree", () => {
     const source = readFileSync(own, "utf8");
     assert.ok(problems(new Map([[own, `${source}\nimport { markOf } from "../coursework/readMarks";\n`]])).includes("lib/courses/coursework/readMarks.ts"));
     assert.ok(problems(new Map([[own, `${source}\nimport * as ratings from "../workRatings/access";\n`]])).length > 0);
+  });
+
+  test("every route that sends a person's piece asks the lock before it stamps the send", () => {
+    // Each route that stamps `sentAt` on a person's answer row, with why it sends. A new one is a decision: it asks
+    // `ownAskIn` before its first such write, and is listed here.
+    const SENDS = {
+      "app/api/courses/runs/[runId]/written-answers/[answerId]/send/route.ts": "a written answer's own Send",
+      "app/api/courses/runs/[runId]/weeks/[weekId]/submit/route.ts": "the week's older Submit, which sends every written answer changed since it was sent",
+      "app/api/courses/runs/[runId]/tasks/[taskId]/finish/route.ts": "a task's Finish, which hands the task in",
+    };
+    const stamps = /\bsentAt:\s*(?:at|now|FieldValue)\b/;
+    const problemsOf = (source) => {
+      const code = stripSource(source, { keepStrings: true });
+      if (!/courseExerciseResponses|exerciseResponseId\(/.test(code) || !stamps.test(code)) return null;
+      const lock = code.indexOf("ownAskIn(tx, db,");
+      return lock > 0 && lock < code.search(stamps) ? [] : ["stamps a send on an answer row without asking ownAskIn first"];
+    };
+    const found = new Map();
+    for (const file of walkRoutes(join(SRC, "app", "api"))) {
+      const problems = problemsOf(readFileSync(file, "utf8"));
+      if (problems !== null) found.set(file.slice(SRC.length + 1), problems);
+    }
+    assert.deepEqual([...found.keys()].sort(), Object.keys(SENDS).sort(), "a route that sends a person's piece is new, or one listed sends no longer: list it here with why");
+    for (const [file, problems] of found) assert.deepEqual(problems, [], file);
+    for (const [file, why] of Object.entries(SENDS)) assert.ok(why.length > 15, `${file}: say why`);
+    // Red: the older Submit without its ask of the lock is caught.
+    const submit = readFileSync(join(SRC, "app", "api", "courses", "runs", "[runId]", "weeks", "[weekId]", "submit", "route.ts"), "utf8");
+    assert.deepEqual(problemsOf(submit.replace(/ownAskIn\(tx, db,/g, "ownAskOut(tx, db,")), ["stamps a send on an answer row without asking ownAskIn first"]);
   });
 
   test("it is not a task: nothing that asks, reminds or draws an ask reaches the site's task system", () => {
