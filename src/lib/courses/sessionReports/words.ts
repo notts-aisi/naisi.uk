@@ -1,4 +1,5 @@
 import { londonClockLabel, londonDayLabel } from "@/lib/courses/londonLabels";
+import type { HowWord } from "@/lib/firestore/courseSessionReports";
 
 /**
  * THE WORDS OF A SESSION REPORT: the facilitator's page that writes one, the
@@ -175,6 +176,14 @@ export const REPORT_REFUSAL = {
   pickedCame: "Somebody you picked isn’t down as here on the register any more. Reload the page to see who is.",
   pickedGroup: "Somebody you picked isn’t in the group any more. Reload the page to see who is.",
   parts: "The week’s parts have changed since the page opened. Reload the page and tick them again.",
+  /** A report in two parts sent without how it went. */
+  howWord: "Pick how it went before you send it.",
+  /** Part one names somebody the register no longer has down as having come. */
+  mentionedCame: "Somebody you mentioned isn’t down as having come on the register any more. Reload the page to see who is.",
+  /** The eight questions sent to a course whose report is in two parts. */
+  twoParts: "This course’s report is in two parts now. Reload the page to see them.",
+  /** Part one from a writer who may not note people. */
+  noNotes: "Notes about people after a session are written by the group’s facilitators.",
 } as const;
 
 /** "What went well is too long: keep it to 2,000 characters." */
@@ -188,7 +197,115 @@ export const ANSWER_NAMES = {
   didnt: "What didn’t go well",
   forLead: "Your note for the lead and admins",
   aboutOne: "What you wrote about somebody you picked",
+  mention: "Your note about somebody you mentioned",
+  shouldKnow: "What you wrote for the lead and admins",
+  handNote: "What would help",
 } as const;
+
+// ---------------------------------------------------------------------------
+// A report in two parts, on a course an intake names
+// ---------------------------------------------------------------------------
+
+/**
+ * THE FACILITATOR'S REPORT IN TWO PARTS: "Anybody to mention?", then three
+ * questions. Every sentence that says who reads what, or what happens next,
+ * is built here once.
+ */
+export const TWO_PART_WORDS = {
+  step: "Report",
+  partOne: "Part 1 of 2",
+  partTwo: "Part 2 of 2",
+  aboutTwoMinutes: "About two minutes",
+  mentionTitle: "Anybody to mention?",
+  nobody: "Nobody this week",
+  addNote: "Add a note",
+  noteLabel: "A note, if it helps",
+  online: "Online",
+  /** Under the people, by the notes. */
+  writeWhatYouSaw: "Write what you saw. People can ask to see what NAISI holds about them, so leave out anything about their health.",
+  saveAndGo: "Save and go to the questions",
+  saving: "Saving…",
+  saveFailed: "That wasn’t saved. Check your connection and try again.",
+  clearIt: "Clear it",
+  keepIt: "Keep it",
+  howTitle: "How did it go?",
+  handTitle: "Do you want a hand with anything?",
+  handNo: "No, all fine",
+  handYes: "Yes, please",
+  handNoteLabel: "What would help?",
+  send: "Send my report",
+  sending: "Sending…",
+  backToPeople: "Back to part 1",
+} as const;
+
+/** "Really well", "Well", "Mixed", "Hard going": the answers to "How did it go?", by their stored ids. */
+export const HOW_WORD_LABELS: Record<HowWord, string> = {
+  "really-well": "Really well",
+  well: "Well",
+  mixed: "Mixed",
+  "hard-going": "Hard going",
+};
+
+/** "Odile and Bastian", or "Odile, Bastian and Marit". */
+function andList(names: readonly string[]): string {
+  const kept = names.map((name) => name.trim()).filter(Boolean);
+  return kept.length <= 1 ? (kept[0] ?? "") : `${kept.slice(0, -1).join(", ")} and ${kept[kept.length - 1]}`;
+}
+
+/** Over part one: who reads the notes, and that the person and their group are not told. */
+export function mentionReadersLine(leadFirstNames: string): string {
+  const readers = leadFirstNames.trim() ? `${leadFirstNames.trim()} and the admins read this.` : "The admins read this.";
+  return `${readers} The person isn’t told, and neither is the rest of the group.`;
+}
+
+/** Under part two: who reads it, that the group doesn't, and that nobody is emailed. */
+export function questionsReadersLine(leadFirstNames: string): string {
+  const readers = leadFirstNames.trim() ? `${leadFirstNames.trim()} and the admins read this.` : "The admins read this.";
+  return `${readers} Your group doesn’t. Nobody is emailed.`;
+}
+
+/** "Anything Odile should know?", or "Anything the admins should know?" with no lead. */
+export function shouldKnowLabel(leadFirstNames: string): string {
+  return leadFirstNames.trim() ? `Anything ${leadFirstNames.trim()} should know?` : "Anything the admins should know?";
+}
+
+/** Beside a visitor: "From Lakeside", the group they belong to that week. */
+export function fromGroupWords(groupName: string): string {
+  return `From ${groupName.trim() || "another group"}`;
+}
+
+/** Under the people: who is listed, and who the register says wasn't here. */
+export function onlyCameLine(notHere: readonly string[]): string {
+  const named = notHere.map((name) => name.trim()).filter(Boolean);
+  if (named.length === 0) return "Only people who came are listed.";
+  return `Only people who came are listed. ${andList(named)} ${named.length === 1 ? "wasn’t" : "weren’t"} here.`;
+}
+
+/** The ask before "Nobody this week" clears what was chosen: "Clear what you chose for Odile and Bastian?" */
+export function clearAskWords(names: readonly string[]): string {
+  return `Clear what you chose for ${andList(names) || "them"}?`;
+}
+
+/** Over "Send my report": "Send it and you’re all done for week 3". */
+export function sendItLine(weekNumber: number): string {
+  return `Send it and you’re all done for week ${weekNumber}`;
+}
+
+/** Once sent: "All done for week 3". */
+export function allDoneLine(weekNumber: number): string {
+  return `All done for week ${weekNumber}`;
+}
+
+/**
+ * How long a report in two parts can be changed: "You can change it until
+ * week 4’s session, Tue 24 Nov at 6pm.", or, after the group's last session,
+ * until the day a week on.
+ */
+export function changeUntilSessionLine(closesAt: Date, nextWeekNumber: number | null): string {
+  return nextWeekNumber !== null
+    ? `You can change it until week ${nextWeekNumber}’s session, ${at(closesAt)}.`
+    : `You can change it until ${at(closesAt)}.`;
+}
 
 /** "Week 4’s report opens when the session starts." */
 export function notOpenRefusal(weekNumber: number, occurrence: number): string {
@@ -207,6 +324,16 @@ export function closedRefusal(weekNumber: number, occurrence: number, nextWeekNu
 // The lead's page
 // ---------------------------------------------------------------------------
 
+/**
+ * The anchor of one report on the programme's reports page, from the
+ * report's id, so a page can link to that one report:
+ * `.../surveys/reports#${reportAnchorId(id)}`. Anything an id could hold
+ * beyond letters, digits, `_` and `-` is made `-`.
+ */
+export function reportAnchorId(reportId: string): string {
+  return `report-${reportId.replace(/[^A-Za-z0-9_-]/g, "-")}`;
+}
+
 export const RUN_REPORTS_WORDS = {
   title: "Session reports",
   line:
@@ -223,6 +350,10 @@ export const RUN_REPORTS_WORDS = {
   notRead: "Seemed not to have done the readings",
   needsHand: "Might need a hand",
   forLead: "For the lead and admins",
+  /** A report in two parts: "Yes, please" to "Do you want a hand with anything?", with what would help. */
+  handAsked: "Asked for a hand",
+  /** A report in two parts: the facilitator's notes about the people who came, one line a person. */
+  mentioned: "Notes about people",
   /** A part the report ticked that the week no longer names. */
   partGone: "A part since taken out of the week",
   refusalTitle: "Only the programme’s lead and admins can read session reports",

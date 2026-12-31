@@ -143,6 +143,15 @@ export function targetCoveredWords(weekNumber: number): string {
   return `Somebody is covering week ${weekNumber}’s register, so these lines can’t move there.`;
 }
 
+/**
+ * Lines that would move onto a session whose register already holds a note
+ * on the same person's line: a note about a person is never written over,
+ * so one of the two goes by hand first.
+ */
+export function notesOnBothWords(n: number): string {
+  return `${n} of these lines already ${n === 1 ? "has" : "have"} a note on that session. Remove one of the two notes, then move them.`;
+}
+
 /** The week the lines would move to is not one of the group's sessions. */
 export function targetMissingWords(weekNumber: number): string {
   return `Week ${weekNumber} isn’t one of this group’s sessions.`;

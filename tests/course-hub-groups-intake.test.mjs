@@ -805,7 +805,8 @@ const TERM_ROUTES = [
     handler: C.report.PUT,
     params: { groupId: SPRING_GROUP },
     needs: "finished",
-    body: () => ({ sessionKey: "w01", answers: { how: 3 } }),
+    // CHANGED ON PURPOSE: an intake's course takes the report in two parts; this is part two's press, which sends it.
+    body: () => ({ sessionKey: "w01", part: "questions", answers: { howWord: "well" } }),
     through: ["fern"],
   },
   {

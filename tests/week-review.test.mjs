@@ -933,3 +933,41 @@ describe("8. the words and the stylesheet of this piece", () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// 9. A report in two parts: its notes about people and its hand never go
+// ---------------------------------------------------------------------------
+
+describe("9. a facilitator's notes about people, and what would help, are never sent", () => {
+  test("a report in two parts holding a note on every choice and a hand asked for: none of its words reaches any of the three requests", async () => {
+    reset();
+    const path = `courseSessionReports/${RUN.agi}__${A}__w03__sofia`;
+    const stored = w.world.db.read(path);
+    w.world.db.poke(path, {
+      kind: "two-part",
+      answers: {
+        ...stored.answers,
+        howWord: "mixed",
+        wantsHand: true,
+        handNote: "QUIETHAND some time with the lead, please.",
+        mentions: [
+          { uid: "amara", notRead: true, stoodOut: true, committee: true, note: "QUIETNOTE about the person." },
+          { uid: "tariq", notRead: true, stoodOut: false, committee: false, note: "" },
+        ],
+      },
+      mentionsSavedAt: new Date("2026-11-12T20:50:00Z"),
+      forCommittee: true,
+    });
+    globalThis.__wrClaudeAnswer = answering({ grades: ok({ grades: [] }), themes: ok({ themes: [] }), hands: ok({ hands: [] }) });
+    const pressed = await ask("zach", routes.review, { seen: await seenNow() });
+    assert.equal(pressed.status, 200, JSON.stringify(pressed.body));
+    const messages = asked();
+    assert.deepEqual(Object.keys(messages).sort(), ["grades", "hands", "themes"]);
+    for (const [which, message] of Object.entries(messages)) {
+      assert.doesNotMatch(message, /QUIETNOTE|QUIETHAND|Hadn’t done the reading|Stood out|One for the committee|Mixed/, `the ${which} request carries a note or the hand`);
+      assertClean(message, `the ${which} request`);
+    }
+    // The report's own eight answers still go as before: its picks are the site's own lines.
+    assert.match(messages.hands, /Engaged well: Fellow 1 \(Strong on the bell\)/);
+  });
+});

@@ -288,6 +288,24 @@ async function standingOnRegisters(
 }
 
 /**
+ * WHO WRITES AND READS A NOTE ON A LINE OF ONE SESSION'S REGISTER, on a
+ * course an intake names (`courseAttendance.lineNotes`): an admin, the
+ * group's live facilitators, the lead of the programme that names the run,
+ * and the person given THAT session while the grant holds, for that
+ * session's register alone. Never a run's track lead by that alone. Asked
+ * of how the caller stands on the register's gate, by every door to the
+ * notes. Beside `readsNotes`, which stays exactly as it is: the older notes
+ * about named people were written under the promise that the lead never
+ * reads them.
+ */
+export function readsLineNotesAt(
+  standing: { isAdmin: boolean; facilitates: boolean; leadsProgramme: boolean; givenSessions: readonly string[] },
+  sessionKey: string,
+): boolean {
+  return standing.isAdmin || standing.facilitates || standing.leadsProgramme || standing.givenSessions.includes(sessionKey);
+}
+
+/**
  * Resolve the group and decide who may WRITE its register: an admin, a live
  * facilitator of the group, somebody leading the programme that names its
  * run (its lead, the run's track leads), and somebody given one of its
@@ -659,6 +677,18 @@ export type RegisterRoster = {
    * Never sent with the rows.
    */
   firstNames: Map<string, string>;
+  /**
+   * The group each row away at another group's session goes to, by uid and
+   * week (`awayAt` names it): for a reader that needs that session's day.
+   * Never sent with the rows.
+   */
+  awayHosts: Map<string, Array<{ weekNumber: number; groupId: string }>>;
+  /**
+   * Whether a row is due at this group's session in one week, asked of the
+   * one rule (`isDueAt`) on the row's own place: a visitor in for that week,
+   * never somebody away at another group's session. Never sent with the rows.
+   */
+  dueHere: (uid: string, weekNumber: number) => boolean;
 };
 
 /**
@@ -819,7 +849,14 @@ export async function loadRegisterMembers(
       (a, b) =>
         a.displayName.localeCompare(b.displayName) || a.uid.localeCompare(b.uid),
     );
-  return { members, notYetTold, firstNames };
+  const awayHosts = new Map(
+    [...visitsByUid].filter(([, visits]) => visits.away.length > 0).map(([uid, visits]) => [uid, visits.away.map((visit) => ({ weekNumber: visit.weekNumber, groupId: visit.atGroupId }))]),
+  );
+  const dueHere = (uid: string, weekNumber: number) => {
+    const place = byUid.get(uid);
+    return place !== undefined && isDueAt(place, { groupId, weekNumber });
+  };
+  return { members, notYetTold, firstNames, awayHosts, dueHere };
 }
 
 /**

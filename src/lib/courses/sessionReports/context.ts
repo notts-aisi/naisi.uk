@@ -1,5 +1,6 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
+import { runNamedByIntakeIfKnown } from "@/lib/applications/intakes/placing/intakeRun";
 import { resolveWeekDoc } from "@/lib/courses/groupResolve";
 import { readRunLead } from "@/lib/courses/programmeLead";
 import { isAddressableId } from "@/lib/addressableId";
@@ -154,6 +155,30 @@ export async function gateCoveringReportWriter(
   };
 }
 
+/**
+ * WHETHER THIS WRITER MAY NOTE PEOPLE, asked by the report route before it
+ * stores any note about a person ("Anybody to mention?") and by the notes'
+ * reader before it reads a writer's own back: the one predicate, so a writer
+ * who takes a session without the facilitator's standing is answered here
+ * once. Today it is every writer the report's gate admits.
+ */
+export function writesNotesAboutPeople(gated: ReportWriter): boolean {
+  return gated.ok;
+}
+
+/**
+ * WHETHER THIS COURSE TAKES THE REPORT IN TWO PARTS: true on a course an
+ * intake names, false on any other, and null when that cannot be known (the
+ * terms unread, and no combined form naming the run: `runNamedByIntakeIfKnown`),
+ * which is logged. A stored report decides its own kind before this is asked
+ * (`reportKindOf`).
+ */
+export async function courseTakesTwoParts(db: Firestore, runId: string): Promise<boolean | null> {
+  const named = await runNamedByIntakeIfKnown(db, runId);
+  if (named === null) console.error("[session report] could not read which kind of report the course takes", runId);
+  return named;
+}
+
 /** The group's sessions, as its register's columns resolve them. */
 export function sessionsOf(run: CourseRunDoc, group: CourseGroupDoc): ResolvedSession[] {
   return resolveSessions(run, group);
@@ -176,6 +201,14 @@ export type ReportSession = {
   inGroup: ReportPerson[];
   /** The week's parts, as the group read it. */
   parts: ReportPart[];
+  /**
+   * What the register says beside each person who came, by uid: joined
+   * online, and the group a visitor belongs to that week ("" for one of the
+   * group's own). For the notes about people on a report in two parts.
+   */
+  beside: Record<string, { online: boolean; from: string }>;
+  /** Who the register has down as not here (absent or excused), by name: "Ola wasn’t here." */
+  notHere: ReportPerson[];
 };
 
 /**
@@ -205,14 +238,22 @@ export async function loadReportSession(
   const register = registerSnap.exists ? (registerSnap.data() ?? {}) : {};
   const marks = (register.records && typeof register.records === "object" ? register.records : {}) as Record<string, unknown>;
   const facilitators = new Set(group.facilitatorUids);
-  const inGroup = roster.members
-    .filter((member) => !facilitators.has(member.uid))
+  const rows = roster.members.filter((member) => !facilitators.has(member.uid));
+  const inGroup = rows
     // The first name is the one each goes by, whatever name the row shows.
     .map((member) => ({ uid: member.uid, name: member.displayName, firstName: roster.firstNames.get(member.uid) ?? "" }));
   const came = inGroup.filter((person) => {
     const mark = marks[person.uid];
     return ATTENDANCE_STATUSES.includes(mark as AttendanceStatus) && CAME.includes(mark as AttendanceStatus);
   });
+  const online = (register.online && typeof register.online === "object" ? register.online : {}) as Record<string, unknown>;
+  const beside: ReportSession["beside"] = {};
+  for (const person of came) {
+    const row = rows.find((member) => member.uid === person.uid);
+    const visit = row?.visitingFrom?.find((each) => each.weekNumber === session.weekNumber);
+    beside[person.uid] = { online: online[person.uid] === true, from: visit?.groupName ?? "" };
+  }
+  const notHere = inGroup.filter((person) => marks[person.uid] === "absent" || marks[person.uid] === "excused");
   const parts =
     week.week && isBlockWeek(week.week)
       ? partsOf(week.week.blocks)
@@ -230,6 +271,8 @@ export async function loadReportSession(
     came,
     inGroup,
     parts,
+    beside,
+    notHere,
   };
 }
 

@@ -712,11 +712,13 @@ describe("8. the intake's lead gives Spring Tuesdays' first session to Iris, who
     const finished = await ask("iris", R.push.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1 } });
     assert.equal(finished.status, 200, JSON.stringify(finished.body));
     assert.equal(read(registerPath(TUESDAYS, 1)).pushedByUid, "iris");
-    assert.equal((await ask("iris", R.report.PUT, { groupId: TUESDAYS }, { body: { sessionKey: "w01", answers: { how: 4 } }, viewAs: true })).status, 403);
-    const report = await ask("iris", R.report.PUT, { groupId: TUESDAYS }, { body: { sessionKey: "w01", answers: { how: 4 } } });
+    // CHANGED ON PURPOSE: an intake's course takes the report in two parts; the press that sends it is part two's.
+    const sendIt = (howWord) => ({ sessionKey: "w01", part: "questions", answers: { howWord } });
+    assert.equal((await ask("iris", R.report.PUT, { groupId: TUESDAYS }, { body: sendIt("well"), viewAs: true })).status, 403);
+    const report = await ask("iris", R.report.PUT, { groupId: TUESDAYS }, { body: sendIt("well") });
     assert.equal(report.status, 200, JSON.stringify(report.body));
     for (const who of ["kai", "nadia", "claudia", "mo"]) {
-      const refused = await ask(who, R.report.PUT, { groupId: TUESDAYS }, { body: { sessionKey: "w01", answers: { how: 2 } } });
+      const refused = await ask(who, R.report.PUT, { groupId: TUESDAYS }, { body: sendIt("mixed") });
       assert.equal(refused.status, 403, `${who}: ${JSON.stringify(refused.body)}`);
     }
     await settle();

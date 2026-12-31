@@ -5570,10 +5570,13 @@ describe("the course hub passage", () => {
         ["src/lib/courses/sessionReports/context.ts", "the writer's own report, read on the server"],
         ["src/lib/courses/sessionReports/readers.ts", "the lead's and admins' reader, read on the server"],
         ["src/app/api/courses/groups/[groupId]/session-report/route.ts", "the one writer, a live facilitator of the group"],
-        ["src/lib/firestore/accountDeletion.ts", "a deletion takes the person out of every report, and keeps the reports they wrote with no writer"],
+        ["src/lib/firestore/accountDeletion.ts", "a deletion takes the person out of every report, and keeps the reports they sent with no writer (part one of a report in two parts never sent goes with them)"],
         ["src/lib/firestore/courseDeletion.ts", "destroying the run deletes its reports with the rest of its course record"],
         ["src/lib/courses/weekPlanEdit/kept.ts", "the week plan's check before a week moves or goes: it counts the run's rows by one equality on the run, and reads none of them"],
         ["src/lib/courses/sendGroups/remove.ts", "removing an intake's empty group asks whether any record names the group, by one equality on the group's id, and reads none of it"],
+        // ADDED: facilitators' notes about people, kept on a course's report in two parts. Read by the course's lead
+        // and admins (the list across courses by admins alone), never the person or their group.
+        ["src/lib/courses/facilitatorNotes/reader.ts", "the one reader of facilitators' notes about people, for the course's lead and admins, each read behind its own gate"],
       ]),
       "addressing session reports",
       "Session reports are kept while the account exists, taken out with the person's account and deleted with the run. " +
@@ -6933,6 +6936,8 @@ describe("the course hub passage", () => {
         ],
         ["src/features/courses/register/CheckInCard.tsx", "the register's check-in card: draws what the check-in route hands it, a count while it is open and totals once closed, never a comment, an answer or a name"],
         ["src/app/api/courses/groups/[groupId]/attendance/route.ts", "the register's marking route: somebody marked at a session while its check-in is open gets their own row on it (reachLateMarks), with no email, and no answer is read"],
+        // ADDED (December 2026): a register of an intake's course, saved one line at a time.
+        ["src/app/api/courses/groups/[groupId]/attendance/line/route.ts", "one line of an intake's register: somebody marked at a session while its check-in is open gets their own row on it (reachLateMarks), with no email, and no answer is read"],
         // ADDED (November 2026), with It didn't happen.
         ["src/lib/courses/sessionChange/didNotHappen.ts", "the preview of calling off a session after it passed, behind the change route's own gate: whether its check-in was ever opened (checkInWasOpened), and no answer is read"],
         // An intake's home: the Check-ins view's own table, for an admin alone.
@@ -7326,6 +7331,11 @@ describe("the course hub passage", () => {
       [
         "src/app/api/courses/groups/[groupId]/attendance/route.ts",
         ["after a mark is kept, gives somebody marked there their own row on the session's open check-in, reading no answer; the mark is decided before it, and nothing of a check-in changes it", ["@/lib/surveys/checkIns/lateMark"]],
+      ],
+      // ADDED (December 2026): a register of an intake's course, saved one line at a time.
+      [
+        "src/app/api/courses/groups/[groupId]/attendance/line/route.ts",
+        ["after a line is kept, gives somebody marked there their own row on the session's open check-in, reading no answer; the line is decided before it, and nothing of a check-in changes it", ["@/lib/surveys/checkIns/lateMark"]],
       ],
       // ADDED (November 2026): calling off a session after it passed says,
       // in its preview, whether the session's check-in was opened. Nothing
@@ -12209,6 +12219,9 @@ describe("v16 says a register records the room or online, and you may tell us in
       sourceFilesNaming(/\[ONLINE\]:|FieldPath\(ONLINE,/),
       new Map([
         ["src/app/api/courses/groups/[groupId]/attendance/route.ts", "the register's marking and an admin's correction: where somebody marked as having come was, beside that mark"],
+        // ADDED (December 2026): a register of an intake's course, taken by its facilitators, somebody given the session or staff.
+        ["src/app/api/courses/groups/[groupId]/attendance/line/route.ts", "one line of an intake's register, and held online for everybody: where somebody marked as having come was, beside that mark"],
+        ["src/app/api/courses/groups/[groupId]/attendance/push/route.ts", "Finish on an intake's register writes a line that counted as set with no mark (said they were joining online, or running the session): where they were, beside that mark"],
         // ADDED (November 2026): It didn't happen clears it with the mark it sat beside, and nothing else.
         ["src/lib/courses/sessionChange/didNotHappen.ts", "a session called off after it passed (It didn't happen): where somebody marked as having come was goes with the mark it sat beside, both kept in the history row"],
         // ADDED (November 2026), with corrections: v17 says the people running

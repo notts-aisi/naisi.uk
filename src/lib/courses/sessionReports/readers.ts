@@ -4,15 +4,17 @@ import { firstNameOfUser, fullNameOfUser } from "@/lib/courses/programmeLead";
 import { sessionInstants, resolveSessions } from "@/lib/courses/sessions";
 import { compareGroupsByMeeting, normalizeCourseGroup, type CourseGroupDoc } from "@/lib/firestore/courseGroups";
 import { normalizeCourseRun, type CourseRunDoc } from "@/lib/firestore/courses";
+import { mentionLineWords } from "@/lib/courses/facilitatorNotes/model";
 import {
   COURSE_SESSION_REPORTS_COLLECTION,
   SOMETHING_ELSE,
+  isSentReport,
   normalizeSessionReport,
   type CourseSessionReportDoc,
 } from "@/lib/firestore/courseSessionReports";
 import { accountNamesOf, nameForViewer, type NameViewer } from "@/lib/names/staffName";
 import { reportLinesView, reportsAbout, type BesideScope, type ReportLinesView } from "./beside";
-import { RUN_REPORTS_WORDS, REPORT_WORDS } from "./words";
+import { HOW_WORD_LABELS, RUN_REPORTS_WORDS, REPORT_WORDS } from "./words";
 
 /**
  * A RUN'S SESSION REPORTS, read on the server for the programme's lead and
@@ -68,17 +70,47 @@ export type RunReportView = {
   notRead: string[];
   needsHand: ReportEntryView[];
   forLead: string;
+  /**
+   * A report in two parts, on a course an intake names: how it went in its
+   * words, the hand asked for and what would help, and the writer's notes
+   * about the people who came, each "Marit Vosper: Stood out" with its note
+   * (drawn through the notes' own model). The key is absent on a report of
+   * the eight questions.
+   */
+  twoPart?: TwoPartReportView;
+};
+
+/** What the lead's page draws of a report in two parts. */
+export type TwoPartReportView = {
+  how: string;
+  wantsHand: boolean | null;
+  handNote: string;
+  mentions: Array<{ line: string; note: string }>;
 };
 
 /** A week of the run, newest first, with its reports. */
 export type RunReportWeek = { weekNumber: number; reports: RunReportView[] };
 
-/** Every report on one run, normalised and held to the run. */
+/**
+ * Every report on one run, normalised and held to the run: sent or not. Only
+ * for what asks whether a record is kept against a session (`countSessionReports`,
+ * `sessionKeysWithReports`), since part one of a report in two parts is kept
+ * by the week as a sent report is.
+ */
 async function reportsOfRun(db: Firestore, runId: string): Promise<CourseSessionReportDoc[]> {
   const snap = await db.collection(COURSE_SESSION_REPORTS_COLLECTION).where("runId", "==", runId).get();
   return snap.docs
     .map((doc) => normalizeSessionReport(doc.id, doc.data() ?? {}))
     .filter((report): report is CourseSessionReportDoc => report !== null && report.runId === runId);
+}
+
+/**
+ * The run's SENT reports: what every page, count and review reads. Part one
+ * of a report in two parts, saved and not yet sent, is the writer's alone
+ * (`isSentReport`).
+ */
+async function sentReportsOfRun(db: Firestore, runId: string): Promise<CourseSessionReportDoc[]> {
+  return (await reportsOfRun(db, runId)).filter(isSentReport);
 }
 
 /**
@@ -108,7 +140,7 @@ export async function sessionKeysWithReports(db: Firestore, runId: string, group
  * review's own door has admitted an admin.
  */
 export async function weekReportsForReview(db: Firestore, runId: string, weekNumber: number): Promise<CourseSessionReportDoc[]> {
-  return (await reportsOfRun(db, runId))
+  return (await sentReportsOfRun(db, runId))
     .filter((report) => report.weekNumber === weekNumber)
     .sort((a, b) => a.id.localeCompare(b.id));
 }
@@ -142,7 +174,7 @@ export type ReportWeekCount = {
  * reports under it there. For the Surveys tab's Overview, after its gate.
  */
 export async function countRunReportsByWeek(db: Firestore, runId: string): Promise<ReportWeekCount[]> {
-  const reports = (await reportsOfRun(db, runId)).sort((a, b) => a.id.localeCompare(b.id));
+  const reports = (await sentReportsOfRun(db, runId)).sort((a, b) => a.id.localeCompare(b.id));
   const weeks = new Map<number, CourseSessionReportDoc[]>();
   for (const report of reports) weeks.set(report.weekNumber, [...(weeks.get(report.weekNumber) ?? []), report]);
   return [...weeks.entries()]
@@ -205,26 +237,18 @@ async function viewsOf(
     for (const snap of snaps) if (snap.exists) accounts.set(snap.id, (snap.data() ?? {}) as Record<string, unknown>);
   }
   const nameOf = (uid: string) => nameForViewer(viewer, accountNamesOf(accounts.get(uid) ?? {}), "NAISI member");
-
-  // Each group's sessions, for the day each report's session fell on.
-  const sessionsByGroup = new Map<string, ReturnType<typeof resolveSessions>>();
-  const sessionAt = (report: CourseSessionReportDoc): Date | null => {
-    const group = groups.get(report.groupId);
-    if (!group) return null;
-    if (!sessionsByGroup.has(group.id)) sessionsByGroup.set(group.id, resolveSessions(run, group));
-    const session = sessionsByGroup.get(group.id)?.find((each) => each.sessionKey === report.sessionKey);
-    return session ? sessionInstants(session).startsAt : null;
-  };
+  const placeOf = sessionPlacesOf(run, groups);
 
   return reports.map((report) => ({
+    ...(report.twoPart ? { twoPart: twoPartViewOf(report.twoPart, nameOf) } : {}),
     id: report.id,
     groupId: report.groupId,
-    groupName: groups.get(report.groupId)?.name.trim() || "Untitled group",
+    groupName: placeOf(report.groupId, report.sessionKey).groupName,
     writerName: report.writerUid ? nameOf(report.writerUid) : RUN_REPORTS_WORDS.writerGone,
     coveringFor: report.coveringFor.map(nameOf),
     weekNumber: report.weekNumber,
     occurrence: report.occurrence,
-    sessionAt: sessionAt(report),
+    sessionAt: placeOf(report.groupId, report.sessionKey).sessionAt,
     sentAt: report.sentAt,
     updatedAt: report.updatedAt,
     how: report.answers.how,
@@ -238,6 +262,54 @@ async function viewsOf(
   }));
 }
 
+/** Where one report's session sits: its group's name, and when the session starts. */
+export type SessionPlace = { groupName: string; sessionAt: Date | null };
+
+/**
+ * WHERE EACH SESSION OF THE RUN SITS, for a page that names one: its group's
+ * name ("Untitled group" for a group with none, or one no longer on the run)
+ * and the instant its session starts, as the group's sessions resolve
+ * (`resolveSessions`), for the house's own formatter to say the day. One
+ * place, so the reports page and the notes' reader say the same of a session.
+ */
+export function sessionPlacesOf(run: CourseRunDoc, groups: ReadonlyMap<string, CourseGroupDoc>): (groupId: string, sessionKey: string) => SessionPlace {
+  const sessionsByGroup = new Map<string, ReturnType<typeof resolveSessions>>();
+  return (groupId, sessionKey) => {
+    const group = groups.get(groupId);
+    if (!group) return { groupName: "Untitled group", sessionAt: null };
+    if (!sessionsByGroup.has(group.id)) sessionsByGroup.set(group.id, resolveSessions(run, group));
+    const session = sessionsByGroup.get(group.id)?.find((each) => each.sessionKey === sessionKey);
+    return { groupName: group.name.trim() || "Untitled group", sessionAt: session ? sessionInstants(session).startsAt : null };
+  };
+}
+
+/**
+ * `sessionPlacesOf` for one run, reading the run and its groups (one equality
+ * on `runId`), for a reader the caller's gate has already let read the run.
+ * Every session reads as an untitled group's with no time when the run is gone.
+ */
+export async function runSessionPlaces(db: Firestore, runId: string): Promise<(groupId: string, sessionKey: string) => SessionPlace> {
+  const [groupSnap, runSnap] = await Promise.all([
+    db.collection("courseGroups").where("runId", "==", runId).get(),
+    db.collection("courseRuns").doc(runId).get(),
+  ]);
+  const groups = new Map<string, CourseGroupDoc>(
+    groupSnap.docs.map((doc) => [doc.id, normalizeCourseGroup(doc.id, doc.data() ?? {})] as const),
+  );
+  if (!runSnap.exists) return () => ({ groupName: "Untitled group", sessionAt: null });
+  return sessionPlacesOf(normalizeCourseRun(runSnap.id, runSnap.data() ?? {}), groups);
+}
+
+/** A report in two parts as the lead's page draws it: each mention through the notes' own words. */
+function twoPartViewOf(read: NonNullable<CourseSessionReportDoc["twoPart"]>, nameOf: (uid: string) => string): TwoPartReportView {
+  return {
+    how: read.howWord ? HOW_WORD_LABELS[read.howWord] : "",
+    wantsHand: read.wantsHand,
+    handNote: read.handNote,
+    mentions: read.mentions.map((mention) => ({ line: mentionLineWords(nameOf(mention.uid), mention), note: mention.note })),
+  };
+}
+
 /**
  * Every report on the run, by week, newest week first; in a week, by group in
  * meeting order, then by writer. For a reader the caller has already let
@@ -245,7 +317,7 @@ async function viewsOf(
  */
 export async function readRunSessionReports(db: Firestore, runId: string, viewer: NameViewer): Promise<RunReportWeek[]> {
   const [reports, groupSnap, runSnap] = await Promise.all([
-    reportsOfRun(db, runId),
+    sentReportsOfRun(db, runId),
     db.collection("courseGroups").where("runId", "==", runId).get(),
     db.collection("courseRuns").doc(runId).get(),
   ]);
@@ -332,7 +404,7 @@ export async function readReportLinesAbout(
   const about = reportsAbout(
     snap.docs
       .map((doc) => normalizeSessionReport(doc.id, doc.data() ?? {}))
-      .filter((report): report is CourseSessionReportDoc => report !== null),
+      .filter((report): report is CourseSessionReportDoc => report !== null && isSentReport(report)),
     input,
   );
   // The other writers of what is shown, named; nobody else's account is read.

@@ -143,7 +143,26 @@ export async function loadPlacingBoard(
   const reading =
     adding && !read.reading.people.some((person) => person.uid === adding.uid) ? { ...read.reading, people: [...read.reading.people, adding] } : read.reading;
   if (!reading.run) return { status: "none" };
+  const { view } = await placingBoardFrom(db, reading, reading.run.id, choice, now);
+  return { status: "ok", view };
+}
 
+/**
+ * THE BOARD, from the placing reader's answer (already through its gate): the
+ * intake's settings, the people's groups on the term's other courses and the
+ * open offers are read here, each by id, and the board is worked out by
+ * `placingBoardOf`. The one read behind the board and behind Suggest groups
+ * (`./suggest.ts`), so a suggestion sets each group against exactly the
+ * places the board shows; the open offers and other places come back with it
+ * for the suggestion's plan.
+ */
+export async function placingBoardFrom(
+  db: Firestore,
+  reading: PlacingReading,
+  runId: string,
+  choice: CampusChoice,
+  now: Date,
+): Promise<{ view: PlacingBoardView; openOffers: Map<string, number>; otherPlaces: Map<string, { courseName: string; sessions: SessionSlot[] }[]> }> {
   const [settingsSnap, otherPlaces, openOffers] = await Promise.all([
     db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(reading.termId, reading.intakeId)).get(),
     readOtherPlaces(db, reading),
@@ -155,7 +174,7 @@ export async function loadPlacingBoard(
   const view = placingBoardOf({
     roundId: reading.termId,
     programmeId: reading.intakeId,
-    runId: reading.run.id,
+    runId,
     choice,
     kind: reading.kind,
     grid: reading.grid,
@@ -181,5 +200,5 @@ export async function loadPlacingBoard(
     // The day the last press asked people to answer about their group by, while it is still to come: the dialog opens with it.
     groupReplyBy: settings.groupReplyBy !== null && settings.groupReplyBy >= londonDateKey(now) ? settings.groupReplyBy : null,
   });
-  return { status: "ok", view };
+  return { view, openOffers, otherPlaces };
 }

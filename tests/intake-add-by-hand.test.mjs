@@ -1857,7 +1857,8 @@ describe("11. somebody added by hand is asked when they are free, and the page t
     const tab = stripSource(readFileSync(join(ROOT, "src/features/applications/groups/WhenPeopleFree.tsx"), "utf8"));
     assert.match(tab, /setTestNote\(askTestSentWords\(/);
     assert.doesNotMatch(tab, /\btestSentWords\(/);
-    const board = stripSource(readFileSync(join(ROOT, "src/features/applications/groups/PlacingBoard.tsx"), "utf8"));
+    // The board's ask is its own control, drawn by the board's panel and by Suggest groups (`AskElsewhere.tsx`).
+    const board = stripSource(readFileSync(join(ROOT, "src/features/applications/groups/AskElsewhere.tsx"), "utf8"));
     assert.match(board, /setNote\(testSentWords\(/);
     assert.equal(whenFreeWords.testSentWords("tess@example.com"), "Test sent to tess@example.com. Nobody else was emailed.");
   });

@@ -1021,12 +1021,15 @@ const RECIPIENT_SOURCES = new Map([
   [
     "src/app/api/courses/groups/[groupId]/attendance/push/route.ts#group.facilitatorUids",
     {
-      reads: 2,
+      // One more: Finish's check of the lines still to set, made before the press is spent, asks who
+      // Finish would record as there from the same facilitators, as the transaction asks it.
+      reads: 4,
       origin: "roster",
       writtenBy: "src/app/api/courses/groups/[groupId]/facilitators/route.ts",
       why:
-        "Which of the group's facilitators Finish may record as there or not there. It names no recipient: next " +
-        "week's email goes to the group's told people through the shared send.",
+        "Which of the group's facilitators Finish may record as there or not there, and, on a register of an " +
+        "intake's course, which of them running the session hold a place and count as here. It names no " +
+        "recipient: next week's email goes to the group's told people through the shared send.",
     },
   ],
   [

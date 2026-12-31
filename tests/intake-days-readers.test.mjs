@@ -753,6 +753,7 @@ const NEED_NOT_ASK = {
     "a press by staff setting a group's room; its notice goes to the group's told people and facilitators",
   "src/app/api/courses/groups/[groupId]/attendance/route.ts": "reads and takes a register, by its facilitator or staff; nobody is emailed",
   "src/app/api/courses/groups/[groupId]/attendance/column/route.ts": "corrects a whole column of a finished register, by staff; nobody is emailed",
+  "src/app/api/courses/groups/[groupId]/attendance/line/route.ts": "saves one line of a register of an intake's course, by its facilitator, somebody given the session or staff; nobody is emailed",
   "src/app/api/courses/groups/[groupId]/attendance/facilitators/route.ts": "changes whether a facilitator was at a session, by staff; nobody is emailed",
   "src/app/api/courses/groups/[groupId]/draw/route.ts": "types a session's handed-out packs and cases in, by a facilitator or staff; nobody is emailed",
   "src/app/api/courses/groups/[groupId]/pace/route.ts": "re-paces one group, by its facilitator or an admin; nobody is emailed",

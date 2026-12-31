@@ -451,8 +451,8 @@ const PURE_IMPORTS = {
     why: "the four states a request can be in, a list of words the store's own normaliser checks against; it reads nobody's request",
   },
   "src/lib/firestore/courseRequests.ts -> src/lib/firestore/courseAttendance.ts": {
-    names: ["ATTENDANCE_STATUSES"],
-    why: "the marks a register can hold, a list of words the store's own normaliser checks against; it reads no register",
+    names: ["ATTENDANCE_STATUSES", "LATE_BY_MINUTES"],
+    why: "the marks a register can hold and how late a Late line may say, lists the store's own normaliser checks against; it reads no register",
   },
   "src/features/courses/timeAnswer/TimeAnswerCard.tsx -> src/lib/firestore/courseEnrolments.ts": {
     names: ["ENROLMENT_LIMITS"],

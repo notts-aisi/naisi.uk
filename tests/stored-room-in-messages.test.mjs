@@ -87,6 +87,12 @@ const ROOM_READS = {
       "Hands the new regular room to the notice's words (`regularNoticeWords`), which ask; its other reads are the " +
       "group's history row, which no message prints.",
   },
+  "src/lib/courses/registerLine/startsOnline.ts": {
+    printedBy: null,
+    why:
+      "Reads the room only to decide whether an intake's register starts held online for everybody (`heldOnline`), for " +
+      "Finish's first save and the line route's; prints nothing of it.",
+  },
   "src/lib/courses/excused/ask.ts": {
     printedBy: null,
     why: "Reads the room only to decide whether joining online is offered for a session held in a room (`heldOnline`); prints nothing of it.",

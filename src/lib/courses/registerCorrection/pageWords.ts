@@ -481,14 +481,20 @@ export function columnPreviewLines(preview: Record<string, unknown>, groupName: 
   return lines;
 }
 
-/** What stays with the session a move or a clear leaves: its check-in, its reports, any notes. */
+/**
+ * What stays with the session a move or a clear leaves: its check-in, its
+ * reports, any notes. A move of a register of an intake's course takes the
+ * notes on the lines it moves with them (`lineNotesMove`).
+ */
 function staysWords(preview: Record<string, unknown>): { label: string; text: string } {
-  const stays = (preview.stays as { checkIn: boolean; reports: number } | undefined) ?? { checkIn: false, reports: 0 };
+  const stays = (preview.stays as { checkIn: boolean; reports: number; lineNotesMove?: boolean } | undefined) ?? { checkIn: false, reports: 0 };
   const kept = [stays.checkIn ? "its check-in" : "", stays.reports > 0 ? (stays.reports === 1 ? "its session report" : `its ${stays.reports} session reports`) : ""].filter(Boolean);
-  const said = "What people said in advance, and any notes on the register, stay with this week.";
+  const notesMove = preview.kind === "move" && stays.lineNotesMove === true;
+  const said = notesMove ? "What people said in advance stays with this week." : "What people said in advance, and any notes on the register, stay with this week.";
+  const alsoKept = kept.length ? ` So do ${namesWords(kept)}: they don’t move.` : "";
   return {
     label: "Stays",
-    text: kept.length ? `${said} So do ${namesWords(kept)}: they don’t move.` : said,
+    text: `${said}${alsoKept}${notesMove ? " The notes on the lines you move go with them." : ""}`,
   };
 }
 

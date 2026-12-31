@@ -43,7 +43,7 @@ import {
   INTAKE_STAGE_EMAILS_COLLECTION,
 } from "@/lib/applications/intakes/staffCollections";
 import { ASSESSMENTS_COLLECTION } from "./admissionAssessments";
-import { CORRECTED, EXCUSAL_KEPT, EXCUSED_IN_ADVANCE, FACILITATOR_RECORD, ONLINE, ONLINE_EMAILED, ONLINE_SAID, SET_BY } from "./courseAttendance";
+import { CORRECTED, EXCUSAL_KEPT, EXCUSED_IN_ADVANCE, FACILITATOR_RECORD, LATE_BY, LINE_NOTES, ONLINE, ONLINE_EMAILED, ONLINE_SAID, SET_BY } from "./courseAttendance";
 import { normalizeCourseEnrolment } from "./courseEnrolments";
 import { COURSE_GROUP_NOTES_COLLECTION } from "./courseGroupNotes";
 import { COURSE_GROUP_SHARED_NOTES_COLLECTION } from "./courseGroupSharedNotes";
@@ -63,9 +63,12 @@ import { COURSE_PAIRS_COLLECTION } from "./coursePairs";
 import { COURSE_REQUESTS_COLLECTION } from "./courseRequests";
 import {
   COURSE_SESSION_REPORTS_COLLECTION,
+  TWO_PART_REPORT,
   aboutUidsOf,
   answersWithout,
   normalizeReportAnswers,
+  reportPatchWithout,
+  reportPatchWithoutStaff,
 } from "./courseSessionReports";
 import { PLACEMENT_NOTES_COLLECTION } from "@/lib/courses/placementNotes/model";
 import { MEMBER_NOTES_COLLECTION, noteSourcesOf, sourcesWithout } from "@/lib/memberNotes/model";
@@ -1574,6 +1577,17 @@ export async function deleteCoursePredictions(db: Firestore, uid: string): Promi
  * account loses them from `coveringFor` and stays. Names typed into a
  * report's own words cannot be found, and stay. One transaction per report;
  * counted once per document.
+ *
+ * On a report in two parts the person's mention comes out, and so do their
+ * lines in staff's two maps (`spokenTo`, `committeeSettled`), whose keys
+ * `aboutUids` holds; `forCommittee` is worked out again
+ * (`reportPatchWithout`). An account named inside staff's lines as who
+ * pressed (`byUid`, `followUp.doneByUid`), found by `staffUids`, becomes
+ * nobody there, and the line stays with its time and its `how`
+ * (`reportPatchWithoutStaff`), as who pressed is cleared elsewhere. Part
+ * one of a report in two parts that its writer never sent (`sentAt` stored as
+ * null), which nobody but its writer could read, is deleted with the
+ * writer's account rather than kept with no writer.
  */
 export async function clearSessionReports(db: Firestore, uid: string): Promise<number> {
   const rows = db.collection(COURSE_SESSION_REPORTS_COLLECTION);
@@ -1583,8 +1597,9 @@ export async function clearSessionReports(db: Firestore, uid: string): Promise<n
     await db.runTransaction(async (tx) => {
       const snap = await tx.get(doc.ref);
       if (!snap.exists) return;
-      const answers = answersWithout(normalizeReportAnswers((snap.data() ?? {}).answers), uid);
-      tx.update(doc.ref, { answers, aboutUids: aboutUidsOf(answers) });
+      const data = (snap.data() ?? {}) as Record<string, unknown>;
+      const answers = data.kind === TWO_PART_REPORT ? null : answersWithout(normalizeReportAnswers(data.answers), uid);
+      tx.update(doc.ref, answers ? { answers, aboutUids: aboutUidsOf(answers) } : reportPatchWithout(data, uid));
     });
     touched.add(doc.id);
   }
@@ -1594,9 +1609,32 @@ export async function clearSessionReports(db: Firestore, uid: string): Promise<n
       const snap = await tx.get(doc.ref);
       if (!snap.exists) return;
       const data = (snap.data() ?? {}) as Record<string, unknown>;
+      // Part one never sent (`sentAt` stored as null) was the writer's alone,
+      // read by nobody else, and goes with their account.
+      if (data.sentAt === null) {
+        tx.delete(doc.ref);
+        return;
+      }
+      if (data.kind === TWO_PART_REPORT) {
+        tx.create(rows.doc(), { ...data, writerUid: null, ...reportPatchWithout(data, uid) });
+        tx.delete(doc.ref);
+        return;
+      }
       const answers = answersWithout(normalizeReportAnswers(data.answers), uid);
       tx.create(rows.doc(), { ...data, writerUid: null, answers, aboutUids: aboutUidsOf(answers) });
       tx.delete(doc.ref);
+    });
+    touched.add(doc.id);
+  }
+  // A member of staff named inside staff's lines on a report in two parts
+  // (who marked a talk, settled a suggestion or followed up a hand) is found
+  // by `staffUids`: who pressed becomes nobody, and the line stays.
+  const staffed = await rows.where("staffUids", "array-contains", uid).get();
+  for (const doc of staffed.docs) {
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(doc.ref);
+      if (!snap.exists) return;
+      tx.update(doc.ref, reportPatchWithoutStaff((snap.data() ?? {}) as Record<string, unknown>, uid));
     });
     touched.add(doc.id);
   }
@@ -1686,7 +1724,11 @@ export async function clearCourseAttendanceMarks(
       // more: when their own line was corrected (`corrected`), keyed by them,
       // whose `byUid` (who corrected it) is kept the same way. And that an
       // excusal stood on their line when somebody recorded that they came
-      // after all (`excusalKept`), keyed by them.
+      // after all (`excusalKept`), keyed by them. And, on a register of a
+      // course an intake names, how late they arrived (`lateBy`) and the note
+      // on their line (`lineNotes`), both keyed by them; a note's `byUid`
+      // (who wrote it) and who switched on "Held online for everybody" are
+      // kept the same way, as ids.
       const marked = snap.docs.filter(
         (d) =>
           holds(d, "records") ||
@@ -1698,7 +1740,9 @@ export async function clearCourseAttendanceMarks(
           holds(d, SET_BY) ||
           holds(d, FACILITATOR_RECORD) ||
           holds(d, CORRECTED) ||
-          holds(d, EXCUSAL_KEPT),
+          holds(d, EXCUSAL_KEPT) ||
+          holds(d, LATE_BY) ||
+          holds(d, LINE_NOTES),
       );
       if (marked.length > 0) {
         const batch = db.batch();
@@ -1736,6 +1780,12 @@ export async function clearCourseAttendanceMarks(
           }
           if (holds(d, EXCUSAL_KEPT)) {
             batch.update(d.ref, new FieldPath(EXCUSAL_KEPT, uid), FieldValue.delete());
+          }
+          if (holds(d, LATE_BY)) {
+            batch.update(d.ref, new FieldPath(LATE_BY, uid), FieldValue.delete());
+          }
+          if (holds(d, LINE_NOTES)) {
+            batch.update(d.ref, new FieldPath(LINE_NOTES, uid), FieldValue.delete());
           }
         }
         await batch.commit();

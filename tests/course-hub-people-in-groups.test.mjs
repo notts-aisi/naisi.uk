@@ -112,6 +112,8 @@ const STYLESHEETS = [
   "./SendGroups.module.css",
   "./PublishGroups.module.css",
   "./GroupPage.module.css",
+  // Its foot suggests groups too, in a dialog of its own.
+  "./SuggestGroups.module.css",
 ];
 
 const made = makeWorld("__hubPeopleInGroups", [

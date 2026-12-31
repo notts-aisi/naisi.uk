@@ -2480,6 +2480,16 @@ const ROUND_SURFACES = {
       },
     },
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/suggest": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "Suggest groups on an intake's placing board, through readSuggestedGroups and placeSuggestedGroups, which ask readPlacingWeeks " +
+      "first: it reads the round through loadTermForHub and answers a combined form and a round of the older kind as none",
+    why:
+      "reads a suggestion of groups for the people holding a place on an intake, as counts, names and words, and uses it through " +
+      "the start and allocate routes. It reaches the round only through readPlacingWeeks, which answers 'none' for a round that is not a per-course term",
+  },
 };
 
 const SURFACE_FILES = { "route.ts": "route", "page.tsx": "page", "layout.tsx": "layout" };
@@ -6845,6 +6855,10 @@ const PER_COURSE_READERS = new Map([
     { doors: [], why: "readRunLead for who leads the run (who signs, who is told, who is given the task): for an intake's run that is the intake's lead, held to the same bar, and nothing of the term is read" },
   ],
   [
+    "src/app/api/courses/groups/[groupId]/attendance/route.ts",
+    { doors: [], why: "readRunLead for the first name of who leads the run, which the register's GET tells the readers of the notes on lines of an intake's register (who else reads them): for an intake's run that is the intake's lead, held to the same bar, and nothing of the term is read" },
+  ],
+  [
     "src/app/api/courses/groups/[groupId]/ratings/route.ts",
     { doors: [], why: "programmeLedBy as a gate on the run it is asked about: an intake's lead is admitted on their own intake's run as a programme's lead is on theirs, and nothing of the term is read" },
   ],
@@ -7597,6 +7611,23 @@ const PER_COURSE_READERS = new Map([
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/anonymous-feedback/page.tsx",
     { doors: [], why: "the anonymous form's answers, for an intake as for a programme: the form and answers whose ids are the term's and the intake's" },
+  ],
+  [
+    "src/lib/applications/intakes/placing/suggest.ts",
+    {
+      doors: ["readSuggestedGroups", "placeSuggestedGroups"],
+      why:
+        "Suggest groups for one intake, through the placing reader's gate, worked out into the dialog's counts, names and words; " +
+        "Use these groups makes and places through startGroup and the allocate route with the caller's session",
+    },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/suggest/route.ts",
+    { doors: [], why: "Suggest groups on an intake, through readSuggestedGroups and placeSuggestedGroups and the placing reader's gate" },
+  ],
+  [
+    "src/lib/courses/facilitatorNotes/reader.ts",
+    { doors: [], why: "programmeLedBy as the gate of the reader of facilitators' notes on the run it is asked about: an intake's lead is admitted on their own intake's run, and nothing of the term is read" },
   ],
 ]);
 

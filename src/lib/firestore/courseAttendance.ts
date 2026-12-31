@@ -88,7 +88,35 @@ export const ATTENDANCE_LIMITS = {
   notes: 1000,
   /** Per-participant note length. See `participantNotes`. */
   participantNote: 1000,
+  /** A note on one line of a register on an intake's course. See `lineNotes`. */
+  lineNote: 500,
 } as const;
+
+/**
+ * WHICH KIND OF REGISTER A DOCUMENT IS. `2` is a register on a course an
+ * intake names, taken with six answers one line at a time
+ * (`src/lib/courses/registerLine/`); it is written by that register's first
+ * save and never taken away. `1` is every other register: every one written
+ * before the field existed, and every register on a course of the older
+ * combined form, which never gets a `2`. Every reader that tells the two
+ * apart asks this stored value, never the run, so a register keeps the kind
+ * it was taken as whatever later happens to the term that names its run.
+ */
+export type RegisterShape = 1 | 2;
+
+/** The kind of register an intake's course takes. */
+export const INTAKE_REGISTER_SHAPE = 2;
+
+/** How late somebody marked late arrived, in minutes: about 15, about 30, an hour or more. */
+export type LateBy = 15 | 30 | 60;
+
+export const LATE_BY_MINUTES: readonly LateBy[] = [15, 30, 60];
+
+/** One note on one line: the words, who wrote them and when. */
+export type LineNote = { text: string; byUid: string; at: Date };
+
+/** "Held online for everybody", switched on: who switched it on, and when. */
+export type HeldOnlineForAll = { byUid: string; at: Date };
 
 export type CourseAttendanceDoc = {
   /** Firestore doc id: `attendanceDocId(runId, groupId, weekNumber)`. */
@@ -276,6 +304,56 @@ export type CourseAttendanceDoc = {
    * `setBy`'s is.
    */
   excusalKept: Record<string, ExcusalKept>;
+  /**
+   * WHICH KIND OF REGISTER THIS IS (`RegisterShape`): 1 unless stored as 2.
+   * Written only by the line route (`attendance/line`), on the first save of
+   * a register on a course an intake names. Read by every reader that tells
+   * the six answers apart from the older five marks.
+   */
+  shape: RegisterShape;
+  /**
+   * HOW LATE EACH PERSON MARKED LATE ARRIVED, keyed by uid: 15, 30 or 60
+   * minutes. Kept only beside a `late` mark: every write that sets any other
+   * mark on a line, or clears it, deletes its entry in the same write, and
+   * this reader drops one left beside any other mark. Written by the line
+   * route and the corrections of a finished register; read by the
+   * register's GET, for everybody it sends the marks to. A register written
+   * before it has none, and nobody on it reads as having said how late.
+   *
+   * Keyed by uid, so account deletion clears it key by key with a
+   * `FieldPath`, as it does `records`.
+   */
+  lateBy: Record<string, LateBy>;
+  /**
+   * A NOTE ON ONE PERSON'S LINE, on a register on a course an intake names,
+   * keyed by the uid of the person it is about: the words (plain text, at
+   * most `ATTENDANCE_LIMITS.lineNote`), who wrote them and when. Written and
+   * read by the people who take that register and lead the course: the
+   * group's facilitators, the person given that session, the course's lead
+   * and admins (`readsLineNotesAt`, asked of the register's gate for one
+   * session). Never sent to the
+   * person it is about, their group or a run's track lead by that alone.
+   * Saving empty words deletes the entry. Apart from the older notes about
+   * named people on purpose: those were written under the promise that the
+   * course's lead never reads them, and these are read by the lead.
+   *
+   * Keyed by uid, so account deletion clears it key by key with a
+   * `FieldPath`. The `byUid` inside names who wrote it and is kept, as
+   * `setBy`'s is.
+   */
+  lineNotes: Record<string, LineNote>;
+  /**
+   * "HELD ONLINE FOR EVERYBODY", on a register on a course an intake names:
+   * who switched it on and when, or null while it is off. Written only by
+   * the line route, in the same write that sets `online` on every line that
+   * says the person came (true when switched on, false when off), so every
+   * reader still asks `online` alone (`joinedOnline`) and none needs this.
+   * The register's first save writes it on when the intake holds its
+   * sessions online, or the session is online for everybody.
+   *
+   * Names nobody but who switched it, kept as an id as `markedByUid` is.
+   */
+  heldOnlineForAll: HeldOnlineForAll | null;
 };
 
 /** What the register keeps of an excusal that stood: the stamp it displaced, or `true` with none. */
@@ -394,6 +472,18 @@ export const ONLINE_EMAILED = "onlineEmailed";
  * deletion.
  */
 export const ONLINE = "online";
+
+/** The register's kind (`RegisterShape`). */
+export const SHAPE = "shape";
+
+/** The register's map of how late each person marked late arrived. */
+export const LATE_BY = "lateBy";
+
+/** The register's map of notes on lines. One name for the writes, the readers and account deletion. */
+export const LINE_NOTES = "lineNotes";
+
+/** The register's "Held online for everybody". */
+export const HELD_ONLINE_FOR_ALL = "heldOnlineForAll";
 
 /** The marks that say somebody came: present, late and left early. */
 export const CAME_STATUSES: readonly AttendanceStatus[] = ["present", "late", "left-early"];
@@ -672,6 +762,56 @@ function asCorrected(v: unknown): Record<string, LineCorrection> {
   return out;
 }
 
+/**
+ * How late each person marked late arrived, capped as `asRecords` is: a value
+ * that is not 15, 30 or 60 is no entry, and neither is one beside a mark that
+ * is not `late`, so how late is never read off a line that says something
+ * else.
+ */
+function asLateBy(v: unknown, records: Readonly<Record<string, AttendanceStatus>>): Record<string, LateBy> {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return {};
+  const out: Record<string, LateBy> = {};
+  let count = 0;
+  for (const uid of Object.keys(v as Raw).sort()) {
+    if (count >= ATTENDANCE_LIMITS.maxRecords) break;
+    const value = (v as Raw)[uid];
+    if (!isUid(uid) || !LATE_BY_MINUTES.includes(value as LateBy) || records[uid] !== "late") continue;
+    out[uid] = value as LateBy;
+    count += 1;
+  }
+  return out;
+}
+
+/**
+ * The notes on lines, capped in number and length as the other maps are. An
+ * entry with no words, no writer or no time is no entry, so a hand-edited
+ * one reads as no note rather than a note by nobody.
+ */
+function asLineNotes(v: unknown): Record<string, LineNote> {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return {};
+  const out: Record<string, LineNote> = {};
+  let count = 0;
+  for (const uid of Object.keys(v as Raw).sort()) {
+    if (count >= ATTENDANCE_LIMITS.maxRecords) break;
+    const entry = (v as Raw)[uid] as Raw | null;
+    if (!isUid(uid) || !entry || typeof entry !== "object") continue;
+    const text = typeof entry.text === "string" ? entry.text.trim().slice(0, ATTENDANCE_LIMITS.lineNote) : "";
+    const at = tsToDate(entry.at);
+    if (!text || !isUid(entry.byUid) || !at) continue;
+    out[uid] = { text, byUid: entry.byUid, at };
+    count += 1;
+  }
+  return out;
+}
+
+/** "Held online for everybody", or null: null too for one with no writer or no time. */
+function asHeldOnlineForAll(v: unknown): HeldOnlineForAll | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const raw = v as Raw;
+  const at = tsToDate(raw.at);
+  return isUid(raw.byUid) && at ? { byUid: raw.byUid, at } : null;
+}
+
 export function normalizeCourseAttendance(id: string, data: Raw): CourseAttendanceDoc {
   const weekNumber =
     typeof data.weekNumber === "number" && Number.isFinite(data.weekNumber)
@@ -726,7 +866,17 @@ export function normalizeCourseAttendance(id: string, data: Raw): CourseAttendan
     // Absent on every register written before it, and absent reads as today:
     // no line carries an excusal that stood.
     excusalKept: asKept(data[EXCUSAL_KEPT]),
+    // The four below are absent on every register written before them, and
+    // on every register of the older combined form: a register of the first
+    // kind, nobody said how late, no note on a line, not held online for
+    // everybody.
+    shape: data[SHAPE] === INTAKE_REGISTER_SHAPE ? 2 : 1,
+    lateBy: {},
+    lineNotes: asLineNotes(data[LINE_NOTES]),
+    heldOnlineForAll: asHeldOnlineForAll(data[HELD_ONLINE_FOR_ALL]),
   };
+  // Read beside the marks it belongs to, once they are read.
+  doc.lateBy = asLateBy(data[LATE_BY], doc.records);
   const sessionAt = tsToDate(data.sessionAt);
   if (sessionAt) doc.sessionAt = sessionAt;
   if (typeof data.notes === "string" && data.notes) {

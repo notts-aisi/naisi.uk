@@ -6,7 +6,7 @@ import styles from "@/features/courses/report/sessionReport.module.css";
 import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
 import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
 import { readRunSessionReports } from "@/lib/courses/sessionReports/readers";
-import { RUN_REPORTS_WORDS, sessionName } from "@/lib/courses/sessionReports/words";
+import { RUN_REPORTS_WORDS, reportAnchorId, sessionName } from "@/lib/courses/sessionReports/words";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
 
@@ -21,7 +21,8 @@ export const dynamic = "force-dynamic";
  * Its own page under the Surveys tab, its Facilitators' reports view, apart
  * from the tab's Overview, because the Overview names nobody and these name
  * the people in each group. The Overview counts them and links here, to a
- * week (`#reports-week-3`).
+ * week (`#reports-week-3`); each report has an anchor of its own, from its
+ * id (`reportAnchorId`), for a page that links to one report.
  *
  * FOR AN ADMIN AND THE PROGRAMME'S LEAD (`loadHubProgrammeRun`), decided from
  * the term before any report is read, for a programme on a combined form or an
@@ -84,7 +85,7 @@ export default async function ProgrammeSessionReportsPage({
                   {sessionName(week.weekNumber)}
                 </h3>
                 {week.reports.map((report) => (
-                  <ReportCard key={report.id} report={report} headingLevel={4} />
+                  <ReportCard key={report.id} report={report} headingLevel={4} anchorId={reportAnchorId(report.id)} />
                 ))}
               </section>
             ))}

@@ -481,6 +481,43 @@ test("that an excusal stood on the person's own line goes too, with the line; so
   assert.deepEqual(db.deletedDocs, [], "the shared register was deleted");
 });
 
+test("how late they arrived and the note on their own line go too, on a register of an intake's course; who wrote a note, and who switched it online, stay as ids", async () => {
+  // `lateBy` and `lineNotes` are keyed by the person whose line it is, as
+  // `records` is. A note's `byUid` names who wrote it, and
+  // `heldOnlineForAll.byUid` who switched it: both stay, as `setBy`'s do.
+  const db = makeDb({
+    run1__grp1__w17: register({
+      shape: 2,
+      records: { gone: "late", stays: "late" },
+      participantNotes: {},
+      lateBy: { gone: 30, stays: 15 },
+      lineNotes: {
+        gone: { text: "Came in after the break.", byUid: "fac", at: "2026-12-01T18:30:00.000Z" },
+        stays: { text: "Asked to borrow a charger.", byUid: "gone", at: "2026-12-01T18:31:00.000Z" },
+      },
+      heldOnlineForAll: { byUid: "gone", at: "2026-12-01T17:55:00.000Z" },
+    }),
+    run1__grp1__w18: register({ shape: 2, records: { stays: "present" }, participantNotes: {}, lateBy: { gone: 60 } }),
+    run1__grp1__w19: register({
+      shape: 2,
+      records: { stays: "present" },
+      participantNotes: {},
+      lineNotes: { gone: { text: "Said they would try next week.", byUid: "fac", at: "2026-12-15T18:30:00.000Z" } },
+    }),
+  });
+
+  assert.equal(await clearCourseAttendanceMarks(db, ["run1"], "gone"), 3);
+  const first = db.raw.get("run1__grp1__w17");
+  assert.deepEqual(first.lateBy, { stays: 15 }, "their own how late goes, somebody else's stays");
+  assert.deepEqual(Object.keys(first.lineNotes), ["stays"], "the note on their own line goes");
+  assert.equal(first.lineNotes.stays.byUid, "gone", "who wrote a note on somebody else's line stays, as an id");
+  assert.equal(first.heldOnlineForAll.byUid, "gone", "who switched the register online stays, as an id");
+  assert.equal(first.shape, 2, "the register keeps its kind");
+  assert.deepEqual(db.raw.get("run1__grp1__w18").lateBy, {}, "a register holding only their how late is found and cleared");
+  assert.deepEqual(db.raw.get("run1__grp1__w19").lineNotes, {}, "a register holding only the note on their line is found and cleared");
+  assert.deepEqual(db.deletedDocs, [], "the shared register was deleted");
+});
+
 // ---------------------------------------------------------------------------
 // Requests go with the account: the privacy policy keeps requests "while your
 // account exists, like your other records". Every request the person asked,

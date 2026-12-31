@@ -4929,8 +4929,10 @@ none, being no line.
   whose register nobody took or is covering. The lines, who set them, who took
   it, the facilitator record and the finished stamps move; the source goes
   back to not taken. What people said in advance stays with its own session, and
-  so do the source's check-in, its reports and any notes, which the preview
-  says plainly (`stays`). A preview without `to` lists `targets`, each with
+  so do the source's check-in and its reports. Its notes stay too on a register
+  of the older kind; on a register of an intake's course the note on each moved
+  line goes with it. The preview says which plainly (`stays`, with
+  `lineNotesMove` on an intake's register). A preview without `to` lists `targets`, each with
   whether it can take them and why not (`register-moved`, with `toSessionKey`).
   A line already on the target is the person's own word in advance (nobody
   took that register); the move writes over it, so the row keeps what it said
@@ -5234,6 +5236,58 @@ Every field is optional and server-written. Code from before this ignores
 `courseRequests`, and reads every register as it is: a corrected line is a
 line, a moved or cleared register a register that is not finished. Requests
 still waiting would have no page, so decide them first.
+
+## The register on an intake's course
+
+A register on a course an intake names is taken one line at a time, with six answers, and each choice saves itself: there is no Save button. A register on a course of the older combined form is taken exactly as before, by the register's own route and grid, and nothing below applies to it.
+
+### What is stored
+
+Everything is on the register document that already exists (`courseAttendance/{runId}__{groupId}__wNN`, closed to every browser). Nothing new is a collection, a rule or an index.
+
+| Answer | `records[uid]` | Beside it |
+| --- | --- | --- |
+| Here | `present` | `online[uid]` false, or true while "Held online for everybody" is on |
+| Late (about 15 minutes, about 30 minutes, an hour or more) | `late` | `lateBy[uid]` 15, 30 or 60 |
+| Left early | `left-early` | |
+| Joined online | `present` | `online[uid]` true |
+| Not here: told us beforehand | `excused` | `excusedInAdvance[uid]` only when the person told us on the site |
+| Not here: no word | `absent` | |
+
+- `shape: 2` marks the register as an intake's. It is written by the register's first save on such a course and never taken away; every reader that tells the six answers from the older five marks asks the stored value, never the run. A register on an intake's course already taken the older way keeps the older way.
+- `lateBy` is kept beside `late` alone. The line route, the register's own save and the corrections of a finished register delete it with any other mark or a clear, and a Late written without minutes over a line that was not Late deletes an entry left beside the old mark, so it is never read back as the new Late's. Writers that do not know how late (an approved request to be excused, Can't make it, and the column correction's clear and It didn't happen) can leave an entry beside another mark; the document's reader drops it, and the next of those writes takes it away.
+- `lineNotes[uid]` is `{ text, byUid, at }`, at most 500 characters of plain text. Saving empty text deletes it. These notes are apart from the older notes about named people (`participantNotes`), which stay on the older registers with their own readers.
+- `heldOnlineForAll` is `{ byUid, at }` or null. Switching it on sets `online` true on every line that says the person came, in the same write; off sets them false. Every figure still reads `online` alone. A register on an intake that holds its sessions online, or for a session that is online for everybody, starts with it on, written by its first save.
+
+### Who saves and reads what
+
+The route is `POST /api/courses/groups/[groupId]/attendance/line`, behind the register's own gate (the group's live facilitators, somebody given that session while it holds, the people leading the programme and admins), and the view-as guard first. Each body saves one thing: `{ sessionKey, line: { uid, answer, lateBy?, seen, note? } }`, `{ sessionKey, lineNote: { uid, text } }`, `{ sessionKey, heldOnlineForAll }` or `{ sessionKey, everyoneElse: true }`. A line's `answer: null` clears it back to no answer (its mark, where they were, how late and its stamp go), with the same stale check. A `note` beside the answer is saved in the same write as it, so the two land together or neither does.
+
+- The rows a save may name are the caller's register rows: somebody asked to accept their group and not yet accepted is a row for the course's lead and admins only.
+- Every one of the six answers, "Not here: told us beforehand" included, is set by everybody who takes the register. The older rule (only an admin or the programme's lead marks excused) stays for every older register.
+- A note on a line is written and read by the group's facilitators, the person given that session (for that session's register alone, while the grant holds), the course's lead and admins (`readsLineNotesAt`, one predicate asked for one session by every door). A run's track lead by that alone reads none, and the register's GET sends the key to nobody else. Anybody else is refused in one sentence: "Notes on lines are for the people running this session, the course’s lead and admins, so this wasn’t saved." A note is never shown to the person it is about or to their group: a reader who holds a place in the group (a facilitator who also takes part, or the person given the session) is sent their own line's answer and never its note, and nobody writes, changes or takes away the note on their own line. On a register of this kind the older notes about named people leave out the reader's own line the same way; an older register answers as it always has.
+- One save a line, in order: each line save carries `seen`, the line's stamp as the page last saw it (null for a line never set). A save whose line has moved on since is refused with 409 and the line as it is now, and nothing is written.
+- A save by somebody who is not one of the group's facilitators can take the register in their place, exactly as the register's own save does.
+
+### What counts as set, Everyone else is here, and Finish
+
+- A line with a mark is set. A line with no mark also counts as set when the person said on the site they are joining online (it reads as Joined online), or when they run the session and hold a place in the group (one of its facilitators the register does not record as not there, or the person given the session; it reads as "Counted as here").
+- "Everyone else is here" writes Here (online while held online for everybody, or when the person said they are joining online) on every line due at the session that is not set, and writes the counted lines as what they count as. Who is due at the session is the one rule's answer (`isDueAt`, which the register's loader asks of each row's place, `RegisterRoster.dueHere`), never worked out again. Somebody of the group with a place at another group's session that week keeps a line here that says where they are going: the register's GET names it (`elsewhere`, for that session earlier or later in the week, with `went` once that session's own register records them as having come). Everyone else is here leaves that line and Finish does not wait for it. The person taking the register may set it to an answer that says they came here (Here, Late, Left early or Joined online), once this session has started (before then it is refused, "{First name} has a place at {group} on {day}. You can set this line once this session has started.", and nothing is written), and only when the line's body says they were asked and said yes (`givesUpPlace: true`). Without that the route answers 409 with the question ("{First name} has a place at {group} on {day}. Marking them here gives that place up, and the register can’t give it back. Mark them here?") and `elsewhere: { uid, groupName, dateKey }` for the page to ask it, and writes nothing; on any other line the key is ignored. Said yes, in the same transaction their place at the other session that week is called off by the visit's own writer (`callOffIn`, with its history rows on both groups and its rollup), nobody is emailed, and the other session's register no longer lists them. Any other answer, or a note, on that line is refused and nothing is written ("{First name} has a place at {group} on {day}. Set this line only if they came here."), and so is any answer once the other session's register records them as having come there. A visit called off while the line was being saved answers as a line that changed since it was opened. Any other answer that says somebody came reads their place again inside the save and is refused the same way when they are no longer due at this session (a visit arranged meanwhile), so no line says they came to two sessions.
+- Finish is the push, stamping what it always stamped. On a register of an intake's course it is refused with "{n} lines to set." while a line due at the session is not set, counted among the rows the presser may set, and it writes the counted lines as marks in the same write, so a finished register stores every line. Who is running it is asked of the record of whether each facilitator was there as Finish leaves it: a facilitator Finish records as not there is not counted as here. A refused Finish uses up none of the presses an hour allows. A register on a course an intake names that is stored as neither kind yet (nothing on it taken the older way) is finished as an intake's, as the register's GET reads it: Finish asks whether an intake names the run, never the stored shape alone, so a register whose every line counts as set finishes, and Finish, as its first save, stores the kind (and held online for everybody where the line route's first save would switch it on). What Finish emails is the push's own decision, as before.
+
+### Corrections
+
+A facilitator's request, the lead's or an admin's correction of a line and an approved request carry how late beside Late (`lateBy` on the request's line and on a correction's marks). It is kept only on a register of an intake's course: on any other register an ask drops it, as a correction does, and a request stored before this reads as it always did. A correction and an approval treat Late the same way: minutes given are written, and Late with none keeps the minutes the line had. The history row keeps how late in its before and after values and in its sentence. The column correction "these lines belong to another session" carries, on a register of an intake's course, how late beside each moved Late line, the note on each moved line and "Held online for everybody" to the session the lines belong to, which is stored as that kind too, and takes them off the one they were on (held online for everybody stays on the emptied register too where it would start that way: the intake holds its sessions online, or the session is online for everybody). It is refused, writing nothing, where a moved line and its line on the other session both hold a note ("{n} of these lines already have a note on that session. Remove one of the two notes, then move them."), and its preview's `targets` says so for that session. An older register moves exactly as before.
+
+### What the GET adds
+
+Only while a column is of the new kind, so the answer about every other register is as it was: `shape`, `lateBy`, `lineNotes` (to its readers alone), `heldOnlineForAll` (`at` null for a column not taken yet that its first save will switch on), `elsewhere` and `running`. With `lineNotes`, to the same readers, `noteReaders`: for each such session, who else reads a note on a line by first name (the course's lead, and the person given that session while it is theirs); the group's facilitators and the admins are said by role.
+
+### Not here
+
+The register's export to a spreadsheet keeps today's columns: no note on a line, and no minutes late. The page that draws these answers is built separately; nobody sees a change until it is.
+
+Account deletion clears the person's `lateBy` and `lineNotes` keys on every register by `FieldPath`, with the register's other maps. Who wrote a note and who switched a register online stay as ids, as `setBy` does.
 
 ## A facilitator's session report
 
@@ -8606,3 +8660,135 @@ Things worth knowing before you do it:
   started, and reopening it would take applications that finishing the destroy
   would then delete. The only way forward is to resume, and the marker
   disappears with the round.
+
+## Facilitators' notes about people
+
+On a course an intake of a per-course term names, a facilitator's session
+report comes in two parts. A combined form's course keeps the eight
+questions, exactly as before, and every report already stored keeps every
+answer and every reader.
+
+### The two parts
+
+1. **"Anybody to mention?"** Every person the session's register has down as
+   having come (present, late or left early; in the room or online; a visitor
+   from another group too), each with three choices that are on or off, any
+   number at once: "Hadn’t done the reading", "Stood out", "One for the
+   committee", and an optional note (at most 300 characters) with the quiet
+   line under it. Never the writer or the group's facilitators, and never
+   somebody asked to accept their group who has not (they are no row for a
+   facilitator). "Save and go to the questions" keeps the notes; "Nobody this
+   week" keeps an empty list, and asks first when something is chosen.
+2. **Three questions**: how it went (really well, well, mixed, hard going),
+   anything the lead should know, and whether the writer wants a hand (with
+   what would help, kept only beside a yes). "Send my report" sends it.
+
+Both are `PUT /api/courses/groups/[groupId]/session-report`, the one writer,
+told apart by the body (`part: "people"` or `part: "questions"`), behind the
+same gate as the eight questions: the group's live facilitators, each their
+own report, and whoever took the session's register. Before any note is kept
+the route asks `writesNotesAboutPeople(gated)`
+(`src/lib/courses/sessionReports/context.ts`), the one predicate for who may
+note people. Part two sends only the notes that still stand: about people the
+register still has down as having come, and none from a writer that
+predicate answers no for, so a register corrected between the two parts
+leaves no note about somebody who was not there.
+
+**Which kind a press takes.** A report already stored decides its own kind,
+and neither kind is ever written over the other: a report of the eight
+questions sent on a course before it took two parts is drawn and changed as
+the eight questions, and a report in two parts never takes them. With none
+stored, the course decides: two parts where an intake names it, the eight
+questions anywhere else. A press of the other kind is a 400 that writes
+nothing. When the terms cannot be read and nothing stored decides, every
+press is a 503 that stores nothing ("Your report wasn’t sent. Check your
+connection and try again."), except on a run a combined form names, where the
+eight questions go on as they always have (`runNamedByIntakeIfKnown`, which
+reads the combined forms again as `runOpensWeeksWhenReady` does).
+
+### How it is kept
+
+On the report itself (`courseSessionReports`, closed to every browser), never
+in a collection of its own: `kind: "two-part"`, and in `answers` the
+`mentions` (`{uid, notRead, stoodOut, committee, note}`, one entry a person
+with at least one choice), `howWord`, `forLead`, `wantsHand`, `handNote`
+(`how` stays null). `mentionsSavedAt` is when part one was last saved.
+
+**Part one alone is not sent.** It stores `sentAt: null`, and every reader
+of reports reads sent reports only (`isSentReport`): the programme's reports
+page, the Overview's counts, an intake's home, the admins' week review, the
+lines beside written work and the notes' own reader. What asks only whether
+a record is kept against a session (the week plan's check, a group's removal,
+pushing a session back) counts it, since it is kept by the week as a sent
+report is.
+
+Staff's lines sit on the same report and no save of the writer's touches them:
+`spokenTo.{uid}` (the lead's talk after a second note), `committeeSettled.{uid}`
+(`how: "flag"` when an admin set the Prioritise flag from a suggestion,
+`"not-now"` otherwise) and `followUp` (somebody followed up the hand asked
+for). `forCommittee` is true while any mention is one for the committee, so
+the admins' list is one equality. Every uid those maps are keyed by is in
+`aboutUids`, and every member of staff named inside them (`byUid`,
+`followUp.doneByUid`) is in `staffUids`. A writer of staff's lines writes them
+only through the store's patches (`spokenToPatch`, `committeeSettledPatch`,
+`followUpPatch` in `src/lib/firestore/courseSessionReports.ts`), inside a
+transaction over the report it read: each writes its map whole and works both
+arrays out again, so neither can be forgotten.
+
+### Who reads them
+
+The course's lead and admins, and nobody else: never the person, never their
+group, never another facilitator of the group (each writer reads their own
+report back on their own form). Notes are read in three places. By person and
+across reports (one person's notes, the second notes, the suggestions for the
+committee), only through `src/lib/courses/facilitatorNotes/reader.ts`, whose
+functions each take a reader its own gate mints. Report by report, behind each
+page's own gate, through `twoPartViewOf` in
+`src/lib/courses/sessionReports/readers.ts`: the programme's reports page (its
+lead and admins) and the writer's own closed page (their own report). And the
+writer's own form, their own report so far. The reader's gates:
+
+- `forLeadOrAdmin(db, user, runId)` (an admin, or the lead of the programme
+  or intake that names the run): `notesAbout(reader, runId, uid)` and
+  `secondNotesOn(reader, runId)`. How a suggestion was settled is shown to an
+  admin alone.
+- `forAdmin(user)`: `suggestedForCommittee(reader)`, the open suggestions
+  across every course.
+- `forReportWriter(db, user, groupId, sessionKey)`: the signed-in writer,
+  through the report's own gate asked inside it, minted for their own uid:
+  `ownEarlierNotes(writer, runId, uid)`, their own earlier notes and nobody
+  else's.
+
+Each note it hands on carries its group's name and when its session starts
+(`sessionPlacesOf`, the reports page's own), and its writer's name, or "A
+former facilitator" once the writer's account is gone. A second note carries
+who wrote the notes it counts. Each report on the programme's reports page has
+an anchor of its own (`reportAnchorId`), for a link to that one report.
+
+The programme's reports page (lead and admins) draws a report in two parts
+with each note as "Name: Hadn’t done the reading, Stood out" and its note,
+through the module's words. `tests/facilitator-notes.test.mjs` walks `src`
+for every file naming the stored keys and every importer of the module.
+
+**A second note**: "Hadn’t done the reading" about one person on two
+different sessions of one course, whoever wrote them (two facilitators on one
+evening count once). The lead's prompt is open while some report holding such
+a note has no `spokenTo` line for the person; another such note on a report
+not yet marked opens it again. Nothing lapses by itself: it is worked out
+when it is read.
+
+**Not sent out**: the admins' week review sends no note and no `handNote` to
+the outside model, and the lines beside written work read the eight
+questions' picks only.
+
+### Deletion
+
+Deleting an account takes the person's mention out of every report, and
+their lines out of `spokenTo` and `committeeSettled` (written whole inside
+the report's own transaction, so no uid is read as a dotted path);
+`forCommittee`, `aboutUids` and `staffUids` are worked out again. Deleting the
+account of a member of staff named inside a line (found by `staffUids`) makes
+that `byUid` or `doneByUid` null and keeps the line with its time and its
+`how`, as who pressed is cleared elsewhere. A report the account wrote and
+sent stays, in two parts, with no writer, as any report does; part one it
+never sent, which nobody else could read, is deleted with the account.

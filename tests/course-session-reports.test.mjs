@@ -1111,6 +1111,10 @@ const ADDRESSERS = {
   "lib/courses/weekPlanEdit/kept.ts": "the week plan's check before a week moves or goes: it counts the run's rows by one equality on the run, and reads none of them",
   "lib/courses/sendGroups/remove.ts": "removing an intake's empty group asks whether any record names the group, by one equality on the group's id, and reads none of it",
   "lib/firestore/accountDeletion.ts": "deleting an account takes it out of every report, and unsigns the reports it wrote",
+  // ADDED: the one reader of facilitators' notes about people, kept on a course's reports in two parts
+  // (tests/facilitator-notes.test.mjs holds who may ask it).
+  "lib/courses/facilitatorNotes/reader.ts":
+    "the one reader of facilitators' notes about people, server-only, each function behind a reader its own gate mints (the course's lead or an admin; an admin across courses; the writer's own): one equality per read, sent reports only",
 };
 const READER_CALLERS = {
   "lib/courses/sessionReports/page.ts": "the facilitator's page's loader, after the writer's own gate: only the caller's own report",

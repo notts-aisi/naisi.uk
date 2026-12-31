@@ -17,7 +17,9 @@ import {
   type AttendanceStatus,
   type CourseAttendanceDoc,
   type ExcusalKept,
+  type LateBy,
 } from "@/lib/firestore/courseAttendance";
+import { INTAKE_REGISTER_SHAPE, LATE_BY } from "@/lib/firestore/courseAttendance";
 import { COURSE_AUDIT_COLLECTION } from "@/lib/firestore/courseAudit";
 import type { CourseGroupDoc } from "@/lib/firestore/courseGroups";
 import type { CourseRunDoc } from "@/lib/firestore/courses";
@@ -64,8 +66,12 @@ export class CorrectionNotHeldError extends Error {}
 /** The merged register would hold more lines than a register may. */
 export class CorrectionFullError extends Error {}
 
-/** One line a correction asks for: its mark (null clears it), and where they were when the press says. */
-export type WantedLine = { mark: AttendanceStatus | null; online: boolean | undefined };
+/**
+ * One line a correction asks for: its mark (null clears it), where they were
+ * when the press says, and how late beside Late when the press says it
+ * (left out, a Late line keeps the how late it had).
+ */
+export type WantedLine = { mark: AttendanceStatus | null; online: boolean | undefined; lateBy?: LateBy | null };
 
 /** One line the correction moves. */
 export type MovedLine = { uid: string; before: RegisterLine; after: RegisterLine };
@@ -75,6 +81,8 @@ export type LineCorrectionPlan = {
   register: CourseAttendanceDoc;
   moved: MovedLine[];
   mirror: MirrorPlan;
+  /** The people with how late stored, as stored: an entry left beside another mark is taken away too. */
+  lateByStored: ReadonlySet<string>;
 };
 
 /**
@@ -118,9 +126,13 @@ export async function readLineCorrection(
   for (const [uid, want] of input.wanted) {
     const before = lineOf(register, uid);
     const said = Boolean(register.onlineSaid[uid]);
+    // Only a register of an intake's course keeps how late; any other keeps its two values.
+    const lateBy =
+      register.shape === INTAKE_REGISTER_SHAPE && want.mark === "late" ? (want.lateBy !== undefined ? want.lateBy : (before.lateBy ?? null)) : null;
     const after: RegisterLine = {
       mark: want.mark,
       online: cameBy(want.mark) && placeAfter(want.online, before, said),
+      ...(lateBy ? { lateBy } : {}),
     };
     if (!sameLine(before, after)) moved.push({ uid, before, after });
   }
@@ -155,7 +167,8 @@ export async function readLineCorrection(
     overrides,
     now,
   });
-  return { ref, register, moved, mirror };
+  const lateByStored = new Set(Object.keys(data[LATE_BY] && typeof data[LATE_BY] === "object" ? (data[LATE_BY] as object) : {}));
+  return { ref, register, moved, mirror, lateByStored };
 }
 
 /** Who asked for a correction, for an approved request's history row. */
@@ -210,7 +223,7 @@ export function writeLineCorrection(
     excusalHeld?: boolean;
   },
 ): number {
-  const { ref, register, moved, mirror } = plan;
+  const { ref, register, moved, mirror, lateByStored } = plan;
   const { actor, session, now, approval } = input;
   const how = approval ? "approval" : "correction";
   let logged = 0;
@@ -225,6 +238,12 @@ export function writeLineCorrection(
     // that the person came over an excused line (they never set excused: the
     // route refuses it).
     const kept: Record<string, ExcusalKept | FieldValue> = {};
+    // How late, beside Late alone: written with the mark, and gone with any other.
+    const late: Record<string, LateBy | FieldValue> = {};
+    for (const line of moved) {
+      if (line.after.lateBy) late[line.uid] = line.after.lateBy;
+      else if (lateByStored.has(line.uid)) late[line.uid] = FieldValue.delete();
+    }
     for (const line of moved) {
       const { uid, after } = line;
       if (!input.excusalHeld) {
@@ -254,6 +273,7 @@ export function writeLineCorrection(
         ...(Object.keys(stamps).length > 0 ? { [SET_BY]: stamps } : {}),
         ...(Object.keys(corrected).length > 0 ? { [CORRECTED]: corrected } : {}),
         ...(Object.keys(kept).length > 0 ? { [EXCUSAL_KEPT]: kept } : {}),
+        ...(Object.keys(late).length > 0 ? { [LATE_BY]: late } : {}),
         ...(input.notes ? { notes: input.notes.value } : {}),
         updatedAt: FieldValue.serverTimestamp(),
         // `markedByUid` and the finished stamps are NOT moved: they record who

@@ -12,7 +12,9 @@ import {
 } from "@/lib/courses/groupChange/facts";
 import { excuseFactsForGroup } from "@/lib/courses/excused/facts";
 import { EXCUSAL_STANDS, EXCUSED_BY_ADMIN_OR_LEAD, excusalStandsFor } from "@/lib/courses/excused/marking";
+import { intakeNamingRun } from "@/lib/applications/intakes/placing/intakeRun";
 import { readNamingProgramme } from "@/lib/courses/programmeLead";
+import { intakeHoldsSessionsOnline, sessionHeldOnline } from "@/lib/courses/registerLine/startsOnline";
 import { loadMirrorMembers, type RegisterMember } from "@/lib/courses/registerAccess";
 import { linesCalledOff, linesSetForSession } from "@/lib/courses/registerCover/didNotHappen";
 import { sessionInTransaction } from "@/lib/courses/registerCover/sessionInTransaction";
@@ -53,8 +55,13 @@ import {
   COVER,
   EXCUSAL_KEPT,
   FACILITATOR_RECORD,
+  HELD_ONLINE_FOR_ALL,
+  INTAKE_REGISTER_SHAPE,
+  LATE_BY,
+  LINE_NOTES,
   ONLINE,
   SET_BY,
+  SHAPE,
   attendanceDocId,
   cameBy,
   normalizeCourseAttendance,
@@ -79,6 +86,7 @@ import {
   movedDetail,
   secondSessionWords,
   targetCancelledWords,
+  notesOnBothWords,
   targetCoveredWords,
   targetMissingWords,
   targetNotStartedWords,
@@ -97,9 +105,11 @@ import {
  *    another week's session of the group whose register is not taken: its
  *    lines, who set them, the finished stamps and who took it. Its own goes
  *    back to not taken, and is chased again (`./chase`). What people said in
- *    advance about each session stays with its own session; a check-in, a
- *    session report and the session's notes stay where they are, and the
- *    preview says so.
+ *    advance about each session stays with its own session; a check-in and a
+ *    session report stay where they are, and so do the session's notes on a
+ *    register of the older kind. On a register of an intake's course the
+ *    note on each moved line goes with it (`intakeCarry`). The preview says
+ *    which (`stays.lineNotesMove`).
  *  - `clear`: it was taken for the wrong session. Back to not taken, every
  *    cleared line in the history row's `before`, and chased again. Notes,
  *    and who took it, stay on the register.
@@ -527,6 +537,84 @@ function targetRefusal(ctx: ColumnContext, target: ResolvedSession, snap: Docume
 }
 
 /**
+ * On a register of an intake's course, how many of the lines a move takes
+ * also hold a note on the session they would go to. The move carries each
+ * moved line's note and never writes over a note about a person, so it is
+ * refused while there is one (`notesOnBothWords`). Always 0 for a register
+ * of the older kind, whose notes stay where they are.
+ */
+function notesOnBoth(source: CourseAttendanceDoc, target: CourseAttendanceDoc | null, lines: readonly string[]): number {
+  if (source.shape !== INTAKE_REGISTER_SHAPE || !target) return 0;
+  return lines.filter((uid) => Object.hasOwn(source.lineNotes, uid) && Object.hasOwn(target.lineNotes, uid)).length;
+}
+
+/**
+ * Whether an intake's register emptied by a move starts held online for
+ * everybody again, as its first save would (`startsOnline`): the intake
+ * holds its sessions online, or the session is online for everybody.
+ */
+async function startsHeldOnline(db: Firestore, runId: string, group: CourseGroupDoc, session: ResolvedSession): Promise<boolean> {
+  if (sessionHeldOnline(group, session)) return true;
+  const intake = await intakeNamingRun(db, runId);
+  return intake !== null && (await intakeHoldsSessionsOnline(db, intake));
+}
+
+/**
+ * WHAT A MOVE CARRIES ON A REGISTER OF AN INTAKE'S COURSE (`shape: 2`),
+ * beside the marks, where they were and who set them: how late beside each
+ * moved Late line, the note on each moved line, and "Held online for
+ * everybody". All go to the session the lines belong to, which is stored as
+ * that kind too, and leave the one they were on, except held online for
+ * everybody where the emptied register would start held online anyway
+ * (`keepsHeld`): there it stays on both. Nothing for a register of the older
+ * kind, which moves exactly as it always has.
+ */
+function intakeCarry(
+  raw: Record<string, unknown>,
+  fresh: CourseAttendanceDoc,
+  target: Record<string, unknown>,
+  lines: readonly string[],
+  keepsHeld: boolean,
+): { source: Record<string, unknown>; target: Record<string, unknown> } {
+  if (fresh.shape !== INTAKE_REGISTER_SHAPE) return { source: {}, target: {} };
+  const map = (data: Record<string, unknown>, field: string) => {
+    const value = data[field];
+    return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+  };
+  const sourceLateBy = map(raw, LATE_BY);
+  const sourceNotes = map(raw, LINE_NOTES);
+  const targetLateBy = map(target, LATE_BY);
+  const lateOn: Record<string, unknown> = {};
+  const notesOn: Record<string, unknown> = {};
+  for (const uid of lines) {
+    // How late beside a moved Late line; a stale entry on the target goes.
+    if (fresh.records[uid] === "late" && fresh.lateBy[uid] !== undefined) lateOn[uid] = fresh.lateBy[uid];
+    else if (Object.hasOwn(targetLateBy, uid)) lateOn[uid] = FieldValue.delete();
+    if (Object.hasOwn(sourceNotes, uid)) notesOn[uid] = sourceNotes[uid];
+  }
+  const off = (entries: Record<string, unknown>) => {
+    const keys = lines.filter((uid) => Object.hasOwn(entries, uid));
+    return keys.length > 0 ? Object.fromEntries(keys.map((uid) => [uid, FieldValue.delete()])) : null;
+  };
+  const lateOff = off(sourceLateBy);
+  const notesOff = off(sourceNotes);
+  const held = raw[HELD_ONLINE_FOR_ALL];
+  return {
+    source: {
+      ...(lateOff ? { [LATE_BY]: lateOff } : {}),
+      ...(notesOff ? { [LINE_NOTES]: notesOff } : {}),
+      ...(fresh.heldOnlineForAll && !keepsHeld ? { [HELD_ONLINE_FOR_ALL]: null } : {}),
+    },
+    target: {
+      [SHAPE]: INTAKE_REGISTER_SHAPE,
+      ...(Object.keys(lateOn).length > 0 ? { [LATE_BY]: lateOn } : {}),
+      ...(Object.keys(notesOn).length > 0 ? { [LINE_NOTES]: notesOn } : {}),
+      ...(fresh.heldOnlineForAll ? { [HELD_ONLINE_FOR_ALL]: held } : target[HELD_ONLINE_FOR_ALL] ? { [HELD_ONLINE_FOR_ALL]: null } : {}),
+    },
+  };
+}
+
+/**
  * An admin's or the lead's correction of the column decides every line on
  * it: whatever the register keeps of an excusal that stood (`excusalKept`)
  * goes, and a moved line takes none of it along. A run's track lead's keeps
@@ -622,7 +710,8 @@ async function moveColumn(ctx: ColumnContext, press: ColumnPress): Promise<Colum
   const others = ctx.sessions.filter((each) => each.sessionKey !== session.sessionKey);
   const otherSnaps = others.length ? await db.getAll(...others.map((each) => registerRef(ctx, each))) : [];
   const targets = others.map((each, index) => {
-    const refusal = targetRefusal(ctx, each, otherSnaps[index]);
+    const both = notesOnBoth(source, registerOf(otherSnaps[index]), uids);
+    const refusal = targetRefusal(ctx, each, otherSnaps[index]) ?? (both > 0 ? notesOnBothWords(both) : null);
     return {
       weekNumber: each.weekNumber,
       occurrence: each.occurrence,
@@ -670,8 +759,15 @@ async function moveColumn(ctx: ColumnContext, press: ColumnPress): Promise<Colum
           staying: namedLines(source, staying, names),
           // What stays with this session: its check-in, its reports, and any
           // notes on its register (said whether or not there are any: the
-          // notes are never the reader's to count).
-          stays: { checkIn: facts.checkIn, reports: facts.reports, notesWith: session.sessionKey },
+          // notes are never the reader's to count). On a register of an
+          // intake's course the notes on the moved lines go with them
+          // (`lineNotesMove`, absent for a register of the older kind).
+          stays: {
+            checkIn: facts.checkIn,
+            reports: facts.reports,
+            notesWith: session.sessionKey,
+            ...(source.shape === INTAKE_REGISTER_SHAPE ? { lineNotesMove: true } : {}),
+          },
           chase,
           figures: true,
           emailed: 0,
@@ -683,6 +779,7 @@ async function moveColumn(ctx: ColumnContext, press: ColumnPress): Promise<Colum
   if (!target) return refuse(400, CORRECTION_REFUSAL.toWeek);
   const moveTo = target;
   const targetRef = registerRef(ctx, moveTo);
+  const keepsHeld = source.shape === INTAKE_REGISTER_SHAPE && source.heldOnlineForAll !== null && (await startsHeldOnline(db, run.id, group, session));
 
   const [mirrorMembers, historyNames] = await Promise.all([loadMirrorMembers(db, run.id, group.id), namesGoneBy(db, uids)]);
   let moved = 0;
@@ -699,6 +796,8 @@ async function moveColumn(ctx: ColumnContext, press: ColumnPress): Promise<Colum
     if (refusal) throw new Refused(409, refusal);
     const lines = linesSetForSession(fresh).uids;
     if (lines.length === 0) throw new Refused(409, CORRECTION_REFUSAL.nothingToMove);
+    const both = notesOnBoth(fresh, registerOf(freshTargetSnap), lines);
+    if (both > 0) throw new Refused(409, notesOnBothWords(both));
     // A line already on the session they go to is the person's own word in
     // advance ("Can't make it"): nobody took that register. The move writes
     // over it, so the history row keeps what it said, to be put back by hand.
@@ -726,6 +825,7 @@ async function moveColumn(ctx: ColumnContext, press: ColumnPress): Promise<Colum
 
     // The source: its lines and everything that says it was taken go.
     const cleared = (keys: readonly string[]) => Object.fromEntries(keys.map((uid) => [uid, FieldValue.delete()]));
+    const carry = intakeCarry(freshSourceSnap.data() ?? {}, fresh, freshTargetSnap.data() ?? {}, lines, keepsHeld);
     tx.set(
       sourceRef,
       {
@@ -734,6 +834,7 @@ async function moveColumn(ctx: ColumnContext, press: ColumnPress): Promise<Colum
         ...(lines.some((uid) => fresh.setBy[uid]) ? { [SET_BY]: cleared(lines.filter((uid) => fresh.setBy[uid])) } : {}),
         ...(lines.some((uid) => fresh.corrected[uid]) ? { [CORRECTED]: cleared(lines.filter((uid) => fresh.corrected[uid])) } : {}),
         ...keptOff(ctx, fresh),
+        ...carry.source,
         pushedAt: FieldValue.delete(),
         pushedByUid: FieldValue.delete(),
         markedByUid: FieldValue.delete(),
@@ -774,6 +875,7 @@ async function moveColumn(ctx: ColumnContext, press: ColumnPress): Promise<Colum
         ...(lines.some((uid) => fresh.setBy[uid]) ? { [SET_BY]: Object.fromEntries(lines.filter((uid) => fresh.setBy[uid]).map((uid) => [uid, fresh.setBy[uid]])) } : {}),
         [CORRECTED]: Object.fromEntries(lines.map((uid) => [uid, { at: now, byUid: ctx.actor.uid }])),
         ...(Object.keys(keptOnTarget).length > 0 ? { [EXCUSAL_KEPT]: keptOnTarget } : {}),
+        ...carry.target,
         pushedAt: raw.pushedAt ?? fresh.pushedAt,
         pushedByUid: fresh.pushedByUid,
         ...(fresh.markedByUid ? { markedByUid: fresh.markedByUid } : {}),

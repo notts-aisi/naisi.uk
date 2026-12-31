@@ -25,11 +25,9 @@ import {
   type PlacingWarningKind,
 } from "@/lib/applications/intakes/placing/model";
 import {
-  ASK_ELSEWHERE,
   AT_ANOTHER_CAMPUS,
   BOARD,
   CLOSE,
-  ELSEWHERE_REFUSAL,
   FACILITATOR,
   FILLED_IS_FREE,
   HOLD_BACK,
@@ -49,17 +47,17 @@ import {
   STOP_HOLDING_BACK,
   WEEK,
   WHEN_THEYRE_FREE,
-  emailsLinkWords,
   leaveUnplacedWords,
   noMainCampusParts,
   panelLabel,
   placeInWords,
   weeklyDayWords,
 } from "@/lib/applications/intakes/placing/words";
-import { SEND_A_TEST, SENDING, SENDING_THE_TEST, askedWords, testSentWords, weeklySlotWords } from "@/lib/applications/intakes/whenFree/words";
+import { weeklySlotWords } from "@/lib/applications/intakes/whenFree/words";
 import { PRESS_A_FREE_HOUR, START_AT_ANOTHER_TIME, hourHintWords, startOnWords } from "@/lib/applications/intakes/placing/startWords";
 import type { WeekChartView } from "@/lib/courses/personPage/model";
 import { maxWidth } from "@/theme/breakpoints";
+import AskElsewhere from "./AskElsewhere";
 import { Chart } from "./BoardPersonPanel";
 import { PLACING_SHOW_PARAM, type PlacingShow } from "./boardShow";
 import CampusSwitch from "./CampusSwitch";
@@ -69,6 +67,7 @@ import PlacingWeek from "./PlacingWeek";
 import RemoveGroup from "./RemoveGroup";
 import SendGroups from "./SendGroups";
 import StartGroupDialog, { type StartAt } from "./StartGroupDialog";
+import SuggestGroups from "./SuggestGroups";
 import WeekHours from "./WeekHours";
 import styles from "./PlacingBoard.module.css";
 
@@ -97,7 +96,8 @@ import styles from "./PlacingBoard.module.css";
  * show comes back as the bar, and nothing is written until it is said yes
  * to. Moving somebody already told their group asks first the question every
  * board asks before a move made mid-term (`askMidTermMoves`). Nobody is
- * emailed by anything here except "Ask if they can get elsewhere", which
+ * emailed by anything here except "Ask if they can get elsewhere"
+ * (`./AskElsewhere.tsx`, the one control Suggest groups draws too), which
  * says whom it emails.
  *
  * Below 60rem the person's panel is the kit's own sheet (`Modal`); wider, it
@@ -174,12 +174,6 @@ function warningsFrom(body: Record<string, unknown>): PlacingWarning[] {
     return kind && typeof lead === "string" && typeof rest === "string" ? [{ kind, words: { lead, rest } }] : [];
   });
 }
-
-/** The ask route's answer, counted: what the panel says back ("Emailed 1 person."). */
-const tallyOf = (body: Record<string, unknown>) => {
-  const n = (key: string) => (typeof body[key] === "number" && Number.isFinite(body[key]) ? Math.max(0, Math.floor(body[key] as number)) : 0);
-  return { sent: n("sent"), failed: n("failed"), held: n("held"), suppressed: n("suppressed") };
-};
 
 /** The route's own sentence, or the site's plain one when it gave none. */
 const problemOf = (body: Record<string, unknown>) => (typeof body.error === "string" && body.error ? body.error : "That didn’t go. Try again in a minute.");
@@ -384,10 +378,6 @@ function Panel({
 }) {
   const router = useRouter();
   const [moveOpen, setMoveOpen] = useState(false);
-  const [sending, setSending] = useState<"test" | "ask" | null>(null);
-  const [note, setNote] = useState<string | null>(null);
-  const [asked, setAsked] = useState<Record<string, unknown> | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
 
   // Opening the panel takes the keyboard into it; closing it gives the keyboard back to the name pressed.
@@ -409,30 +399,9 @@ function Panel({
   }, [onClose, inSheet]);
 
   const best = person.best && person.best !== person.groupId ? (own(view.groups, person.best) ?? null) : null;
-  const sendTest = async () => {
-    setSending("test");
-    setProblem(null);
-    setNote(null);
-    const answer = await call(`${roundApi}/placing/ask-elsewhere/test`, "POST", {});
-    setSending(null);
-    if (!answer.ok) return setProblem(problemOf(answer.body));
-    setNote(testSentWords(String(answer.body.sentTo ?? "")));
-    router.refresh();
-  };
-  const ask = async () => {
-    setSending("ask");
-    setProblem(null);
-    setAsked(null);
-    const answer = await call(`${roundApi}/placing/ask-elsewhere`, "POST", { uid: person.uid });
-    setSending(null);
-    if (!answer.ok) return setProblem(problemOf(answer.body));
-    setAsked(answer.body);
-  };
 
   const failed = chart.state === "failed" ? chart : null;
   const drawn = chart.state === "read" ? chart.chart : null;
-  // An ask that went is not pressed again from this panel; one that did not go may be.
-  const askWent = asked !== null && tallyOf(asked).sent > 0;
 
   return (
     <aside className={inSheet ? styles.panelInSheet : styles.panel} aria-label={panelLabel(person.name)}>
@@ -505,30 +474,7 @@ function Panel({
         ) : null}
         <p className={`${styles.line} ${styles.quiet}`}>{NOBODY_EMAILED_UNTIL_SENT}</p>
         {person.noGroupPossible ? (
-          <div className={styles.ask}>
-            {view.askElsewhereTested ? (
-              <HydratedUiButton variant="secondary" fullWidth disabled={sending !== null || askWent} onClick={() => void ask()}>
-                {sending === "ask" ? SENDING : ASK_ELSEWHERE}
-              </HydratedUiButton>
-            ) : (
-              <HydratedUiButton variant="secondary" fullWidth disabled={sending !== null} onClick={() => void sendTest()}>
-                {sending === "test" ? SENDING_THE_TEST : SEND_A_TEST}
-              </HydratedUiButton>
-            )}
-            <span className={`${styles.line} ${styles.quiet}`}>{emailsLinkWords(person.name)}</span>
-            {view.askElsewhereTested ? null : <span className={`${styles.line} ${styles.quiet}`}>{ELSEWHERE_REFUSAL.testFirst}</span>}
-            {note ? <p className={styles.line} role="status">{note}</p> : null}
-            {asked ? (
-              <p className={styles.line} role="status">
-                {askedWords(tallyOf(asked))}
-              </p>
-            ) : null}
-          </div>
-        ) : null}
-        {problem ? (
-          <p className={`${styles.line} ${styles.danger}`} role="alert">
-            {problem}
-          </p>
+          <AskElsewhere roundApi={roundApi} uid={person.uid} name={person.name} tested={view.askElsewhereTested} fullWidth onTested={() => router.refresh()} />
         ) : null}
       </div>
     </aside>
@@ -978,6 +924,7 @@ export default function PlacingBoard({
               ) : null}
               {view.foot.sentence ? <p className={`${styles.line} ${styles.quiet}`}>{view.foot.sentence}</p> : null}
             </div>
+            <SuggestGroups roundId={view.roundId} programmeId={view.programmeId} />
             {view.noGroups ? null : <SendGroups runId={view.runId} send={view.send} admin={admin} />}
           </footer>
         ) : null}

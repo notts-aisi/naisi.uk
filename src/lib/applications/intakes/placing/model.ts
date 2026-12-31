@@ -557,6 +557,25 @@ function cardGroupsLine(fits: Record<string, FitView>, groups: readonly BoardGro
 
 const byName = (a: { name: string; uid: string }, b: { name: string; uid: string }) => a.name.localeCompare(b.name, "en") || a.uid.localeCompare(b.uid);
 
+/**
+ * WHY NO GROUP FITS SOMEBODY, by the board's one rule over its groups with a time (`timed`): no times on file
+ * (nothing can be said of fitting); else by time alone first, the groups whose whole session falls when they are free,
+ * wherever they meet: none of them (`noGroupFits`), or some, and every one of those at a campus they said they cannot
+ * get to (`noneTheyCanGetTo`). Send groups says it of the people held back; Suggest groups of the people it leaves.
+ */
+export function whyNoGroupOf(
+  person: { week: PaintedWeek; campuses: CampusAnswer },
+  timed: readonly { session: SessionSlot; campus: GroupCampus | null }[],
+): { noTimes: boolean; noGroupFits: boolean; noneTheyCanGetTo: boolean } {
+  const timesGiven = person.week.kind === "given";
+  const freeFor = timesGiven ? timed.filter((group) => fitOf(person, group) !== "not-free") : [];
+  return {
+    noTimes: !timesGiven,
+    noGroupFits: timesGiven && timed.length > 0 && freeFor.length === 0,
+    noneTheyCanGetTo: freeFor.length > 0 && freeFor.every((group) => fitOf(person, group) === "cannot-get-to"),
+  };
+}
+
 /** The best group to place somebody in: free for all of it at their main campus first, then online or with no campus said, then one they can also get to; the board's order breaks a tie. */
 function bestOf(fits: Record<string, FitView>, groups: readonly BoardGroupIn[], campuses: CampusAnswer): string | null {
   const rank = (group: BoardGroupIn): number => {
@@ -848,18 +867,7 @@ export function placingBoardOf(input: BoardInput): PlacingBoardView {
     heldBack: notPlaced
       .filter((person) => held(person.uid))
       .sort(byName)
-      .map((person) => {
-        // With no times on file nothing can be said of fitting; else by time alone first: the groups whose whole session
-        // falls when they are free, wherever they meet.
-        const timesGiven = person.week.kind === "given";
-        const freeFor = timesGiven ? timed.filter((group) => fitOf(person, group) !== "not-free") : [];
-        return {
-          ...ref(person),
-          noTimes: !timesGiven,
-          noGroupFits: timesGiven && timed.length > 0 && freeFor.length === 0,
-          noneTheyCanGetTo: freeFor.length > 0 && freeFor.every((group) => fitOf(person, group) === "cannot-get-to"),
-        };
-      }),
+      .map((person) => ({ ...ref(person), ...whyNoGroupOf(person, timed) })),
     groups: groups.length,
     online: groups.some((group) => group.campus === "online"),
     empty: emptyGroups.map((group) => ({ id: group.id, name: group.name })),

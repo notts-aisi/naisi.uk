@@ -422,9 +422,9 @@ const FETCHES_IT_CANNOT_READ = new Map([
   [
     "src/features/applications/groups/PlacingBoard.tsx",
     "The placing board's reads and presses through one helper (call(path, method, body)): the panel's week (the weeks " +
-      "route), a placement (the run's allocate route), holding back, and the ask about another campus and its test, each " +
-      "addressed by the term's and the intake's ids or the run's. The panel's week lists the run's groups through the " +
-      "placing reader, which orders them with the comparator; the board's own groups come from the server, ordered there.",
+      "route), a placement (the run's allocate route) and holding back, each addressed by the term's and the intake's ids " +
+      "or the run's. The panel's week lists the run's groups through the placing reader, which orders them with the " +
+      "comparator; the board's own groups come from the server, ordered there.",
   ],
   // ADDED (December 2026), with Send groups and removing an empty group on an intake's placing board.
   [
@@ -749,6 +749,19 @@ const FETCHES_IT_CANNOT_READ = new Map([
     "Reached from the Attendance tab through the live writes, which hand on the person's own request presses: asking to be " +
       "excused and the request routes' decisions, each a POST addressed by one group's or one request's id through one " +
       "sender (send(url, body)). None lists a run's groups.",
+  ],
+  // ADDED (December 2026), with Suggest groups on an intake's placing board.
+  [
+    "src/features/applications/groups/SuggestGroups.tsx",
+    "Suggest groups' reads and presses through one helper (call(path, method, body)): the suggestion and Use these groups " +
+      "(the suggest route), each addressed by the term's and the intake's ids. Neither lists a run's groups: the " +
+      "suggestion's tables come from the server, in the placing reader's order.",
+  ],
+  [
+    "src/features/applications/groups/AskElsewhere.tsx",
+    "The placing board's Ask if they can get elsewhere, drawn by its panel and by Suggest groups, through one helper " +
+      "(post(path, body)): the ask and its test, each a POST to the ask route addressed by the term's and the intake's ids. " +
+      "Neither lists a run's groups.",
   ],
 ]);
 

@@ -143,9 +143,10 @@ async function namesFor(
 /**
  * Whether each person holding a live given cover on these registers runs
  * things on the programme: the give's own bar (`runsThingsOn`), read off
- * their stored account. By uid; nobody else is asked.
+ * their stored account. By uid; nobody else is asked. The register's GET
+ * also asks it for who reads the notes on a session's lines.
  */
-async function givenStanding(
+export async function givenStanding(
   db: Firestore,
   registers: readonly CourseAttendanceDoc[],
   run: { id: string; trackLeadUids: unknown },

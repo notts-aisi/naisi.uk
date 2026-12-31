@@ -2964,6 +2964,27 @@ export const ROUTES = {
         // offer only excused and the marks that say the person came. Never
         // who decided anything (tests/course-register-cover.test.mjs).
         "excusalStands",
+        // A register of an intake's course (`shape: 2`), and only while a
+        // column is one: the kind of each such column, how late beside each
+        // Late line, the notes on lines (to their readers alone, `readsLineNotesAt`:
+        // the group's facilitators, the person given that session for its register
+        // alone, the course's lead and admins; the key is absent for anybody
+        // else, and nobody is sent the note on their own line), held online for
+        // everybody, who has a place at another session that week and whether
+        // that session's register records them as having come, and who runs
+        // the session. Rows only; nobody else's, and absent from the answer about
+        // any other register (tests/course-register-line.test.mjs).
+        "shape",
+        "lateBy",
+        "lineNotes",
+        // Beside the notes and to their readers alone: who else reads a note on
+        // a line of each such session, by first name (the course's lead, and
+        // the person given that session while it is theirs); the group's
+        // facilitators and the admins are said by role and named nowhere here.
+        "noteReaders",
+        "heldOnlineForAll",
+        "elsewhere",
+        "running",
       ],
       why:
         "The register gate (gateGroupRegisterRead) collapses missing, archived and not-yours onto " +
@@ -2980,6 +3001,32 @@ export const ROUTES = {
       why:
         "The register gate collapses missing, archived and not-yours onto one 403 for a " +
         "non-admin; an admin is told the group is missing.",
+    },
+  },
+  // ---- One line of a register of an intake's course ------------------------
+  "/api/courses/groups/[groupId]/attendance/line": {
+    POST: {
+      expect: adminOnly(404),
+      // One of four saves, each answering its own key beside `ok` and
+      // `sessionKey`: the line as it now stands (`line`: its answer, how late
+      // and its stamp, all null once cleared; with `lineNote` beside it when
+      // its note was saved in the same body), the note on a line (`lineNote`,
+      // to its readers alone),
+      // whether it is held online for everybody (`heldOnlineForAll`), or how
+      // many lines everyone else is here set and when (`set`, `at`). A save
+      // whose line moved on answers 409 with `line` beside the sentence; a
+      // line that would give up somebody's place at another session that
+      // week, not yet said yes to, answers 409 with `elsewhere` (that
+      // person's uid, the other group's name and the day) beside the
+      // question, to the person taking the register alone. Each
+      // is about the register the caller takes, rows only; nobody else's
+      // (tests/course-register-line.test.mjs). No `fields` list yet: the
+      // battery's world is a combined form, which this route refuses for every
+      // persona, so no persona is ever handed one of these keys here; the list
+      // comes with the first world of an intake's course.
+      why:
+        "View-as first, then the register's own gate, which collapses missing, archived and not-yours onto one " +
+        "403 for a non-admin and tells an admin the group is missing, before the body is read.",
     },
   },
   "/api/courses/groups/[groupId]/attendance/push": {
@@ -5690,6 +5737,22 @@ export const ROUTES = {
         "the same 400 on an empty one. Once a valid body arrives the one gate on whose work is asked before " +
         "anything of the person's is read, every refusal the same 404, and only then, for those it admits, " +
         "whether the run is one an intake of a per-course term names.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/suggest": {
+    GET: {
+      expect: signedIn(404),
+      why:
+        "Suggest groups on an intake's placing board, read when its dialog opens: the placing reader's own gate from the term, " +
+        "which answers a combined form's programme and a view-as session as none, so every signed-in persona meets the same 404 " +
+        "on the battery's ids. The real answers are executed by tests/intake-suggest-groups.test.mjs. Nothing is written.",
+    },
+    POST: {
+      expect: signedIn(400),
+      why:
+        "Use these groups on an intake's placing board: view-as is refused first, then the session, then the body (the " +
+        "fingerprint of the suggestion shown) is checked before anything is read, then the placing reader's gate from the " +
+        "term. Only the intake's lead and admins use one.",
     },
   },
 };
@@ -8440,6 +8503,13 @@ export const REAL_ROUTES = {
   "/api/courses/groups/[groupId]/attendance/push": {
     POST: registerTakers("Finishing a register", c(400, "Admitted, then the body is checked: an empty one says no week.")),
   },
+  // ---- One line of a register of an intake's course ------------------------
+  "/api/courses/groups/[groupId]/attendance/line": {
+    POST: registerTakers(
+      "Saving one line of a register",
+      c(409, "Admitted, then the run is read: no intake names it (a course of the combined form), so its register is taken the older way and the save is refused in one sentence before the body is read."),
+    ),
+  },
   "/api/courses/groups/[groupId]/attendance/cover": {
     POST: {
       another: {
@@ -10033,6 +10103,19 @@ export const REAL_ROUTES = {
         "the run is; then, for those it admits, the run, which must be one an intake of a per-course term names (the world's " +
         "runs are named by a combined form's programmes, so a whole body would meet a 409 from everybody the gate admits, which " +
         "a real drive may not send). The real answers are executed by tests/course-read-marks.test.mjs.",
+    ),
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/suggest": {
+    GET: (() => {
+      const why =
+        "Suggest groups on an intake's placing board: the world's programmes are sections of a combined form, which hold no per-course intake, so every signed-in persona is answered as a course that is not there and the real answers are executed by tests/intake-suggest-groups.test.mjs.";
+      return {
+        another: { anonymous: c(401, NO_SESSION), "*": c(404, why) },
+        theirs: { lead: c(404, why), facilitator: c(404, why), participant: c(404, why) },
+      };
+    })(),
+    POST: bodyFirst(
+      "Then the placing reader's own gate, an admin or the intake's lead, from the term, and a combined form's programme is answered as none; the real answers (the lead, an admin, a reviewer, the lead of the term's other intake, a facilitator, the run's track lead, a member, a view-as session) are executed by tests/intake-suggest-groups.test.mjs.",
     ),
   },
 };

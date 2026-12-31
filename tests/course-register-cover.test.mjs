@@ -995,6 +995,7 @@ describe("8. the start a register keeps is read from the group inside the write"
     const WRITERS = {
       "app/api/courses/groups/[groupId]/attendance/route.ts": "the register's marks: sessionInTransaction",
       "app/api/courses/groups/[groupId]/attendance/cover/route.ts": "taking or giving a session: sessionInTransaction",
+      "app/api/courses/groups/[groupId]/attendance/line/route.ts": "one line of an intake's register: sessionInTransaction",
       "app/api/courses/groups/[groupId]/attendance/facilitators/route.ts": "the facilitator record: sessionInTransaction",
       "app/api/courses/groups/[groupId]/session/change/route.ts": "one week's change reads the group as freshSnap in its transaction",
       "lib/courses/regularTime/apply.ts": "a new regular time reads the group as groupSnap in its transaction",
@@ -1007,6 +1008,7 @@ describe("8. the start a register keeps is read from the group inside the write"
       "lib/courses/sessionChange/didNotHappen.ts": "written inside the change route's transaction, which reads the group first",
       "lib/courses/nextWeekEmail.ts": "the email's facts, never stored on a register",
       "lib/courses/sessionReports/readers.ts": "a report's view, read only",
+      "lib/courses/facilitatorNotes/model.ts": "a facilitator's note as a reader is shown it, with when its session starts, read only",
       "lib/courses/weekEmails/words.ts": "an email's words",
       "lib/courses/groupWeekWork/load.ts": "a week's card on the group's page, read only",
       "lib/courses/groupWeekWork/remind.ts": "Remind's email facts, never stored on a register",

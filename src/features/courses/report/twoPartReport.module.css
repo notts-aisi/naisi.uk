@@ -1,0 +1,214 @@
+/*
+ * A FACILITATOR'S SESSION REPORT IN TWO PARTS. The boxes, choices and
+ * buttons are the report's own (`sessionReport.module.css`) and the site's
+ * kit; this file lays out the parts' heads and the people of part one.
+ */
+
+.report {
+  min-width: 0;
+}
+
+/*
+ * The part not being written, and a note box whose person has no choice
+ * ticked, stay in the page so nothing typed is lost, and are not drawn. The
+ * report's boxes set their own display, which would otherwise draw them.
+ */
+.report [hidden] {
+  display: none;
+}
+
+/* The parts' headings take focus on a switch; they are not controls, so no ring. */
+.title:focus,
+.part:focus {
+  outline: none;
+}
+
+.head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.step {
+  font-size: var(--text-ui);
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.part {
+  margin: 0;
+  font-family: inherit;
+  font-size: var(--text-sm);
+  font-weight: 400;
+  line-height: inherit;
+  color: var(--color-text-muted);
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.375rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--color-text);
+}
+
+.people {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.person {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4) 0;
+  border-top: 1px solid var(--color-border);
+  min-width: 0;
+}
+
+.choices {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.who {
+  display: flex;
+  width: 100%;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+  padding: 0;
+}
+
+.name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--text-ui);
+  font-weight: 600;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+/* "Online", or "From {group}": wraps inside the row, never widens it. */
+.beside {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 60%;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+/*
+ * The three choices in one row, at phone width too, each as wide as its words
+ * ask; each the report's own pill.
+ */
+.options {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.options .option {
+  flex: 1 1 auto;
+  min-width: 0;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  padding: var(--space-2) var(--space-3);
+  line-height: 1.25;
+  text-align: center;
+}
+
+.addNote {
+  appearance: none;
+  -webkit-appearance: none;
+  align-self: flex-start;
+  min-height: 2.75rem;
+  padding: 0 var(--space-2);
+  border: 0;
+  background: none;
+  color: var(--color-accent-text);
+  font: inherit;
+  font-size: var(--text-ui);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.addNote:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+  border-radius: var(--radius-sm);
+}
+
+/* The ask before "Nobody this week" clears what was chosen. */
+.ask {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.askLine {
+  margin: 0;
+  font-size: var(--text-ui);
+  color: var(--color-text);
+}
+
+.askActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* The two answers side by side, then two more: "How did it go?" and the hand. */
+.pairs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.sendLine {
+  margin: 0;
+  font-size: var(--text-ui);
+  font-weight: 600;
+  text-align: center;
+  color: var(--color-text);
+}
+
+@media (max-width: 36rem) {
+  .options .option {
+    padding: var(--space-2);
+    font-size: var(--text-sm);
+  }
+
+  .askActions > * {
+    flex: 1 1 auto;
+  }
+}
+
+/* A narrow phone: the tick above the words, so a whole word fits in each pill. */
+@media (max-width: 22.5rem) {
+  .options .option {
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+}
+
+/* Only on a screen narrower than 320px do the three choices wrap. */
+@media (max-width: 19.99rem) {
+  .options {
+    flex-wrap: wrap;
+  }
+}

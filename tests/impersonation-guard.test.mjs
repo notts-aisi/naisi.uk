@@ -216,6 +216,11 @@ const MUST_GUARD = [
     "opens what a member wrote in an access-needs ask and records the opening in the opener's name, so a view-as session would record a member opening it",
   ],
   ["src/app/api/courses/groups/[groupId]/attendance/push/route.ts", "locks a register, rewrites every member's attendance record and mails the group"],
+  // The register of an intake's course, saved one line at a time.
+  [
+    "src/app/api/courses/groups/[groupId]/attendance/line/route.ts",
+    "saves one line of a register of an intake's course, a note on a line, held online for everybody or everyone else is here, in the presser's name, and may take the register in its facilitators' place",
+  ],
   [
     "src/app/api/courses/groups/[groupId]/attendance/cover/route.ts",
     "takes a session's register in its facilitators' place, or gives one session's register, check-in and report to somebody and emails them, in the presser's name",
@@ -982,6 +987,11 @@ const MUST_GUARD = [
   ["src/app/api/admin/anonymous-feedback/[entryId]/route.ts", "marks an entry of anonymous feedback dealt with, writes a note on it, or deletes it for good, in the presser's name"],
   ["src/app/api/admin/anonymous-feedback/clear/route.ts", "deletes older anonymous feedback for good, recorded in the presser's name"],
   ["src/app/api/courses/runs/[runId]/work-read/route.ts", "marks somebody's work read for the whole team, and points it out to the team, recorded as whoever the session says read it: an admin looking as a facilitator would mark work read that nobody running the group has opened"],
+  // ── Suggest groups on an intake's placing board ────────────────────────────
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/suggest/route.ts",
+    "Use these groups: makes the suggested groups on an intake's run and places people in them and in the run's groups, each write in the caller's name",
+  ],
 ];
 
 /**

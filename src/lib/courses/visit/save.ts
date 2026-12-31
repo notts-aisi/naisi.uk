@@ -378,6 +378,80 @@ function checkCallOff(facts: VisitFacts, input: CallOffInput): { ok: true; plan:
   return outcome;
 }
 
+/** What calling a visit off inside a transaction leaves to write: the plan, and the writes, made after every read. */
+export type CalledOffIn = { ok: true; plan: CallOffPlan; firstName: string; write: () => void };
+
+/**
+ * CALLING THE VISIT OFF INSIDE A TRANSACTION THE CALLER RUNS: every read
+ * (the facts again, the limit when the press emails, a request waiting about
+ * the session, the rollup when a register of that week is finished), then
+ * `write`, which the caller makes once its own reads are done too. `check`
+ * says whether the press stands on the facts read here (`checkCallOff` for a
+ * press of the visit's own pages). `emails`: whether the press emails, so
+ * the limit on staff's emailing presses is claimed and the history counts
+ * the emails; false for a press that emails nobody.
+ */
+export async function callOffIn(
+  tx: Transaction,
+  db: Firestore,
+  input: CallOffInput,
+  check: (facts: VisitFacts) => { ok: true; plan: CallOffPlan } | VisitRefusal | VisitChanged,
+  emails: boolean,
+): Promise<CalledOffIn | VisitRefusal | VisitChanged | VisitLimited> {
+  const as = input.byStaff ? "staff" : "member";
+  const read = await readVisitFacts(txReader(tx), db, input.runId, input.uid, [input.weekNumber], input.now, as);
+  if (!read.ok) return read;
+  const { facts } = read;
+  const checked = check(facts);
+  if (!checked.ok) return checked;
+  const plan = checked.plan;
+  // Staff's emailing press only: the person's own cancel is never counted.
+  const limits = input.byStaff && emails ? await visitLimitsIn(tx, db, input.runId, input.uid, input.actor.uid) : null;
+  if (limits?.refusal) return { ok: false, status: 429, error: limits.refusal };
+  // A request still waiting about the visit's session goes with it, quietly.
+  const withdrawRequests = await withdrawVisitRequestsIn(tx, db, { runId: input.runId, uid: input.uid, hostGroupId: plan.host.id, weekNumber: input.weekNumber, byUid: input.actor.uid, now: input.now });
+  const visits = (facts.place.visits ?? []).filter((visit) => visit.weekNumber !== input.weekNumber);
+  const after: CourseEnrolmentDoc = { ...facts.place, ...(visits.length ? { visits } : {}) };
+  if (!visits.length) delete after.visits;
+  const rollup = weekIsFinished(facts, [plan.host, plan.home], input.weekNumber) ? await rollupAfter(tx, db, facts.run, plan.home, after, input.now) : [];
+
+  const write = () => {
+    limits?.write();
+    withdrawRequests();
+    tx.update(db.collection("courseEnrolments").doc(courseEnrolmentId(input.runId, input.uid)), {
+      visits: visits.length ? storedVisits(visits) : FieldValue.delete(),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+    // Their own words on the host's register for that session, while it is
+    // not finished: that they are joining online, and that they can't make
+    // it (taken back by the one writer of such a line, which never touches
+    // a line an approval wrote).
+    if (plan.hostSession) {
+      const id = attendanceDocId(input.runId, plan.host.id, plan.hostSession.weekNumber, plan.hostSession.occurrence);
+      const data = facts.registers.get(id);
+      if (data) {
+        const register = normalizeCourseAttendance(id, data);
+        const ref = db.collection("courseAttendance").doc(id);
+        if (register.pushedAt === null) {
+          // Their word that they are joining online, and its stamps, by the one rule (`onlineWordGone`).
+          const gone = onlineWordGone(data, input.uid);
+          if (gone) tx.set(ref, gone, { merge: true });
+          if (Object.hasOwn(register.excusedInAdvance, input.uid)) {
+            writeTakenBack(tx, { session: plan.hostSession, ref, data, state: { kind: "told" } } as unknown as SessionLine, input.uid);
+          }
+        }
+      }
+    }
+    const actor = { uid: input.actor.uid, displayName: input.actor.displayName ?? "" };
+    const shared = { run: facts.run, actor, weekId: weekDocId(input.weekNumber), emailed: emails ? plan.emails : 0, subjectUid: input.uid };
+    const detail = calledOffDetail(facts.person.name, plan.host.name, input.weekNumber);
+    tx.create(db.collection(COURSE_AUDIT_COLLECTION).doc(), groupHistoryRow({ ...shared, kind: "member-visit-off", group: plan.home, detail }));
+    tx.create(db.collection(COURSE_AUDIT_COLLECTION).doc(), groupHistoryRow({ ...shared, kind: "member-visit-off", group: plan.host, detail }));
+    for (const each of rollup) tx.set(each.ref, { attendance: each.rollup }, { merge: true });
+  };
+  return { ok: true, plan, firstName: facts.person.firstName, write };
+}
+
 export async function callOffVisit(db: Firestore, input: CallOffInput): Promise<VisitSaveAnswer | VisitRefusal | VisitChanged | VisitLimited> {
   // As arranging: every refusal first, read outside the save; then the save,
   // which asks again and, for staff alone, claims the limit with its writes.
@@ -391,58 +465,14 @@ export async function callOffVisit(db: Firestore, input: CallOffInput): Promise<
   let firstName = "";
   try {
     await db.runTransaction(async (tx) => {
-      const read = await readVisitFacts(txReader(tx), db, input.runId, input.uid, [input.weekNumber], input.now, as);
-      if (!read.ok) throw new Stop(read);
-      const { facts } = read;
-      const checked = checkCallOff(facts, input);
-      if (!checked.ok) throw new Stop(checked);
-      const plan = checked.plan;
-      // Staff's press only: the person's own cancel is never counted.
-      const limits = input.byStaff ? await visitLimitsIn(tx, db, input.runId, input.uid, input.actor.uid) : null;
-      if (limits?.refusal) throw new Stop({ ok: false, status: 429, error: limits.refusal });
-      // A request still waiting about the visit's session goes with it, quietly.
-      const withdrawRequests = await withdrawVisitRequestsIn(tx, db, { runId: input.runId, uid: input.uid, hostGroupId: plan.host.id, weekNumber: input.weekNumber, byUid: input.actor.uid, now: input.now });
-      const visits = (facts.place.visits ?? []).filter((visit) => visit.weekNumber !== input.weekNumber);
-      const after: CourseEnrolmentDoc = { ...facts.place, ...(visits.length ? { visits } : {}) };
-      if (!visits.length) delete after.visits;
-      const rollup = weekIsFinished(facts, [plan.host, plan.home], input.weekNumber) ? await rollupAfter(tx, db, facts.run, plan.home, after, input.now) : [];
-
+      const done = await callOffIn(tx, db, input, (facts) => checkCallOff(facts, input), true);
+      if (!done.ok) throw new Stop(done);
+      const plan = done.plan;
       // Writes, after every read.
-      limits?.write();
-      withdrawRequests();
-      tx.update(db.collection("courseEnrolments").doc(courseEnrolmentId(input.runId, input.uid)), {
-        visits: visits.length ? storedVisits(visits) : FieldValue.delete(),
-        updatedAt: FieldValue.serverTimestamp(),
-      });
-      // Their own words on the host's register for that session, while it is
-      // not finished: that they are joining online, and that they can't make
-      // it (taken back by the one writer of such a line, which never touches
-      // a line an approval wrote).
-      if (plan.hostSession) {
-        const id = attendanceDocId(input.runId, plan.host.id, plan.hostSession.weekNumber, plan.hostSession.occurrence);
-        const data = facts.registers.get(id);
-        if (data) {
-          const register = normalizeCourseAttendance(id, data);
-          const ref = db.collection("courseAttendance").doc(id);
-          if (register.pushedAt === null) {
-            // Their word that they are joining online, and its stamps, by the one rule (`onlineWordGone`).
-            const gone = onlineWordGone(data, input.uid);
-            if (gone) tx.set(ref, gone, { merge: true });
-            if (Object.hasOwn(register.excusedInAdvance, input.uid)) {
-              writeTakenBack(tx, { session: plan.hostSession, ref, data, state: { kind: "told" } } as unknown as SessionLine, input.uid);
-            }
-          }
-        }
-      }
-      const actor = { uid: input.actor.uid, displayName: input.actor.displayName ?? "" };
-      const shared = { run: facts.run, actor, weekId: weekDocId(input.weekNumber), emailed: plan.emails, subjectUid: input.uid };
-      const detail = calledOffDetail(facts.person.name, plan.host.name, input.weekNumber);
-      tx.create(db.collection(COURSE_AUDIT_COLLECTION).doc(), groupHistoryRow({ ...shared, kind: "member-visit-off", group: plan.home, detail }));
-      tx.create(db.collection(COURSE_AUDIT_COLLECTION).doc(), groupHistoryRow({ ...shared, kind: "member-visit-off", group: plan.host, detail }));
-      for (const write of rollup) tx.set(write.ref, { attendance: write.rollup }, { merge: true });
+      done.write();
       counted = plan.recipients;
       planned = plan;
-      firstName = facts.person.firstName;
+      firstName = done.firstName;
     });
   } catch (err) {
     if (err instanceof Stop) return err.answer;

@@ -606,7 +606,8 @@ describe("3. the board, as the seeded intake draws it", () => {
     for (const words of ["1 clash: Fay Wren", "⚠ Eli Shaw can’t get there"]) assert.ok(elsewhere.text.includes(words), `missing "${words}"`);
     assert.match(drawn.html, /<button type="button" class="showAsChoice" aria-pressed="false"[^>]*>Week<\/button>/, "Week is offered, and not the one shown");
     assert.ok(drawn.text.includes("Press a free hour to start a group there."), "starting a group is offered from the week");
-    assert.ok(!drawn.text.includes("Suggest groups"), "Suggest is another step's");
+    // Suggest groups is in the foot beside Send groups (tests/intake-suggest-groups.test.mjs).
+    assert.ok(drawn.text.includes("Suggest groups"), "Suggest groups, in the foot");
     // Send groups is in the foot: while something stops it, it names everybody holding a place (tests/intake-send-groups.test.mjs).
     assert.ok(drawn.text.includes("Send groups to 7 people"), "Send groups, in the foot");
     assert.ok(!drawn.text.includes("First choice"), "a ranking is never drawn here");

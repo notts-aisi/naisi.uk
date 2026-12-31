@@ -17,6 +17,7 @@ import {
   type RegisterMember,
 } from "@/lib/courses/registerAccess";
 import {
+  givenStanding,
   registerCoverExtras,
   standingFacilitators,
   type NamedPerson,
@@ -87,6 +88,16 @@ import {
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { accountNamesOf, nameForViewer } from "@/lib/names/staffName";
 import { reachLateMarks } from "@/lib/surveys/checkIns/lateMark";
+import { intakeNamingRun } from "@/lib/applications/intakes/placing/intakeRun";
+import { marksLateBy } from "@/lib/courses/registerLine/answers";
+import { lateByGoes } from "@/lib/courses/registerLine/reading";
+import { intakeHoldsSessionsOnline, sessionHeldOnline } from "@/lib/courses/registerLine/startsOnline";
+import { registerLineExtras, type AwayHost, type RegisterLineExtras } from "@/lib/courses/registerLine/view";
+import { INTAKE_REGISTER_SHAPE, LATE_BY, registerIsTaken } from "@/lib/firestore/courseAttendance";
+import { normalizeCourseGroup } from "@/lib/firestore/courseGroups";
+import { firstNameOfUser, readRunLead } from "@/lib/courses/programmeLead";
+import { coverIsLive } from "@/lib/courses/registerCover/model";
+import { readsLineNotesAt } from "@/lib/courses/registerAccess";
 
 /**
  * THE ATTENDANCE REGISTER for one group: the whole grid on GET, one session's
@@ -356,7 +367,7 @@ export type AttendancePayload = {
    * marks that say the person came. Never who decided anything.
    */
   excusalStands: Record<string, string[]>;
-};
+} & Partial<RegisterLineExtras>;
 
 /** What the reader is on this register, and what they may do on each session of it. */
 export type AttendanceCaller = {
@@ -799,6 +810,146 @@ function excusedOnly(facts: ExcuseFacts): ExcuseFacts {
   return out;
 }
 
+/**
+ * THE GET'S EXTRAS FOR A REGISTER ON AN INTAKE'S COURSE, or null while no
+ * column is one. Whether an intake names the run is asked only while a
+ * column is still to be taken and none is stored as that kind already; a
+ * read that fails says nothing new, and the answer is as it was.
+ */
+async function lineExtrasFor(
+  db: FirebaseFirestore.Firestore,
+  input: {
+    runId: string;
+    run: CourseRunDoc;
+    group: CourseGroupDoc;
+    columns: ResolvedSession[];
+    registerDocs: FirebaseFirestore.DocumentSnapshot[];
+    registerBySessionKey: ReadonlyMap<string, CourseAttendanceDoc>;
+    members: RegisterMember[];
+    awayHosts: ReadonlyMap<string, Array<{ weekNumber: number; groupId: string }>> | undefined;
+    dueHere: (uid: string, weekNumber: number) => boolean;
+    readsLineNotesAt: (sessionKey: string) => boolean;
+    viewerUid: string;
+    now: Date;
+  },
+): Promise<RegisterLineExtras | null> {
+  const { runId, run, group, columns, registerBySessionKey } = input;
+  const untaken = new Set(
+    columns
+      .filter((column) => {
+        const snap = input.registerDocs.find((doc) => doc.id === attendanceDocId(runId, group.id, column.weekNumber, column.occurrence));
+        return !snap?.exists || !registerIsTaken(snap.data() ?? {});
+      })
+      .map((column) => column.sessionKey),
+  );
+  const stored = columns.some((column) => registerBySessionKey.get(column.sessionKey)?.shape === INTAKE_REGISTER_SHAPE);
+  let intake: Awaited<ReturnType<typeof intakeNamingRun>> = null;
+  let holdsOnline = false;
+  if (untaken.size > 0) {
+    try {
+      intake = await intakeNamingRun(db, runId);
+      if (intake) holdsOnline = await intakeHoldsSessionsOnline(db, intake);
+    } catch (err) {
+      console.error("[attendance] could not read which intake names the run", runId, err instanceof Error ? err.message : String(err));
+    }
+  }
+  if (!stored && !intake) return null;
+  // Where each row away goes, read only for the weeks of the new kind's
+  // columns, and that session's own register, for whether it records them
+  // as having come.
+  const hostIds = [...new Set([...(input.awayHosts?.values() ?? [])].flat().map((each) => each.groupId))].filter(isAddressableId);
+  const hosts = new Map<string, CourseGroupDoc>();
+  if (hostIds.length > 0) {
+    for (const snap of await db.getAll(...hostIds.map((id) => db.collection("courseGroups").doc(id)))) {
+      if (snap.exists) hosts.set(snap.id, normalizeCourseGroup(snap.id, snap.data() ?? {}));
+    }
+  }
+  const hostSessionOf = (uid: string, weekNumber: number): { host: CourseGroupDoc; at: ResolvedSession } | null => {
+    const groupId = input.awayHosts?.get(uid)?.find((each) => each.weekNumber === weekNumber)?.groupId;
+    const host = groupId ? hosts.get(groupId) : undefined;
+    const at = host ? resolveSessions(run, host).find((each) => each.weekNumber === weekNumber) : undefined;
+    return host && at ? { host, at } : null;
+  };
+  const hostRegisterIds = new Set<string>();
+  for (const column of columns) {
+    for (const [uid] of input.awayHosts ?? []) {
+      const where = hostSessionOf(uid, column.weekNumber);
+      if (where) hostRegisterIds.add(attendanceDocId(runId, where.host.id, where.at.weekNumber, where.at.occurrence));
+    }
+  }
+  const hostRegisters = new Map<string, CourseAttendanceDoc>();
+  if (hostRegisterIds.size > 0) {
+    for (const snap of await db.getAll(...[...hostRegisterIds].map((id) => db.collection("courseAttendance").doc(id)))) {
+      if (snap.exists) hostRegisters.set(snap.id, normalizeCourseAttendance(snap.id, snap.data() ?? {}));
+    }
+  }
+  const hostOf = (uid: string, weekNumber: number): AwayHost | null => {
+    const where = hostSessionOf(uid, weekNumber);
+    if (!where) return null;
+    const there = hostRegisters.get(attendanceDocId(runId, where.host.id, where.at.weekNumber, where.at.occurrence));
+    return { groupName: where.host.name.trim(), dateKey: where.at.dateKey, went: cameBy(there?.records[uid]) };
+  };
+  // Who reads a note on a line, beside the facilitators and the admins: the
+  // course's lead, and the person given each session while it is theirs, by
+  // first name. Read only for a reader of the notes.
+  const readers = columns.some((column) => input.readsLineNotesAt(column.sessionKey)) ? await noteReadersFor(db, { runId, run, group, registers: registerBySessionKey, now: input.now }) : null;
+  return registerLineExtras({
+    columns: columns.map((column) => ({ sessionKey: column.sessionKey, weekNumber: column.weekNumber })),
+    registers: registerBySessionKey,
+    untaken,
+    intakesCourse: intake !== null,
+    rows: input.members,
+    dueHere: input.dueHere,
+    readsLineNotesAt: input.readsLineNotesAt,
+    viewerUid: input.viewerUid,
+    facilitatorUids: group.facilitatorUids,
+    startsOnline: (sessionKey) => {
+      if (intake === null || !untaken.has(sessionKey)) return false;
+      const column = columns.find((each) => each.sessionKey === sessionKey);
+      return holdsOnline || (column !== undefined && sessionHeldOnline(group, column));
+    },
+    hostOf,
+    leadFirstNames: readers?.leads ?? [],
+    givenFirstName: (sessionKey) => readers?.given.get(sessionKey) ?? null,
+  });
+}
+
+/**
+ * WHO READS A NOTE ON A LINE, BY FIRST NAME, beside the group's facilitators
+ * and the admins: the course's lead (`readRunLead`, while they stand), and
+ * for each session given to somebody who is not one of the group's
+ * facilitators, that person while the session is theirs and the grant stands
+ * (they still run things on the programme: `givenStanding`, the cover view's
+ * own answer; the register's gate refuses anybody else). First names only,
+ * never an address. A failed read of the lead names nobody.
+ */
+async function noteReadersFor(
+  db: FirebaseFirestore.Firestore,
+  input: { runId: string; run: CourseRunDoc; group: CourseGroupDoc; registers: ReadonlyMap<string, CourseAttendanceDoc>; now: Date },
+): Promise<{ leads: string[]; given: Map<string, string> }> {
+  const givenBy = new Map<string, string>();
+  for (const [sessionKey, register] of input.registers) {
+    const cover = register.cover;
+    if (cover?.kind !== "given" || !coverIsLive(cover, input.now) || input.group.facilitatorUids.includes(cover.byUid)) continue;
+    if (isAddressableId(cover.byUid)) givenBy.set(sessionKey, cover.byUid);
+  }
+  const uids = [...new Set(givenBy.values())];
+  const [lead, snaps, standing] = await Promise.all([
+    readRunLead(db, input.runId).catch((err) => {
+      console.error("[attendance] could not read the run's lead", input.runId, err instanceof Error ? err.message : String(err));
+      return null;
+    }),
+    uids.length > 0 ? db.getAll(...uids.map((uid) => db.collection("users").doc(uid))) : Promise.resolve([]),
+    uids.length > 0 ? givenStanding(db, [...input.registers.values()], input.run, input.now) : Promise.resolve(new Map<string, boolean>()),
+  ]);
+  const firstNames = new Map(snaps.filter((snap) => snap.exists).map((snap) => [snap.id, firstNameOfUser((snap.data() ?? {}) as Record<string, unknown>)]));
+  const given = new Map<string, string>();
+  for (const [sessionKey, uid] of givenBy) {
+    if (uid !== lead?.uid && standing.get(uid) !== false) given.set(sessionKey, firstNames.get(uid) ?? "");
+  }
+  return { leads: lead ? [lead.firstName] : [], given };
+}
+
 export async function GET(
   req: Request,
   ctx: { params: Promise<{ groupId: string }> },
@@ -844,7 +995,7 @@ export async function GET(
   // The run's records too, for who left this group: the lead's grid works
   // that out from the whole run (somebody staff took off is listed where a
   // register last marked them), and the register asks the same function.
-  const [runSnap, { members: groupRows, notYetTold }, runRecords] = await Promise.all([
+  const [runSnap, { members: groupRows, notYetTold, awayHosts, dueHere }, runRecords] = await Promise.all([
     db.collection("courseRuns").doc(runId).get(),
     loadRegisterMembers(db, runId, groupId, { isAdmin: gated.isAdmin, staff: gated.isAdmin || gated.leadsProgramme, role: actor.role }),
     onlyGiven ? Promise.resolve(null) : readRunRecords(db, runId),
@@ -983,6 +1134,8 @@ export async function GET(
     const notes: Record<string, string> = {};
     for (const [uid, note] of Object.entries(rawNotes)) {
       if (!memberUids.has(uid)) continue;
+      // On a register of an intake's course, never the note on the reader's own line.
+      if (kept.shape === INTAKE_REGISTER_SHAPE && uid === actor.uid) continue;
       if (typeof note !== "string" || !note) continue;
       notes[uid] = note.slice(0, ATTENDANCE_LIMITS.participantNote);
     }
@@ -1124,6 +1277,12 @@ export async function GET(
     ),
   };
 
+  // A REGISTER ON AN INTAKE'S COURSE: how late, the notes on lines (to their
+  // readers alone), held online for everybody, who has a place at a later
+  // session that week and who runs the session. Absent for every other
+  // register, whose answer is as it was (`src/lib/courses/registerLine/view.ts`).
+  const lineExtras = await lineExtrasFor(db, { runId, run, group, columns, registerDocs, registerBySessionKey, members, awayHosts, dueHere, readsLineNotesAt: (sessionKey) => readsLineNotesAt(gated, sessionKey), viewerUid: actor.uid, now });
+
   const payload: AttendancePayload = {
     group: { id: group.id, name: group.name },
     sessions: columns.map((c) => {
@@ -1166,6 +1325,7 @@ export async function GET(
     requests: corrections.requests,
     excuseRequests,
     excusalStands,
+    ...(lineExtras ?? {}),
   };
 
   return NextResponse.json(payload);
@@ -1485,6 +1645,8 @@ export async function POST(
           ...(Object.keys(kept).length > 0 ? { [EXCUSAL_KEPT]: kept } : {}),
           ...(Object.keys(where).length > 0 ? { [ONLINE]: where } : {}),
           ...(Object.keys(stamps).length > 0 ? { [SET_BY]: stamps } : {}),
+          // On a register of an intake's course, how late goes with every mark but Late.
+          ...(stored.shape === INTAKE_REGISTER_SHAPE && lateByGoes(lines, data[LATE_BY], data.records).length > 0 ? { [LATE_BY]: Object.fromEntries(lateByGoes(lines, data[LATE_BY], data.records).map((uid) => [uid, FieldValue.delete()])) } : {}),
           ...(takesCover
             ? { [COVER]: { kind: "self", byUid: actor.uid, at: now, covering: coverable.map((each) => each.uid) } }
             : {}),
@@ -1655,8 +1817,11 @@ export async function PATCH(
     if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
     notes = parsed.value;
   }
+  // How late beside Late, kept only on a register of an intake's course (`readLineCorrection`).
+  const lateBys = marksLateBy(body.marks);
+  if (!lateBys) return NextResponse.json({ error: "lateBy must be 15, 30 or 60, beside late." }, { status: 400 });
   const wanted = new Map<string, WantedLine>(
-    [...parsedMarks.value].map(([uid, status]) => [uid, { mark: status, online: parsedMarks.online.get(uid) }]),
+    [...parsedMarks.value].map(([uid, status]) => [uid, { mark: status, online: parsedMarks.online.get(uid), ...(lateBys.has(uid) ? { lateBy: lateBys.get(uid) } : {}) }]),
   );
   if (wanted.size === 0 && !hasNotes) {
     return NextResponse.json({ error: "Nothing to change." }, { status: 400 });
