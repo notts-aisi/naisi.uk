@@ -408,6 +408,20 @@ describe("1. sent from the card, it reaches each admin and the course's lead, an
     assert.equal(tess.messages, 0);
   });
 
+  test("a lead with no name on their account who replies is signed as the person's list signs it, never as an admin", async () => {
+    const claudia = read("users/claudia");
+    world.db.seed("users/claudia", { ...claudia, displayName: "", profile: { ...(claudia.profile ?? {}), preferredName: "" } });
+    const id = await sent();
+    assert.equal((await reply("claudia", id, "The lower one.")).status, 200);
+    const email = JSON.stringify(mailTo("chloe"));
+    assert.match(email, /The team replied to the message you sent the team today\./);
+    assert.match(email, /The team says: “The lower one\.”/);
+    assert.doesNotMatch(email, /An admin/, "a lead's reply is signed as an admin's");
+    const page = await w.draw(askPage, "chloe", {}, {});
+    assert.match(page.text, /The team replied Tue 17 Nov: “The lower one\.”/);
+    assert.ok(!page.text.includes("An admin"));
+  });
+
   test("who is told is unchanged: the admins who switched it on, in the same words; never the lead", async () => {
     world.db.poke("users/zach", { requestEmails: { team: true } });
     // Even a lead whose account carries the switch by hand is not emailed: the email is an admin's.
@@ -740,6 +754,11 @@ describe("6. the words, exactly", () => {
       "Messages to the team are for admins only, access needs among them. One exception: a message sent from an “asked again” card also reaches that course’s lead. No facilitator sees any. A new one emails an admin only if they switch it on above. Replying emails the person and closes the message.",
     );
     assert.equal(words.askTheTeamAboutHref("a run/with odd bits"), "/ask-the-team?course=a%20run%2Fwith%20odd%20bits");
+    // A replier with no name is signed as the person's list signs them, in the email as on the list.
+    const nameless = words.replyEmailWords({ replierFirstName: " ", reply: "Done.", askedAt: NOW, now: NOW });
+    assert.deepEqual(nameless.before, ["The team replied to the message you sent the team today."]);
+    assert.equal(nameless.quote, "The team says: “Done.”");
+    assert.match(words.ownRepliedWords("", NOW, "Done."), /^The team replied /);
     const built = [
       words.goesToWords({ leadFirstNames: ["Ines"], courseName: "C" }),
       words.goesToWords({ leadFirstNames: [], courseName: "C" }),

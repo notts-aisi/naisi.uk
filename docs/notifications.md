@@ -379,7 +379,9 @@ nobody. A message sent from an "asked again" card, which that course's lead
 reads too (docs/courses-ops.md, "Ask the team"), emails exactly as any other:
 the admins who switched it on, in the same words, and never the lead, who
 has no such switch and reads it on the Requests page. The lead's reply is
-the same reply email, signed with the lead's first name.
+the same reply email, signed with the lead's first name. A replier whose
+account holds no name, admin or lead, is signed "The team", as the person's
+own list signs them, never "An admin".
 
 **An access-needs ask, to the admins, goes by the same switch.** When a
 member sends the admins a message about access needs (the access form on Ask

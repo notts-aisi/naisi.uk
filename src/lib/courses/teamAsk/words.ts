@@ -166,9 +166,16 @@ export function ownSentWords(askedAt: Date | null): string {
   return askedAt ? `Sent ${londonDayLabel(askedAt)}` : "";
 }
 
+/**
+ * Who replied, when their account holds no name: the person's list and the
+ * reply email sign it the same way, true whether an admin or a course's lead
+ * replied (a lead is not an admin).
+ */
+const REPLIER_WITH_NO_NAME = "The team";
+
 /** "Lloyd replied Sat 7 Nov: “Yes, socials are open to anyone.”" */
 export function ownRepliedWords(replierFirstName: string, at: Date | null, reply: string): string {
-  const who = replierFirstName.trim() || "The team";
+  const who = replierFirstName.trim() || REPLIER_WITH_NO_NAME;
   const when = at ? ` ${londonDayLabel(at)}` : "";
   return `${who} replied${when}: “${reply.replace(/\s+/g, " ").trim()}”`;
 }
@@ -368,13 +375,15 @@ export function accessNeedsEmailWords(input: { askedAt: Date; now: Date }): Excu
 }
 
 /**
- * "About your message to the team": the reply, to the person who sent it.
- * The reply in quotes, never their own message. THE SAME WORDS FOR AN ACCESS
+ * "About your message to the team": the reply, to the person who sent it,
+ * signed with the replier's first name, or as the person's list signs it
+ * when their account has none ("The team"). The reply in quotes, never
+ * their own message. THE SAME WORDS FOR AN ACCESS
  * ASK, subject and body, so nothing in the email, its preview or its plain
  * text part says "access needs".
  */
 export function replyEmailWords(input: { replierFirstName: string; reply: string; askedAt: Date | null; now: Date }): ExcusedEmailWords {
-  const replier = input.replierFirstName.trim() || "An admin";
+  const replier = input.replierFirstName.trim() || REPLIER_WITH_NO_NAME;
   const sameDay = input.askedAt !== null && londonDayLabel(input.askedAt) === londonDayLabel(input.now);
   const sent = input.askedAt === null ? "" : sameDay ? " today" : ` on ${londonDayLabel(input.askedAt)}`;
   return {
