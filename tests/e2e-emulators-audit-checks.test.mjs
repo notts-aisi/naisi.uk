@@ -129,6 +129,9 @@ test("every step of every spec that runs is named by at least one row, so no ste
     "people:an admin makes a reviewer a lead from the panel and takes them off again, the pills following and nobody emailed",
     "people:taking off the one lead left says the intake would then have no lead, and Keep as lead changes nothing",
     "people:on a phone a name far down the list opens the person's page at its top, with their panel in view",
+    // Inviting somebody to facilitate belongs to the course's facilitators as well, which no audit of the apply, review
+    // and decide journey covers.
+    "lead:the lead invites a member on nothing after its test, who says yes on their own page and is listed with no group",
   ]);
   for (const [spec, list] of Object.entries(STEPS)) {
     for (const step of list) {

@@ -72,6 +72,7 @@ export const STEPS = {
     "the waiting list person's review stays open, with one line saying so, and the offered person's review is shut",
     "the lead adds a facilitator by hand, emailing nobody: listed with no group as needing availability, refused a new group",
     "a member on nothing applies to facilitate: answers, confirms their week, sends, reloads, sees it sent, no email",
+    "the lead invites a member on nothing after its test, who says yes on their own page and is listed with no group",
   ],
   reviewer: [
     "a reviewer's queue lists every sent application by name, with no address",

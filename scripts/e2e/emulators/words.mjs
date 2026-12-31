@@ -44,3 +44,7 @@ export const roleActionWords = () => loadTs("lib/applications/people/roleActionW
 export const roleWords = () => loadTs("lib/applications/intakes/byHand/roleWords.ts");
 /** The team's notes about a person (src/lib/memberNotes/words.ts). */
 export const notesWords = () => loadTs("lib/memberNotes/words.ts");
+/** Inviting somebody to facilitate: the email, the dialog, the invited list and the person's page (src/lib/courses/facilitating/invitationWords.ts). */
+export const invitationWords = () => loadTs("lib/courses/facilitating/invitationWords.ts");
+/** An invitation's days as the site writes them, "Invited Thu 4 Feb" (src/lib/courses/facilitating/invitation.ts). */
+export const invitationDays = () => loadTs("lib/courses/facilitating/invitation.ts");
