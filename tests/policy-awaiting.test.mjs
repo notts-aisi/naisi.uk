@@ -30,7 +30,8 @@
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -378,6 +379,223 @@ describe("2. every collection the code names is on exactly one list", () => {
       ]);
       // And a tree that names collections nobody listed fails the check above.
       assert.deepEqual(sortCollections(namesOf(walk), LISTS).unlisted, namesOf(walk));
+    });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 3. Nothing that waits is promoted
+// ---------------------------------------------------------------------------
+
+/**
+ * Why a run must fail, or null when it may pass: a pull request into main
+ * (GitHub sets `GITHUB_BASE_REF` to the branch a pull request targets, on
+ * every step of a run started by one, and to nothing on any other run) while
+ * the registry holds anything. One function of the registry and the
+ * environment, so both ways are tested below.
+ */
+function promotionRefusal(awaiting, env) {
+  if (env.GITHUB_BASE_REF !== "main" || awaiting.length === 0) return null;
+  return (
+    `This pull request is into main, and tests/policy-awaiting.registry.mjs holds ${awaiting.length} ` +
+    `${awaiting.length === 1 ? "entry" : "entries"} (${awaiting.map((entry) => entry.id).join(", ")}) that wait for ` +
+    "the next privacy policy version. Nothing that waits is promoted before that version is. Write the version " +
+    "from the list the ids name, in one pass; move each entry's files into the lists of " +
+    "tests/privacy-policy.test.mjs against the sentences that now say what they do, and its collections into " +
+    "BASELINE_COLLECTIONS here; then empty AWAITING."
+  );
+}
+
+const WORKFLOW_DIR = join(REPO_ROOT, ".github", "workflows");
+
+/** A workflow's lines with comments blanked, so prose never reads as configuration. */
+function codeOf(text) {
+  return text.split("\n").map((line) => (/^\s*#/.test(line) ? "" : line.replace(/\s+#\s.*$/, "")));
+}
+
+const indentOf = (line) => /^ */.exec(line)[0].length;
+
+/** The lines under a key, from the line after it to the first line at its indent or less. */
+function blockUnder(lines, at) {
+  const out = [];
+  const indent = indentOf(lines[at]);
+  for (let i = at + 1; i < lines.length; i += 1) {
+    if (lines[i].trim() !== "" && indentOf(lines[i]) <= indent) break;
+    out.push(lines[i]);
+  }
+  return out;
+}
+
+/** The jobs of a workflow, each with its code lines. */
+function jobsOf(lines) {
+  const at = lines.findIndex((line) => /^jobs:\s*$/.test(line));
+  if (at < 0) return [];
+  const jobs = [];
+  for (let i = at + 1; i < lines.length; i += 1) {
+    if (/^\S/.test(lines[i])) break;
+    const m = /^ {2}([A-Za-z0-9_-]+):\s*$/.exec(lines[i]);
+    if (m) jobs.push({ id: m[1], lines: blockUnder(lines, i) });
+  }
+  return jobs;
+}
+
+/** A job's steps, each with its code lines. */
+function stepsOf(jobLines) {
+  const at = jobLines.findIndex((line) => /^\s*steps:\s*$/.test(line));
+  if (at < 0) return [];
+  const body = blockUnder(jobLines, at);
+  const steps = [];
+  for (const line of body) {
+    if (/^\s*- /.test(line) && (steps.length === 0 || indentOf(line) === steps[0].indent)) {
+      steps.push({ indent: indentOf(line), lines: [line] });
+    } else if (steps.length > 0) {
+      steps[steps.length - 1].lines.push(line);
+    }
+  }
+  return steps;
+}
+
+/** A step that runs the repository's own unit suite: `npm test` or `npm run test:shard`, at the root. */
+const UNIT_SUITE = /\bnpm\s+(?:run\s+)?test(?::shard)?(?![\w:-])/;
+const runsUnitSuite = (step) => UNIT_SUITE.test(step.lines.join("\n")) && !/^\s*-?\s*working-directory:/m.test(step.lines.join("\n"));
+
+/** What could stop a pull request's base reaching the unit suite in one workflow, or keep it from failing the run. */
+function wiringProblems(text) {
+  const lines = codeOf(text);
+  const problems = [];
+  const units = jobsOf(lines).flatMap((job) => stepsOf(job.lines).filter(runsUnitSuite).map((step) => ({ job, step })));
+  if (units.length === 0) return { units, problems };
+
+  // The workflow runs on every pull request into main.
+  const on = lines.findIndex((line) => /^on:/.test(line));
+  const inline = on >= 0 ? /^on:\s*(.*)$/.exec(lines[on])[1].trim() : "";
+  if (on < 0) problems.push("the workflow has no `on:`");
+  else if (inline !== "") {
+    if (!/(?:^|[\s[,])pull_request(?:[\s\],]|$)/.test(inline)) problems.push("the workflow does not run on a pull request");
+  } else {
+    const triggers = blockUnder(lines, on);
+    const pr = triggers.findIndex((line) => /^\s*pull_request:\s*(?:\{\s*\})?\s*$/.test(line));
+    if (pr < 0) problems.push("the workflow does not run on a pull request");
+    else {
+      const filters = blockUnder(triggers, pr).filter((line) => line.trim() !== "");
+      const keys = filters.filter((line) => indentOf(line) === indentOf(filters[0] ?? "")).map((line) => line.trim().split(":")[0]);
+      for (const key of keys) {
+        if (key !== "branches") problems.push(`its pull_request trigger is narrowed by \`${key}\`, which could leave a pull request into main without the suite`);
+      }
+      if (keys.includes("branches") && !filters.some((line) => /(?:^|[\s[,'"-])main(?:[\s\],'"]|$)/.test(line))) {
+        problems.push("its pull_request trigger names branches and not main");
+      }
+    }
+  }
+
+  for (const { job, step } of units) {
+    const jobKeyIndent = Math.min(...job.lines.filter((line) => line.trim() !== "").map(indentOf));
+    if (job.lines.some((line) => indentOf(line) === jobKeyIndent && /^\s*if:/.test(line))) {
+      problems.push(`job ${job.id} has an \`if:\`, which could skip it on a pull request into main`);
+    }
+    if (job.lines.some((line) => /^\s*continue-on-error:/.test(line))) {
+      problems.push(`job ${job.id} may continue on error, so a failure would not fail the run`);
+    }
+    if (step.lines.some((line) => /^\s*-?\s*if:/.test(line))) problems.push(`job ${job.id}'s test step has an \`if:\``);
+    if (step.lines.some((line) => /\benv\s+-(?:i|u)\b|\bunset\b|--ignore-environment/.test(line))) {
+      problems.push(`job ${job.id}'s test step clears or unsets variables before the suite runs`);
+    }
+  }
+  if (lines.some((line) => /GITHUB_BASE_REF/.test(line))) {
+    problems.push("the workflow names GITHUB_BASE_REF, which the suite reads as GitHub sets it");
+  }
+  return { units, problems };
+}
+
+describe("3. nothing that waits is promoted", () => {
+  const entry = { id: ["PL", "madeup", "1"].join("-"), files: [], collections: [], labels: [] };
+
+  test("a pull request into main fails while the registry holds anything, and says what to do", () => {
+    const refusal = promotionRefusal([entry], { GITHUB_BASE_REF: "main" });
+    assert.ok(refusal, "a pull request into main with an entry waiting must fail");
+    assert.match(refusal, new RegExp(`holds 1 entry \\(${entry.id}\\)`));
+    assert.match(refusal, /Write the version from the list the ids name, in one pass/);
+    assert.match(refusal, /move each entry's files into the lists of tests\/privacy-policy\.test\.mjs/);
+    assert.match(refusal, /then empty AWAITING/);
+  });
+
+  test("it passes into any other branch, on a run that is no pull request, and once the registry is empty", () => {
+    assert.equal(promotionRefusal([entry], { GITHUB_BASE_REF: "dev" }), null);
+    assert.equal(promotionRefusal([entry], { GITHUB_BASE_REF: "" }), null);
+    assert.equal(promotionRefusal([entry], {}), null);
+    assert.equal(promotionRefusal([entry], { GITHUB_BASE_REF: "mainline" }), null);
+    assert.equal(promotionRefusal([], { GITHUB_BASE_REF: "main" }), null);
+  });
+
+  test("this run: nothing that waits goes into main", () => {
+    const refusal = promotionRefusal(AWAITING, process.env);
+    assert.equal(refusal, null, refusal ?? "");
+  });
+
+  const workflows = readdirSync(WORKFLOW_DIR).filter((name) => /\.ya?ml$/.test(name)).sort();
+
+  test("the job that runs this file runs it on every pull request into main, with the variable as GitHub sets it", () => {
+    const units = [];
+    for (const name of workflows) {
+      const { units: found, problems } = wiringProblems(readFileSync(join(WORKFLOW_DIR, name), "utf8"));
+      assert.deepEqual(problems, [], `.github/workflows/${name}`);
+      units.push(...found.map(({ job }) => `${name}: ${job.id}`));
+    }
+    assert.deepEqual(units, ["checks.yml: tests"], "the unit suite is run by one job, in checks.yml");
+    // The script that job runs is node's test runner over tests/, and clears nothing.
+    const { scripts } = JSON.parse(read("package.json"));
+    for (const name of ["test", "test:shard"]) {
+      assert.match(scripts[name], /^node --test .* tests\/$/, `package.json's ${name} script`);
+      assert.doesNotMatch(scripts[name], /\benv\b|GITHUB_BASE_REF|cross-env/, `package.json's ${name} script`);
+    }
+    // And the required check fails when that job does.
+    const checks = codeOf(readFileSync(join(WORKFLOW_DIR, "checks.yml"), "utf8")).join("\n");
+    assert.match(checks, /needs: \[static, tests\]/);
+    assert.match(checks, /test "\$TESTS" = "success"/);
+  });
+
+  test("red: a workflow that would keep the base from the suite is caught", () => {
+    const checks = readFileSync(join(WORKFLOW_DIR, "checks.yml"), "utf8");
+    const doctored = [
+      checks.replace(/\n {2}pull_request:\n/, "\n  pull_request:\n    branches: [dev]\n"),
+      checks.replace(/\n {2}pull_request:\n/, "\n  pull_request:\n    paths: [src/**]\n"),
+      checks.replace(/\n {2}tests:\n {4}name:/, "\n  tests:\n    if: github.base_ref != 'main'\n    name:"),
+      checks.replace(/\n {2}tests:\n {4}name:/, "\n  tests:\n    continue-on-error: true\n    name:"),
+      checks.replace("set -o pipefail\n", "set -o pipefail\n          unset GITHUB_BASE_REF\n"),
+      checks.replace("          TEST_SHARD:", "          GITHUB_BASE_REF: dev\n          TEST_SHARD:"),
+      checks.replace(/\non:\n {2}#[^\n]*\n(?: {2}#[^\n]*\n)*/, "\non:\n").replace(/\n {2}pull_request:\n/, "\n  workflow_dispatch:\n"),
+    ];
+    for (const text of doctored) {
+      assert.notEqual(text, checks, "a doctored copy did not change: its pattern no longer matches checks.yml");
+      assert.ok(wiringProblems(text).problems.length > 0, `not caught:\n${text.slice(0, 200)}`);
+    }
+    assert.deepEqual(wiringProblems(checks).problems, []);
+  });
+
+  test("the test runner hands the variable to the file it runs", () => {
+    const fixture = [
+      'import { test } from "node:test";',
+      'import assert from "node:assert/strict";',
+      'test("sees the base", () => assert.equal(process.env.GITHUB_BASE_REF, "main"));',
+      "",
+    ].join("\n");
+    inMadeUpTree({ "base-ref.test.mjs": fixture }, (root) => {
+      const run = (base) => {
+        const env = { ...process.env };
+        // A nested runner that inherits this one's context reports in the
+        // runner's own format and exits 0 whatever happened.
+        delete env.NODE_TEST_CONTEXT;
+        delete env.GITHUB_BASE_REF;
+        if (base !== null) env.GITHUB_BASE_REF = base;
+        return spawnSync(
+          process.execPath,
+          ["--test", "--import", join(REPO_ROOT, "tests", "lib", "outputGuard.mjs"), join(root, "base-ref.test.mjs")],
+          { cwd: REPO_ROOT, encoding: "utf8", env },
+        );
+      };
+      const seen = run("main");
+      assert.equal(seen.status, 0, `${seen.stdout}\n${seen.stderr}`);
+      assert.notEqual(run(null).status, 0, "the fixture passed with no variable set, so it proves nothing");
     });
   });
 });
