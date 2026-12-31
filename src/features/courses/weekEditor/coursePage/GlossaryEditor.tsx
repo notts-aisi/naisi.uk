@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { CalmNotice, NearLimit } from "@/components/ui/EditorParts";
 import { EditorMenuButton, EditorMenuItem, EditorMenuPanel, useMenuDismiss } from "@/components/ui/EditorMenu";
 import { HydratedUiButton } from "@/components/ui/Hydrated";
@@ -17,6 +17,7 @@ import { limitIsNear } from "@/lib/courses/weekEditor/proseDoc";
 import { GLOSSARY_EDITOR_WORDS as W } from "@/lib/courses/weekEditor/words/glossary";
 import { READY_WORDS } from "@/lib/courses/weekEditor/words/ready";
 import { FIELD_WORDS } from "@/lib/courses/weekEditor/words/text";
+import LineSlot from "../LineSlot";
 import ProseSlot from "../ProseSlot";
 import PageFrame, { type PageMenuItem } from "../pageFrame/PageFrame";
 import { useSendPageSave } from "../pageFrame/sendPageSave";
@@ -32,12 +33,14 @@ import styles from "./glossaryEditor.module.css";
  * no heading, which its stored shape does not hold), then the table of terms,
  * then the words after it typed in place the same way.
  *
- * THE TABLE: its two column headings typed in place (kept for the copy:
- * the member's page draws the terms, not the headings), then each term and
- * what it means typed where they stand, one line each (bold, italic, links),
- * in their stored order, each row with its menu (Move up, Move down,
- * Remove), and "Add a term" at the foot. The limits are the guide's own
- * (`GUIDE_LIMITS`), each said once it is near.
+ * THE TABLE: its two column headings typed in place, in the editor's one
+ * line field (kept for the copy: the member's page draws the terms, not the
+ * headings), then each term and what it means typed where they stand, one
+ * line each (bold, italic, links), in their stored order, each row with its
+ * menu (Move up, Move down, Remove), and "Add a term" at the foot. After
+ * Remove the keyboard goes to the next row's menu, else the previous row's,
+ * else Add a term. The limits are the guide's own (`GUIDE_LIMITS`), each
+ * said once it is near.
  *
  * THE OWNER'S RULE: an edit goes live on Save, never as it is typed. What is
  * typed is held in this page alone and sent only when Save is pressed, whole,
@@ -51,6 +54,16 @@ import styles from "./glossaryEditor.module.css";
 
 /** A row of the table as the page holds it: its own key, so a row keeps its fields when it moves. */
 type Row = GlossaryTerm & { key: string };
+
+/**
+ * Where the keyboard goes once the row `removed` is taken out of `keys` (the rows in order): the key of the next
+ * row, whose menu press takes it, else the previous row's, else null for Add a term.
+ */
+export function focusAfterRemove(keys: readonly string[], removed: string): string | null {
+  const at = keys.indexOf(removed);
+  if (at < 0) return null;
+  return keys[at + 1] ?? keys[at - 1] ?? null;
+}
 
 /** A column heading as the store keeps it: one line, its spaces folded. */
 function columnOf(typed: string): string {
@@ -68,6 +81,17 @@ export default function GlossaryEditor({ data }: { data: GlossaryEditorData }) {
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [said, setSaid] = useState<{ words: string; lines: string[] } | null>(null);
   const send = useSendPageSave(data.runId, "glossary", "the Glossary");
+  // The keyboard after Remove: a row's key, null for Add a term, undefined for nowhere.
+  const formId = useId();
+  const footRef = useRef<HTMLDivElement>(null);
+  const focusAfter = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (focusAfter.current === undefined) return;
+    const key = focusAfter.current;
+    focusAfter.current = undefined;
+    const target = key === null ? footRef.current?.querySelector<HTMLButtonElement>("button") : document.getElementById(`${formId}-menu-${key}`);
+    target?.focus();
+  }, [rows, formId]);
 
   const typed = {
     lead,
@@ -106,7 +130,10 @@ export default function GlossaryEditor({ data }: { data: GlossaryEditorData }) {
       [next[at], next[to]] = [next[to], next[at]];
       return next;
     });
-  const remove = (key: string) => setRows((now) => now.filter((row) => row.key !== key));
+  const remove = (key: string) => {
+    focusAfter.current = focusAfterRemove(rows.map((row) => row.key), key);
+    setRows((now) => now.filter((row) => row.key !== key));
+  };
   const addTerm = () => {
     setRows((now) => (now.length >= G.maxTerms ? now : [...now, { key: `added-${made}`, term: [], definition: [] }]));
     setMade(made + 1);
@@ -157,23 +184,23 @@ export default function GlossaryEditor({ data }: { data: GlossaryEditorData }) {
           />
           <div className={styles.table}>
             <div className={styles.columns}>
-              <input
-                className={styles.column}
-                aria-label={W.firstColumn}
-                placeholder={W.termAsks}
+              <LineSlot
                 value={columns[0]}
-                maxLength={G.column}
+                onChange={(next) => setColumns([next, columns[1]])}
+                label={W.firstColumn}
+                max={G.column}
                 readOnly={saving}
-                onChange={(event) => setColumns([event.currentTarget.value, columns[1]])}
-              />
-              <input
+                placeholder={W.termAsks}
                 className={styles.column}
-                aria-label={W.secondColumn}
-                placeholder={W.definitionAsks}
+              />
+              <LineSlot
                 value={columns[1]}
-                maxLength={G.column}
+                onChange={(next) => setColumns([columns[0], next])}
+                label={W.secondColumn}
+                max={G.column}
                 readOnly={saving}
-                onChange={(event) => setColumns([columns[0], event.currentTarget.value])}
+                placeholder={W.definitionAsks}
+                className={styles.column}
               />
             </div>
             <ol className={styles.rows}>
@@ -204,6 +231,7 @@ export default function GlossaryEditor({ data }: { data: GlossaryEditorData }) {
                     />
                   </div>
                   <RowMenu
+                    buttonId={`${formId}-menu-${row.key}`}
                     n={i + 1}
                     first={i === 0}
                     last={i === rows.length - 1}
@@ -214,7 +242,7 @@ export default function GlossaryEditor({ data }: { data: GlossaryEditorData }) {
                 </li>
               ))}
             </ol>
-            <div className={styles.foot}>
+            <div ref={footRef} className={styles.foot}>
               <HydratedUiButton type="button" variant="secondary" size="sm" onClick={addTerm} disabled={saving || rows.length >= G.maxTerms}>
                 {W.addTerm}
               </HydratedUiButton>
@@ -237,12 +265,30 @@ export default function GlossaryEditor({ data }: { data: GlossaryEditorData }) {
   );
 }
 
-/** A row's menu: Move up, Move down, Remove, in the kit's editor menu; the focus back on its press after each. */
-function RowMenu({ n, first, last, disabled, onMove, onRemove }: { n: number; first: boolean; last: boolean; disabled: boolean; onMove: (by: -1 | 1) => void; onRemove: () => void }) {
+/**
+ * A row's menu: Move up, Move down, Remove, in the kit's editor menu; the focus back on its press after a move.
+ * After Remove the row and its press are gone, and the form puts the keyboard where it goes (`focusAfterRemove`).
+ */
+function RowMenu({
+  buttonId,
+  n,
+  first,
+  last,
+  disabled,
+  onMove,
+  onRemove,
+}: {
+  buttonId: string;
+  n: number;
+  first: boolean;
+  last: boolean;
+  disabled: boolean;
+  onMove: (by: -1 | 1) => void;
+  onRemove: () => void;
+}) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLSpanElement>(null);
-  const buttonId = useId();
-  const menuId = `${buttonId}-menu`;
+  const menuId = `${buttonId}-list`;
   const close = useCallback(() => setOpen(false), []);
   useMenuDismiss(root, open, close);
   const label = W.rowMenu(n);
@@ -265,7 +311,13 @@ function RowMenu({ n, first, last, disabled, onMove, onRemove }: { n: number; fi
         <EditorMenuPanel id={menuId} label={label} align="right">
           <EditorMenuItem name={W.moveUp} disabled={first} onPress={() => press(() => onMove(-1))} />
           <EditorMenuItem name={W.moveDown} disabled={last} onPress={() => press(() => onMove(1))} />
-          <EditorMenuItem name={W.remove} onPress={() => press(onRemove)} />
+          <EditorMenuItem
+            name={W.remove}
+            onPress={() => {
+              setOpen(false);
+              onRemove();
+            }}
+          />
         </EditorMenuPanel>
       )}
     </span>

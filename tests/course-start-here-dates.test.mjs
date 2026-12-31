@@ -25,8 +25,12 @@
  *     date.
  *  4. THE PAGES: the member's Start here and See it as's, filled; a Start
  *     here with no slot drawn exactly as stored.
- *  5. ONE FILLER: both Start here pages fill through `fillStartHere`, and no
- *     module but those listed reads a slot's name out of Start here's words.
+ *  5. ONE FILLER: both Start here pages fill through `fillStartHere`; every
+ *     module that imports the slots module is listed with why; and every
+ *     caller of Start here's three readers (`readRunStartHere`,
+ *     `loadRunGuide`, `runGuideFields`) is listed as filling the words,
+ *     keeping the names on purpose, or reading none of them, each held to
+ *     its kind by its own code.
  */
 import { beforeEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
@@ -304,6 +308,59 @@ function slotImporters() {
   return out.sort();
 }
 
+/**
+ * Every module that calls one of Start here's three readers (`readRunStartHere`, `loadRunGuide`,
+ * `runGuideFields`), as what it does with the words: FILLS them through `fillStartHere` before they are drawn;
+ * KEEPS the names on purpose (a copy, the Markdown, the editor, the Save's own read: never filled, so no date is
+ * carried or stored); or reads NO WORDS of Start here (whether it exists, or the Glossary alone). Checked both
+ * ways, and each kind against the module's own code: one that fills calls `fillStartHere`, one that keeps never
+ * does, and one that reads no words neither fills nor reads Start here's document.
+ */
+const START_HERE_CALLERS = new Map([
+  ["src/app/(app)/learn/[runId]/start-here/page.tsx", ["fills", "the member's Start here, drawn from the run's stored words with each slot filled"]],
+  ["src/app/(app)/see-as/[runId]/[role]/start-here/page.tsx", ["fills", "See it as's Start here, drawn as the member's page draws it, each slot filled"]],
+  ["src/app/(app)/learn/[runId]/glossary/page.tsx", ["none", "the member's Glossary: the run's guide read for the Glossary alone, Start here's words never drawn"]],
+  ["src/app/(app)/see-as/[runId]/[role]/glossary/page.tsx", ["none", "See it as's Glossary: the run's guide read for the Glossary alone, Start here's words never drawn"]],
+  ["src/lib/courses/weeksTab/documents.ts", ["none", "the Weeks tab's Course pages card: only whether the run has a Start here, for the card's row and its line"]],
+  ["src/lib/courses/guide/load.ts", ["keeps", "hands the stored words, names and all, to the pages above that called it; guideLinksOf reads only whether Start here exists"]],
+  ["src/lib/courses/guide/model.ts", ["keeps", "the one copy (runGuideFields) reads the stored words through the one reader and carries them on as stored, names and all"]],
+  ["src/app/api/courses/runs/[runId]/guide/[doc]/route.ts", ["keeps", "an admin's Copy as Markdown and the loader's read compare and write the stored words, each slot as its name in braces"]],
+  ["src/app/api/courses/runs/[runId]/guide/[doc]/save/route.ts", ["keeps", "the Save reads the stored page for its mark and stores what the editor sent, each slot as its name"]],
+  ["src/features/courses/weekEditor/coursePage/open.ts", ["keeps", "the editor's page: the stored words with their names, which the editor draws as chips and saves as names"]],
+  ["src/app/api/courses/[courseId]/templates/route.ts", ["keeps", "a template saved from a run carries the run's Start here as stored, so the next course fills it with its own dates"]],
+  ["src/app/api/courses/runs/[runId]/apply-template/route.ts", ["keeps", "a template applied to a run carries its Start here as stored, so the run fills it with its own dates"]],
+  ["src/app/api/courses/runs/[runId]/clone-weeks/route.ts", ["keeps", "a copy of a run's weeks forward carries its Start here as stored, so the next run fills it with its own dates"]],
+  ["src/lib/courses/weekEdit/startFrom.ts", ["keeps", "Start from another term carries the earlier term's Start here as stored, so this term fills it with its own dates"]],
+]);
+
+const READER_CALL = /\b(?:readRunStartHere|loadRunGuide|runGuideFields)\s*\(/;
+
+/** A module's code with its comments taken out and the three readers' own definitions set aside. */
+function codeOf(source) {
+  return source
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/(^|[^:"'`\\])\/\/[^\n]*/g, "$1")
+    .replace(/\bfunction\s+(?:readRunStartHere|loadRunGuide|runGuideFields)\s*\(/g, "function defined(");
+}
+
+/** Whether a module's code does with Start here's words what its kind says. */
+function kindHolds(kind, code) {
+  const fills = /\bfillStartHere\s*\(/.test(code);
+  if (kind === "fills") return fills;
+  if (kind === "keeps") return !fills;
+  // No words: never fills, never reads the guide's Start here, and asks the one reader only whether there is one.
+  return !fills && !/\bguide\.startHere\b/.test(code) && !/\breadRunStartHere\([^)]*\)(?!\s*!==\s*null)/.test(code);
+}
+
+function startHereCallers() {
+  const out = [];
+  for (const file of walkSource(SRC)) {
+    const path = rel(file);
+    if (READER_CALL.test(codeOf(readFileSync(file, "utf8")))) out.push(path);
+  }
+  return out.sort();
+}
+
 describe("5. one filler, and every reader of a slot's name listed", () => {
   test("both pages that draw Start here fill it through fillStartHere, and hand the drawing the filled document", () => {
     for (const path of START_HERE_PAGES) {
@@ -329,5 +386,35 @@ describe("5. one filler, and every reader of a slot's name listed", () => {
     assert.deepEqual(found.filter((path) => !listed.has(path)), ["src/features/elsewhere/Reads.tsx"]);
     const dropped = slotImporters().filter((path) => path !== "src/lib/courses/guide/load.ts");
     assert.deepEqual([...listed].filter((path) => !dropped.includes(path)), ["src/lib/courses/guide/load.ts"]);
+  });
+
+  test("every caller of Start here's three readers is listed as filling, keeping the names on purpose, or reading no words, and each does what it is listed as", () => {
+    assert.deepEqual(startHereCallers(), [...START_HERE_CALLERS.keys()].sort());
+    for (const [path, [kind, why]] of START_HERE_CALLERS) {
+      assert.ok(["fills", "keeps", "none"].includes(kind), path);
+      assert.ok(why.length > 40, path);
+      assert.ok(kindHolds(kind, codeOf(readFileSync(join(ROOT, path), "utf8"))), `${path} is listed as "${kind}" and its code does otherwise`);
+    }
+    // Both pages that draw Start here are listed as filling it.
+    for (const path of START_HERE_PAGES) assert.equal(START_HERE_CALLERS.get(path)?.[0], "fills", path);
+  });
+
+  test("red: a caller that is not listed, a listed one that stopped, and a caller that does other than its kind are each caught", () => {
+    const listed = new Set(START_HERE_CALLERS.keys());
+    const found = [...startHereCallers(), "src/features/elsewhere/QuotesStartHere.tsx"];
+    assert.deepEqual(found.filter((path) => !listed.has(path)), ["src/features/elsewhere/QuotesStartHere.tsx"]);
+    const dropped = startHereCallers().filter((path) => path !== "src/lib/courses/weeksTab/documents.ts");
+    assert.deepEqual([...listed].filter((path) => !dropped.includes(path)), ["src/lib/courses/weeksTab/documents.ts"]);
+    // A reader in a comment, or a reader's own definition, is no call.
+    assert.equal(READER_CALL.test(codeOf("// readRunStartHere(run)\n/* loadRunGuide(db, id) */\nexport function runGuideFields(run) {}")), false);
+    assert.equal(READER_CALL.test(codeOf("const doc = readRunStartHere(run);")), true);
+    // An email that quotes Start here's words unfilled, listed as filling or as reading no words: caught.
+    const quotes = codeOf("const guide = await loadRunGuide(db, runId);\nsend(guide.startHere);");
+    assert.equal(kindHolds("fills", quotes), false);
+    assert.equal(kindHolds("none", quotes), false);
+    assert.equal(kindHolds("none", codeOf("const words = readRunStartHere(run);")), false);
+    assert.equal(kindHolds("none", codeOf("const has = readRunStartHere(run) !== null;")), true);
+    // A copy that filled the words (and so would carry a date onto the next term), listed as keeping them: caught.
+    assert.equal(kindHolds("keeps", codeOf("const startHere = fillStartHere(readRunStartHere(run), facts);")), false);
   });
 });

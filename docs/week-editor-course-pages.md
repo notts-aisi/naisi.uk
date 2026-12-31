@@ -143,7 +143,10 @@ another term carries the slot, never this term's date).
   runs past the window. Backspace takes a chip away whole; its name in
   braces typed by hand or pasted becomes one in the same change. A copy of
   a chip is its name in braces. What leaves the editor (`startHereOut`) is
-  the slot's name, never the date the chip shows.
+  the slot's name, never the date the chip shows. The credit line is the
+  week's one-line field, with no chip and no Date from the course: a name
+  typed there by hand is filled on both pages and passes the check, and the
+  editor shows it as its name in braces.
 
 ## The Glossary in the editor
 
@@ -156,7 +159,9 @@ shape does not hold). The table: its two column headings typed in place
 (kept for the copy), then each term and what it means typed where they
 stand, one line each (bold, italic, links), in the stored order, each row
 with its menu (Move up, Move down, Remove), and "Add a term" at the foot.
-The guide's limits (`src/lib/courses/guide/limits.ts`) are said once near
+The two headings are the editor's one-line field (`LineSlot`), as a week's
+title is. After Remove the keyboard goes to the next row's menu, else the
+previous row's, else "Add a term". The guide's limits (`src/lib/courses/guide/limits.ts`) are said once near
 ("240 of 250 terms"). A row with no term, or a term with no definition, is
 named by the model's own check at Save. See it as opens the saved Glossary
 as a participant (`/see-as/<run>/participant/glossary`); the menu offers
@@ -174,9 +179,11 @@ Copy as Markdown.
   no markup and takes its document only through its own converter.
 - `tests/course-start-here-dates.test.mjs`: the slots, the check, the fill,
   the round trip, both pages filled, and the one filler (every module that
-  reads a slot's name is listed).
+  imports the slots module, and every caller of Start here's three readers,
+  listed with what it does with the words).
 - `tests/course-start-here-dates-editor.test.mjs`: the chip, the menu, a slot
-  typed by hand, and a property that what leaves the editor holds slot names
-  and never a date.
+  typed by hand, the keymap's own Backspace and Delete on a chosen chip, and
+  a property that what leaves the editor is the words that went in, each
+  slot as its name.
 - `tests/course-glossary-editor.test.mjs`: the Glossary's page, its Save as
   every reader, and the card's row.

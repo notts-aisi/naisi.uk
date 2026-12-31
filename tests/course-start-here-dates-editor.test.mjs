@@ -16,12 +16,14 @@
  *  2. THE SCHEMA: the node is one inline piece; a copy of it is its name in
  *     braces; its name typed by hand or pasted becomes one in the same
  *     change, never in code; the menu's change puts one in with the marks of
- *     the words there; Backspace's change takes it away whole; in a heading
- *     its marks go and the slot stays. The editor registers the plugins that
- *     do this, and the one that keeps a heading's words plain.
- *  3. NO DATE IS STORED BY THE EDITOR (a property, over pages made at random
- *     from a fixed seed): what leaves the editor holds each slot's name where
- *     the editor draws its date, and no chip's words.
+ *     the words there; taking out its one position takes it away whole, and
+ *     so do the keymap's own Backspace and Delete when it is chosen; in a
+ *     heading its marks go and the slot stays. The editor registers the
+ *     plugins that do this, and the one that keeps a heading's words plain.
+ *  3. THE ROUND TRIP (a property, over pages made at random from a fixed
+ *     seed): what leaves the editor is the words that went in, with a chip
+ *     drawn for each slot and each slot's name where its chip was; the
+ *     converter is handed the words alone, so it adds no date.
  *  4. THE TOOLBAR AND THE MENU: Heading, then "Date from the course", after
  *     one rule; the menu's five, each with what a participant reads now.
  *  5. THE PAGE hands the editor each date as the member's page fills it, from
@@ -54,7 +56,8 @@ const { DATE_WORDS } = await loadTs(join("lib", "courses", "weekEditor", "words"
 const { dateChips } = await loadTs(join("features", "courses", "weekEditor", "coursePage", "StartHereWords.tsx"));
 const EditorPage = (await loadTs(join("app", "(app)", "edit", "[runId]", "pages", "[page]", "page.tsx"))).default;
 const { getSchema } = await import("@tiptap/react");
-const { EditorState, TextSelection } = await import("@tiptap/pm/state");
+const { EditorState, NodeSelection, TextSelection } = await import("@tiptap/pm/state");
+const { baseKeymap } = await import("@tiptap/pm/commands");
 
 const CLASSES = { list: "list", link: "inlineLink", code: "code", heading: "heading", staffLine: "staffLine", slot: "dateChip" };
 /** Made-up facts: Wed 7 May 2031 to Tue 3 Jun, work due at 4:30pm. */
@@ -171,7 +174,7 @@ describe("2. the node, its copy, and the changes that make and take it", () => {
     assert.equal(slotsIn(typed.doc.toJSON()).length, 0);
   });
 
-  test("the menu's change puts one in where the cursor is, with the marks there; Backspace's change takes it away whole", () => {
+  test("the menu's change puts one in where the cursor is, with the marks there; taking out its one position takes it away whole", () => {
     const start = stateOf([para("Bold words", [{ type: "bold" }])]);
     const at = start.apply(start.tr.setSelection(TextSelection.create(start.doc, 6)));
     const put = at.applyTransaction(at.tr.replaceSelectionWith(SCHEMA.nodes[C.SLOT_NODE].create({ name: "due time" }), true)).state;
@@ -179,6 +182,35 @@ describe("2. the node, its copy, and the changes that make and take it", () => {
     const gone = put.applyTransaction(put.tr.delete(6, 7)).state;
     assert.deepEqual(outOf(gone).lead, [p(run("Bold words", { bold: true }))]);
     assert.equal(slotsIn(gone.doc.toJSON()).length, 0);
+  });
+
+  test("Backspace and Delete through the keymap's own commands: a chip chosen goes whole, the words and marks beside it kept", () => {
+    // The keymap's own Backspace and Delete (ProseMirror's base keymap, which the editor's keymap runs the same
+    // three commands of), on a page whose chip sits between two words.
+    const chipped = stateOf([{ type: "paragraph", content: [{ type: "text", text: "Due ", marks: [{ type: "bold" }] }, { type: C.SLOT_NODE, attrs: { name: "due time" }, marks: [{ type: "bold" }] }, { type: "text", text: " then", marks: [{ type: "bold" }] }] }]);
+    const press = (state, key) => {
+      let next = null;
+      const handled = baseKeymap[key](state, (tr) => {
+        next = state.applyTransaction(tr).state;
+      });
+      return { handled, next };
+    };
+    // The caret just after the chip: the arrows choose it first (a chip is one selectable piece), so a press of
+    // either key meets it chosen.
+    for (const key of ["Backspace", "Delete"]) {
+      const chosen = chipped.apply(chipped.tr.setSelection(NodeSelection.create(chipped.doc, 5)));
+      assert.equal(chosen.selection.node?.type.name, C.SLOT_NODE, `${key}: the chip is what is chosen`);
+      const { handled, next } = press(chosen, key);
+      assert.equal(handled, true, `${key}: the keymap takes the press`);
+      assert.equal(slotsIn(next.doc.toJSON()).length, 0, `${key}: the chip is gone`);
+      assert.equal(next.doc.textContent, "Due  then", `${key}: whole, and nothing else with it`);
+      // Stored as the words always are, their spaces folded, the marks kept.
+      assert.deepEqual(outOf(next).lead, [p(run("Due then", { bold: true }))], key);
+    }
+    // Not chosen, with the caret just after it, the keymap leaves the press to the editor's view (its rule for a
+    // piece before the caret takes that piece's one position, the change held in the test above): nothing half done.
+    const after = chipped.apply(chipped.tr.setSelection(TextSelection.create(chipped.doc, 6)));
+    assert.equal(press(after, "Backspace").handled, false);
   });
 
   test("in a heading the slot stays and its marks go, as a heading's words are plain", () => {
@@ -208,7 +240,7 @@ function random(seed) {
   };
 }
 
-describe("3. what leaves the editor holds each slot's name where the editor draws its date, and no date", () => {
+describe("3. over pages made at random, what leaves the editor is the words that went in, each slot's name where its chip was", () => {
   const WORDS = ["the", "course", "week", "made", "up", "words", "lamp", "harbour"];
   const SLOT_NAMES = [...Slots.START_HERE_SLOTS, "First Day", "Week Ends"];
   const MARKS = [{}, { bold: true }, { italic: true }, { href: "https://example.org/made-up" }];
@@ -251,7 +283,11 @@ describe("3. what leaves the editor holds each slot's name where the editor draw
     return { page: C.startHereOut(C.startHereToEditor(page)), wanted };
   }
 
-  test("over 300 pages made at random: the same words out, each slot in braces, no chip's words and no date", () => {
+  test("over 300 pages made at random: the same words back out, a chip for each slot, each slot left as its name, and the converter adds nothing of the course's dates", () => {
+    // The last two checks hold the converter's own shape: it is handed the words alone, never the course's dates
+    // or the chips' words, and the random words hold no date, so a converter that came to read the dates (to fill
+    // a slot on the way out) would fail here. That a chip's drawn words never come back into the words is held by
+    // the node's copy (section 2) and the browser's check of what is stored.
     const dates = Object.values(FACTS).filter(Boolean);
     for (let seed = 1; seed <= 300; seed += 1) {
       const { page, wanted } = pageAt(seed);
@@ -264,8 +300,8 @@ describe("3. what leaves the editor holds each slot's name where the editor draw
       assert.deepEqual(out, page, `seed ${seed}: the same words out`);
       const saved = JSON.stringify(out);
       for (const slot of wanted) assert.ok(saved.includes(slot), `seed ${seed}: ${slot} saved as its name`);
-      for (const chip of Object.values(CHIPS)) assert.ok(!saved.includes(chip), `seed ${seed}: a chip's words saved`);
-      for (const date of dates) assert.ok(!saved.includes(date), `seed ${seed}: the date ${date} saved`);
+      for (const chip of Object.values(CHIPS)) assert.ok(!saved.includes(chip), `seed ${seed}: the converter added a chip's words`);
+      for (const date of dates) assert.ok(!saved.includes(date), `seed ${seed}: the converter added the date ${date}`);
     }
   });
 });

@@ -20,21 +20,14 @@
   gap: var(--space-3);
   padding-bottom: var(--space-2);
 }
-.column {
+/* Each in the editor's one-line field (LineSlot), which gives the look of
+   words typed in place; this gives a heading's type. Two classes, so the
+   field's own `font: inherit` does not take it back. */
+.columns .column {
   min-width: 0;
-  min-height: 44px;
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
   color: var(--color-text-muted);
-  font: inherit;
   font-size: var(--text-sm);
   font-weight: 600;
-}
-.column:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
 }
 
 .rows {

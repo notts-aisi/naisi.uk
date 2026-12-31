@@ -23,7 +23,8 @@
  *     as on the saved Glossary; everybody else sent where Start here's page
  *     sends them; a combined form's course forwarded for its admin.
  *  3. THE FORM's limits: the count of terms said once it is near, Add a term
- *     off at the most.
+ *     off at the most; after Remove, the keyboard on the next row's menu,
+ *     else the previous row's, else Add a term.
  *  4. THE CARD: the Glossary's row has Edit into its page for the lead and an
  *     admin; an admin keeps its Markdown loader, folded.
  */
@@ -49,7 +50,8 @@ const R = { save: await courseRoute("runs", "[runId]", "guide", "[doc]", "save")
 const PAGES = join("app", "(app)", "edit", "[runId]", "pages", "[page]");
 const Page = (await loadTs(join(PAGES, "page.tsx"))).default;
 const Layout = (await loadTs(join(PAGES, "layout.tsx"))).default;
-const GlossaryEditor = (await loadTs(join("features", "courses", "weekEditor", "coursePage", "GlossaryEditor.tsx"))).default;
+const GlossaryForm = await loadTs(join("features", "courses", "weekEditor", "coursePage", "GlossaryEditor.tsx"));
+const GlossaryEditor = GlossaryForm.default;
 const TabPage = await w.tabsPage("weeks", "page.tsx");
 const M = await loadTs(join("lib", "courses", "guide", "model.ts"));
 const { guidePageMark } = await loadTs(join("lib", "courses", "guide", "pageSave.ts"));
@@ -184,8 +186,13 @@ describe("2. the Glossary's page: the intake's lead and an admin", () => {
         from = at;
       }
       for (let n = 1; n <= doc.terms.length; n += 1) assert.match(page.html, new RegExp(`aria-label="${GLOSSARY_EDITOR_WORDS.rowMenu(n)}"`));
-      assert.match(page.html, /<input[^>]*aria-label="The first column’s heading"[^>]*value="Term"/);
-      assert.match(page.html, /<input[^>]*aria-label="The second column’s heading"[^>]*value="In plain words"/);
+      // CHANGED ON PURPOSE: the two headings are the editor's one-line field typed in place (LineSlot), as a
+      // week's title is, not inputs of their own; held by the field's class and the stored words, in any order.
+      for (const [label, value] of [["The first column’s heading", "Term"], ["The second column’s heading", "In plain words"]]) {
+        const field = page.html.match(new RegExp(`<input[^>]*aria-label="${label}"[^>]*>`))?.[0] ?? "";
+        assert.match(field, new RegExp(`value="${value}"`), label);
+        assert.match(field, /class="lineSlot\b/, `${label}: the editor's one-line field`);
+      }
       assert.equal(everything(), before);
     });
   }
@@ -217,7 +224,7 @@ describe("2. the Glossary's page: the intake's lead and an admin", () => {
 // 3. The form's limits
 // ---------------------------------------------------------------------------
 
-describe("3. the form says the limit on terms once it is near", () => {
+describe("3. the form: the limit on terms said once it is near, and the keyboard after Remove", () => {
   const data = (n) => ({
     runId: SPRING,
     courseName: "A made-up course",
@@ -249,6 +256,22 @@ describe("3. the form says the limit on terms once it is near", () => {
     const source = readFileSync(join(SRC, "features", "courses", "weekEditor", "coursePage", "GlossaryEditor.tsx"), "utf8");
     assert.match(source, /<HydratedUiButton type="button" variant="secondary" size="sm" onClick=\{addTerm\} disabled=\{saving \|\| rows\.length >= G\.maxTerms\}>/);
     assert.match(source, /now\.length >= G\.maxTerms \? now :/, "and a row past the most is never added");
+  });
+
+  test("after Remove the keyboard goes to the next row's menu, else the previous row's, else Add a term", () => {
+    const { focusAfterRemove } = GlossaryForm;
+    assert.equal(focusAfterRemove(["a", "b", "c"], "a"), "b", "the next row");
+    assert.equal(focusAfterRemove(["a", "b", "c"], "b"), "c", "the next row");
+    assert.equal(focusAfterRemove(["a", "b", "c"], "c"), "b", "the last row: the previous one");
+    assert.equal(focusAfterRemove(["a"], "a"), null, "the only row: Add a term");
+    assert.equal(focusAfterRemove(["a", "b"], "z"), null, "a row that is not there sends nobody to the first row");
+    // The form asks it at Remove, and puts the keyboard there once the row is gone: the row's menu press by its
+    // id, or the foot's one button, Add a term.
+    const source = readFileSync(join(SRC, "features", "courses", "weekEditor", "coursePage", "GlossaryEditor.tsx"), "utf8");
+    assert.match(source, /focusAfter\.current = focusAfterRemove\(rows\.map\(\(row\) => row\.key\), key\);/);
+    assert.match(source, /key === null \? footRef\.current\?\.querySelector<HTMLButtonElement>\("button"\) : document\.getElementById\(`\$\{formId\}-menu-\$\{key\}`\)/);
+    assert.match(source, /<EditorMenuButton id=\{buttonId\}/);
+    assert.match(source, /buttonId=\{`\$\{formId\}-menu-\$\{row\.key\}`\}/);
   });
 });
 
