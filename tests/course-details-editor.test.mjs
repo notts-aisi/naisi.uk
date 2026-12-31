@@ -496,7 +496,7 @@ describe("3. the page: only an admin and the lead of an intake of the course, in
   });
 
   test("a run no intake names: the lead of an intake of the same course in another term goes to My programmes, never to that term's Weeks tab", async () => {
-    // Tess leads the Spring intake of the AGI course, so the course's gate admits her; the Autumn run is named by a combined form's programme.
+    // Tess leads the Spring intake of the AGI course, so the course's gate admits Tess; the Autumn run is named by a combined form's programme.
     assert.equal((await gate("tess"))?.who, "lead");
     const opened = await open("tess", { runId: RUN.agi });
     assert.equal(opened.to, "/learn");
