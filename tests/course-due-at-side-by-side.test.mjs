@@ -446,3 +446,53 @@ describe("the one figure that changes: a place read with its visits out of week 
     assert.deepEqual(figures(todaysRecompute(todaysFacts(sorted, world), { joinedWeekNumber: 1, now: NOW })), { sessionsHeld: 6, attendedInFull: 6, absent: 0 });
   });
 });
+
+// ===========================================================================
+// ADDED: the two shapes as they are written from now on
+// ===========================================================================
+
+const { joinedWeekOnIntake } = await loadTs("lib/courses/joinedWeekOnIntake.ts");
+const { recordAfterMove } = await loadTs("lib/courses/groupsByWeek.ts");
+const { moveWeekOf } = await loadTs("lib/courses/staffMove/week.ts");
+
+/**
+ * The two shapes read wrongly above, as their writers now write them, read
+ * by the same rule and by today's arithmetic over the same stored records:
+ * somebody placed on an intake's course after their group's week 1 session
+ * starts at week 2 (`joinedWeekOnIntake`, which every placer on an intake's
+ * course asks), and a told place whose group has met is moved on the board
+ * from the week the move rule gives (`moveWeekOf`), with a record of groups
+ * by week (`recordAfterMove`, the one writer's), so the weeks marked on the
+ * old group's registers stay there.
+ */
+describe("the two shapes as they are written from now on: read right, by the rule and by today's arithmetic alike", () => {
+  const world = makeWorld();
+
+  test("placed on an intake's course after Group C's week 1 session met: from week 2, and week 1 counts for nothing", () => {
+    // Wed 7 Oct 2026 at 8pm in London: Group C met at 6pm.
+    const firstWeek = joinedWeekOnIntake(world.run, normalizeCourseGroup(C, groupData(C)), new Date("2026-10-07T19:00:00Z"));
+    assert.equal(firstWeek, 2);
+    const written = normalizeCourseEnrolment(`${RUN}__placedAfterWeekOne`, { ...world.places.placedAfterWeekOne.data, joinedWeekNumber: firstWeek });
+    const week1 = weekLineOf(written, 1, world.reads("placedAfterWeekOne"));
+    assert.equal(countedAs(rollupOfLines([week1], NOW)), "nothing", `week 1 says ${week1.kind}`);
+    const input = { joinedWeekNumber: firstWeek, now: NOW };
+    const today = todaysRecompute(todaysFacts(written, world), input);
+    assert.deepEqual(strip(rollupOfLines(linesOf(written, world.reads("placedAfterWeekOne")), NOW)), strip(today));
+    const asStored = todaysRecompute(todaysFacts(world.places.placedAfterWeekOne.place, world), { joinedWeekNumber: 1, now: NOW });
+    assert.equal(today.absent, asStored.absent - 1, "one absence fewer: the session that met before they were placed");
+  });
+
+  test("moved on the board from Group A to Group B after weeks 1 and 2 met: from week 3, and weeks 1 and 2 stay on Group A's registers", () => {
+    // Wed 14 Oct 2026: Group A met on Mon 5 and Mon 12 Oct; Group B's week 3 is on Tue 20 Oct.
+    const week = moveWeekOf({ oldSessions: world.sessionsOf(A), newSessions: world.sessionsOf(B), now: new Date("2026-10-14T12:00:00Z") });
+    assert.equal(week.ok && week.weekNumber, 3);
+    const record = recordAfterMove({ groupId: A }, B, 3);
+    assert.deepEqual(record, [{ groupId: A, fromWeek: 1 }, { groupId: B, fromWeek: 3 }]);
+    const written = normalizeCourseEnrolment(`${RUN}__plainMove`, { ...world.places.plainMove.data, groupsByWeek: record });
+    const lines = [1, 2, 3].map((n) => weekLineOf(written, n, world.reads("plainMove")));
+    assert.deepEqual(lines.map((line) => line.groupId), [A, A, B]);
+    assert.deepEqual(lines.map((line) => countedAs(rollupOfLines([line], NOW))), ["excused", "nothing", "attendedInFull"]);
+    const input = { joinedWeekNumber: 1, now: NOW };
+    assert.deepEqual(strip(rollupOfLines(linesOf(written, world.reads("plainMove")), NOW)), strip(todaysRecompute(todaysFacts(written, world), input)));
+  });
+});

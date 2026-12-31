@@ -12,7 +12,7 @@ import { readPlaceToRestore, restorePlaces, type PlaceToRestore } from "@/lib/ap
 import { SECOND_PLACE_ADMIN_ONLY, clearEndedPlace, readEndedPlace } from "@/lib/courses/takeOff/placeEnded";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { getCurrentUser } from "@/lib/firebase/session";
-import { joinedWeekFor } from "@/lib/courses/groupResolve";
+import { firstWeekFor } from "@/lib/courses/joinedWeekOnIntake";
 import { doesTrackLeadWork, movesForGoodMidTerm, readsTimeAnswers, runStaffingOf } from "@/lib/courses/runStaffing";
 import {
   courseApplicationId,
@@ -232,6 +232,13 @@ import { writeFirstPlacement } from "@/lib/courses/firstPlacement";
  *    write's own transaction (the chunk's, or a move made mid-term's); if
  *    either has changed, nothing is written and the warnings are asked
  *    again. A press with no list is answered exactly as always.
+ *  · A SEAT'S FIRST WEEK IS ONE STILL TO COME. A first placement, and a
+ *    facilitator's row turned into a place, start at the first week whose
+ *    session in the group had not started at the press (`firstWeekFor` in
+ *    `src/lib/courses/joinedWeekOnIntake.ts`), so somebody placed on the
+ *    evening of their group's session, after it met, is never counted absent
+ *    for it. On every other run it is the week the group's calendar is in,
+ *    as always; the intake is asked only when the two differ.
  *  · A HOLD ENDS WHEN THE PERSON IS PLACED. Somebody their intake held back
  *    from placing (`intakeSettings.heldBack`, the intake whose form wrote
  *    their row) who is placed into a group here comes off that list in the
@@ -847,7 +854,10 @@ export async function POST(req: Request, ctx: Ctx) {
             // so a concurrent allocator racing on the same person loses with
             // ALREADY_EXISTS instead of silently overwriting — the doc id is
             // the invariant (see module comment).
-            write(() => writeFirstPlacement(tx, enrolmentRef, run, uid, targetGroup));
+            // Its first week: on a run an intake names, the first week whose
+            // session in the group had not started (see the note at the top).
+            const firstWeek = await firstWeekFor(run, targetGroup, now, namedByIntake);
+            write(() => writeFirstPlacement(tx, enrolmentRef, run, uid, targetGroup, {}, firstWeek));
             bumpDelta(groupId, 1);
             endHold(uid);
             chunkPlaced += 1;
@@ -879,7 +889,7 @@ export async function POST(req: Request, ctx: Ctx) {
             // ("removed") is no leaver, so nothing of leaving is touched.
             patch.role = "learner";
             patch.applicationId = courseApplicationId(runId, uid);
-            patch.joinedWeekNumber = joinedWeekFor(run, targetGroup);
+            patch.joinedWeekNumber = await firstWeekFor(run, targetGroup, now, namedByIntake);
           }
           // Told about a group by Publish, and still on the run: a learner's
           // seat (a facilitator's row is nobody's place yet), not one that

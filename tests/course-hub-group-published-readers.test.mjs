@@ -1186,6 +1186,13 @@ const READERS = {
       "the person's own swap writes a one-week visit on their own place, after the visit's facts refuse a seat Publish has " +
       "not told (readVisitFacts), and sends back no row",
   },
+  "lib/courses/toldWeek.ts": {
+    kind: "writer",
+    proof: ['db.collection("courseEnrolments").doc(courseEnrolmentId(run.id, uid))'],
+    why:
+      "the seat Send groups is about to stamp told, read at its id to work out the week it starts at, which the stamp's own " +
+      "write stores; it shows nobody anything and sends nothing",
+  },
 };
 
 /**

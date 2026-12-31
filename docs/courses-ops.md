@@ -5023,7 +5023,15 @@ occurrence?, marks: [{ uid, status|null, online? }], reason, notes? }`.
   group after the week (`joinedWeekNumber`) is refused ("Dev Patel hadn't
   joined the group in week 1."). The board stamps the week the group's clock
   is in when it places somebody, so a person placed in week 3 has no line on
-  weeks 1 and 2. An admin who knows they have been there from earlier sets
+  weeks 1 and 2. On a run an intake names it stamps the first week whose
+  session in the group had not started when they were placed, and Send
+  groups' first email to them moves it on to the first week still to come
+  when it goes, unless a finished register already counts them as having come
+  or an admin has set the week below (`src/lib/courses/joinedWeekOnIntake.ts`,
+  `src/lib/courses/toldWeek.ts`): somebody placed or told on the evening of
+  their group's session, after it met, has no line for it and is never
+  counted absent for it. A place given by hand, and a yes to an offer that
+  names a group, start the same way. An admin who knows they have been there from earlier sets
   it on their page under the programme: "In the group since week N"
   (`POST /api/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/joined-week`
   with `{ weekNumber, reason }`, `src/lib/courses/joinedWeek.ts`), any week

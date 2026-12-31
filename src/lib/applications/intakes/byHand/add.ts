@@ -2,6 +2,7 @@ import "server-only";
 import { FieldValue, type DocumentSnapshot, type Firestore } from "firebase-admin/firestore";
 import { aboutYouFromAccount } from "@/lib/applications/applicant/account";
 import { writeFirstPlacement } from "@/lib/courses/firstPlacement";
+import { joinedWeekOnIntake } from "@/lib/courses/joinedWeekOnIntake";
 import { isValidDateKey, londonDateKey } from "@/lib/courses/weekPlan";
 import { formatRunStartShort } from "@/lib/courses/window";
 import type { SessionUser } from "@/lib/firebase/session";
@@ -355,7 +356,8 @@ async function addOnce(
       actorName: actor.displayName ?? "",
     });
     if (group) {
-      writeFirstPlacement(tx, seatRef, plan.read.run, uid, group);
+      // From the first week whose session in the group had not started now (`joinedWeekOnIntake`).
+      writeFirstPlacement(tx, seatRef, plan.read.run, uid, group, {}, joinedWeekOnIntake(plan.read.run, group, now));
       tx.update(db.collection("courseGroups").doc(group.id), { memberCount: FieldValue.increment(1), updatedAt: FieldValue.serverTimestamp() });
     }
 

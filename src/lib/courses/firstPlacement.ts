@@ -20,7 +20,7 @@ import type { CourseRunDoc } from "@/lib/firestore/courses";
  *
  * The seat is a learner's, active, in the group, pointing at their row on the
  * run's list, on THEIR GROUP'S clock (`joinedWeekFor`: a group can run on its
- * own calendar). `tx.create`, never a set: the seat's id is the person on the
+ * own calendar; see `firstWeek` below for a run an intake names). `tx.create`, never a set: the seat's id is the person on the
  * run, so a second writer racing for the same person loses with
  * ALREADY_EXISTS instead of overwriting. The caller moves the group's count
  * (`memberCount`) by one in the same transaction, as every placement does.
@@ -28,6 +28,12 @@ import type { CourseRunDoc } from "@/lib/firestore/courses";
  * The seat is born untold by the first two callers. A place given by hand and emailed
  * once the groups have gone out is stamped told by the add, and only after
  * that email went (`byHand/add.ts`, `stampToldByHand`).
+ *
+ * ITS FIRST WEEK (`firstWeek`) is the caller's to hand in on a run an intake
+ * names: the first week whose session in the group had not started when the
+ * seat is made (`joinedWeekOnIntake` in `./joinedWeekOnIntake.ts`, or
+ * `firstWeekFor` where the run may be either). Left out, it is the week the
+ * group's calendar is in (`joinedWeekFor`), as on every other run.
  */
 export function writeFirstPlacement(
   tx: Transaction,
@@ -37,6 +43,8 @@ export function writeFirstPlacement(
   group: Pick<CourseGroupDoc, "id"> & NonNullable<Parameters<typeof joinedWeekFor>[1]>,
   /** Fields the seat is born with beside these: the told stamp and the answer of a yes that seats somebody. */
   also: Record<string, unknown> = {},
+  /** The seat's first week: on a run an intake names, the caller's answer from `joinedWeekOnIntake`. */
+  firstWeek: number = joinedWeekFor(run, group),
 ): void {
   tx.create(seatRef, {
     runId: run.id,
@@ -46,8 +54,8 @@ export function writeFirstPlacement(
     status: "active",
     role: "learner",
     applicationId: courseApplicationId(run.id, uid),
-    // THEIR group's clock, not the run's: see `joinedWeekFor`.
-    joinedWeekNumber: joinedWeekFor(run, group),
+    // THEIR group's clock, not the run's: see `joinedWeekFor`, and on a run an intake names `joinedWeekOnIntake`.
+    joinedWeekNumber: firstWeek,
     ...also,
     createdAt: FieldValue.serverTimestamp(),
     updatedAt: FieldValue.serverTimestamp(),

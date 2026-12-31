@@ -342,7 +342,11 @@ export type CourseEnrolmentDoc = {
   /**
    * The cohort week at which this member joined. Scopes every progress
    * percentage and the attendance grid so mid-run joiners aren't shown as
-   * "behind" on weeks that predate them.
+   * "behind" on weeks that predate them. On a run an intake names it is the
+   * first week whose session in their group had not started when they were
+   * placed, or when Send groups first told them their group, whichever is
+   * later (`src/lib/courses/joinedWeekOnIntake.ts`); elsewhere the week their
+   * group's calendar was in when they were placed (`joinedWeekFor`).
    */
   joinedWeekNumber: number;
   /**
