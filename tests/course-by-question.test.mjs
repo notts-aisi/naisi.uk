@@ -10,7 +10,7 @@
  * its third week, the clock on Tue 17 Nov 2026 at noon: Group B meets
  * tonight; Rahul and Sofia facilitate it, Rahul holding a place in it too;
  * Chloe, Farah and Kofi are in it; Tom facilitates Group C; Claudia leads;
- * Tess leads another programme; Zach is an admin), with the run named by an
+ * Tess leads another programme; the world has its admin), with the run named by an
  * intake of a per-course term that Claudia leads and no combined form. Week 3
  * gains a written answer, a task and a link box. Every word is made up.
  *

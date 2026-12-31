@@ -135,10 +135,10 @@ export type ByQuestionCard = {
   /** Their own work as a facilitator of a group of the run (to the lead and admins, who alone read it). */
   facilitating: boolean;
   groupName: string;
-  /** "Group C · sent Wed 17 Feb, 7:48pm". */
+  /** "Harbour group · sent Tue 9 Mar, 8:15pm". */
   line: string;
   state: ReadingState;
-  /** The chip: the state's word, "Late by 2 days" while late; null for a piece sent in time and not read yet. */
+  /** The chip: the state's word, "Late by {n} days" while late; null for a piece sent in time and not read yet. */
   stateLabel: string | null;
   toRead: boolean;
   /** The filters that keep this card. */
@@ -173,7 +173,7 @@ export type ByQuestionPiece = {
   label: string;
   /** The question's own words, or its block's title or label. */
   title: string;
-  /** "26 of 30 read". */
+  /** "{r} of {m} read": people whose piece is in, read of all. */
   count: string;
   href: string;
   current: boolean;
@@ -188,7 +188,7 @@ export type ByQuestionView = {
   weekNumber: number;
   weekId: string;
   weekTitle: string;
-  /** People, one word each for the week: "10 of 14 read". */
+  /** People, one word each for the week: "{r} of {m} read". */
   weekRead: { read: number; of: number; line: string };
   pieces: ByQuestionPiece[];
   /** The question open; null for a week that asks nothing. */

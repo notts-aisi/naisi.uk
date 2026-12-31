@@ -268,6 +268,8 @@ export default function ByQuestionColumn({ runId, weekId, weekNumber, viewerFirs
         const isOutlined = index === at;
         const rating = mine.rating !== undefined ? mine.rating : (card.rating?.value ?? null);
         const pointed = mine.pointedOut !== undefined ? mine.pointedOut : card.pointedOut;
+        // The reader's own rating of an earlier version, handed only to a reader who rates.
+        const earlier = card.rating ? card.rating.earlier : null;
         const nameId = `bq-${card.uid}-name`;
         // A press that marks: numbers for a reader who rates, else Mark as read; never on a piece asked for again, read already.
         const presses = card.markable && !card.askedAgain;
@@ -314,11 +316,9 @@ export default function ByQuestionColumn({ runId, weekId, weekNumber, viewerFirs
               </p>
             )}
 
-            {(card.changed || card.rating?.earlier != null) && (
+            {(card.changed || earlier !== null) && (
               <div className={styles.changed}>
-                <p className={styles.changedLine}>
-                  {[card.changed?.line, card.rating?.earlier != null ? ratedEarlierWords(card.rating.earlier) : null].filter(Boolean).join(" ")}
-                </p>
+                <p className={styles.changedLine}>{[card.changed?.line ?? null, earlier !== null ? ratedEarlierWords(earlier) : null].filter(Boolean).join(" ")}</p>
                 {card.changed && (
                   <details className={styles.disclosure}>
                     <summary>{SEE_WHAT_CHANGED}</summary>

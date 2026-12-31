@@ -62,7 +62,7 @@ export function pieceLabelWords(kind: PieceKind, index: number): string {
   }
 }
 
-/** Over the question: "Written answer · up to 300 words", or the label alone with no range. */
+/** Over the question: "Written answer · {range}" ("up to {n} words"), or the label alone with no range. */
 export function questionHeadWords(label: string, range: WordRange | null): string {
   const said = rangeWords(range);
   return said ? `${label} · ${said}` : label;
@@ -71,7 +71,7 @@ export function questionHeadWords(label: string, range: WordRange | null): strin
 /** How a card's time is said: handed in, changed since it was read, or (a reflection, a box) saved. */
 export type CardWhen = "sent" | "changed" | "saved";
 
-/** Under a person's name: "Group C · sent Wed 17 Feb, 7:48pm", "… · changed Sun 21 Feb, 11am", "… · saved Mon 8 Feb, 9am". */
+/** Under a person's name: "Harbour group · sent Tue 9 Mar, 8:15pm", "… · changed Thu 11 Mar, 1pm", "… · saved Wed 3 Mar, 10:20am". */
 export function cardLineWords(groupName: string, when: CardWhen, at: Date | null): string {
   if (!at) return groupName;
   return `${groupName} · ${when} ${londonDayLabel(at)}, ${londonClockLabel(at)}`;
