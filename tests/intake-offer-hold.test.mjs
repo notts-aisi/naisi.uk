@@ -352,7 +352,7 @@ const testLib = await lib("applications", "intakes", "decide", "outcomeTest.ts")
 const remindLib = await lib("applications", "intakes", "decide", "remind.ts");
 
 for (const [uid, name] of [["cora", "Cora Hale"]]) CAST[uid] = CAST[uid] ?? session(uid, "member", false, name);
-const NAMES = { bea: "Bea Thornfield", ines: "Ines Marlowe" };
+const NAMES = { bea: "Bea Thornfield", ines: "Ines Pellworth" };
 const P = (extra = {}) => ({ roundId: TERM, programmeId: INTAKE, ...extra });
 const sentApp = (uid) => ({
   termId: TERM, intakeId: INTAKE, uid, courseId: null, email: `${uid}-hold@example.com`, displayName: NAMES[uid], via: "form",

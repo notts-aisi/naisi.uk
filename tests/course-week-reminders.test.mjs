@@ -871,6 +871,18 @@ describe("10. what a certificate needs, exactly as the programme page says it to
     assert.equal(await emailSays("farah"), "To get your certificate you need to come to at least 5 sessions. A session you’re excused from doesn’t count as coming.");
   });
 
+  test("a run an intake of a per-course term names: the reminder goes with no sentence, the rule still stored, as the page says none", async () => {
+    RULE(5);
+    const perCourse = await import("./lib/perCourseTermWorld.mjs");
+    const courseId = world.db.read(`courseRuns/${RUN}`).courseId;
+    world.db.seed(`admissionRounds/${ROUND}`, perCourse.termDoc({ programmeIds: [AGI], programmes: { [AGI]: perCourse.intakeEntry({ runId: RUN, courseId }) } }));
+    await runJob(DUE.b2three);
+    assert.ok(mailTo("amara").length > 0, "the reminder before the session went");
+    assert.equal(await emailSays("amara"), null);
+    assert.equal(await pageSays("amara"), null);
+    assert.ok(world.db.read(`courseFinishing/${RUN}`), "the stored number is left as it is");
+  });
+
   test("an incubator: the page's own sentence, which names no group", async () => {
     RULE(4);
     world.db.poke(`admissionRounds/${ROUND}`, { [`programmes.${AGI}.kind`]: "incubator" });

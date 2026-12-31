@@ -283,6 +283,29 @@ describe("3. somebody holding a place, with a number stored", () => {
     }
   });
 
+  test("an admin holding a learner's place, read as staff and not as a participant: on a run an intake names, nothing; on a combined form's run, the sentence", async () => {
+    mock.timers.enable({ apis: ["Date"], now: MID });
+    try {
+      const made = await finish.makeFinishWorld("__certificateNeedsAdminPlace");
+      const { world, reset, ask } = made;
+      reset();
+      world.db.seed(finish.rulePath, finish.RULE(4));
+      world.db.seed(`courseEnrolments/${finish.RUN.agi}__zach`, { ...world.db.read(`courseEnrolments/${finish.RUN.agi}__amara`), uid: "zach" });
+      const before = await ask.overview("zach");
+      assert.equal(before.status, 200, JSON.stringify(before.body).slice(0, 300));
+      assert.equal(before.body.certificateNeeds, `To get your certificate you need to come to at least 4 of your group’s 6 sessions.${EXCUSED}`);
+      world.db.seed(
+        `admissionRounds/${finish.ROUND}`,
+        perCourse.termDoc({ programmeIds: [finish.AGI], programmes: { [finish.AGI]: perCourse.intakeEntry({ runId: finish.RUN.agi, courseId: finish.COURSE.agi }) } }),
+      );
+      const answer = await ask.overview("zach");
+      assert.equal(answer.status, 200, JSON.stringify(answer.body).slice(0, 300));
+      assert.equal(answer.body.certificateNeeds, null);
+    } finally {
+      mock.timers.reset();
+    }
+  });
+
   test("the function itself: a rule stored, and a run an intake names, says nothing; the same facts on a combined form's run say the sentence", async () => {
     const needsLib = await loader.loadTs("lib/courses/finishing/needs.ts");
     const run = { id: "run-x", startDate: "2031-01-06", weekPlan: [], sessionTemplate: null };
