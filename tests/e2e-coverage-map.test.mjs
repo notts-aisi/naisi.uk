@@ -3026,7 +3026,7 @@ const NOT_COVERED = {
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/form": {
     reason:
-      "The card Applying to facilitate on an intake's Settings tab, an admin's or the intake's lead's; tests/facilitator-apply.test.mjs executes it as every kind of caller, with the lock refusing questions and never the closing day, and the card read only while the course is taken off or the term archived. The emulator lead journey seeds the form it applies to rather than setting it on the card: no browser spec opens an intake's Settings tab, which is not covered itself.",
+      "The card Applying to facilitate on an intake's Settings tab, an admin's or the intake's lead's; tests/facilitator-apply.test.mjs executes it as every kind of caller, with the lock refusing questions and never the closing day, and the card read only while the course is taken off or the term archived. Nothing blocks a browser step: the emulator seed already holds the intake, its lead and its settings document; the lead journey seeds the form it applies to rather than setting it on the card only because no step opens an intake's Settings tab yet, which is not covered itself.",
     coverWhen: "When a step of the emulator suite's lead journey opens the intake's Settings tab as its lead and sets the closing day and a question on the card.",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/form/start-from": {

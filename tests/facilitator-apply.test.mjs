@@ -865,6 +865,18 @@ describe("5. one writer", () => {
     assert.ok(docs.includes("a draft and a send are refused (a course taken off as not open, a term with its own sentence;"));
   });
 
+  test("the card's two entries in the coverage map say what blocks a browser step, or that nothing does", () => {
+    const map = readFileSync(join(ROOT, "tests", "e2e-coverage-map.test.mjs"), "utf8");
+    const entryOf = (key) => {
+      const from = map.indexOf(`"${key}": {`);
+      return from === -1 ? "" : map.slice(from, map.indexOf("\n  },", from));
+    };
+    const form = entryOf("/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/form");
+    const start = entryOf("/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/form/start-from");
+    assert.match(form, /Nothing blocks a browser step/, "the form's route is uncovered only because no step opens the tab yet");
+    assert.match(start, /The emulator seed's combined form asks facilitators no questions/, "Start from is blocked by the seed, and says so");
+  });
+
   test("the run's destroy takes the record, by the step that drains every document of the run", () => {
     const destroy = stripSource(readFileSync(join(SRC, "lib", "firestore", "courseDeletion.ts"), "utf8"), { keepStrings: true });
     assert.match(destroy, /drainQuery\(db, FACILITATING_COLLECTION, byRunId\(FACILITATING_COLLECTION\)/);
