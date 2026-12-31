@@ -637,6 +637,7 @@ const RIGHTLY_KEPT = new Map([
       ["PersonBeside > PangramPanel", { outlives: ["week"], why: "Pangram on the person's answers on this run: the person and the run are named by the path, and a change of week changes none of its props" }],
       ["DeskView > ProgressBar", { outlives: ["group", "week"], why: "its one piece of state is whether its first drawing has animated; the value and its line are props" }],
       ["ReadingView > SealedPredictionRow", { outlives: ["week"], why: "the person's sealed prediction, once an admin opens it: about the person and the run, named by the path, never the week" }],
+      ["DeskView > SealedPredictionRow", { outlives: ["group", "week"], why: "the person's sealed prediction, once an admin opens it: about the person and the run, named by the path, never the week" }],
     ]),
   ],
   [
@@ -668,6 +669,7 @@ const RIGHTLY_KEPT = new Map([
     new Map([
       ["DeskView > ProgressBar", { outlives: ["week"], why: "its one piece of state is whether its first drawing has animated; the value and its line are props" }],
       ["ReadingView > SealedPredictionRow", { outlives: ["week"], why: "the person's sealed prediction, once an admin opens it: about the person and the run, named by the path, never the week" }],
+      ["DeskView > SealedPredictionRow", { outlives: ["week"], why: "the person's sealed prediction, once an admin opens it: about the person and the run, named by the path, never the week" }],
     ]),
   ],
   [

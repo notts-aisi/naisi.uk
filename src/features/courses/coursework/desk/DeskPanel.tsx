@@ -53,8 +53,12 @@ type Props = {
   groupLabel: string;
   byQuestionHref: string | null;
   teamSaid: ReactNode;
+  /** The feedback already given on the piece the box is about, drawn above the box. */
+  given: ReactNode;
   report: ReactNode;
   checks: ReactNode;
+  /** An admin's alone: the person's sealed prediction. */
+  prediction: ReactNode;
 };
 
 /** A key press, as far as the desk's keys go. */
@@ -348,6 +352,7 @@ export default function DeskPanel(props: Props) {
         )}
         {feedback && (
           <div className={`${styles.field} ${styles.feedbackPart}`}>
+            {props.given}
             <label className={styles.label} htmlFor={`${ids}-feedback`}>
               {props.feedbackTitle}
             </label>
@@ -458,6 +463,7 @@ export default function DeskPanel(props: Props) {
         </dl>
         {props.report}
         {props.checks}
+        {props.prediction}
         {props.byQuestionHref && (
           <Link href={props.byQuestionHref} className={`${styles.link} ${styles.teamLine}`}>
             {DESK_WORDS.readByQuestion}

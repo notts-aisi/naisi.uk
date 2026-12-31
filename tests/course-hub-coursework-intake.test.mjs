@@ -2388,3 +2388,24 @@ describe("15. a note for the team is never lost without a word", () => {
     }
   });
 });
+
+describe("16. the feedback already given is drawn in the panel, as today's reading view draws it", () => {
+  test("Fern reads Mo's week after the lead's feedback was emailed: the lead's card is drawn above Fern's box, from the view the page already reads", async () => {
+    reset();
+    const LEADS_WORDS = "Emailed thoughts from the lead on the lamp oil.";
+    world.db.seed("courseFeedback/spring-mo-lead", {
+      runId: SPRING, uid: "mo", weekId: "w01", weekNumber: 1, on: { kind: "writtenAnswer", itemId: "k1-wa" }, text: LEADS_WORDS,
+      aboutSavedAt: SUBMITTED, byUid: "tess", byRole: "lead", createdAt: READ_AT, editedAt: null, emailedAt: READ_AT,
+      emailedByUid: "zach", emailDelivery: null, emailClaimedAt: null, sendId: "",
+    });
+    const drawn = await groupDesk("fern", "mo");
+    const desk = deskOf(drawn);
+    assert.deepEqual(desk.week.answerFeedback.cards.map((card) => card.id), ["spring-mo-lead"]);
+    const at = drawn.html.indexOf(LEADS_WORDS);
+    assert.ok(at > 0, "the lead's feedback is not drawn");
+    assert.ok(at < drawn.html.indexOf("-feedback\">Feedback to Mo</label>"), "the card is not above the box");
+    // The cards are the reading view's own, keyed with the panel by the person and the week.
+    const source = readFileSync(join(process.cwd(), "src", "features", "courses", "coursework", "desk", "DeskView.tsx"), "utf8");
+    assert.match(source, /<StaffFeedbackCards\s+key=\{record\}/);
+  });
+});

@@ -17,12 +17,19 @@ import {
   tickedWhenWords,
   wordsWords,
 } from "@/lib/courses/coursework/words";
+import { workKey } from "@/lib/courses/coursework/model";
 import { lastRemindedLine } from "@/lib/courses/groupWeekWork/words";
+import { PANEL_HINT, PANEL_TITLE } from "@/lib/courses/predictions/words";
+import { THE_QUESTION_WHEN_WRITTEN, earlierQuestionWords } from "@/lib/courses/weekEdit/wordsThen";
+import { AFTER_ITS_DEADLINE } from "@/lib/courses/weekWork/words";
 import { pangramChipWords } from "@/lib/courses/workRatings/words";
 import { weekDocId } from "@/lib/firestore/courses";
 import { versionBoxes } from "../../feedback/EarlierVersion";
+import StaffFeedbackCards from "../../feedback/StaffFeedbackCards";
+import EarlierWording from "../../weekBlocks/EarlierWording";
 import SessionReportLines from "../../written/SessionReportLines";
 import RemindOne from "../RemindOne";
+import SealedPredictionRow from "../SealedPredictionRow";
 import DeskPanel from "./DeskPanel";
 import DeskPeople, { DeskGroupMenu } from "./DeskPeople";
 import styles from "./desk.module.css";
@@ -190,6 +197,8 @@ function Middle({ desk }: { desk: DeskModel }) {
   const { week, person } = view;
   const answer = week.answer;
   const prompts = week.parts.flatMap((part) => part.prompts);
+  // The question as it was when the words were written, where it has changed since, as today's reading view says it.
+  const earlier = (id: string, words: string) => earlierQuestionWords(view.askedThen[workKey(view.weekNumber, id)], words);
   return (
     <article className={`${styles.card} ${styles.middle}`} aria-labelledby="desk-person">
       <div className={styles.who}>
@@ -215,9 +224,13 @@ function Middle({ desk }: { desk: DeskModel }) {
             <section className={styles.piece} aria-labelledby="desk-answer">
               <p className={styles.pieceHead}>
                 <span id="desk-answer">{DESK_WORDS.writtenAnswer}</span>
-                <span>{wordsWords(answer.words)}</span>
+                <span>
+                  {wordsWords(answer.words)}
+                  {answer.sentLateMs === null && view.afterDeadline && <span className={styles.lateChip}>{AFTER_ITS_DEADLINE}</span>}
+                </span>
               </p>
               <p className={styles.question}>{answer.prompt}</p>
+              <EarlierWording label={THE_QUESTION_WHEN_WRITTEN} words={earlier(answer.id, answer.prompt)} />
               {view.changed ? (
                 <WhatChanged desk={desk} />
               ) : answer.boxes.length > 0 ? (
@@ -267,6 +280,7 @@ function Middle({ desk }: { desk: DeskModel }) {
                   {prompt.answer.at && <span>{savedWords(prompt.answer.at)}</span>}
                 </p>
                 <p className={styles.question}>{prompt.text}</p>
+                <EarlierWording label={THE_QUESTION_WHEN_WRITTEN} words={earlier(prompt.id, prompt.text)} />
                 <Words text={prompt.answer.text} />
               </section>
             ) : null,
@@ -367,6 +381,30 @@ export default function DeskView({ desk, beside = null }: { desk: DeskModel; bes
         )}
       </details>
     ) : null;
+  // The feedback already given on the piece the box is about (others', and the reader's own once emailed), as today's reading view draws it.
+  const givenCards = !panel?.feedback ? [] : panel.feedback.on.kind === "writtenAnswer" ? (view.answerFeedback?.cards ?? []) : (view.week.feedback?.cards ?? []);
+  const given =
+    givenCards.length > 0 ? (
+      <StaffFeedbackCards
+        key={record}
+        cards={givenCards}
+        runId={view.runId}
+        firstName={view.person.firstName}
+        weekNumber={view.weekNumber}
+        programme={view.programmeName}
+        answerBoxes={panel?.feedback?.on.kind === "writtenAnswer" ? view.answerBoxes : []}
+      />
+    ) : null;
+  // An admin's alone: the person's sealed prediction, as today's reading view draws it.
+  const prediction = view.prediction ? (
+    <section className={styles.field} aria-labelledby="desk-prediction">
+      <p id="desk-prediction" className={styles.label}>
+        {PANEL_TITLE}
+      </p>
+      <p className={styles.hint}>{PANEL_HINT}</p>
+      <SealedPredictionRow runId={view.prediction.runId} uid={view.prediction.uid} name={view.prediction.name} />
+    </section>
+  ) : null;
   const checks =
     panel?.checks ? (
       <details className={styles.fold}>
@@ -442,8 +480,10 @@ export default function DeskView({ desk, beside = null }: { desk: DeskModel; bes
             groupLabel={desk.list.groupLabel}
             byQuestionHref={view.questionHref}
             teamSaid={teamSaid}
+            given={given}
             report={report}
             checks={checks}
+            prediction={prediction}
           />
         )}
       </div>
