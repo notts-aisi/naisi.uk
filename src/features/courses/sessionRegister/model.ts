@@ -4,6 +4,7 @@ import { cameBy, type AttendanceStatus, type LateBy } from "@/lib/firestore/cour
 import { answerOf, storedOf, type LineAnswer, type LineNow, type StoredLine } from "@/lib/courses/registerLine/answers";
 import { answerWords } from "@/lib/courses/registerLine/words";
 import type { LineChoice } from "@/lib/courses/registerCorrection/pageWords";
+import { own } from "@/lib/applications/keys";
 import { lineReading } from "@/lib/courses/registerLine/reading";
 import { placeLine } from "@/lib/courses/registerCover/pageWords";
 import { firstWordOf } from "@/lib/courses/registerCover/pageModel";
@@ -76,7 +77,8 @@ export type RegisterView = {
   session: AttendanceSession;
   key: string;
   lines: RegisterLineView[];
-  held: boolean;
+  /** Held online for everybody. */
+  heldOnline: boolean;
   finished: boolean;
   /** The reader may set lines of this session (the GET's `caller.sessions[key].writes`). */
   writes: boolean;
@@ -116,14 +118,14 @@ export function registerView(data: RegisterData, session: AttendanceSession, vie
   const saidOnline = new Set(data.onlineSaid[key] ?? []);
   const running = new Set(data.running?.[key] ?? []);
   const setBy = data.setBy[key] ?? {};
-  const elsewhere = data.elsewhere?.[key] ?? {};
+  const elsewhere = own(data.elsewhere, key) ?? {};
   const lateBy = data.lateBy?.[key] ?? {};
   const notes = data.lineNotes?.[key] ?? {};
   const readsNotes = data.noteReaders?.[key] !== undefined;
 
   const lines: RegisterLineView[] = [];
   for (const member of data.members) {
-    const away = elsewhere[member.uid] ?? null;
+    const away = own(elsewhere, member.uid) ?? null;
     const awayHere = member.awayAt?.find((each) => each.weekNumber === week) ?? null;
     const due = !awayHere && !away && isRowForWeek(member, week) && week >= member.joinedWeekNumber;
     if (!due && !away && !awayHere) continue;
@@ -179,7 +181,7 @@ export function registerView(data: RegisterData, session: AttendanceSession, vie
     session,
     key,
     lines,
-    held,
+    heldOnline: held,
     finished: session.pushedAt !== null,
     writes: data.caller?.sessions[key]?.writes === true,
     noteReaders: data.noteReaders?.[key] ?? null,

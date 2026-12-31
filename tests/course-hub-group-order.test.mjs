@@ -413,6 +413,12 @@ const READS_WITHOUT_A_LIST = new Map([
 
 /** Modules the walk reaches that fetch an address it cannot read, each with what they fetch and why it lists no run's groups. */
 const FETCHES_IT_CANNOT_READ = new Map([
+  // ADDED (December 2026), with the register on an intake's course.
+  [
+    "src/features/courses/sessionRegister/api.ts",
+    "the register on an intake's course: its GET, the line route and the push, each addressed by the group's id through one helper " +
+      "(send(url, init)). None lists a run's groups: the register reads one group's own register, and its rows come ordered from the server.",
+  ],
   // ADDED (December 2026), with When people are free on an intake's Groups tab.
   [
     "src/features/applications/groups/WhenPeopleFree.tsx",

@@ -31,7 +31,16 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SRC = join(ROOT, "src");
 const read = (...parts) => readFileSync(join(SRC, ...parts), "utf8");
 
-const { loadTs } = createLoader({ stubs: new Map() });
+// One loader for the file: the chooser's two doors to the server are stubbed (the model and the words reach neither).
+const { loadTs } = createLoader({
+  stubs: new Map([
+    ["server-only", "export {};"],
+    [
+      "@/lib/applications/intakes/placing/intakeRun",
+      `export async function runNamedByIntake(db, runId) { if (runId === "broken") throw new Error("down"); return runId === "intake-run"; }`,
+    ],
+  ]),
+});
 const M = await loadTs("features/courses/sessionRegister/model.ts");
 const W = await loadTs("features/courses/sessionRegister/words.ts");
 
@@ -140,7 +149,7 @@ describe("1. the model", () => {
         ["fern", "due", null, null],
       ],
     );
-    assert.equal(view.held, false);
+    assert.equal(view.heldOnline, false);
     assert.equal(view.finished, false);
     assert.equal(view.writes, true);
   });
@@ -179,7 +188,7 @@ describe("1. the model", () => {
     assert.equal(lineOf(viewOf(data), "iris").answer, "online");
     const held = { ...data, heldOnlineForAll: { [KEY]: { at: null } } };
     const view = viewOf(held);
-    assert.equal(view.held, true);
+    assert.equal(view.heldOnline, true);
     assert.equal(lineOf(view, "iris").answer, "here");
   });
 
@@ -423,16 +432,7 @@ describe("3. guards", () => {
 
   test("the chooser: an intake's course draws the new register; any other, and a failed read, the grid", async () => {
     const said = [];
-    const { loadTs: load } = createLoader({
-      stubs: new Map([
-        ["server-only", "export {};"],
-        [
-          "@/lib/applications/intakes/placing/intakeRun",
-          `export async function runNamedByIntake(db, runId) { if (runId === "broken") throw new Error("down"); return runId === "intake-run"; }`,
-        ],
-      ]),
-    });
-    const { registerKindOf } = await load("lib/courses/registerLine/choose.ts");
+    const { registerKindOf } = await loadTs("lib/courses/registerLine/choose.ts");
     const error = console.error;
     console.error = (...args) => said.push(args.join(" "));
     try {

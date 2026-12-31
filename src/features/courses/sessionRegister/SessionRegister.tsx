@@ -244,7 +244,7 @@ export default function SessionRegister(props: SessionRegisterProps) {
   };
 
   return (
-    <section className={styles.register} aria-labelledby={headId} data-testid="session-register">
+    <section className={styles.register} aria-labelledby={headId}>
       {head && (
         <Notice tone="info" title={head[0]}>
           {head.slice(1).map((line) => (
@@ -273,7 +273,7 @@ export default function SessionRegister(props: SessionRegisterProps) {
         </div>
 
         <div className={styles.countsRow}>
-          <p className={styles.counts} data-testid="register-counts">
+          <p className={styles.counts}>
             {W.countWords(counts).map((words, index) => (
               <span key={words} className={index === 4 ? styles.countStrong : undefined}>
                 {words}
@@ -281,9 +281,9 @@ export default function SessionRegister(props: SessionRegisterProps) {
             ))}
           </p>
           {!view.finished && view.writes && (
-            <div className={styles.held}>
+            <div className={styles.heldSwitch}>
               <Switch
-                checked={view.held}
+                checked={view.heldOnline}
                 onChange={(on) => void pressOnce(() => saveHeldOnline(groupId, view.key, on))}
                 disabled={!live}
                 label={W.HELD_ONLINE_FOR_EVERYBODY}
@@ -313,7 +313,7 @@ export default function SessionRegister(props: SessionRegisterProps) {
             // A set line's quiet way to its note, for a reader of notes (a laptop's: a phone opens the answer instead).
             const addNote = line.noteBox && !noteWords && !view.finished && view.writes && line.answer !== null && line.kind !== "running";
             return (
-              <li key={line.uid} className={styles.line} data-testid="register-line">
+              <li key={line.uid} className={styles.line}>
                 <div className={styles.who}>
                   <span className={styles.name}>{line.name}</span>
                   {(line.sub.length > 0 || noteWords || addNote) && (

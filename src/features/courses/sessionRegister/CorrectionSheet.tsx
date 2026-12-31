@@ -68,7 +68,7 @@ export default function CorrectionSheet({
       onDone={onDone}
       marksExcused={data.caller?.marksExcused === true}
       excusalStands={data.excusalStands[key]?.includes(line.uid) ?? false}
-      answers={correctionChoices(line, view.held)}
+      answers={correctionChoices(line, view.heldOnline)}
     />
   );
 }

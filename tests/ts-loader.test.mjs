@@ -1488,6 +1488,12 @@ const USERS = new Map([
       "runs src/app/manifest.ts for the display mode the rule relies on; nothing is stubbed",
   ],
   [
+    "session-register.test.mjs",
+    "it executes the register's page model and words (src/features/courses/sessionRegister/), which read the line " +
+      "module's own tables and the kit's label helpers, and the server's one chooser of a register with its two doors " +
+      "(server-only and the intake answer) stubbed; nothing else is stubbed, the graph is pure modules",
+  ],
+  [
     "sign-in-return.test.mjs",
     "it executes src/lib/signInReturn.ts (the guard on a return address, the cookie's text, the " +
       "tab's copy, what each end of a trip to Google takes) and the Google callback route's POST " +

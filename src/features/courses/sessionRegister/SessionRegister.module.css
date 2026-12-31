@@ -88,7 +88,7 @@
   color: var(--color-text);
 }
 
-.held {
+.heldSwitch {
   flex: none;
 }
 
@@ -371,10 +371,10 @@
     display: none;
   }
 
-  /* The foot's bar stays in reach. */
+  /* The foot's bar stays in reach, above the phone's bottom bar. */
   .bar {
     position: sticky;
-    bottom: 0;
+    bottom: var(--app-bottom-inset, 0px);
     z-index: 2;
     margin: 0 calc(-1 * var(--space-4)) calc(-1 * var(--space-4));
     padding: var(--space-3) var(--space-4);
