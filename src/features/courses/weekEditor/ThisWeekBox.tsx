@@ -2,11 +2,10 @@
 
 import { BlockFrame } from "@/components/ui/EditorParts";
 import blockStyles from "@/features/courses/weekBlocks/blockWeek.module.css";
-import { THIS_WEEK } from "@/lib/courses/memberPageWords";
+import { THIS_WEEK, taskWhenWords } from "@/lib/courses/memberPageWords";
 import type { WeekBlock } from "@/lib/courses/weekBlocks/model";
 import { sectionListLineWords, sectionTimeWords } from "@/lib/courses/weekBlocks/sectionWords";
 import { thisWeekRows } from "@/lib/courses/weekBlocks/thisWeekRows";
-import { DUE_CHOICE } from "@/lib/courses/weekEdit/pageWords";
 import { THIS_WEEK as THIS_WEEK_CHOSEN } from "@/lib/courses/weekEditor/store";
 import { EDITOR_WORDS } from "@/lib/courses/weekEditor/words/page";
 import { chooseIdOf, frameIdOf } from "./kinds/types";
@@ -21,10 +20,24 @@ import styles from "./weekEditor.module.css";
  * week in sections: a week with a This week of its author's own draws that
  * one as a block of its own. In a frame of its own, so it can be chosen as a
  * block is: chosen, the panel shows This week's (`panels/thisWeek.tsx`).
+ * When each row is due is worded by the participant's own function
+ * (`taskWhenWords`, for staff), with the course's time for "the day before"
+ * (`dayBeforeTime`): "By noon the day before the session" where it is noon.
  */
 export const THIS_WEEK_ID = "editor-this-week";
 
-export default function ThisWeekBox({ blocks, selected, onSelect }: { blocks: readonly WeekBlock[]; selected: boolean; onSelect: () => void }) {
+export default function ThisWeekBox({
+  blocks,
+  dayBeforeTime,
+  selected,
+  onSelect,
+}: {
+  blocks: readonly WeekBlock[];
+  /** The course's time for work due the day before a session ("12:00"), or null for the end of that day. */
+  dayBeforeTime: string | null;
+  selected: boolean;
+  onSelect: () => void;
+}) {
   const read = thisWeekRows(blocks);
   if (read.shape !== "sections") return null;
   return (
@@ -63,7 +76,7 @@ export default function ThisWeekBox({ blocks, selected, onSelect }: { blocks: re
                       <span className={`${blockStyles.taskMeta} ${styles.missing}`}>{EDITOR_WORDS.noMinutesYet}</span>
                     )}
                   </span>
-                  <span className={styles.thisWeekWhen}>{DUE_CHOICE[row.when]}</span>
+                  <span className={styles.thisWeekWhen}>{taskWhenWords(row.when, null, { first: false, todayKey: "", dayBeforeTime, staff: true })}</span>
                 </div>
               </li>
             );

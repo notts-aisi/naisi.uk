@@ -380,7 +380,7 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
             {lock.lost && unsaved && <CalmNotice tone="warn" words={PANEL_WORDS.lost} />}
             <SaveNotice data={data} said={saidNow} unsaved={unsaved} facts={state.facts} reopen={reopen} />
           </div>
-          <ThisWeekBox blocks={blocks} selected={state.selected === THIS_WEEK} onSelect={() => dispatch({ type: "select", id: THIS_WEEK })} />
+          <ThisWeekBox blocks={blocks} dayBeforeTime={data.dayBeforeTime} selected={state.selected === THIS_WEEK} onSelect={() => dispatch({ type: "select", id: THIS_WEEK })} />
           {/* An empty sheet: the one place a first block can be added. */}
           {cards.length === 0 && addLine(null, 0, "gap")}
           {cards.map((each, at) => {

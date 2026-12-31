@@ -62,6 +62,7 @@ const { weekMinutesWords } = await loadTs(join("lib", "courses", "weekEditor", "
 const { EDIT_REFUSAL, SAVE_WORDS } = await loadTs(join("lib", "courses", "weekEdit", "words.ts"));
 const { WEEK_BLOCK_LIMITS } = await loadTs(join("lib", "courses", "weekBlocks", "limits.ts"));
 const { thisWeekRows } = await loadTs(join("lib", "courses", "weekBlocks", "thisWeekRows.ts"));
+const { taskWhenWords } = await loadTs(join("lib", "courses", "memberPageWords.ts"));
 const { kindHasForm } = await loadTs(join(EDITOR, "kindList.ts"));
 const { HAS_FORM: THIS_WEEK_HAS_FORM } = await loadTs(join(EDITOR, "panels", "thisWeek.tsx"));
 const P = await loadTs(join(EDITOR, "kinds", "participant.ts"));
@@ -918,6 +919,32 @@ describe("4. each kind drawn as the member's card draws it, with nothing done", 
     assert.match(html, /aria-label="Section 3’s title"[^>]*value="Try the tool"|value="Try the tool"[^>]*aria-label="Section 3’s title"/);
     assert.ok(textOf(html).includes("A made-up section's opening words."));
     assert.ok(textOf(html).includes("Section 3 · 35 min"), "its blocks carry 25, 5 and 5 minutes, the tick task none: 35 min, its sum");
+  });
+
+  test("This week in the editor says the course's own time for the day before, from the participant's own words for it", async () => {
+    /** The editor's This week card, as its words. */
+    const cardOf = async () => {
+      const page = await draw("tess", Page, AT);
+      const at = page.text.indexOf(EDITOR_WORDS.writesItselfFromSections);
+      assert.ok(at >= 0, "the card is drawn");
+      return page.text.slice(at);
+    };
+    // Section 1 due the day before (its own Due), the rest as the week has them.
+    world.db.poke(W1, { blocks: world.db.read(W1).blocks.map((block) => (block.id === "pt-s1" ? { ...block, due: "dayBefore" } : block)) });
+    assert.ok(thisWeekRows(world.db.read(W1).blocks).rows.some((row) => row.when === "dayBefore"), "the week has a section due the day before");
+    // A course with a time: noon, as the participant reads it ("By noon the day before your first session").
+    world.db.poke(`courses/${COURSE.agi}`, { dayBeforeDueTime: "12:00" });
+    let card = await cardOf();
+    assert.ok(card.includes("By noon the day before the session"), card);
+    assert.ok(!card.includes("By the end of the day before the session"), "never the rule's fixed name over the course's time");
+    assert.equal(taskWhenWords("dayBefore", null, { first: true, todayKey: "", dayBeforeTime: "12:00" }), "By noon the day before your first session", "the participant's words, the same time");
+    world.db.poke(`courses/${COURSE.agi}`, { dayBeforeDueTime: "17:30" });
+    assert.ok((await cardOf()).includes("By 5:30pm the day before the session"));
+    // A course with none: the end of the day, as before.
+    world.db.poke(`courses/${COURSE.agi}`, { dayBeforeDueTime: null });
+    card = await cardOf();
+    assert.ok(card.includes("By the end of the day before the session"), card);
+    assert.ok(card.includes("Before the session"), "the other rules as they were");
   });
 
   test("the page: This week writes itself from the sections, each section's title typed in place", async () => {
