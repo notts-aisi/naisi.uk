@@ -201,6 +201,22 @@ export const AWAITING = [
     labels: [],
   },
   {
+    id: "PL-025",
+    files: [],
+    collections: [],
+    emails: [],
+    services: [],
+    labels: [],
+  },
+  {
+    id: "PL-026",
+    files: [],
+    collections: [],
+    emails: [],
+    services: [],
+    labels: [],
+  },
+  {
     id: "PL-027",
     files: [],
     collections: [],
