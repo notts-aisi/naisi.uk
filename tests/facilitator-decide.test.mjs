@@ -47,6 +47,10 @@
  * 13. Somebody who already facilitates the course, added by hand before or
  *     after they applied: not to decide, in each of the five places, worked
  *     out from the standing at each read; to decide again were it ended.
+ * 14. The decision's writer reads the record first: a uid with no
+ *     application is "Not found" whatever its account, a decided one is
+ *     "decided already" whatever its account, and the account is read inside
+ *     the transaction, so the address used is the one it saw.
  */
 import { describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
@@ -869,5 +873,44 @@ describe("13. an applicant who already holds a facilitator's standing on the run
     assert.deepEqual((await rows()).orla, [D.TO_DECIDE, true]);
     assert.equal((await look("tess", "orla")).body.application.already, null);
     assert.equal(await page("orla"), true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 14. The record first, the account inside the transaction
+// ---------------------------------------------------------------------------
+
+describe("14. the decision's writer reads the record before anything of the account", () => {
+  test("a uid with no application is Not found, and nothing of its account is said: a waiting account, an approved one, an id that is not one", async () => {
+    fresh();
+    world.db.seed("users/waiting-one", { ...userDoc(session("waiting-one", "pending", false, "Wren Tolley")), role: "pending" });
+    for (const uid of ["waiting-one", "nadia", "not/an id"]) {
+      const res = await decide("tess", uid, { decision: "no" });
+      assert.deepEqual([res.status, res.body.error], [404, D.NOT_FOUND], uid);
+    }
+    assert.equal(world.mail.length, 0);
+  });
+
+  test("a decided application whose account was turned down since is decided already, not an account that cannot be emailed", async () => {
+    fresh();
+    assert.equal((await decide("tess", "pia", { decision: "no" })).status, 200);
+    world.db.poke("users/pia", { role: "rejected" });
+    assert.deepEqual((await decide("zach", "pia", { decision: "facilitator" })).body, { error: D.ALREADY_DECIDED });
+  });
+
+  test("the account is read inside the transaction: an address changed before it commits is the one the email goes to", async () => {
+    fresh();
+    world.db.beforeCommit = () => world.db.poke("users/quinn", { email: "quinn.moved@example.com" });
+    const res = await decide("tess", "quinn", { decision: "no" });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.deepEqual(world.mail.map((each) => each.to), ["quinn.moved@example.com"]);
+  });
+
+  test("No pressed before its email's test is refused, as Facilitator is, with nothing written", async () => {
+    fresh({ tested: false });
+    const before = everything();
+    assert.deepEqual((await decide("tess", "quinn", { decision: "no", note: "A note." })).body, { error: D.testFirstOf("no") });
+    assert.equal(everything(), before);
+    assert.equal(world.mail.length, 0);
   });
 });

@@ -1,7 +1,7 @@
 import "server-only";
 import type { DocumentReference, Firestore, Transaction } from "firebase-admin/firestore";
 import { NOTHING_TO_SEND_AGAIN } from "@/lib/applications/intakes/decide/model";
-import { facilitatorDecisionTestIsCurrent, facilitatorDecisionsTested } from "@/lib/applications/intakes/decide/facilitatorDecisionTest";
+import { facilitatorDecisionTestIsCurrent } from "@/lib/applications/intakes/decide/facilitatorDecisionTest";
 import { INTAKE_SETTINGS_COLLECTION, intakeSettingsId, isIdPart } from "@/lib/applications/intakes/collections";
 import { normaliseIntakeSettings } from "@/lib/applications/intakes/normalise";
 import { formRef } from "@/lib/applications/repo";
@@ -26,17 +26,19 @@ import { NO_SITE_ADDRESS, alreadyAFacilitator, askNotApproved, noAddress } from 
  *
  * ## Each a refusal that writes nothing and emails nobody, in order
  *
- * Who may, from the term (`readFacilitatorGate`, 404); never the caller's own
- * application (404); a course still on its term and a term that takes writes
- * (409, the house's sentences); an account that is there (404), approved
- * (409: the email would open a page that refuses them) and has an address
- * (409); the site's own address, for the email whose button opens their Home
- * (409); a test of the decision's email for THIS intake as it is worded now
- * (409, the house's "Send yourself the … test first"). Then ONE transaction:
- * who may again and both closed checks, from the term it reads; the run there
- * and not being destroyed; the application there and SENT (404); not decided
- * already (409: a decision is final); nobody whose standing on the run holds
- * (409); then the decision written (`decision`, `byUid`, `decidedAt`,
+ * A uid that is an id part and not the caller's own (404, before anything is
+ * read); who may, from the term (`readFacilitatorGate`, 404); a course still
+ * on its term and a term that takes writes (409, the house's sentences). Then
+ * ONE transaction: who may again and both closed checks, from the term it
+ * reads; the run there and not being destroyed; THE RECORD FIRST, there and
+ * SENT (404) and not decided already (409: a decision is final), before
+ * anything of the person; then their account as the transaction reads it,
+ * so the address the email goes to is the one it saw: there (404); nobody
+ * whose standing on the run holds (409); approved (409: the email would open
+ * a page that refuses them), an address (409), the site's own address for
+ * the email whose button opens their Home (409), and a test of the
+ * decision's email for THIS intake as it is worded now (409, the house's
+ * "Send yourself the … test first"); then the decision written (`decision`, `byUid`, `decidedAt`,
  * `message`, the note to the person for No and "" otherwise; `toldAt` null)
  * and, for Facilitator, their standing created (`writeStandingIn`, `how:
  * "application"`, `role: "facilitator"`, `byUid` the decider), so the
@@ -86,7 +88,40 @@ export type DecideOutcome =
   | { ok: true; decision: FacilitatorDecision; emailed: boolean; said: string }
   | { ok: false; status: 404 | 409; error: string };
 
-const refuse = (status: 404 | 409, error: string): DecideOutcome & { ok: false } => ({ ok: false, status, error });
+type Refusal = { ok: false; status: 404 | 409; error: string };
+const refuse = (status: 404 | 409, error: string): Refusal => ({ ok: false, status, error });
+
+/** The person a decision's email goes to, as the caller's transaction read their account. */
+type Person = { ok: true; to: string; firstName: string; first: string };
+
+/** The first name the email greets them by (their own go-by name), and the one a decider's sentences say of them. */
+function firstNamesOf(actor: SessionUser, account: Record<string, unknown>): { firstName: string; first: string } {
+  const firstName = firstWord(goByNameOf(account) ?? "");
+  return { firstName, first: firstName || firstWord(nameForViewer(actor, accountNamesOf(account), "")) || "They" };
+}
+
+/**
+ * Whether the email of this kind may go to this account, asked inside the caller's transaction of the account it read:
+ * approved (the email opens pages that refuse anybody else), an address, the site's own address for the email whose
+ * button opens their Home, and a test of that email for THIS intake as it is worded now.
+ */
+async function mayBeEmailed(
+  tx: Transaction,
+  db: Firestore,
+  actor: SessionUser,
+  termId: string,
+  intakeId: string,
+  account: Record<string, unknown>,
+  kind: D.DecisionEmailKind,
+): Promise<Person | Refusal> {
+  const { firstName, first } = firstNamesOf(actor, account);
+  if (!mayApplyToFacilitate({ role: account.role as SessionUser["role"] })) return refuse(409, askNotApproved(first));
+  const to = typeof account.email === "string" ? account.email.trim() : "";
+  if (!to) return refuse(409, noAddress(first));
+  if (kind === "yes" && !homeUrl()) return refuse(409, NO_SITE_ADDRESS);
+  if (!(await testedIn(tx, db, termId, intakeId, kind))) return refuse(409, D.testFirstOf(kind));
+  return { ok: true, to, firstName, first };
+}
 
 /** What the decider is told of the email after the decision. */
 function saidOf(decision: FacilitatorDecision, first: string, fate: DecisionEmailFate): string {
@@ -163,43 +198,35 @@ export async function decideFacilitatorApplication(
   input: DecideInput,
   now: Date = new Date(),
 ): Promise<DecideOutcome> {
+  if (!isIdPart(uid) || uid === actor.uid) return refuse(404, D.NOT_FOUND);
   const gate = await readFacilitatorGate(db, actor, termId, intakeId);
-  if (!gate || !decides(gate.role) || uid === actor.uid) return refuse(404, D.NOT_FOUND);
+  if (!gate || !decides(gate.role)) return refuse(404, D.NOT_FOUND);
   const closed = decisionClosedWhy(gate);
   if (closed) return refuse(409, closed);
-
-  const account = await db.collection("users").doc(uid).get();
-  if (!account.exists) return refuse(404, D.NOT_FOUND);
-  const data = (account.data() ?? {}) as Record<string, unknown>;
-  const shown = nameForViewer(actor, accountNamesOf(data), "");
-  const first = firstWord(goByNameOf(data) ?? "") || firstWord(shown) || "They";
-  if (!mayApplyToFacilitate({ role: data.role as SessionUser["role"] })) return refuse(409, askNotApproved(first));
-  const to = typeof data.email === "string" ? data.email.trim() : "";
-  if (!to) return refuse(409, noAddress(first));
   const kind = D.EMAIL_OF[input.decision];
   if (!kind) return refuse(409, D.SAY_WHICH);
-  if (kind === "yes" && !homeUrl()) return refuse(409, NO_SITE_ADDRESS);
-  if (!(await facilitatorDecisionsTested(db, termId, intakeId))[kind]) return refuse(409, D.testFirstOf(kind));
 
   const ref = facilitatorApplicationRef(db, gate.runId, uid);
   const claim: Claim = { byUid: actor.uid, since: now };
-  const written = await db.runTransaction(async (tx): Promise<DecideOutcome | null> => {
+  const planned = await db.runTransaction(async (tx): Promise<Person | Refusal> => {
     const termSnap = await tx.get(formRef(db, termId));
     const again = termSnap.exists ? gateOfTerm(actor, termId, intakeId, termSnap.data(), termSnap.id) : null;
     if (!again || !decides(again.role) || again.runId !== gate.runId) return refuse(404, D.NOT_FOUND);
     const stillClosed = decisionClosedWhy(again);
     if (stillClosed) return refuse(409, stillClosed);
-    const [runSnap, recordSnap, standingSnap] = await Promise.all([
-      tx.get(db.collection("courseRuns").doc(gate.runId)),
-      tx.get(ref),
-      tx.get(standingRef(db, gate.runId, uid)),
-    ]);
+    const [runSnap, recordSnap] = await Promise.all([tx.get(db.collection("courseRuns").doc(gate.runId)), tx.get(ref)]);
     if (!runSnap.exists || (runSnap.data() ?? {}).destroying === true) return refuse(404, D.NOT_FOUND);
+    // The record first: there, sent and undecided, before anything of the person is read.
     const record = recordSnap.exists ? facilitatorApplicationFor(recordSnap.data(), gate.runId, uid) : null;
     if (!record || !record.sentAt || record.termId !== termId || record.intakeId !== intakeId) return refuse(404, D.NOT_FOUND);
     if (record.decision !== null) return refuse(409, D.ALREADY_DECIDED);
+    const [standingSnap, accountSnap] = await Promise.all([tx.get(standingRef(db, gate.runId, uid)), tx.get(db.collection("users").doc(uid))]);
+    if (!accountSnap.exists) return refuse(404, D.NOT_FOUND);
+    const account = (accountSnap.data() ?? {}) as Record<string, unknown>;
     const standing = standingSnap.exists ? standingFor(standingSnap.data(), gate.runId, uid) : null;
-    if (standingHolds(standing)) return refuse(409, alreadyAFacilitator(first));
+    if (standingHolds(standing)) return refuse(409, alreadyAFacilitator(firstNamesOf(actor, account).first));
+    const person = await mayBeEmailed(tx, db, actor, termId, intakeId, account, kind);
+    if (!person.ok) return person;
     if (input.decision === "facilitator") {
       writeStandingIn(
         tx,
@@ -211,12 +238,12 @@ export async function decideFacilitatorApplication(
     }
     // The decision, and the claim on its email in the same write: nobody is offered a second send while this one is out.
     tx.update(ref, { decision: input.decision, byUid: actor.uid, decidedAt: now, toldAt: null, message: input.note, sending: claim });
-    return null;
+    return person;
   });
-  if (written) return written;
+  if (!planned.ok) return planned;
 
-  const fate = await sendUnderClaim(db, gate, uid, claim, { decision: input.decision, to, firstName: firstWord(goByNameOf(data) ?? ""), note: input.note });
-  return { ok: true, decision: input.decision, emailed: fate === "went", said: saidOf(input.decision, first, fate) };
+  const fate = await sendUnderClaim(db, gate, uid, claim, { decision: input.decision, to: planned.to, firstName: planned.firstName, note: input.note });
+  return { ok: true, decision: input.decision, emailed: fate === "went", said: saidOf(input.decision, planned.first, fate) };
 }
 
 export type AgainOutcome = { ok: true; emailed: boolean; said: string } | { ok: false; status: 404 | 409; error: string };
@@ -238,8 +265,8 @@ export async function sendDecisionEmailAgain(
 
   const ref = facilitatorApplicationRef(db, gate.runId, uid);
   const claim: Claim = { byUid: actor.uid, since: now };
-  type Planned = { ok: true; decision: FacilitatorDecision; note: string; to: string; firstName: string; first: string };
-  const planned = await db.runTransaction(async (tx): Promise<Planned | (AgainOutcome & { ok: false })> => {
+  type Planned = Person & { decision: FacilitatorDecision; note: string };
+  const planned = await db.runTransaction(async (tx): Promise<Planned | Refusal> => {
     const termSnap = await tx.get(formRef(db, termId));
     const again = termSnap.exists ? gateOfTerm(actor, termId, intakeId, termSnap.data(), termSnap.id) : null;
     if (!again || !decides(again.role) || again.runId !== gate.runId) return refuse(404, D.NOT_FOUND);
@@ -253,21 +280,15 @@ export async function sendDecisionEmailAgain(
     if (state === null || record.decision === null) return refuse(409, NOTHING_TO_SEND_AGAIN);
     if (state === "went") return refuse(409, D.GONE_ALREADY);
     if (state === "sending") return refuse(409, D.BEING_SENT_NOW);
-    // Of the account only now, as this transaction reads it: the address the email goes to is the one it saw.
-    const account = await tx.get(db.collection("users").doc(uid));
-    if (!account.exists) return refuse(404, D.NOT_FOUND);
-    const data = (account.data() ?? {}) as Record<string, unknown>;
-    const firstName = firstWord(goByNameOf(data) ?? "");
-    const first = firstName || firstWord(nameForViewer(actor, accountNamesOf(data), "")) || "They";
-    if (!mayApplyToFacilitate({ role: data.role as SessionUser["role"] })) return refuse(409, askNotApproved(first));
-    const to = typeof data.email === "string" ? data.email.trim() : "";
-    if (!to) return refuse(409, noAddress(first));
     const kind = D.EMAIL_OF[record.decision];
     if (!kind) return refuse(409, NOTHING_TO_SEND_AGAIN);
-    if (kind === "yes" && !homeUrl()) return refuse(409, NO_SITE_ADDRESS);
-    if (!(await testedIn(tx, db, termId, intakeId, kind))) return refuse(409, D.testFirstOf(kind));
+    // Of the account only now, as this transaction reads it: the address the email goes to is the one it saw.
+    const accountSnap = await tx.get(db.collection("users").doc(uid));
+    if (!accountSnap.exists) return refuse(404, D.NOT_FOUND);
+    const person = await mayBeEmailed(tx, db, actor, termId, intakeId, (accountSnap.data() ?? {}) as Record<string, unknown>, kind);
+    if (!person.ok) return person;
     tx.update(ref, { sending: claim });
-    return { ok: true, decision: record.decision, note: record.message, to, firstName, first };
+    return { ...person, decision: record.decision, note: record.message };
   });
   if (!planned.ok) return planned;
 

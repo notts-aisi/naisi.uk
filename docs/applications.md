@@ -4247,12 +4247,14 @@ view lists every sent application ("Applications to facilitate") with a way to r
 **Deciding one** is an admin's or the intake's lead's (a reviewer's press is "Not found"):
 `POST …/facilitators/applications/<uid>/decide` with `{ decision: "facilitator" | "no", note }`, view-as refused
 first. The panel's choices are one list (`DECISION_CHOICES` in `decideWords.ts`). Refused, writing nothing: a course
-taken off its term or a term that takes no writes (the house's sentences), an account no longer approved or with no
-address, the site's own address missing for the email's button, and a decision whose email has not been tested for
-this intake as it is worded now ("Send a test to yourself" on the panel, `POST …/facilitators/applications/test`,
-recorded at `intakeSettings.emailTests["facilitator-application-yes"]` and `["facilitator-application-no"]`). Then one
-transaction: who may again, the record there and sent, not decided already (a decision is final), and nobody whose
-standing on the run holds; it writes `decision`, `byUid`, `decidedAt` and `message` (the note to the person for No, at
+taken off its term or a term that takes no writes (the house's sentences); then, in one transaction, who may again,
+THE RECORD FIRST (there and sent, else "Not found" whatever the account; not decided already, as a decision is final),
+and only then the account as that transaction reads it, so the address used is the one it saw: nobody whose standing
+on the run holds, an account no longer approved or with no address, the site's own address missing for the email's
+button, and a decision whose email has not been tested for this intake as it is worded now ("Send a test to yourself"
+on the panel, `POST …/facilitators/applications/test`, recorded at
+`intakeSettings.emailTests["facilitator-application-yes"]` and `["facilitator-application-no"]`). The transaction
+writes `decision`, `byUid`, `decidedAt` and `message` (the note to the person for No, at
 most 1,000 characters; "" for Facilitator), and for Facilitator the person's standing (`writeStandingIn`, `how:
 "application"`). After the commit the person is emailed once, transactional: "You're facilitating {course}" with a
 button to their Home, or "Your application to facilitate {course}" with the note as a paragraph. `toldAt` is written

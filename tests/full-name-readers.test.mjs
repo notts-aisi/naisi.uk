@@ -825,8 +825,8 @@ const READERS = new Map([
   }],
   ["src/lib/courses/facilitating/applicationDecide.ts", {
     who: "rule",
-    proof: ['const shown = nameForViewer(actor, accountNamesOf(data), "");'],
-    why: "the first name a decision's sentences say of the person decided on, through `nameForViewer` for the session's own viewer: an admin or the intake's lead, who already read the member roster",
+    proof: ['firstWord(nameForViewer(actor, accountNamesOf(account), ""))'],
+    why: "the first name a decision's sentences, and Send the email again's, say of the person decided on, through `nameForViewer` for the session's own viewer: an admin or the intake's lead, who already read the member roster",
   }],
 ]);
 
