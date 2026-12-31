@@ -21,6 +21,7 @@ import { join } from "node:path";
 import { INTAKE, PERSONAS, SPRING, TERM, THURSDAYS, TUESDAYS, intakeHubSeed } from "./lib/intakeHubWorld.mjs";
 import { makeWeeksTabWorld, RUN } from "./lib/weeksTabWorld.mjs";
 import { FIELD_VALUE_STUB } from "./lib/applicationsStore.mjs";
+import { syntheticWeekDoc } from "./lib/weekBlocksFixture.mjs";
 
 /** Mon 8 Feb 2027, noon in London: the first day of the Spring run's first week. */
 const MONDAY = new Date("2027-02-08T12:00:00Z");
@@ -246,6 +247,8 @@ describe("1. going to another group's session this week happens at once", () => 
 
 describe("1b. a host group's facilitators see nothing of a visitor's work on an intake's course", () => {
   test("Mo swaps to Thursdays: Kai's page lists Mo as visiting by name alone, with no row of work and no way to Mo's week", async () => {
+    // A published week 1 in blocks on the Spring run, ready for the people taking part, so the week's work is there to read.
+    world.db.seed(`courseRuns/${SPRING}/weeks/w01`, syntheticWeekDoc({ weekNumber: 1, ready: true }));
     assert.equal((await ask("mo", R.swap.POST, { runId: SPRING }, { body: { weekNumber: 1, groupId: THURSDAYS } })).status, 200);
     const run = normalizeCourseRun(SPRING, read(`courseRuns/${SPRING}`));
     const group = normalizeCourseGroup(THURSDAYS, read(`courseGroups/${THURSDAYS}`));
@@ -258,14 +261,18 @@ describe("1b. a host group's facilitators see nothing of a visitor's work on an 
     assert.match(mo.line, /week 1 only\. Fern gives the feedback\.$/);
     // This week's work: no row for Mo.
     const week = await loadGroupWeek(world.courseDb, { run, group, model, viewer: "facilitator", now: new Date() });
-    assert.ok(!(week?.rows ?? []).some((row) => row.uid === "mo" || row.visiting), "no visitor's row");
+    assert.ok(week, "the week's work is there");
+    assert.deepEqual(week.rows.map((row) => row.uid).sort(), ["lena", "paula"], "the group's own people have their rows");
+    assert.ok(!week.rows.some((row) => row.uid === "mo" || row.visiting), "no visitor's row");
     // The group's own page, as the intake's lead sees it: Mo in the week's people as visiting, never on the week's work.
     const page = await loadGroupPage(world.courseDb, { run, group, viewer: "lead", viewerUid: "tess", now: new Date(), week: 1 });
     assert.equal(page.visitorWorkShown, false);
     const inWeek = page.weeks.find((each) => each.weekNumber === 1).people.find((person) => person.uid === "mo");
     assert.ok(inWeek?.visiting, "Mo is in the week's people as visiting");
     assert.doesNotMatch(inWeek.visiting.line, /You can read/);
-    assert.ok(!(page.work?.rows ?? []).some((row) => row.uid === "mo"), "Mo has no row on the week's work");
+    assert.ok(page.work, "the page's week's work is there");
+    assert.deepEqual(page.work.rows.map((row) => row.uid).sort(), ["lena", "paula"], "the group's own people have their rows");
+    assert.ok(!page.work.rows.some((row) => row.uid === "mo"), "Mo has no row on the week's work");
     // The pages draw the name plain where the work is not the group's to read.
     const facilitatorPage = readFileSync(join(import.meta.dirname, "..", "src", "app", "(app)", "learn", "[runId]", "group", "[groupId]", "page.tsx"), "utf8");
     assert.match(facilitatorPage, /readBase=\{model\.visitorWorkShown \? /);
