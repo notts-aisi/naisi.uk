@@ -61,7 +61,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { STORED_CARD } from "./lib/sealedPredictionsWorld.mjs";
 import { asAboveSections, asBesideSections, sectionListHtml } from "./lib/sectionListForms.mjs";
 import { B, NOW, RUN, makeWeekBlocksPageWorld, weekOneBlocks } from "./lib/weekBlocksPageWorld.mjs";
-import { SPRING, intakeHubSeed } from "./lib/intakeHubWorld.mjs";
+import { INTAKE, SPRING, TERM, intakeHubSeed } from "./lib/intakeHubWorld.mjs";
 import { makeWeeksTabWorld } from "./lib/weeksTabWorld.mjs";
 import { sectionedWeekBlocks, syntheticWeekDoc } from "./lib/weekBlocksFixture.mjs";
 
@@ -541,6 +541,45 @@ describe("6. the course home: Chloe's and Rahul's, and \"See it as\" a participa
     assert.match(html, /data-four-choices/);
     assert.doesNotMatch(html, /data-testid="excuse-open"/);
     assert.doesNotMatch(packsTextOf(html), /Go to another session this week|Change group for good|Ask to be excused/);
+  });
+
+  test("with a co-lead beside the lead, See it as says every lead decides a move for good, as the participant's own card does", async () => {
+    const p = await makeWeeksTabWorld("__seeAsAgreesCoLead");
+    const seed = intakeHubSeed();
+    // Yusuf (SU-recognised committee, so a co-lead who stands) beside the intake's lead.
+    seed[`admissionRounds/${TERM}`].programmes[INTAKE].coLeadUids = ["yusuf"];
+    p.reset(seed);
+    p.world.db.poke(`courseRuns/${SPRING}`, { status: "applications-open" });
+    mock.timers.setTime(new Date("2027-02-08T12:00:00Z").getTime());
+    const page = (await p.loadTs(join("app", "(app)", "learn", "[runId]", "page.tsx"))).default;
+    const overview = await p.courseRoute("runs", "[runId]", "overview");
+    const placeRun = await p.loadTs(join("lib", "courses", "seeItAs", "run.ts"));
+    const placeHome = await p.loadTs(join("lib", "courses", "seeItAs", "home.ts"));
+
+    p.world.user = p.sessionOf("mo");
+    p.world.course = true;
+    let real;
+    try {
+      real = structuredClone((await page({ params: Promise.resolve({ runId: SPRING }) })).props);
+    } finally {
+      p.world.course = false;
+    }
+    const data = await p.call("mo", overview.GET, { runId: SPRING }, { course: true });
+    assert.equal(data.status, 200, JSON.stringify(data.body));
+
+    p.world.course = true;
+    let drawn;
+    try {
+      const run = await placeRun.readSeeAsRun(p.world.courseDb, SPRING);
+      const group = run.groups.find((each) => each.id === data.body.group.id);
+      drawn = structuredClone((await placeHome.seeAsHome(p.world.courseDb, run, "participant", group, null, new Date())).view);
+    } finally {
+      p.world.course = false;
+    }
+
+    assert.equal(real.fourChoices?.move?.offered, true, "Mo is offered a move for good");
+    assert.match(real.fourChoices.move.words, /^You ask, and \S+ and \S+ decide\.$/, "the participant's own card names both leads");
+    assert.equal(drawn.fourChoices?.move?.words, real.fourChoices.move.words, "See it as names the same leads in the same words");
   });
 
   test("every listed field says why it differs", () => {
