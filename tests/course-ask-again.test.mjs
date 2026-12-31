@@ -1105,6 +1105,69 @@ describe("6b. read before the session, with words typed after the send and never
   });
 });
 
+describe("6c. Undo of the mark of read on a piece asked for again", () => {
+  test("only the reader who marked it last may undo; their Undo lifts the lock everywhere and turns the card back, and the asks and the kept version stay", async () => {
+    // A DECISION, not an accident: one mark is kept a piece, so the latest marker's Undo reopens a piece an earlier reader also read.
+    const pieces = ["k3-wa", "k3-tk", "k3-lb"];
+    for (const itemId of pieces) assert.equal((await askAs("rahul", askBody("chloe", itemId))).status, 200, itemId);
+    const task = (linkUrl) => w.call("chloe", R.task.PUT, { runId: RUN.agi, taskId: "k3-tk" }, { body: { weekId: "w03", linkUrl }, course: true });
+    const finish = () => w.call("chloe", R.finish.POST, { runId: RUN.agi, taskId: "k3-tk" }, { body: { weekId: "w03" }, course: true });
+    const link = (linkUrl) => w.call("chloe", R.link.PUT, { runId: RUN.agi, boxId: "k3-lb" }, { body: { weekId: "w03", linkUrl }, course: true });
+    const undo = (who, ids) => w.call(who, R.read.POST, { runId: RUN.agi }, { body: { uid: "chloe", weekId: "w03", unread: ids }, course: true });
+    later(10);
+    assert.equal((await save("chloe", "The top lock, where the queue is longest at dusk.")).status, 200);
+    later(1);
+    assert.equal((await send("chloe")).status, 200);
+    assert.equal((await task("https://example.com/keeper-diary")).status, 200);
+    later(1);
+    assert.equal((await finish()).status, 200);
+    assert.equal((await link("https://example.com/lock-drawing")).status, 200);
+    // Read by one facilitator, then by the other: the team keeps one mark a piece, the latest.
+    later(10);
+    assert.equal((await markRead("sofia", "chloe", pieces)).status, 200);
+    later(5);
+    assert.equal((await markRead("rahul", "chloe", pieces)).status, 200);
+    for (const id of pieces) assert.equal(record("chloe").teamRead[id].byUid, "rahul", id);
+    assert.deepEqual([(await save("chloe", "Not yet.")).status], [409]);
+    const asksBefore = JSON.stringify(Object.fromEntries([...model.readAsks(record("chloe"))].map(([id, list]) => [id, list.map((ask) => ask.id)])));
+
+    // The earlier reader's Undo takes off nothing: their mark is no longer the one kept.
+    later(1);
+    const before = w.everything();
+    assert.equal((await undo("sofia", pieces)).status, 200);
+    assert.equal(w.everything(), before);
+    assert.equal((await save("chloe", "Still not yet.")).status, 409);
+
+    // The latest reader's Undo takes the mark off, and with it the lock.
+    later(1);
+    assert.equal((await undo("rahul", pieces)).status, 200);
+    for (const id of pieces) assert.ok(!(id in (record("chloe").teamRead ?? {})), id);
+    // The card goes back to waiting to be read, on the week's page and the course home.
+    const { cards } = await cardsOf("chloe");
+    assert.deepEqual(cards.map((card) => [card.pieceId, card.state]).sort(), [["k3-lb", "new-version"], ["k3-tk", "new-version"], ["k3-wa", "new-version"]]);
+    for (const card of cards) assert.equal(card.newVersion.heading, "New version sent, waiting to be read");
+    assert.equal((await cardsOf("chloe", { home: true })).cards.length, 3);
+    // The asks and the version kept because it was asked about stay.
+    assert.equal(JSON.stringify(Object.fromEntries([...model.readAsks(record("chloe"))].map(([id, list]) => [id, list.map((ask) => ask.id)]))), asksBefore);
+    assert.ok(w.world.db.read(row("chloe", "k3-wa")).earlierVersions.some((version) => version.savedAt.getTime() === SENT.getTime() && version.reasons.includes("asked-again")));
+
+    // The lock is lifted on all five routes and the week's older Submit.
+    later(1);
+    for (const [name, out] of [
+      ["save", await save("chloe", "The top lock, where the queue is longest at dusk, and in rain.")],
+      ["submit", await submit("chloe")],
+      ["save again", await save("chloe", "The top lock, where boats queue at dusk.")],
+      ["send", await send("chloe")],
+      ["task", await task("https://example.com/keeper-diary-two")],
+      ["finish", await finish()],
+      ["link", await link("https://example.com/lock-drawing-two")],
+      ["clear", await link("")],
+    ]) {
+      assert.equal(out.status, 200, `${name}: ${JSON.stringify(out.body)}`);
+    }
+  });
+});
+
 // ---------------------------------------------------------------------------
 // 7. The one reminder, and what takes it away
 // ---------------------------------------------------------------------------

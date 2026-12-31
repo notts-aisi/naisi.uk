@@ -6273,6 +6273,10 @@ prove Firestore serves it without one.
 **Not built**: taking an ask back, and anything about the certificate (the
 card leaves a named place for it).
 
+**Known limits**: the team keeps one mark of read a piece, so an Undo by the
+reader who marked it last reopens a piece asked for again even when an earlier
+reader had also read it, and an earlier reader's Undo takes off nothing.
+
 ## Editing a week in place
 
 A run's week written as blocks can be changed one block at a time where it
