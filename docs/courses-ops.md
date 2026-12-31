@@ -4367,17 +4367,23 @@ one store, `invitationStore.ts`).
 - **The person's page**, `/learn/facilitate/invited/<id>`, is theirs alone
   (anybody else is told it is somebody else's and shown nothing). It shows the
   course's weeks, the sender's line, their own campuses and week (the free
-  page's own parts, saved through their own route), and asks why. **Send**
-  (their yes) is refused until their main campus is said and their usual week
-  has been confirmed since the invitation was sent; then one transaction
+  page's own parts, saved through their own route), and asks why. Its line on
+  who reads the answers names the course's lead only while the intake's gate
+  lets that lead read the course, and says the course's lead otherwise.
+  **Send** (their yes) is refused until their main campus is said and their
+  usual week has been confirmed since the invitation was sent; then one transaction
   records the answer and their why, and writes their standing (`how:
   "invitation"`, by whoever invited them). Their yes settles it: nobody
-  decides afterwards, and nobody is emailed. **I can’t this term** records the
-  answer alone; nothing of why is kept with it.
-- **Who reads the answers**: admins and the intake's lead, through the one
-  staff reader (`readInvitationsOfRun`); `tests/facilitator-invitation.test.mjs`
-  lists every file that reads them. The Facilitators view lists who is waiting
-  and who said no, never their answers.
+  decides afterwards, and nobody is emailed. A yes is closed, writing nothing,
+  once the intake is gone from the term or names another run, or the run is
+  completed or cancelled. **I can’t this term** records the answer alone;
+  nothing of why is kept with it.
+- **Who reads the answers**: nobody yet. Their reason is kept on the
+  invitation with a yes and is read only by the one staff reader
+  (`readInvitationsOfRun`), whose one caller, the Facilitators view's read
+  route, drops it; `tests/facilitator-invitation.test.mjs` lists every file
+  that reads them. The Facilitators view lists who is waiting and who said
+  no, never their answers.
 - **Kept and gone.** It goes with the run, and with the person's account
   (the step that clears the asks finds it by `uid`). When the sender's
   account goes, their id (`byUid`) and the name they go by (`senderName`) are

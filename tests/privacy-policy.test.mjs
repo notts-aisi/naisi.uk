@@ -4567,8 +4567,9 @@ describe("the course hub passage", () => {
         ["src/lib/courses/facilitating/application.ts", "the shape of an application to facilitate, which names the collection it lives in"],
         ["src/lib/courses/facilitating/applicationStore.ts", "the one writer and every read of an application to facilitate, never an ask"],
         // An invitation to facilitate is a further kind in the same collection: read only on the server, by an admin, the
-        // intake's lead and the person invited; deleted with their account (by `uid`, as an ask is) and with the run. The
-        // policy's next version is to say it is kept with the answers (when they are free, which campuses, why) and who reads it.
+        // intake's lead and the person invited; deleted with their account (by `uid`, as an ask is) and with the run. It
+        // keeps the person's reason with a yes (never their week or campuses, which stay on their own availability), so
+        // the two files below address the collection too.
         ["src/lib/courses/facilitating/invitation.ts", "the invitation's own shape, which names the collection it lives in"],
         ["src/lib/courses/facilitating/invitationStore.ts", "the one store and every read of an invitation to facilitate, never an ask"],
       ]),
