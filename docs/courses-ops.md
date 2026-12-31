@@ -6347,7 +6347,8 @@ was. Nothing new is stored, no route is added and no rule changes.
   built where they are drawn, https only.
 - **Reading**: for a reader who rates (the lead and admins), on the written
   answer, pressing a number saves the rating for the team (the note kept as
-  it is) and marks the answer read, through Save and next's one order. Every
+  it is) and then marks the answer read, in Save and next's order (no mark for a
+  rating refused; `pressInOrder` in `presses.ts`, each press waited for). Every
   other piece, and every piece for a facilitator, has "Mark as read".
   "Read. Saved just now." and Undo show only once the read marks' route
   has marked that piece; a piece it did not mark says the route's own

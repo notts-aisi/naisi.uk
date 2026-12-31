@@ -14,24 +14,24 @@ import {
   askedAgainOpenWeekWords,
   ratedEarlierWords,
 } from "@/lib/courses/coursework/byQuestionWords";
-import { POINT_OUT_WORDS, READ_MARKS_NOT_SAVED } from "@/lib/courses/coursework/pieceStateWords";
+import { POINT_OUT_WORDS } from "@/lib/courses/coursework/pieceStateWords";
 import type { WordChange } from "@/lib/courses/coursework/reading";
 import { ADD_FEEDBACK, ADDED, CHANGE_LEGEND, FACILITATING, NOBODY_HERE, NOW, SEE_WHAT_CHANGED, TAKEN_OUT } from "@/lib/courses/coursework/words";
 import { FEEDBACK_HINT, YOUR_FEEDBACK } from "@/lib/courses/feedback/words";
 import FeedbackWriter from "../../feedback/FeedbackWriter";
-import { saveAndNext, type PointOutChoice } from "../saveAndNext";
 import styles from "./byQuestion.module.css";
-import { keyStep, markReadPress, numberPress, pointOutPress, undoPress, type PressPlace } from "./presses";
+import { keyStep, markReadPress, numberPress, pointOutPress, pressInOrder, undoPress, type PointOutChoice, type PressPlace, type Send } from "./presses";
 
 /**
  * THE COLUMN OF ONE QUESTION, A CARD A PERSON (reading by question, on an
  * intake): each card in the filter's order, read where it is read.
  *
  *  - A NUMBER PRESSED (a reader who rates, on the written answer) saves the
- *    rating for the team and marks the answer read, in that order, through
- *    Save and next's one order of presses; the rating's note is kept as it
- *    is. "MARK AS READ" (every other piece, and every piece for a
- *    facilitator) marks it read alone. Each says "Read. Saved just now." with
+ *    rating for the team and marks the answer read, in that order (Save and
+ *    next's order: no mark for a rating refused); the rating's note is kept
+ *    as it is. "MARK AS READ" (every other piece, and every piece for a
+ *    facilitator) marks it read alone. Each press is waited for
+ *    (`pressInOrder` in `./presses.ts`). Each says "Read. Saved just now." with
  *    Undo only once the read marks' route has marked that piece; a piece it
  *    did not mark says the route's own sentence. Undo takes the reader's own
  *    mark off and leaves the rating. A card acted on stays in the column,
@@ -154,6 +154,12 @@ function Work({ card }: { card: ByQuestionCard }) {
   );
 }
 
+/** How the column's requests go out: each waited for, its answer read by the press that sent it. */
+const send: Send = async (url, init) => {
+  const res = await fetch(url, { method: init.method, headers: init.headers, body: init.body });
+  return res;
+};
+
 export default function ByQuestionColumn({ runId, weekId, weekNumber, viewerFirstName, piece, show, cards }: Props) {
   const hydrated = useHydrated();
   const [local, setLocal] = useState<Record<string, Local>>({});
@@ -205,9 +211,9 @@ export default function ByQuestionColumn({ runId, weekId, weekNumber, viewerFirs
     if (!input || local[card.uid]?.busy) return;
     patch(card.uid, { busy: true, error: null });
     keep(card.uid);
-    const outcome = await saveAndNext(input);
+    const outcome = await pressInOrder(input, send);
     if (!outcome.ok) {
-      patch(card.uid, { busy: false, error: outcome.error, ...(outcome.saved.rating ? { rating } : {}) });
+      patch(card.uid, { busy: false, error: outcome.error, ...(outcome.ratingSaved ? { rating } : {}) });
       return;
     }
     const refused = outcome.notSaved.find((each) => each.id === piece.id);
@@ -219,7 +225,7 @@ export default function ByQuestionColumn({ runId, weekId, weekNumber, viewerFirs
     if (!card.version || local[card.uid]?.busy) return;
     patch(card.uid, { busy: true, error: null });
     keep(card.uid);
-    const outcome = await saveAndNext(markReadPress(place, card));
+    const outcome = await pressInOrder(markReadPress(place, card), send);
     if (!outcome.ok) {
       patch(card.uid, { busy: false, error: outcome.error });
       return;
@@ -232,11 +238,9 @@ export default function ByQuestionColumn({ runId, weekId, weekNumber, viewerFirs
   async function undo(card: ByQuestionCard) {
     if (local[card.uid]?.busy) return;
     patch(card.uid, { busy: true, error: null });
-    const press = undoPress(place, card);
-    const res = await fetch(press.url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(press.body) }).catch(() => null);
-    const answer = res ? ((await res.json().catch(() => null)) as { ok?: boolean; error?: unknown } | null) : null;
-    if (!res || !res.ok || !answer?.ok) {
-      patch(card.uid, { busy: false, error: typeof answer?.error === "string" && answer.error ? answer.error : READ_MARKS_NOT_SAVED });
+    const outcome = await pressInOrder(undoPress(place, card), send);
+    if (!outcome.ok) {
+      patch(card.uid, { busy: false, error: outcome.error });
       return;
     }
     patch(card.uid, { busy: false, readNow: false });
@@ -249,7 +253,7 @@ export default function ByQuestionColumn({ runId, weekId, weekNumber, viewerFirs
     const next = now === kind ? null : kind;
     patch(card.uid, { busy: true, error: null });
     keep(card.uid);
-    const outcome = await saveAndNext(pointOutPress(place, card, next));
+    const outcome = await pressInOrder(pointOutPress(place, card, next), send);
     if (!outcome.ok) {
       patch(card.uid, { busy: false, error: outcome.error });
       return;

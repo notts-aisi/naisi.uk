@@ -235,6 +235,7 @@ const STAGING_LINE = {
       { "sets merged": 1, updates: 5 },
       "the one reminder of a piece asked for again: its record's claim, why it was skipped and when it went (`courseNudges`), and the ask's `remindedAt` on the person's week record (`courseWeekWork`) by the piece's own key; the answer row is read for its facts and never written",
     ],
+    ["src/lib/courses/coursework/byQuestionLoad.ts", { "sets whole": 4 }, URL_QUERY],
   ],
 };
 

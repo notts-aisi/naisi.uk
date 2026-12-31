@@ -54,7 +54,6 @@ const w = await makeFacilitatorWeekWorld("__byQuestionSuite");
 const load = await w.loadTs(join("lib", "courses", "coursework", "byQuestionLoad.ts"));
 const words = await w.loadTs(join("lib", "courses", "coursework", "byQuestionWords.ts"));
 const presses = await w.loadTs(join("features", "courses", "coursework", "byQuestion", "presses.ts"));
-const { saveAndNext } = await w.loadTs(join("features", "courses", "coursework", "saveAndNext.ts"));
 const { default: ByQuestionColumn } = await w.loadTs(join("features", "courses", "coursework", "byQuestion", "ByQuestionColumn.tsx"));
 const R = {
   read: await w.courseRoute("runs", "[runId]", "work-read"),
@@ -343,7 +342,7 @@ describe("3. the week's questions", () => {
 // 4. The presses
 // ---------------------------------------------------------------------------
 
-/** Save and next's requests, answered by the routes in this process as `who`. */
+/** The column's requests, answered by the routes in this process as `who`. */
 const sendAs = (who) => async (url, init) => {
   const handler = url.endsWith("/work-ratings") ? R.ratings[init.method] : url.endsWith("/work-read") ? R.read.POST : null;
   assert.ok(handler, `an unexpected request: ${init.method} ${url}`);
@@ -362,8 +361,9 @@ describe("4. the presses", () => {
     assert.deepEqual(chloe.rating, { itemId: "k3-wa", value: 4, comment: "Clear about the sandbar.", earlier: null });
     const place = { runId: view.runId, weekId: view.weekId, pieceId: view.piece.id };
     const input = presses.numberPress(place, chloe, 8);
-    const outcome = await saveAndNext(input, sendAs("claudia"));
+    const outcome = await presses.pressInOrder(input, sendAs("claudia"));
     assert.equal(outcome.ok, true, JSON.stringify(outcome));
+    assert.equal(outcome.ratingSaved, true);
     assert.deepEqual(outcome.read, ["k3-wa"]);
     assert.deepEqual(outcome.notSaved, []);
     const rating = w.world.db.read(`courseWorkRatings/${RUN.agi}__chloe__w03__claudia`);
@@ -374,12 +374,23 @@ describe("4. the presses", () => {
     assert.equal(after.state, "read");
     assert.equal(after.rating.value, 8);
 
-    const undo = presses.undoPress(place, chloe);
-    assert.equal(undo.url, `/api/courses/runs/${RUN.agi}/work-read`);
-    const undone = await w.call("claudia", R.read.POST, { runId: RUN.agi }, { body: undo.body, course: true });
-    assert.equal(undone.status, 200);
+    const undone = await presses.pressInOrder(presses.undoPress(place, chloe), sendAs("claudia"));
+    assert.equal(undone.ok, true, JSON.stringify(undone));
+    assert.deepEqual(undone.read, []);
     assert.equal(w.world.db.read(recordPath("chloe")).teamRead?.["k3-wa"], undefined, "the mark is still there");
     assert.equal(w.world.db.read(`courseWorkRatings/${RUN.agi}__chloe__w03__claudia`).rating, 8, "Undo took the rating");
+  });
+
+  test("a number pressed by somebody the ratings' gate refuses saves nothing and marks nothing", async () => {
+    const view = viewOf(await leadPage("claudia"));
+    const chloe = view.cards.find((card) => card.uid === "chloe");
+    const input = presses.numberPress({ runId: view.runId, weekId: view.weekId, pieceId: view.piece.id }, chloe, 6);
+    // A facilitator of the group never holds this press; sent anyway, the rating is refused first and no mark follows it.
+    const outcome = await presses.pressInOrder(input, sendAs("sofia"));
+    assert.equal(outcome.ok, false);
+    assert.equal(outcome.ratingSaved, false);
+    assert.equal(w.world.db.read(`courseWorkRatings/${RUN.agi}__chloe__w03__sofia`), undefined);
+    assert.equal(w.world.db.read(recordPath("chloe"))?.teamRead?.["k3-wa"], undefined, "a mark followed a refused rating");
   });
 
   test("a facilitator's Mark as read marks the piece, and a point-out is theirs alone, taken off when pressed again", async () => {
@@ -388,10 +399,10 @@ describe("4. the presses", () => {
     assert.equal(chloe.markable, true);
     const place = { runId: view.runId, weekId: view.weekId, pieceId: "k3-tk" };
     assert.equal(presses.numberPress(place, chloe, 5), null, "a card handed no rating is given a number press");
-    const marked = await saveAndNext(presses.markReadPress(place, chloe), sendAs("sofia"));
+    const marked = await presses.pressInOrder(presses.markReadPress(place, chloe), sendAs("sofia"));
     assert.equal(marked.ok, true, JSON.stringify(marked));
     assert.deepEqual(marked.read, ["k3-tk"]);
-    const pointed = await saveAndNext(presses.pointOutPress(place, chloe, "standout"), sendAs("sofia"));
+    const pointed = await presses.pressInOrder(presses.pointOutPress(place, chloe, "standout"), sendAs("sofia"));
     assert.deepEqual(pointed.pointedOut, { "k3-tk": "standout" });
     // Nothing else was marked by the point-out.
     assert.deepEqual(Object.keys(w.world.db.read(recordPath("chloe")).teamRead), ["k3-tk"]);
@@ -399,7 +410,7 @@ describe("4. the presses", () => {
     assert.equal(again.pointedOut, "standout");
     // Rahul, the group's other facilitator, is not shown Sofia's.
     assert.equal(viewOf(await groupPage("rahul", { week: "3", question: "k3-tk", show: "everybody" })).cards[0].pointedOut, null);
-    const off = await saveAndNext(presses.pointOutPress(place, chloe, null), sendAs("sofia"));
+    const off = await presses.pressInOrder(presses.pointOutPress(place, chloe, null), sendAs("sofia"));
     assert.deepEqual(off.pointedOut, {});
   });
 
@@ -411,7 +422,7 @@ describe("4. the presses", () => {
     const source = readFileSync(join(SRC, "features", "courses", "coursework", "byQuestion", "ByQuestionColumn.tsx"), "utf8");
     const handler = source.slice(source.indexOf("const onKey"), source.indexOf('document.addEventListener("keydown"'));
     assert.ok(handler.includes("keyStep("), "the handler does not ask keyStep");
-    for (const press of ["saveAndNext", "fetch(", "rate(", "markRead(", "pointOut(", "undo("]) assert.ok(!handler.includes(press), `the key handler calls ${press}`);
+    for (const press of ["pressInOrder", "send(", "fetch(", "rate(", "markRead(", "pointOut(", "undo("]) assert.ok(!handler.includes(press), `the key handler calls ${press}`);
   });
 });
 
