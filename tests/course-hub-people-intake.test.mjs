@@ -1691,7 +1691,7 @@ describe("8. the list of everybody on an intake, the roles from People, and a pe
       counts: { everybody: 2, participants: 0, facilitators: 0, reviewers: 0, leads: 1, admins: 1, offered: 1, coming: 0, left: 0, "gave-back": 2 },
       people: [
         { uid: "q1", name: "Quin Example", email: null, isAdmin: true, roles: [{ kind: "lead", standing: "holds" }], filters: ["everybody", "leads", "admins"] },
-        { uid: "q2", name: "Ravi Example", email: null, isAdmin: false, roles: [{ kind: "participant", from: "application", place: { ...base, status: "invited", endedOn: null, replyBy: day("Fri 5 Mar") } }], filters: ["everybody", "offered"] },
+        { uid: "q2", name: "Juno Example", email: null, isAdmin: false, roles: [{ kind: "participant", from: "application", place: { ...base, status: "invited", endedOn: null, replyBy: day("Fri 5 Mar") } }], filters: ["everybody", "offered"] },
         { uid: "q3", name: "Sol Example", email: null, isAdmin: false, roles: [{ kind: "participant", from: "application", place: { ...base, status: "declined" } }], filters: ["gave-back"] },
         { uid: "q4", name: "Tam Example", email: null, isAdmin: false, roles: [{ kind: "participant", from: "application", place: { ...base, status: "gave-back" } }], filters: ["gave-back"] },
       ],
@@ -1712,7 +1712,7 @@ describe("8. the list of everybody on an intake, the roles from People, and a pe
     const panel = panelLib.personPanelOf({
       row: by("q2"),
       person: null,
-      view: { header: { name: "Ravi Example", group: null }, attendance: { counts: [], lines: [] }, weeks: [{ weekNumber: 1, open: false, state: "Not open", readHref: null }] },
+      view: { header: { name: "Juno Example", group: null }, attendance: { counts: [], lines: [] }, weeks: [{ weekNumber: 1, open: false, state: "Not open", readHref: null }] },
       page: "/p",
     });
     assert.equal("work" in panel, false);

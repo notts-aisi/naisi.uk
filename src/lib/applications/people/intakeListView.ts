@@ -119,7 +119,7 @@ export const replyByWords = (day: string) => `Reply by ${day}`;
 /** "Was in {group}": somebody who left, and the group they were in. */
 export const wasInWords = (group: string) => `Was in ${group}`;
 
-/** The phone's line for the group, its parts joined: "Not placed · reply by Fri 26 Feb", "Left Fri 12 Feb · was in {group}". */
+/** The phone's line for the group, its parts joined: "Not placed · reply by {day}", "Left {day} · was in {group}". */
 export const PHONE_WORDS = {
   noGroup: "No group",
   replyBy: (day: string) => `reply by ${day}`,
