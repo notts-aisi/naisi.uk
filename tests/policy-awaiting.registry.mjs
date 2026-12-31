@@ -200,4 +200,12 @@ export const AWAITING = [
     services: [],
     labels: [],
   },
+  {
+    id: "PL-027",
+    files: [],
+    collections: [],
+    emails: ["kind:course-asked-again", "surface:course-asked-again-reminder"],
+    services: [],
+    labels: ["work added after a session, and what is kept when it changes"],
+  },
 ];
