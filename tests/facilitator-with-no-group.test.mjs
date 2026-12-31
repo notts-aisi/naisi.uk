@@ -246,6 +246,37 @@ describe("3. the menu's Facilitator guide and the list of guides", () => {
     assert.deepEqual(await menuRead.coursesWithNoGroupYet(db(), sessionFor(WAITING), []), []);
   });
 
+  test("the menu's read of their standings starts beside its read of their groups, not after it, and answers the same", async () => {
+    const real = db();
+    const asked = [];
+    let release;
+    const held = new Promise((resolve) => (release = resolve));
+    /** A query handle whose `get` records itself, and for their groups waits until released. */
+    const watched = (query, name) => {
+      const handle = Object.create(query);
+      handle.get = async () => {
+        asked.push(name);
+        if (name === "courseGroups") await held;
+        return query.get();
+      };
+      return handle;
+    };
+    const slow = Object.create(real);
+    slow.collection = (name) => {
+      const collection = real.collection(name);
+      if (name !== "courseGroups" && name !== "courseFacilitating") return collection;
+      const handle = Object.create(collection);
+      handle.where = (...filter) => watched(collection.where(...filter), name);
+      return handle;
+    };
+    const answering = writers.menuAnswerOf(slow, sessionFor(WAITING), NOW);
+    for (let tick = 0; tick < 10; tick += 1) await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(asked, ["courseGroups", "courseFacilitating"], "the standings wait for the groups' answer");
+    release();
+    assert.deepEqual(await answering, await writers.menuAnswerOf(real, sessionFor(WAITING), NOW));
+    assert.equal((await answering).noGroupYet.length, 1);
+  });
+
   test("the list of guides: the course, with “No group yet” under it", async () => {
     const list = await draw(guidesPage, WAITING, {});
     assert.ok(list.text.includes(title()), list.text);
@@ -267,7 +298,9 @@ describe("4. a card on Home for each course they facilitate with no group", () =
   test("while Availability needed: the sentence, the way to their own free page, the guide", async () => {
     const [card, ...more] = await cards.noGroupYetCardsFor(db(), sessionFor(WAITING));
     assert.equal(more.length, 0);
+    // CHANGED ON PURPOSE: the card carries its run, its key (a card a run, not a course). Was: no `runId`.
     assert.deepEqual(card, {
+      runId: RUN.agi,
       courseId: COURSE.agi,
       courseName: world.db.read(`courseRuns/${RUN.agi}`).courseTitle,
       needed: true,
@@ -319,6 +352,54 @@ describe("4. a card on Home for each course they facilitate with no group", () =
     world.db.seed(standingPath(WAITING), standing(WAITING, { endedAt: new Date("2026-11-12T10:00:00Z"), endedByUid: "claudia" }));
     assert.deepEqual(await cards.noGroupYetCardsFor(db(), sessionFor(WAITING)), []);
     assert.equal(drawCards([]), "");
+  });
+
+  test("a card a run: somebody whose group on an earlier run of the course still counts gets the card for the new run", async () => {
+    // A second live run of the same course, on which Rahul (who facilitates a live group on the first) holds a standing.
+    const LATER = "agi-strategy-later__run00077";
+    world.db.seed(`courseRuns/${LATER}`, { ...world.db.read(`courseRuns/${RUN.agi}`), label: "A later term" });
+    world.db.seed(standingPath("rahul", LATER), standing("rahul", { runId: LATER }));
+    const theirs = await cards.noGroupYetCardsFor(db(), sessionFor("rahul"));
+    assert.deepEqual(
+      theirs.map((card) => [card.runId, card.courseId]),
+      [[LATER, COURSE.agi]],
+      "the card for the new run, and none for the run of their group",
+    );
+    // Two cards of one course are told apart by their run, never by their course.
+    const html = renderToStaticMarkup(createElement(HomeNoGroupYet, { cards: [theirs[0], { ...theirs[0], runId: RUN.agi }] }));
+    assert.equal([...html.matchAll(/<section /g)].length, 2);
+    // The guide is the course's: the menu lists it through their group already, and adds no row.
+    assert.equal((await writers.menuAnswerOf(db(), sessionFor("rahul"), NOW)).noGroupYet, undefined);
+    // With their group's run's own standing beside it, still only the new run's card.
+    world.db.seed(standingPath("rahul"), standing("rahul"));
+    assert.deepEqual((await cards.noGroupYetCardsFor(db(), sessionFor("rahul"))).map((card) => card.runId), [LATER]);
+  });
+
+  test("the training leaves the card once its day has passed, by London's day", async () => {
+    const trainingOn = (dateKey) =>
+      world.db.seed(`courseFacilitating/${RUN.agi}__training`, {
+        kind: "training",
+        runId: RUN.agi,
+        dateKey,
+        time: "19:15",
+        room: "An invented hall",
+        setByUid: "claudia",
+        setAt: ADDED,
+      });
+    const trainingAt = async (now) => (await cards.noGroupYetCardsFor(db(), sessionFor(WAITING), now))[0].training;
+    trainingOn("2026-11-17");
+    assert.ok(await trainingAt(new Date("2026-11-17T08:00:00Z")), "on its own day, before it");
+    assert.ok(await trainingAt(new Date("2026-11-17T23:30:00Z")), "on its own day, after it");
+    assert.equal(await trainingAt(new Date("2026-11-18T00:30:00Z")), null, "the day after");
+    assert.ok(await trainingAt(new Date("2026-11-03T09:00:00Z")), "a fortnight before");
+    // London's day, not the server's: 11:30pm on a summer evening in UTC is already the next day in London.
+    trainingOn("2027-07-07");
+    assert.ok(await trainingAt(new Date("2027-07-07T22:30:00Z")), "11:30pm in London on its day");
+    assert.equal(await trainingAt(new Date("2027-07-07T23:30:00Z")), null, "half past midnight in London, the next day");
+    // Gone from the card, the rest stays.
+    const [card] = await cards.noGroupYetCardsFor(db(), sessionFor(WAITING), new Date("2027-07-08T09:00:00Z"));
+    assert.equal(card.courseId, COURSE.agi);
+    assert.ok(!drawCards([card]).includes(askWords.TRAINING));
   });
 });
 

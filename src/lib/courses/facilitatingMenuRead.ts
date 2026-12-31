@@ -82,16 +82,18 @@ export async function facilitatingGroupsOf(
  * Only the course's id and title leave, the guide being all a standing opens.
  *
  * Reads: their own standings by one equality on their uid, then those runs
- * by id in one read. Nothing else.
+ * by id in one read. Nothing else. `groups` may be the answer still on its
+ * way: the standings are read beside it, and only the filter waits for it.
  */
 export async function coursesWithNoGroupYet(
   db: Firestore,
   user: SessionUser,
-  groups: readonly FacilitatingGroup[],
+  groups: readonly FacilitatingGroup[] | PromiseLike<readonly FacilitatingGroup[]>,
 ): Promise<FacilitatingCourse[]> {
-  const grouped = new Set(groups.map((group) => group.courseId));
+  const [held, listed] = await Promise.all([heldStandingsOf(db, user), groups]);
+  const grouped = new Set(listed.map((group) => group.courseId));
   const out = new Map<string, FacilitatingCourse>();
-  for (const { run } of await heldStandingsOf(db, user)) {
+  for (const { run } of held) {
     if (grouped.has(run.courseId) || out.has(run.courseId)) continue;
     out.set(run.courseId, { courseId: run.courseId, courseTitle: run.courseTitle.replace(/\s+/g, " ").trim() });
   }

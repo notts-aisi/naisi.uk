@@ -6,12 +6,12 @@ import { ArrowRight } from "./icons";
 import styles from "./home.module.css";
 
 /**
- * A FACILITATOR WITH NO GROUP YET, ON HOME: one card for each course they
- * facilitate with no group of it (a standing), worded on the server
- * (`src/lib/courses/facilitating/noGroupCards.ts`) and drawn by `HomeMember`
- * on every form of Home, under the greeting. The facilitator's own Home
- * (`./HomeFacilitator.tsx`) is the one a group gives; this is the one card a
- * course gives before any group does.
+ * A FACILITATOR WITH NO GROUP YET, ON HOME: one card for each run they
+ * facilitate with no group on it (a standing), worded on the server
+ * (`src/lib/courses/facilitating/noGroupCards.ts`) and drawn on the server in
+ * the page's fragment under the greeting (`invite`), which every form of Home
+ * draws. The facilitator's own Home (`./HomeFacilitator.tsx`) is the one a
+ * group gives; this is the one card a run gives before any group does.
  *
  * Each card: the course's name; while Availability needed, "Tell us when
  * you’re free and which campuses you can get to, so we can give you a
@@ -26,7 +26,7 @@ export default function HomeNoGroupYet({ cards }: { cards: readonly NoGroupYetCa
   return (
     <>
       {cards.map((card, index) => (
-        <section key={card.courseId} className={styles.card} aria-labelledby={`home-no-group-${index}`}>
+        <section key={card.runId} className={styles.card} aria-labelledby={`home-no-group-${index}`}>
           <h2 id={`home-no-group-${index}`} className={styles.cardTitle}>
             {card.courseName}
           </h2>

@@ -88,8 +88,8 @@ export type MenuAnswer = {
  * `noGroupYet`, only when there is one: the courses the person facilitates
  * with no group of them yet (a standing), for the part's "Facilitator guide"
  * alone. It changes nothing about `writes`: a standing gives nobody to write
- * to. Asked of every approved account, after the rest, by one equality on
- * their own uid; a failed read lists none.
+ * to. Asked of every approved account, beside the groups' read (not after
+ * it), by one equality on their own uid; a failed read lists none.
  *
  * Reads, by who asks:
  *  - a member or committee account named on no form: the one query on their
@@ -107,13 +107,22 @@ export type MenuAnswer = {
 export async function menuAnswerOf(db: Firestore, user: SessionUser, now: Date): Promise<MenuAnswer> {
   const scope = scopeOf(user);
   if (!scope) return { writes: false, facilitating: [] };
-  const answer = await groupsAnswerOf(db, user, scope.admin, now);
-  let noGroupYet: FacilitatingCourse[] = [];
-  try {
-    noGroupYet = await coursesWithNoGroupYet(db, user, answer.facilitating);
-  } catch (err) {
+  const answered = groupsAnswerOf(db, user, scope.admin, now);
+  // Their standings are read beside the groups, not after them: only the
+  // filter waits for the groups. A failure of the groups' half is answered
+  // as before, by `answered` below; this half then filters by no groups.
+  const waiting = coursesWithNoGroupYet(
+    db,
+    user,
+    answered.then(
+      (answer) => answer.facilitating,
+      (): FacilitatingGroup[] => [],
+    ),
+  ).catch((err): FacilitatingCourse[] => {
     console.error("[messages] could not read the caller's standings for the menu", user.uid, err);
-  }
+    return [];
+  });
+  const [answer, noGroupYet] = await Promise.all([answered, waiting]);
   return noGroupYet.length > 0 ? { ...answer, noGroupYet } : answer;
 }
 
