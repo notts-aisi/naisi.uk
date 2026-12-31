@@ -114,7 +114,7 @@ export function visitsWithArranged(stored: readonly OneWeekVisit[], visit: OneWe
 }
 
 /** The stored form of a place's visits. */
-function storedVisits(visits: readonly OneWeekVisit[]): Array<Record<string, unknown>> {
+export function storedVisits(visits: readonly OneWeekVisit[]): Array<Record<string, unknown>> {
   return [...visits]
     .sort((a, b) => a.weekNumber - b.weekNumber)
     .map((visit) => ({ weekNumber: visit.weekNumber, groupId: visit.groupId, arrangedByUid: visit.arrangedByUid, arrangedAt: visit.arrangedAt }));
@@ -124,7 +124,7 @@ function storedVisits(visits: readonly OneWeekVisit[]): Array<Record<string, unk
  * Whether a register of that week, of either group, is finished: then the
  * person's figures change with the visit, and are rebuilt.
  */
-function weekIsFinished(facts: VisitFacts, groups: readonly CourseGroupDoc[], weekNumber: number): boolean {
+export function weekIsFinished(facts: VisitFacts, groups: readonly CourseGroupDoc[], weekNumber: number): boolean {
   for (const group of groups) {
     for (const session of resolveSessions(facts.run, group).filter((each) => each.weekNumber === weekNumber)) {
       const id = attendanceDocId(facts.run.id, group.id, session.weekNumber, session.occurrence);

@@ -36,6 +36,10 @@
  *    `{ kind: "case-test", ... }`, kept apart so testing one never makes the
  *    other's test stale.
  *
+ * Further kinds (a person's standing as a facilitator of a run, an invitation
+ * to facilitate, an application to facilitate) are described in
+ * `src/lib/courses/facilitating/`.
+ *
  * ## Making the case
  *
  * An admin may also ask somebody who did NOT offer to facilitate, when the

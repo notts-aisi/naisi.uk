@@ -53,6 +53,8 @@ import { firstNameOf } from "./sendOne";
 import { OUTCOME_EMAIL_KINDS, OUTCOME_KIND_LABEL, YOUR_OWN_MESSAGE_GOES_HERE, meetingWhen, type OutcomeEmailKind, type OutcomeLines } from "./words";
 import { own } from "../../keys";
 import { alongsideOf, isSecondPlaceBeside } from "../heldAlongside";
+import { OFFERS_WAIT_FOR_CERTIFICATE_RULE, SENT_OFFERS_WAIT_FOR_CERTIFICATE_RULE } from "../certificateRuleWords";
+import { offersWaitForCertificateRule } from "../offerHold";
 
 /**
  * THE READS BEHIND READY TO SEND, ON HOLD AND INTERVIEWS: deciders only (an
@@ -164,6 +166,11 @@ export type ReadyView = {
   replyBy: { key: string | null; label: string | null };
   /** Why no place can go now, in the one sentence a send of one would be refused with; null while places can go. */
   placesBlocked: string | null;
+  /**
+   * Offers of a place are held by the hosting config (`../offerHold.ts`): `placesBlocked` then says why, and a second
+   * place's message cannot be sent either, so the screen turns its button off before the press.
+   */
+  offersHeld: boolean;
   /** The intake's groups a place may name, as the decide panel lists them; empty with none. */
   groups: OfferGroupChoice[];
   /** The day groups go out has passed, so a place must name one of them. */
@@ -212,7 +219,10 @@ export async function readReadyToSend(db: Firestore, user: SessionUser, termId: 
   // Whether a place can go now: the day groups go out, as the intake's run stores it, and the day to reply by.
   const groupsGoOutOn = await groupsGoOutOf(db, world.context.entry.runId);
   const placeDays = daysNow(world.settings, world.context.entry.week1, groupsGoOutOn, new Date());
-  const placesBlocked = placeDays.ok ? null : placeDays.error;
+  // WHILE OFFERS ARE HELD (`../offerHold.ts`) no place can go, whatever its days: every place's row says so, its
+  // Send is off and "Send n now" leaves it, before anybody presses.
+  const offersHeld = offersWaitForCertificateRule();
+  const placesBlocked = offersHeld ? OFFERS_WAIT_FOR_CERTIFICATE_RULE : placeDays.ok ? null : placeDays.error;
   // A PLACE THAT NAMES A GROUP: the intake's groups that still meet, each with its places left, as the decide panel
   // lists them; a place naming one is refused only for what such a place asks (the day to reply by, week 1).
   const [runGroupsNow, seatedIn] = await Promise.all([
@@ -220,7 +230,9 @@ export async function readReadyToSend(db: Firestore, user: SessionUser, termId: 
     seatsOfOpenOffers(db, world.context.entry.runId, world.applications),
   ]);
   const groups = offerGroupChoices(runGroupsNow, world.applications, world.settings?.peoplePerGroup ?? null, "", seatedIn);
-  const groupBlocked = groupPlaceRefusalNow({ replyBy: world.settings?.offerReplyBy ?? null, week1: world.context.entry.week1 }, new Date());
+  const groupBlocked = offersHeld
+    ? OFFERS_WAIT_FOR_CERTIFICATE_RULE
+    : groupPlaceRefusalNow({ replyBy: world.settings?.offerReplyBy ?? null, week1: world.context.entry.week1 }, new Date());
   const todayKey = londonDateKey(new Date());
   // The chase records of the places whose own email did not go, by id in one read (only when there is one): a place a
   // reminder or a more time has since reached is not offered again (`offerReach`, the resend's own answer).
@@ -308,7 +320,9 @@ export async function readReadyToSend(db: Firestore, user: SessionUser, termId: 
               ? ENDED_NO_RESEND
               : lastOutcome === "accept" && (app.reply !== null || app.replyWasGiven)
                 ? ANSWERED_NO_RESEND
-                : null;
+                : offersHeld && (lastOutcome === "accept" || invited !== null)
+                  ? SENT_OFFERS_WAIT_FOR_CERTIFICATE_RULE
+                  : null;
         emailNotSent.push({ uid: app.uid, name: app.displayName, kindLabel: OUTCOME_KIND_LABEL[sentKind], notTheirs });
       }
     }
@@ -347,7 +361,8 @@ export async function readReadyToSend(db: Firestore, user: SessionUser, termId: 
       secondPlaceInvitation: target !== null,
       mayPress: (!second || role === "admin") && theirs,
       notTheirs: theirs ? null : ONLY_THE_INVITED_COURSES_DECIDERS,
-      blocked: outcome !== "accept" ? null : groupId ? groupBlocked : named ? notMeeting(null) : placesBlocked,
+      // A suggestion of a course joined by invitation is an invitation, held as a place is while offers are held.
+      blocked: outcome !== "accept" ? (target !== null && offersHeld ? OFFERS_WAIT_FOR_CERTIFICATE_RULE : null) : groupId ? groupBlocked : named ? notMeeting(null) : placesBlocked,
       groupId,
       afterInterview: lastSentOutcome(decision) === "interview",
       pill: PILL[outcome](suggestedName),
@@ -377,6 +392,7 @@ export async function readReadyToSend(db: Firestore, user: SessionUser, termId: 
       sharedInbox: sharedInboxAddress(),
       replyBy: { key: world.settings?.offerReplyBy ?? null, label: dayOfKey(world.settings?.offerReplyBy ?? null) },
       placesBlocked,
+      offersHeld,
       groups,
       groupRequired: groups.length > 0 && Boolean(groupsGoOutOn && isValidDateKey(groupsGoOutOn) && groupsGoOutOn < todayKey),
     },
@@ -808,12 +824,15 @@ export async function readDecisionPanel(db: Firestore, user: SessionUser, termId
       replyBy: dayOfKey(world.settings?.offerReplyBy ?? null),
       tested: fresh ? { on: fresh.at ? londonDayLabel(fresh.at) : null, byYou: fresh.byUid === user.uid } : null,
       untested: fresh ? null : testFirst(OUTCOME_KIND_LABEL.accept),
-      blocked: days.ok ? null : days.error,
+      // While offers are held (`../offerHold.ts`) the panel's Send now is off, with the sentence beside it.
+      blocked: offersWaitForCertificateRule() ? OFFERS_WAIT_FOR_CERTIFICATE_RULE : days.ok ? null : days.error,
       email: days.ok ? placeEmailFor(termId, intakeId, entry.name, world.context.term.round.label, world.settings, app.displayName, days.days) : null,
       groups,
       groupId: decision && !decision.wasSent && waiting === "accept" && groups.some((group) => group.id === decision.groupId) ? decision.groupId : null,
       groupRequired: groups.length > 0 && Boolean(groupsGoOutOn && isValidDateKey(groupsGoOutOn) && groupsGoOutOn < today),
-      blockedWithGroup: groupPlaceRefusalNow({ replyBy: world.settings?.offerReplyBy ?? null, week1: entry.week1 }, new Date()),
+      blockedWithGroup: offersWaitForCertificateRule()
+        ? OFFERS_WAIT_FOR_CERTIFICATE_RULE
+        : groupPlaceRefusalNow({ replyBy: world.settings?.offerReplyBy ?? null, week1: entry.week1 }, new Date()),
     };
   }
   // A place that was sent: its own day to reply by, and whether "Read the email" has an email to show.

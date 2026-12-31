@@ -1,4 +1,5 @@
 import "server-only";
+import { runNamedByIntake } from "@/lib/applications/intakes/placing/intakeRun";
 import { isDueAt, visitsAt } from "@/lib/courses/dueAt/rule";
 import { joinsLaterOf, type JoinsLater } from "@/lib/courses/staffMove/joins";
 import { visitingLineWords } from "@/lib/courses/visit/words";
@@ -177,6 +178,12 @@ export type FacilitatorGroupModel = {
   /** Visitors from other groups at the group's next session, name-sorted; empty with none. */
   visitors: GroupVisitorRow[];
   /**
+   * Whether a visitor's week is this group's to read: false on a run an
+   * intake names (`runNamedByIntake`), where a visitor's name is plain and
+   * their own group's facilitators read their work; a failed read reads as one.
+   */
+  visitorWorkShown: boolean;
+  /**
    * Every visitor from another group with a visit standing to this group, and
    * the weeks of it, whatever week the next session is: for the box at the
    * top of the group page (`boxPeopleOf`), which names each only in a week
@@ -326,6 +333,7 @@ const EMPTY: FacilitatorGroupModel = {
   expected: 0,
   expectedIn: {},
   visitors: [],
+  visitorWorkShown: false,
   visitorsAhead: [],
   scheduled: false,
   toReview: [],
@@ -341,7 +349,13 @@ export async function loadFacilitatorGroup(
   viewer: { isAdmin: boolean; staff?: boolean; actor: SessionUser },
   now: Date,
 ): Promise<FacilitatorGroupModel> {
-  const records = await recordsWith(db, run, group);
+  const [records, visitorWorkShown] = await Promise.all([
+    recordsWith(db, run, group),
+    runNamedByIntake(db, run.id).then(
+      (onIntake) => !onIntake,
+      () => false,
+    ),
+  ]);
   if (!records) return EMPTY;
   const allListed = listGroups(records, { isAdmin: viewer.isAdmin, role: viewer.actor.role, staff: viewer.staff }, now, weeksOf(records));
   const listed = allListed.find((entry) => entry.group.id === group.id);
@@ -398,6 +412,7 @@ export async function loadFacilitatorGroup(
                 homeName: home?.name ?? "",
                 weekNumber: nextWeek,
                 homeFacilitatorFirstNames: (home?.facilitatorUids ?? []).map((uid) => firstNameOfUser(records.accounts.get(uid) ?? {})).filter(Boolean),
+                readable: visitorWorkShown,
               }),
             };
           })
@@ -452,6 +467,7 @@ export async function loadFacilitatorGroup(
       ]),
     ),
     visitors,
+    visitorWorkShown,
     visitorsAhead,
     scheduled: records.switches.scheduled,
     // A facilitator who holds a place is one of the group's people, and their

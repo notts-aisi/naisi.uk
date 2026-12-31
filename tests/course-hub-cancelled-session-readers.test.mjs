@@ -476,6 +476,10 @@ const READERS = {
     via: ["patch"],
     proof: ["held: patch.held"],
     why: "carries a facilitator's press of the switch to the register's route, and reloads the columns from the route rather than reading a switch",
+  },  "lib/courses/fourChoices/load.ts": {
+    kind: "asks",
+    proof: ["if (!session || session.cancelled) return [];", "if (register && !normalizeCourseAttendance(id, register).held) return [];"],
+    why: "a participant's session card lists the week's other sessions: one called off through Change a session, or said on its register not to have happened, is left out",
   },
 };
 

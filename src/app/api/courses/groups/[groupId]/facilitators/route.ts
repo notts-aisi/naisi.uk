@@ -25,6 +25,7 @@ import { MOVE_REFUSAL } from "@/lib/courses/staffMove/words";
 import { FACILITATORS_ARCHIVED } from "@/lib/courses/groupArchive/words";
 import { isAddressableId } from "@/lib/addressableId";
 import { accountNamesOf, nameForViewer, type NameViewer } from "@/lib/names/staffName";
+import { firstNeedingAvailability, needsAvailabilityWords } from "@/lib/courses/facilitating/naming";
 import type { Firestore } from "firebase-admin/firestore";
 
 /**
@@ -81,6 +82,13 @@ import type { Firestore } from "firebase-admin/firestore";
  * still meets, is in a group: they come off that list in the same
  * transaction, as the allocate route takes them off with a seat. Nothing of
  * anybody else's hold, or of another intake's, is touched.
+ *
+ * NOBODY WAITING ON THEIR AVAILABILITY IS GIVEN A GROUP ON AN INTAKE'S RUN.
+ * Somebody added as a facilitator of the course by hand
+ * (`src/lib/courses/facilitating/standing.ts`) whose availability is still
+ * needed is refused in one sentence (409) and nothing is written, asked of
+ * the people the press adds (`firstNeedingAvailability`). Somebody with no
+ * standing is named exactly as before, and a run no intake names never asks.
  *
  * AN ARCHIVED GROUP'S FACILITATORS CHANGE FOR NOBODY, an admin included: one
  * sentence (409), read in the transaction, and nothing written. Restoring it
@@ -204,6 +212,14 @@ export async function POST(
     const said = parseWarningsSeen(body);
     if (!said.ok) return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
     seen = said.seen ?? [];
+  }
+
+  // On a run an intake names, nobody added by hand is given a group until they have given their availability (see
+  // the note at the top): asked of the people this press adds, before anything is written.
+  if (intake) {
+    const named = new Set(asUidList(group.facilitatorUids));
+    const waiting = await firstNeedingAvailability(db, runId, next.filter((uid) => !named.has(uid)));
+    if (waiting) return NextResponse.json({ error: await needsAvailabilityWords(db, actor, waiting) }, { status: 409 });
   }
 
   // One transaction: the group, the rows of everybody the change touches and

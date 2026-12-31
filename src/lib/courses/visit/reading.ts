@@ -11,6 +11,7 @@ import {
   type CourseEnrolmentDoc,
 } from "@/lib/firestore/courseEnrolments";
 import { normalizeCourseGroup, type CourseGroupDoc } from "@/lib/firestore/courseGroups";
+import { readIntakeOfRun } from "@/lib/courses/fourChoices/intake";
 
 /**
  * WHO READS A VISITOR'S WORK: the one new rule of a one-week visit, a SECOND
@@ -34,6 +35,12 @@ import { normalizeCourseGroup, type CourseGroupDoc } from "@/lib/firestore/cours
  * fill-in boxes route (that week alone), and the first read (that week
  * alone). The visitor's own group's facilitators, the programme's lead and
  * admins read and give feedback exactly as before.
+ *
+ * ON AN INTAKE'S COURSE the host's facilitators read none of it: the
+ * visitor's own group's facilitators read their week as their own, and the
+ * host's register lists them as visiting, nothing more. Every caller says
+ * which kind of run it is (`run.onIntake`, from `readIntakeOfRun`); a run a
+ * combined form names reads exactly as above.
  */
 
 /** The facts of a place the rule reads. */
@@ -47,7 +54,15 @@ export type VisitorSeat = Pick<
  * host group of a one-week visit in that week. Pure: the run's live groups are
  * handed in.
  */
-export function hostReadsWeek(actor: SessionUser, seat: VisitorSeat | null, liveGroups: readonly CourseGroupDoc[], weekNumber: number): boolean {
+export function hostReadsWeek(
+  actor: SessionUser,
+  seat: VisitorSeat | null,
+  liveGroups: readonly CourseGroupDoc[],
+  weekNumber: number,
+  run: { onIntake: boolean },
+): boolean {
+  // An intake's course: the host's facilitators read nothing of a visitor's.
+  if (run?.onIntake === true) return false;
   if (!seat || !actor.uid || actor.uid === seat.uid) return false;
   if (seat.role !== "learner" || (seat.status !== "active" && seat.status !== "completed") || !seat.groupId) return false;
   // A placement Publish has not told its owner about is nobody's to read yet, as the boxes' gate says it.
@@ -70,12 +85,13 @@ export function weeksVisiting(seat: Pick<CourseEnrolmentDoc, "visits"> | null, g
 /** The same, reading the place and the run's live groups: one addressed read and one equality on the run. */
 export async function hostReadsWeekOf(db: Firestore, actor: SessionUser, runId: string, uid: string, weekNumber: number): Promise<boolean> {
   if (!actor.uid || actor.uid === uid || !Number.isInteger(weekNumber)) return false;
-  const [placeSnap, groupSnap] = await Promise.all([
+  const [placeSnap, groupSnap, intake] = await Promise.all([
     db.collection("courseEnrolments").doc(courseEnrolmentId(runId, uid)).get(),
     db.collection("courseGroups").where("runId", "==", runId).get(),
+    readIntakeOfRun(db, runId),
   ]);
   const seat = placeSnap.exists ? normalizeCourseEnrolment(placeSnap.id, placeSnap.data() ?? {}) : null;
   if (!seat || seat.runId !== runId || seat.uid !== uid) return false;
   const liveGroups = groupSnap.docs.map((doc) => normalizeCourseGroup(doc.id, doc.data() ?? {})).filter((group) => !group.archived && group.runId === runId);
-  return hostReadsWeek(actor, seat, liveGroups, weekNumber);
+  return hostReadsWeek(actor, seat, liveGroups, weekNumber, { onIntake: intake !== null });
 }

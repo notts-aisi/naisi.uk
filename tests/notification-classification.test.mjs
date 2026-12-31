@@ -997,8 +997,25 @@ const REGISTRY = {
     "A message that goes by their settings: the one row of the grid its writer chose (or the tags suggest), never a mix of two. An account is asked through `wantsCategory` and addressed through `addressesForSend` inside the picker's resolution, which this route sends exactly; a guest's yes is their own subscription to that row's list. Every message carries the link that unsubscribes them from the row, and the RFC 8058 headers. Email only: no push leg.",
     "src/lib/audience/resolve.ts",
   ),
+  "src/lib/email/missedWeekEmail.ts#sendEmail": T(
+    "The door of the email that tells a group's facilitators somebody in the group will miss a session (\"Ines Halvorsen can’t make week 2’s session\"), on an intake's course, with its own kind in the log (`course-missed-week`). It is about a session its reader runs, so no row of the grid switches it off; the suppression list still holds it back. Never a reason: none is asked for or kept. The one link is the group's page on this site.",
+  ),
+  "src/lib/courses/fourChoices/missedWeekTell.ts#sendMissedWeekEmail": T(
+    "Somebody on an intake's course pressed Can't make it for a session: one email to each of the group's facilitators with standing and an address, never the person who said it, when the press writes their line, after its transaction, through its door (`src/lib/email/missedWeekEmail.ts`). Only of somebody named to the group's facilitators. It is about a session its reader runs, so no row of the profile grid gates it; the suppression list still holds it back. Saying it again and taking it back email nobody; a course a combined form names sends nothing.",
+  ),
   "src/app/api/messages/test/route.ts#sendEmail": T(
     "\"Send a test to me\" in Messages: the message, marked [TEST], to the address on the presser's own account and nobody else, with no marker and no unsubscribe link. Nobody's preference is passed over, so it is no notice, and it reads no row.",
+  ),
+  "src/lib/courses/facilitating/addEmail.ts#sendEmail": T(
+    "Adding somebody as a facilitator of an intake's course by hand with \"Add and email {Name}\", or \"Ask for their availability\" from the list of facilitators with no group: one email to that person (\"You’re a facilitator for …\"), about their own standing as a facilitator, asking when they are free and which campuses they can get to, with a button to their own page for it; only while their availability is needed and at most once a London day, by a claim on the standing. And its test, before it can go from an intake: to the caller's own address alone, its subject marked as a test. Two calls.",
+    2,
+  ),
+  "src/lib/courses/facilitating/add.ts#sendAvailabilityAsk": T(
+    "The two call sites of the email to somebody added as a facilitator by hand: after the add's commit with the box ticked, and \"Ask for their availability\", each to that one person alone.",
+    2,
+  ),
+  "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/add/test/route.ts#sendFacilitatorAddedTest": T(
+    "The call site of \"Send me the “You’re a facilitator” test\" in Add a facilitator: once per press, after who may, to the caller's own session address alone.",
   ),
 };
 

@@ -2490,6 +2490,96 @@ const ROUND_SURFACES = {
       "reads a suggestion of groups for the people holding a place on an intake, as counts, names and words, and uses it through " +
       "the start and allocate routes. It reaches the round only through readPlacingWeeks, which answers 'none' for a round that is not a per-course term",
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/add": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "adds a facilitator by hand on an intake, through readAddGate, which reads the round as a per-course term and answers a " +
+      "combined form and a round of the older kind as the one \"Not found\", and addFacilitatorByHand, which asks again in its transaction",
+    why:
+      "adds somebody as a facilitator of an intake's course by hand. It reaches the round only through readAddGate and the add, which " +
+      "answer anything but a per-course term as \"Not found\"",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/add/test": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "the email to somebody added as a facilitator as a test to its sender, through readAddGate, prepareFacilitatorTest and " +
+      "recordFacilitatorTest, which read the round as a per-course term and answer a combined form and a round of the older kind as no intake",
+    why:
+      "the per-course term's own door to the email to somebody added as a facilitator as a test. It reaches the round only through " +
+      "readAddGate and readTerm, which answer anything but a per-course term as the one \"Not found\"",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/availability": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "Ask for their availability, through readAddGate, which reads the round as a per-course term and answers a combined form " +
+      "and a round of the older kind as the one \"Not found\", so nobody is emailed for either",
+    why:
+      "emails somebody added as a facilitator by hand to ask when they are free. It reaches the round only through readAddGate, " +
+      "which answers anything but a per-course term as \"Not found\"",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/find": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "finding an account for Add a facilitator, through readAddGate, which reads the round as a per-course term and answers a " +
+      "combined form and a round of the older kind as the one \"Not found\", before anybody is read",
+    why:
+      "finds accounts for an intake's lead or an admin to add as a facilitator. It reaches the round only through readAddGate, " +
+      "which answers anything but a per-course term as \"Not found\"",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/form": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "an intake's form for applying to facilitate, through mayEditFacilitatorForm, loadFacilitatorFormCard and saveFacilitatorForm, " +
+      "which read the round as a per-course term and answer a combined form and a round of the older kind as the one \"Not found\"",
+    why:
+      "reads and saves an intake's questions for facilitators and its closing day. It reaches the round only through the form's own " +
+      "store, which answers anything but a per-course term as \"Not found\"",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/form/start-from": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "copies an earlier combined form's questions for facilitators into an intake's form, through mayEditFacilitatorForm and " +
+      "startFacilitatorFormFrom, which read this round as a per-course term and the earlier one as a combined form",
+    why:
+      "starts an intake's form for applying to facilitate from an earlier term. It reaches the rounds only through the form's own " +
+      "store, which answers anything but a per-course term as \"Not found\" and reads the combined form's set without writing it",
+  },
+  "/api/admissions/forms/[roundId]/intakes/[intakeId]/facilitate": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "a person's own draft of an application to facilitate one course of a per-course term, through saveFacilitatorDraft, which " +
+      "reads the round as a per-course term and answers a combined form and a round of the older kind as the one \"Not found\"",
+    why:
+      "saves the caller's own application to facilitate. It reaches the round only through the application's own store, which " +
+      "answers anything but a per-course term as \"Not found\" before anything about the person is read",
+  },
+  "/(public)/applications/[roundId]/[intakeId]/facilitate": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "the page one person applies to facilitate one course of a per-course term on, through loadFacilitatePage, which reads the round " +
+      "through loadApplyContext and answers a combined form and a round of the older kind as no application form",
+    why:
+      "the per-course term's own page for applying to facilitate. It reaches the round only through loadApplyContext, which answers a " +
+      "combined form and a round of the older kind as no form, and reads nothing the committee wrote",
+  },
+  "/api/admissions/forms/[roundId]/intakes/[intakeId]/facilitate/send": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "sends a person's own application to facilitate one course of a per-course term, through sendFacilitatorApplication, which " +
+      "reads the round as a per-course term and answers a combined form and a round of the older kind as the one \"Not found\"",
+    why:
+      "sends the caller's own application to facilitate. It reaches the round only through the application's own store, which " +
+      "answers anything but a per-course term as \"Not found\" before anything about the person is read",
+  },
 };
 
 const SURFACE_FILES = { "route.ts": "route", "page.tsx": "page", "layout.tsx": "layout" };
@@ -3908,6 +3998,69 @@ const ROUND_READERS = new Map([
       why:
         "the daily reminder to confirm a place, the form's own job. It asks the database for forms " +
         "only, and asks each stored document the question again before it reads it as one",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/byHand/facilitatorTest.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "reads a round and one intake's settings to record a test of the email to somebody added as a facilitator by hand, after asking readTerm what the round is",
+      asks: 0,
+      proof: ['if (!term || term.kind !== "per-course") return null;'],
+      why: "the record of a test of the email to somebody added as a facilitator by hand, on one intake of a per-course term; anything else is the one \"Not found\"",
+    },
+  ],
+  [
+    "src/lib/courses/facilitating/add.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "adding a facilitator by hand on one intake of a per-course term: the transaction reads the term again and asks what it is, who may and whether it takes writes before it writes the standing",
+      asks: 1,
+      asksPerCourse: 1,
+      proof: ["if (!stored || isApplicationForm(stored) || !isPerCourseTerm(stored)) return false;", "const closed = termRefusesWrites(stored);"],
+      why:
+        "adds somebody as a facilitator by hand. Its read of the round asks what it is first: a combined form and a round of the older kind are no intake, answered as the one \"Not found\" before anything is written",
+    },
+  ],
+  [
+    "src/lib/courses/facilitating/formStore.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "an intake's form for applying to facilitate, on one intake of a per-course term: each read of that term asks what it is, who may and whether it takes writes; " +
+        "and, to start the form, the combined forms' facilitating questions, each round asked what it is through readTerm, read and never written",
+      asks: 1,
+      asksPerCourse: 1,
+      proof: [
+        "if (!stored || isApplicationForm(stored) || !isPerCourseTerm(stored)) return null;",
+        "fixed: termRefusesWrites(stored) ?? (entry.closed ? W.TAKEN_OFF : null)",
+        "if (!read || read.kind !== \"legacy\") continue;",
+        "const offered = (await earlierFacilitatingForms(db, gate.startKey)).find((form) => form.termId === fromTermId);",
+      ],
+      why:
+        "the one writer of an intake's form for applying to facilitate. An intake's own term is asked what it is first (a combined form and a round of the older kind " +
+        "are the one \"Not found\"); the combined forms it lists, through readTerm, are read only for their facilitating questions, which are copied, never written",
+    },
+  ],
+  [
+    "src/lib/courses/facilitating/applicationStore.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "a person's own application to facilitate one intake of a per-course term: the transaction reads the term, asks what it is and whether it takes writes, " +
+        "and reads the run the intake names before it writes the person's own record",
+      asks: 1,
+      asksPerCourse: 1,
+      proof: ["if (!stored || isApplicationForm(stored) || !isPerCourseTerm(stored)) throw new FacilitateRefusal(404, W.NOT_HERE);", "const closed = termRefusesWrites(stored);"],
+      why:
+        "the person's draft and send of an application to facilitate. Its read of the round asks what it is first: a combined form and a round of the older kind " +
+        "are no intake, answered as the one \"There is no application form here.\" before anything is written",
     },
   ],
 ]);
@@ -7628,6 +7781,113 @@ const PER_COURSE_READERS = new Map([
   [
     "src/lib/courses/facilitatorNotes/reader.ts",
     { doors: [], why: "programmeLedBy as the gate of the reader of facilitators' notes on the run it is asked about: an intake's lead is admitted on their own intake's run, and nothing of the term is read" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/add/route.ts",
+    { doors: [], why: "a press of Add a facilitator on an intake's Groups tab, through readAddGate, addFacilitatorByHand and its email" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/add/test/route.ts",
+    { doors: [], why: "a test of the email to somebody added as a facilitator, to its sender, through readAddGate, prepareFacilitatorTest and recordFacilitatorTest" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/availability/route.ts",
+    { doors: [], why: "Ask for their availability, through readAddGate and askForAvailability; answers the line that says it went" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/find/route.ts",
+    { doors: [], why: "finding an account in Add a facilitator, through readAddGate; answers each person found's uid, name, initials, first name and one line" },
+  ],
+  [
+    "src/lib/applications/intakes/byHand/facilitatorTest.ts",
+    { doors: ["prepareFacilitatorTest", "recordFacilitatorTest"], why: "who may send the email to somebody added as a facilitator as a test on an intake, and recording it" },
+  ],
+  [
+    "src/lib/courses/facilitating/add.ts",
+    {
+      doors: ["addFacilitatorByHand"],
+      why: "adding somebody as a facilitator by hand on an intake: the add reads the term again in its transaction to ask who may and whether it takes writes; hands on a first name, the run and the course's name",
+    },
+  ],
+  [
+    "src/lib/courses/facilitating/formStore.ts",
+    {
+      doors: ["mayEditFacilitatorForm", "loadFacilitatorFormCard", "saveFacilitatorForm", "startFacilitatorFormFrom"],
+      why: "an intake's form for applying to facilitate, through normalisePerCourseTerm: hands on whether the caller may set it up, and the form as the Settings card draws it (its questions, closing day, lock and address), never the term",
+    },
+  ],
+  [
+    "src/lib/courses/facilitating/applicationStore.ts",
+    {
+      doors: ["saveFacilitatorDraft", "sendFacilitatorApplication"],
+      why: "the person's own application to facilitate an intake, through normalisePerCourseTerm: hands on only whether the record was made and when it was sent, never the term",
+    },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/form/route.ts",
+    { doors: [], why: "the card Applying to facilitate, through mayEditFacilitatorForm, loadFacilitatorFormCard and saveFacilitatorForm; answers the form as the card draws it" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/form/start-from/route.ts",
+    { doors: [], why: "Start from an earlier term's questions, through mayEditFacilitatorForm and startFacilitatorFormFrom; answers the form and whether a question was cut" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/intakes/[intakeId]/facilitate/route.ts",
+    { doors: [], why: "a person's own draft of an application to facilitate, through saveFacilitatorDraft; answers whether the record was made and when it saved" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/intakes/[intakeId]/facilitate/send/route.ts",
+    { doors: [], why: "sending a person's own application to facilitate, through sendFacilitatorApplication; answers when it was sent" },
+  ],
+  [
+    "src/lib/courses/facilitating/applyPage.ts",
+    { doors: ["loadFacilitatePage"], why: "the page a person applies to facilitate on, read by the session's uid: the course's name, term and crest, its form's questions as fields and the person's own draft" },
+  ],
+  [
+    "src/app/(public)/applications/[roundId]/[intakeId]/facilitate/page.tsx",
+    { doors: [], why: "the page a person applies to facilitate on, through loadFacilitatePage; hands its client part fields, never a document" },
+  ],
+  [
+    "src/lib/courses/fourChoices/intake.ts",
+    {
+      doors: ["intakeOfRunIn", "readIntakeOfRun"],
+      why:
+        "whether a run is an intake's course, from every term of either kind (listTermsForHub) and the naming term's own kind; " +
+        "hands on the intake's two ids and the naming programme, and reads the intake's settings for where its sessions are held",
+    },
+  ],
+  [
+    "src/lib/courses/fourChoices/load.ts",
+    { doors: [], why: "a participant's session card on an intake's course: where the intake's sessions are held and its lead's first name (readRunLead); hands on neither the term nor the ids" },
+  ],
+  [
+    "src/lib/courses/cantMakeIt/seat.ts",
+    { doors: [], why: "Can't make it: whether the run is an intake's course, which opens it to everybody named in the group and tells the group's facilitators; hands nothing of the term on" },
+  ],
+  [
+    "src/lib/courses/joiningOnline/seat.ts",
+    { doors: [], why: "joining online: whether the run is an intake's course that meets in person, which refuses it; hands nothing of the term on" },
+  ],
+  [
+    "src/lib/courses/visit/reading.ts",
+    { doors: [], why: "who reads a visitor's work: on an intake's course the host's facilitators read none of it; hands nothing of the term on" },
+  ],
+  [
+    "src/lib/courses/coursework/readingLoad.ts",
+    { doors: [], why: "the host's door to a visitor's week: shut on an intake's course; hands nothing of the term on" },
+  ],
+  [
+    "src/lib/courses/visit/card.ts",
+    { doors: [], why: "who of the host may read each visit week of the caller's work: nobody on an intake's course; hands nothing of the term on" },
+  ],
+  [
+    "src/lib/courses/coursework/gridLoad.ts",
+    {
+      doors: ["loadCourseworkGrid", "loadWorkToRead"],
+      why:
+        "an intake's Coursework grid, behind a gate openCoursework has already answered, and Home's work to read, which asks " +
+        "openCoursework itself and answers nothing for a combined form's programme: the run the intake names, its holders by the hub's one answer",
+    },
   ],
 ]);
 

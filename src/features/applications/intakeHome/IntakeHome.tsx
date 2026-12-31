@@ -7,6 +7,7 @@ import type { GroupsCard, IntakeHomeView, NeedLine, PeopleCard, ThisWeekView } f
 import SetUpChecklist from "@/features/applications/intakeSetUp/SetUpChecklist";
 import type { LineSentence, Milestone } from "@/lib/applications/intakes/stands";
 import styles from "./IntakeHome.module.css";
+import WorkToRead from "./WorkToRead";
 
 /**
  * AN INTAKE'S HOME, drawn from what the server worked out
@@ -21,6 +22,7 @@ export default function IntakeHome({ home }: { home: IntakeHomeView }) {
       {home.setUp && <SetUpChecklist setUp={home.setUp} />}
       <NeedsYou lines={home.needsYou} />
       {home.thisWeek && <ThisWeek week={home.thisWeek} />}
+      {home.workToRead && <WorkToRead card={home.workToRead} />}
       {home.groups && <Groups card={home.groups} />}
       <People card={home.people} />
     </div>

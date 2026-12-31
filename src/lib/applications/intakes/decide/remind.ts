@@ -33,6 +33,8 @@ import { outcomeTestIsCurrent } from "./outcomeTest";
 import { firstNameOf } from "./sendOne";
 import type { Done, Refusal } from "./store";
 import { OFFER_REMINDER_LINE, OUTCOME_KIND_LABEL } from "./words";
+import { SENT_OFFERS_WAIT_FOR_CERTIFICATE_RULE } from "../certificateRuleWords";
+import { offersWaitForCertificateRule } from "../offerHold";
 
 /**
  * REMIND: AN OFFER NOBODY HAS ANSWERED, SENT AGAIN TO ONE PERSON, with one
@@ -122,6 +124,9 @@ export async function remindOffer(
     const { facts, offer, runId, chaseRef, record } = read.value;
     const { app, entry, settings } = facts;
     if (!app?.result) return refuse(409, NOT_WAITING_FOR_AN_ANSWER);
+    // A REMINDER IS THE OFFER'S EMAIL with a line above it, so it is held while offers are (`../offerHold.ts`): asked
+    // after who may, before the claim is written.
+    if (offersWaitForCertificateRule()) return refuse(409, SENT_OFFERS_WAIT_FOR_CERTIFICATE_RULE);
     if (!settings || !outcomeTestIsCurrent("accept", settings)) return refuse(409, testFirst(OUTCOME_KIND_LABEL.accept));
     // A place that names a group is sent again with its group as it is now, and not once it has closed.
     const group = offer.group ? await chaseGroupNow(tx, db, runId, offer.group, now) : null;
@@ -297,6 +302,8 @@ export async function remindEveryone(
   const log = emailLogOnce(db, now);
   const candidates = await remindCandidates(db, waiting, now, new Set(asking.keys()), log);
   const { reached } = remindEveryoneAt(candidates, input.hours, now);
+  // A press that reaches anybody about their place is held while offers are, as each Remind is; group answers alone go.
+  if (reached.length > 0 && offersWaitForCertificateRule()) return refuse(409, SENT_OFFERS_WAIT_FOR_CERTIFICATE_RULE);
   if (reached.length > 0 && (!world.settings || !outcomeTestIsCurrent("accept", world.settings))) return refuse(409, testFirst(OUTCOME_KIND_LABEL.accept));
   // Everybody waiting for their group answer, by the same rule: left out, never refused, while the group email's test is not current.
   const groupReached = await groupAnswersReached(db, actor, world, input.hours, now, log);

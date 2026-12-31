@@ -49,7 +49,8 @@ export const FOUND_MOST = 8;
 /** One account found, as the dialog draws its card. */
 export type Found = { uid: string; name: string; initials: string; line: string };
 
-const NAME_FIELDS = ["displayName", "profile.preferredName", "profile.fullName", "role"] as const;
+/** The fields an account is read by to be found: its names and its role, nothing more. */
+export const NAME_FIELDS = ["displayName", "profile.preferredName", "profile.fullName", "role"] as const;
 
 /** The two letters a card's chip draws: the first of the first word and of the last. */
 export function initialsOf(name: string): string {

@@ -295,6 +295,10 @@ function buildServerEnv(vapid) {
     // The batteries assert 401s, so the dev auth bypass must be provably inert.
     NEXT_PUBLIC_DEV_BYPASS_AUTH: "false",
     NEXT_PUBLIC_DEBUG_MONITOR: "false",
+    // Offers of a place go, as on the staging site: a production build holds
+    // them unless told "false" (src/lib/applications/intakes/offerHold.ts).
+    // Both servers, the persona server included, start from this.
+    INTAKE_OFFERS_WAIT_FOR_CERTIFICATE_RULE: "false",
   };
 }
 

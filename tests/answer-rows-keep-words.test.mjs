@@ -169,7 +169,8 @@ const STAGING_LINE = {
     // staff's lines on such a report is made nobody there by an update of its own (one more update); and part one of
     // such a report its writer never sent goes with the writer's account by a delete of its own (one more delete).
     // And on a register of a course an intake names, how late the person whose account goes arrived (`lateBy`) and the note on their line (`lineNotes`) are each taken off by an update deleting that field (two more updates, two more field deletes).
-    ["src/lib/firestore/accountDeletion.ts", { "deletes document": 30, updates: 41, "deletes tree": 1, creates: 2, "deletes field": 15 }, ACCOUNT_DELETION],
+    // And on a register, when the group's facilitators were emailed that the person whose account goes said they can't make a session (`missedEmailed`) is taken off by an update deleting that field (one more update, one more field delete).
+    ["src/lib/firestore/accountDeletion.ts", { "deletes document": 30, updates: 42, "deletes tree": 1, creates: 2, "deletes field": 16 }, ACCOUNT_DELETION],
     ["src/lib/firestore/courseDeletion.ts", { "deletes document": 9, updates: 11, "deletes tree": 1, "sets whole": 1, creates: 1 }, COURSE_DELETION],
     ["src/lib/courses/weekWork/readers.ts", { "sets whole": 7 }, MAPS],
     ["src/lib/courses/facilitatorWeek/readers.ts", { "sets whole": 13 }, MAPS],
@@ -200,6 +201,12 @@ const STAGING_LINE = {
       "src/lib/courses/coursework/readMarks.ts",
       { "deletes field": 3 },
       "a read mark, a point-out on a piece, or a writer's whole point-outs taken off the person's week record (`courseWeekWork`) by its own key, in a patch its caller merges; no answer row",
+    ],
+    ["src/lib/courses/coursework/grid.ts", { "sets whole": 3 }, URL_QUERY],
+    [
+      "src/lib/courses/feedback/send.ts",
+      { "deletes document": 1, "sets whole": 3, updates: 3 },
+      "the feedback emails' batch, reached now from an intake's Coursework grid, which reads only its card: the press's lock, its own record of each test and send (`courseFeedbackSends`) and each piece's claim and outcome (`courseFeedback`); no answer row",
     ],
   ],
 };
@@ -418,8 +425,8 @@ const HELPERS = [
   ["src/lib/courses/calendarLink.ts", { "sets whole": 1, "deletes document": 1 }, "a person's private calendar link (`calendarLinks`), made and taken back; no answer row"],
   [
     "src/lib/courses/cantMakeIt/seat.ts",
-    { "sets merged": 2, updates: 1, "deletes field": 3 },
-    "a person's word that they cannot make a session, on that session's register (`courseAttendance`, under their uid) and on their place (`courseEnrolments`); no answer row",
+    { "sets merged": 3, updates: 1, "deletes field": 3 },
+    "a person's word that they cannot make a session, on that session's register (`courseAttendance`, under their uid) and on their place (`courseEnrolments`), and on an intake's course when the group's facilitators were emailed about it (`missedEmailed`, under their uid); no answer row",
   ],
   ["src/lib/courses/coursework/input.ts", { updates: 1 }, HASH],
   ["src/lib/courses/coursework/model.ts", { "sets whole": 3 }, URL_QUERY],

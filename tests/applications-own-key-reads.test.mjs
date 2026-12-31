@@ -432,6 +432,30 @@ const HELD = new Map([
       why: "the word-range check a route runs before it accepts a sent application: it reads the application's answers by each question's id, taken from the form's own questions, to count the words in each answer",
     },
   ],
+  [
+    "src/lib/courses/facilitating/add.ts",
+    {
+      why: "who may add a facilitator, asked again of the term the add's transaction read: the intake's entry by the intake's id from the route's address, read through `own` as every reader of a term's programmes does",
+    },
+  ],
+  [
+    "src/lib/courses/facilitating/formStore.ts",
+    {
+      why: "who may set up an intake's form for applying to facilitate: the intake's entry by the intake's id from the route's address, read through `own` as every reader of a term's programmes does",
+    },
+  ],
+  [
+    "src/lib/courses/facilitating/applicationStore.ts",
+    {
+      why: "a person's application to facilitate: the intake's entry by the id from the route's address, and each answer by its question's id from the form's own questions, read through `own`",
+    },
+  ],
+  [
+    "src/lib/courses/facilitating/applyPage.ts",
+    {
+      why: "the page applying to facilitate: each of the person's own answers by its question's id, from the form's questions or the questions as sent, read through `own`",
+    },
+  ],
 ]);
 
 /**

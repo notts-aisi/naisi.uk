@@ -1022,6 +1022,11 @@ const NOT_COVERED = {
       "Course hub: the person cancelling a visit staff arranged for them, from their programme page. tests/course-visit.test.mjs executes it as the person, somebody else and signed out, before and after the earlier of the two sessions starts, with what it takes off the host's register and who it emails. No member signs in on the verified browser spec scripts/e2e-fixtures/course-hub-visit.mjs, which arranges and calls off a visit as staff.",
     coverWhen: "When a browser spec signs in as the person a visit was arranged for and cancels it from their programme page.",
   },
+  "/api/courses/runs/[runId]/swap": {
+    reason:
+      "Course hub: the person going to another group's session for one week on an intake's course, at once. tests/course-four-choices.test.mjs executes it as the person, a facilitator holding a place, somebody asked to accept their group, another member, the course's lead, an admin, a view-as session and signed out, with what it writes, who it emails and the refusals. No browser spec seeds an intake's course with sessions.",
+    coverWhen: "When a browser spec seeds an intake's course with two groups' sessions and presses Go to this one on a participant's session card.",
+  },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/room": {
     reason:
       "Course hub: a group's weekly room, from the Room panel of the group's page and beside its campus on Circles. tests/course-group-room-field.test.mjs executes it as every kind of caller, with what it writes and what it leaves alone.",
@@ -3020,6 +3025,26 @@ const NOT_COVERED = {
       "Suggest groups on an intake's placing board, read when its dialog opens and pressed by Use these groups, an admin's or the intake's lead's; tests/intake-suggest-groups.test.mjs executes both as every kind of caller through the real make-a-group function and allocate route, with the plan campus by campus, a refusal said by name, a suggestion stale since it was shown, and that nobody is emailed.",
     coverWhen:
       "When the end-to-end fixtures can seed an intake whose people hold places with saved weeks and campuses, so a browser spec can open the placing board as its lead, press Suggest groups and use them.",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/add/test": {
+    reason:
+      "Send me the test in Add a facilitator, before its email can go, an admin's or the intake's lead's press; tests/facilitator-add-by-hand.test.mjs executes it as every kind of caller, to the caller's own address only, and the record it leaves. The emulator lead journey adds a facilitator with the box unticked, which needs no test, so it never sends one.",
+    coverWhen: "When a step in the emulator suite's lead journey adds a facilitator with the box ticked, sending the test first and reading it from the mail catcher.",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/availability": {
+    reason:
+      "Ask for their availability on the list of facilitators with no group, an admin's or the intake's lead's press; tests/facilitator-add-by-hand.test.mjs executes it as every kind of caller, with once a London day and the refusal once availability is given. The emulator lead journey shows the button on the person it adds and does not press it: it emails, and only after a test.",
+    coverWhen: "When a step in the emulator suite's lead journey presses Ask for their availability after the test and reads the email from the mail catcher.",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/form": {
+    reason:
+      "The card Applying to facilitate on an intake's Settings tab, an admin's or the intake's lead's; tests/facilitator-apply.test.mjs executes it as every kind of caller, with the lock refusing questions and never the closing day, and the card read only while the course is taken off or the term archived. The emulator lead journey seeds the form it applies to rather than setting it on the card: no browser spec opens an intake's Settings tab, which is not covered itself.",
+    coverWhen: "When a step of the emulator suite's lead journey opens the intake's Settings tab as its lead and sets the closing day and a question on the card.",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/form/start-from": {
+    reason:
+      "Start from an earlier term's questions on the card Applying to facilitate; tests/facilitator-apply.test.mjs executes it as every kind of caller, the copy by text and type, never over questions already there, and only from a term the card offered. The emulator seed's combined form asks facilitators no questions, so the card offers nothing to start from there.",
+    coverWhen: "When the emulator seed's combined form has a set of questions for facilitators and a step of the lead journey presses Start from on the intake's Settings tab.",
   },
 };
 

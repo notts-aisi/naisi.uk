@@ -200,8 +200,19 @@ const DEADLINE_NAMES = new Map([
   [
     "lockedAt",
     {
-      files: ["src/lib/courses/weekWork/model.ts"],
+      files: ["src/lib/courses/weekWork/model.ts", "src/lib/courses/facilitating/form.ts", "src/lib/courses/facilitating/formStore.ts"],
       promises: [
+        {
+          of: "when an intake's questions for facilitators stopped taking changes",
+          binds: null,
+          why:
+            "A record of a moment that has happened, on the intake's settings: stamped by the first application to facilitate " +
+            "sent. A form is made with none. It is not a deadline for anybody: the form's own closing day is `closesOn`, a civil date.",
+          told: [],
+          notEnforced:
+            "It names a moment already past and bounds no person's write: what it records is that somebody has answered the " +
+            "questions, and the form's writer refuses a change to them after it (saveFacilitatorForm).",
+        },
         {
           of: "the week stays open: when the programme closed, on the old wire field a page open since before reads",
           binds: null,
@@ -647,6 +658,8 @@ const DEADLINE_NAMES = new Map([
         // person's one door to the team's marks hands it on.
         "src/lib/courses/coursework/pieceFacts.ts",
         "src/lib/courses/coursework/newVersionRead.ts",
+        // An intake's Coursework grid hands each person's session to that builder, week by week.
+        "src/lib/courses/coursework/gridLoad.ts",
       ],
       promises: [
         {

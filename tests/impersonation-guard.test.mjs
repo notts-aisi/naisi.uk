@@ -992,6 +992,40 @@ const MUST_GUARD = [
     "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/placing/suggest/route.ts",
     "Use these groups: makes the suggested groups on an intake's run and places people in them and in the run's groups, each write in the caller's name",
   ],
+  // ── Facilitators added by hand on an intake ─────────────────────────────────
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/add/route.ts",
+    "adds somebody as a facilitator of an intake's course by hand in the caller's name, and may email them",
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/add/test/route.ts",
+    "sends the email to somebody added as a facilitator to the caller's own address and records the test on the intake's settings",
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/availability/route.ts",
+    "emails somebody added as a facilitator by hand to ask when they are free, in the caller's name",
+  ],
+  // ── Applying to facilitate an intake ────────────────────────────────────────
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/form/route.ts",
+    "reads and saves an intake's questions for facilitators and its closing day in the caller's name; during a view-as session even the read is refused",
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/form/start-from/route.ts",
+    "copies an earlier term's questions for facilitators into an intake's form in the caller's name",
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/intakes/[intakeId]/facilitate/route.ts",
+    "starts and saves a person's own application to facilitate an intake, through the intake applicant's gate, which refuses a view-as session first",
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/intakes/[intakeId]/facilitate/send/route.ts",
+    "sends a person's own application to facilitate an intake and locks the form's questions, through the intake applicant's gate, which refuses a view-as session first",
+  ],
+  [
+    "src/app/api/courses/runs/[runId]/swap/route.ts",
+    "writes a one-week visit to another group's session on the caller's own place, at once and in their name, and emails both groups' facilitators",
+  ],
 ];
 
 /**

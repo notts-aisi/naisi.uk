@@ -358,7 +358,7 @@ export async function askToFacilitate(
     const runAsks: FacilitatorAsk[] = [];
     let documents = 0;
     for (const doc of snap.docs) {
-      documents += 1;
+      if ((doc.data() ?? {}).kind === "ask") documents += 1;
       const ask = normalizeAsk(doc.id, doc.data() as Record<string, unknown>);
       if (ask && ask.runId === context.run.id) runAsks.push(ask);
     }

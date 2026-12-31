@@ -28,3 +28,9 @@ export const answerFitWords = () => loadTs("lib/applications/intakes/apply/answe
 export const siteTime = () => loadTs("lib/datetime/siteTime.ts");
 /** Where a test email may go (src/lib/applications/intakes/testDestination.ts). */
 export const testDestination = () => loadTs("lib/applications/intakes/testDestination.ts");
+/** Adding a facilitator by hand and the list of facilitators with no group (src/lib/courses/facilitating/words.ts). */
+export const facilitatingWords = () => loadTs("lib/courses/facilitating/words.ts");
+/** Applying to facilitate a course, and its Settings card (src/lib/courses/facilitating/applyWords.ts). */
+export const facilitateApplyWords = () => loadTs("lib/courses/facilitating/applyWords.ts");
+/** The free page's own part, under When you're free (src/features/applications/applyIntake/freeWords.ts). */
+export const freeConfirmWords = () => loadTs("features/applications/applyIntake/freeWords.ts");

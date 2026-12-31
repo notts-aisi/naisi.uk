@@ -467,6 +467,16 @@ export const ONLINE_SAID = "onlineSaid";
 export const ONLINE_EMAILED = "onlineEmailed";
 
 /**
+ * The register's map of when the group's facilitators were emailed that
+ * somebody said they can't make the session, on an intake's course: the first
+ * "Can't make it" for that person and that session emails them, and this
+ * stamp, which taking it back leaves where it is, keeps any later press from
+ * emailing again. One name for the field, for the write, the reader and
+ * account deletion.
+ */
+export const MISSED_EMAILED = "missedEmailed";
+
+/**
  * The register's map of where each person who came was, online or in the
  * room. One name for the field, for the writes, the readers and account
  * deletion.

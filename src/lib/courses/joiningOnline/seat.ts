@@ -41,6 +41,15 @@ import {
 } from "./model";
 import { tellFacilitatorsJoiningOnline, type JoiningOnlineTell } from "./tell";
 import { JOINING_ONLINE_REFUSAL } from "./words";
+import { joiningOnlineOffered, readIntakeOfRun, readSessionsMode } from "@/lib/courses/fourChoices/intake";
+import { dueSessionInWeek } from "@/lib/courses/fourChoices/model";
+import { MEETS_IN_PERSON } from "@/lib/courses/fourChoices/words";
+
+/** Whether the run is an intake's course that meets in person (`sessionsMode`, read once through the intake that names it): then nobody joins online. A run a combined form names reads "either". */
+async function meetsInPerson(db: Firestore, runId: string): Promise<boolean> {
+  const intake = await readIntakeOfRun(db, runId);
+  return intake !== null && !joiningOnlineOffered(await readSessionsMode(db, intake));
+}
 
 /**
  * "JOINING ONLINE" ON THE PERSON'S OWN LINE OF A REGISTER: who may say it,
@@ -146,20 +155,37 @@ function stateOn(group: CourseGroupDoc, session: ResolvedSession, line: OnlineLi
  */
 export async function joiningOnlineFor(
   db: Firestore,
-  input: { user: SessionUser; run: CourseRunDoc; enrolment: CourseEnrolmentDoc | null; groups: readonly CourseGroupDoc[]; now: Date },
+  input: {
+    user: SessionUser;
+    run: CourseRunDoc;
+    enrolment: CourseEnrolmentDoc | null;
+    groups: readonly CourseGroupDoc[];
+    now: Date;
+    /**
+     * A week asked about instead of the next session (the four choices' "Your
+     * sessions"): the session they are due at that week, a visit's host's in
+     * its week, by the card's own pairing (`dueSessionInWeek`).
+     */
+    weekNumber?: number;
+  },
 ): Promise<JoiningOnlineView | null> {
   const seat = input.enrolment;
   if (!seat?.groupId) return null;
   const own = input.groups.find((each) => each.id === seat.groupId);
   if (!own || !takesPartIn(input.user, seat, own, input.run.id, null)) return null;
-  // Their next session, from the group they are in for its week.
-  const found = nextSessionByWeek(input.run, seat, own, input.groups, input.now);
+  // Their next session, from the group they are in for its week; or, a week
+  // asked about, the session they are due at that week (the host's in a week
+  // they swapped), as the card pairs that week with a session.
+  const found =
+    input.weekNumber === undefined ? nextSessionByWeek(input.run, seat, own, input.groups, input.now) : dueSessionInWeek(input.run, seat, input.groups, input.weekNumber);
   if (!found) return null;
   const { group, session: next } = found;
   const id = attendanceDocId(input.run.id, group.id, next.weekNumber, next.occurrence);
   const snap = await db.collection("courseAttendance").doc(id).get();
   const state = stateOn(group, next, lineOf(snap.exists ? snap.data() : undefined, id, input.user.uid), input.now);
   if (state.kind !== "open" && state.kind !== "said" && state.kind !== "told") return null;
+  // A course that meets in person offers nobody the choice; a word said before stays theirs to take back.
+  if (state.kind !== "said" && (await meetsInPerson(db, input.run.id))) return null;
   const startsAt = sessionInstants(next).startsAt;
   return {
     groupId: group.id,
@@ -359,6 +385,7 @@ async function writeJoiningOnline(
     const registerSnap = await tx.get(ref);
     const data = registerSnap.exists ? (registerSnap.data() ?? {}) : undefined;
     if (request.online) {
+      if (await meetsInPerson(db, run.id)) return only(refuse(409, MEETS_IN_PERSON));
       const said = sayingOnlineOn({ group, session, data, registerId: ref.id, uid: user.uid, now });
       if (!said.ok) return only(refuse(409, said.error));
       // Already said: nothing written, nobody told again.

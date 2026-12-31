@@ -14,18 +14,31 @@
  * by an admin or that course's own lead, once its own course's test is sent:
  * this lead's row for it says so, and an admin's waits for that test.
  *
- * Last, the review of the person on the waiting list is still open on the
+ * Then the review of the person on the waiting list is still open on the
  * lead's page, with one line saying so, and the review of the person offered
  * a place is shut, in the site's sentence.
+ *
+ * Last, the lead adds a facilitator to the course by hand, with the email
+ * unticked: a member this spec makes for itself, on nothing. They are listed
+ * as having no group yet and needing their availability, nobody is emailed,
+ * and naming them on a new group is refused in the site's sentence, with no
+ * group made.
+ *
+ * And a member on nothing, approved with a confirmed university email (the
+ * seed's own), applies to facilitate the course on its own page: the step puts
+ * a form for facilitators on the intake, the member answers, confirms their
+ * week, sends, and reads the sent page after a reload; nobody is emailed. The
+ * step puts back everything it changed: the intake's settings, the member's
+ * week, and the application.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { getMessage, messagesTo, settleMessagesTo, waitForMessagesTo } from "../../scripts/e2e/lib/mailpit.mjs";
-import { INTAKE, PEOPLE, TERM } from "../../scripts/e2e/emulators/people.mjs";
-import { addDays, londonDay, seedDb } from "../../scripts/e2e/emulators/seed.mjs";
+import { INTAKE, PEOPLE, RUN, TERM } from "../../scripts/e2e/emulators/people.mjs";
+import { addDays, londonDay, seedDb, userDocument } from "../../scripts/e2e/emulators/seed.mjs";
 import { sendAsSeededLate } from "../../scripts/e2e/emulators/seedApplications.mjs";
 import { STEPS } from "../../scripts/e2e/emulators/steps.mjs";
-import { applyWords, decideModel, offerDaysWords, reviewModel } from "../../scripts/e2e/emulators/words.mjs";
+import { applyWords, decideModel, facilitateApplyWords, facilitatingWords, freeConfirmWords, offerDaysWords, reviewModel } from "../../scripts/e2e/emulators/words.mjs";
 import { openSiteBrowser, recorderFor, requestAs, signInAs, stubRecaptchaOnLoopback, target, newSitePage } from "../../scripts/e2e/emulators/support.mjs";
 
 const { origin } = target();
@@ -33,6 +46,9 @@ const W = await applyWords();
 const D = await decideModel();
 const O = await offerDaysWords();
 const R = await reviewModel();
+const F = await facilitatingWords();
+const FA = await facilitateApplyWords();
+const FREE = await freeConfirmWords();
 const WAIT = 30_000;
 const BASE = `/admin/admissions/forms/${TERM}/programmes/${INTAKE.foundations}`;
 const applicationPage = (who) => `${BASE}/review/applications/${who.uid}`;
@@ -66,6 +82,38 @@ const lean = (page) => page.getByRole("group", { name: "Your lean" }).getByRole(
  * sentence itself (no words file holds it), so it is read by the same part of it this step has always read.
  */
 const NEEDS_ITS_OWN_TEST = /has to be tested on Research Incubator/;
+/** The Foundations intake's Facilitators view, and the two routes its Add a facilitator dialog asks. */
+const FACILITATORS = `${BASE}/groups/facilitators`;
+const FIND_FACILITATOR = `/api/admissions/forms/${TERM}/programmes/${INTAKE.foundations}/facilitators/find`;
+const ADD_FACILITATOR = `/api/admissions/forms/${TERM}/programmes/${INTAKE.foundations}/facilitators/add`;
+/** The placing board's Start the group, asked directly here only to be refused. */
+const START_GROUP = `/api/admissions/forms/${TERM}/programmes/${INTAKE.foundations}/placing/start`;
+/**
+ * The member the last step adds as a facilitator: made by the step itself, on nothing, approved, with an address on
+ * the reserved domain, so no other spec ever meets them.
+ */
+const BY_HAND = { ...PEOPLE.nobody, uid: "spec-by-hand-facilitator", displayName: "Ottilie Brambleford", email: "spec-by-hand-facilitator@example.com", universityEmail: "spec-by-hand-facilitator@students.example.com" };
+/** The page a person applies to facilitate the Foundations course on, and its two routes: the draft and the send. */
+const FACILITATE = `/applications/${TERM}/${INTAKE.foundations}/facilitate`;
+const FACILITATE_API = `/api/admissions/forms/${TERM}/intakes/${INTAKE.foundations}/facilitate`;
+const FACILITATE_SEND = `/api/admissions/forms/${TERM}/intakes/${INTAKE.foundations}/facilitate/send`;
+/** The free page's own route, which "Yes, this is right" posts to. */
+const USUAL_RIGHT = "/api/availability/usual/right";
+/** Who applies to facilitate: the seed's member on nothing, approved, with a confirmed university email. */
+const APPLIER = PEOPLE.nobody;
+/** The one question the step's form asks, and the answer typed to it. */
+const FACILITATE_QUESTION = {
+  id: "spec-which-reading",
+  text: "Which reading would you most like to talk a group through, and why?",
+  help: "",
+  type: "long",
+  options: [],
+  minWords: null,
+  maxWords: 150,
+  required: true,
+  scored: false,
+};
+const FACILITATE_ANSWER = "The second reading, because its argument rewards a slow read in company.";
 
 test("lead: decisions, the test before a send, the send, and the person on hold", async (t) => {
   const { browser, page } = await openSiteBrowser();
@@ -358,6 +406,180 @@ test("lead: decisions, the test before a send, the send, and the person on hold"
       await page.getByText(R.DECISION_SENT_REVIEW).waitFor({ timeout: WAIT });
       assert.equal(await lean(page).isDisabled(), true, "the review of the person offered a place is open");
       assert.equal(await page.getByText(/You can still add to your review or change it\./).count(), 0, "the page of the person offered a place says the review is still open");
+    });
+
+    // A facilitator added by hand is one at once, with no group, and cannot be given a group until they say when they are free.
+    await step(STEPS.lead[12], async () => {
+      const first = BY_HAND.displayName.split(" ")[0];
+      await seedDb().doc(`users/${BY_HAND.uid}`).set(userDocument(BY_HAND));
+      const standing = seedDb().doc(`courseFacilitating/${RUN.foundations}__standing__${BY_HAND.uid}`);
+      assert.equal((await standing.get()).exists, false, "the member the step adds is already a facilitator here");
+
+      await page.goto(`${origin}${FACILITATORS}`, { waitUntil: "domcontentloaded" });
+      await page.getByRole("heading", { name: F.WITH_NO_GROUP_YET }).waitFor({ timeout: WAIT });
+      // Live first: the button is enabled only once the page is.
+      await page.locator("button:not([disabled])").filter({ hasText: F.ADD_A_FACILITATOR }).waitFor({ timeout: WAIT });
+      await page.getByRole("button", { name: F.ADD_A_FACILITATOR, exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: F.ADD_A_FACILITATOR });
+      const search = dialog.getByRole("searchbox", { name: F.NAME_OR_EMAIL });
+      await search.waitFor({ timeout: WAIT });
+
+      // The dialog finds them as the lead types, through its own route, with the card's line.
+      const found = page.waitForResponse((res) => new URL(res.url()).pathname === FIND_FACILITATOR && res.request().method() === "GET", { timeout: WAIT });
+      await search.fill(BY_HAND.displayName);
+      assert.equal((await found).status(), 200, "the finder did not answer");
+      const card = dialog.getByRole("button", { name: new RegExp(BY_HAND.displayName) });
+      await card.getByText(F.FOUND_FREE).waitFor({ timeout: WAIT });
+      await dialog.locator("button:not([disabled])").filter({ hasText: BY_HAND.displayName }).waitFor({ timeout: WAIT });
+      await card.click();
+      await dialog.getByText(F.atOnce(first)).waitFor({ timeout: WAIT });
+
+      // Unticked, the button says it emails nobody.
+      const tick = dialog.getByRole("checkbox", { name: F.EMAIL_THEM_A_LINK });
+      assert.equal(await tick.isChecked(), true, "the email is not ticked to begin with");
+      await tick.uncheck();
+      assert.equal(await tick.isChecked(), false);
+      const press = dialog.locator("button:not([disabled])").filter({ hasText: new RegExp(`^${F.addButton(first, false)}$`) });
+      await press.waitFor({ timeout: WAIT });
+      const added = page.waitForResponse((res) => new URL(res.url()).pathname === ADD_FACILITATOR && res.request().method() === "POST", { timeout: WAIT });
+      await press.click();
+      const answer = await added;
+      assert.equal(answer.status(), 200, "the add was refused");
+      assert.deepEqual(await answer.json(), { ok: true, emailed: false, said: F.added(first, false) });
+      await page.getByText(F.added(first, false)).waitFor({ timeout: WAIT });
+
+      // Listed with no group yet, as needing their availability, with the way to ask for it.
+      const row = page.getByRole("listitem").filter({ hasText: BY_HAND.displayName });
+      await row.getByText(F.AVAILABILITY_NEEDED).waitFor({ timeout: WAIT });
+      await row.getByText(F.NO_GROUP_YET).waitFor({ timeout: WAIT });
+      await row.getByText(F.NEEDS_AVAILABILITY_FIRST).waitFor({ timeout: WAIT });
+      await row.getByText(/^Added by hand/).waitFor({ timeout: WAIT });
+      await row.getByRole("button", { name: F.ASK_FOR_THEIR_AVAILABILITY }).waitFor({ timeout: WAIT });
+
+      // Stored as one standing, by hand, by the lead, and never asked: nothing was claimed, so nothing went.
+      const stored = (await standing.get()).data();
+      assert.deepEqual(
+        [stored?.how, stored?.byUid, stored?.availabilityAsks, stored?.availabilityAskedAt ?? null],
+        ["by-hand", PEOPLE.lead.uid, 0, null],
+        "the standing is not the one the add writes",
+      );
+      assert.equal((await messagesTo(BY_HAND.email)).length, 0, "the person added with the email unticked was emailed");
+
+      // Naming them on a new group is refused in the site's sentence, before anything is made.
+      const groups = seedDb().collection("courseGroups").where("runId", "==", RUN.foundations);
+      const before = (await groups.get()).size;
+      const refused = await requestAs(page, "POST", START_GROUP, {
+        name: "Wednesday trial group",
+        weekday: 3,
+        start: "18:00",
+        minutes: 90,
+        places: 10,
+        campus: "jubilee",
+        room: "",
+        facilitatorUid: BY_HAND.uid,
+        place: [],
+      });
+      assert.equal(refused.status, 409, `naming them on a new group answered ${refused.status}`);
+      assert.equal(refused.json?.error, F.cantBeGivenAGroupYet(BY_HAND.displayName), "the refusal is not the site's sentence");
+      assert.equal((await groups.get()).size, before, "a group was made");
+    });
+
+    // A member on nothing applies to facilitate the course: answers, confirms their week, sends, and reads it back.
+    await step(STEPS.lead[13], async () => {
+      const settings = seedDb().doc(`intakeSettings/${TERM}__${INTAKE.foundations}`);
+      const record = seedDb().doc(`courseFacilitating/${RUN.foundations}__facapply__${APPLIER.uid}`);
+      const week = seedDb().doc(`availability/${APPLIER.uid}`);
+      const settingsBefore = await settings.get();
+      const weekBefore = await week.get();
+      assert.ok(settingsBefore.exists, "the intake has no settings to put a form on");
+      assert.equal(settingsBefore.data()?.facilitatorForm, undefined, "the intake has a form for facilitators already");
+      assert.equal((await record.get()).exists, false, "the member has an application to facilitate already");
+      const mailBefore = (await messagesTo(APPLIER.email)).length;
+      try {
+        // What the step needs: an open form (one question, closing in a fortnight), and the member's week not yet said.
+        await settings.update({ facilitatorForm: { questions: [FACILITATE_QUESTION], closesOn: addDays(londonDay(new Date()), 14), startedFrom: null, lockedAt: null } });
+        if (weekBefore.exists) await week.delete();
+
+        const { context, page: applier } = await newSitePage(browser);
+        try {
+          await stubRecaptchaOnLoopback(applier, origin);
+          await signInAs(applier, APPLIER);
+          await applier.goto(`${origin}${FACILITATE}`, { waitUntil: "domcontentloaded" });
+          await applier.getByRole("heading", { name: FA.applyTitle("Foundations Fellowship") }).waitFor({ timeout: WAIT });
+          await applier.getByText(/^Applications to facilitate close on /).waitFor({ timeout: WAIT });
+          // Live first: Send is enabled only once the page is.
+          const send = applier.locator("button:not([disabled])").filter({ hasText: new RegExp(`^${FA.SEND}$`) });
+          await send.waitFor({ timeout: WAIT });
+          assert.equal((await record.get()).exists, false, "opening the page started an application");
+
+          // The answer: the first change starts the record, through the page's own route.
+          const answer = applier.getByLabel(FACILITATE_QUESTION.text);
+          await answer.waitFor({ timeout: WAIT });
+          const saved = applier.waitForResponse((res) => new URL(res.url()).pathname === FACILITATE_API && res.request().method() === "PUT", { timeout: WAIT });
+          await answer.fill(FACILITATE_ANSWER);
+          assert.equal(await answer.inputValue(), FACILITATE_ANSWER);
+          const draft = await saved;
+          assert.equal(draft.status(), 200, "the draft was not saved");
+          assert.equal((await draft.json()).created, true, "the first save did not start the application");
+          const started = (await record.get()).data();
+          assert.deepEqual([started?.kind, started?.sentAt ?? null, started?.answers?.[FACILITATE_QUESTION.id]], ["application", null, FACILITATE_ANSWER]);
+
+          // Their week: the main campus, an evening typed in, then Yes, this is right.
+          const mainCampus = applier.getByRole("group", { name: "Your main campus" });
+          await mainCampus.getByText("Jubilee", { exact: true }).waitFor({ timeout: WAIT });
+          await mainCampus.getByText("Jubilee", { exact: true }).click();
+          assert.ok(await applier.getByRole("radio", { name: "Jubilee" }).isChecked(), "the main campus is not chosen");
+          const typing = applier.locator("button:not([disabled])").filter({ hasText: "Add times by typing instead" });
+          await typing.waitFor({ timeout: WAIT });
+          await typing.click();
+          const from = applier.getByLabel("From", { exact: true });
+          await from.waitFor({ timeout: WAIT });
+          await from.fill("6pm");
+          const to = applier.getByLabel("To", { exact: true });
+          await to.waitFor({ timeout: WAIT });
+          await to.fill("9pm");
+          const add = applier.locator("button:not([disabled])").filter({ hasText: /^Add time$/ });
+          await add.waitFor({ timeout: WAIT });
+          await add.click();
+          await applier.getByRole("list", { name: "Your times" }).waitFor({ timeout: WAIT });
+          const right = applier.locator("button:not([disabled])").filter({ hasText: new RegExp(`^${FREE.YES_THIS_IS_RIGHT}$`) });
+          await right.waitFor({ timeout: WAIT });
+          const confirmed = applier.waitForResponse((res) => new URL(res.url()).pathname === USUAL_RIGHT && res.request().method() === "POST", { timeout: WAIT });
+          await right.click();
+          assert.equal((await confirmed).status(), 200, "the week was not confirmed");
+          await applier.getByText(/^You confirmed this on /).waitFor({ timeout: WAIT });
+
+          // Send: the page reloads into the sent page, the line saying who reads it.
+          const sentLine = FA.sentLine("Foundations Fellowship", PEOPLE.lead.displayName.split(" ")[0]);
+          await send.waitFor({ timeout: WAIT });
+          const sent = applier.waitForResponse((res) => new URL(res.url()).pathname === FACILITATE_SEND && res.request().method() === "POST", { timeout: WAIT });
+          await send.click();
+          assert.equal((await sent).status(), 200, "the application was not sent");
+          await applier.getByText(sentLine).waitFor({ timeout: WAIT });
+
+          // After a reload: still the sent page, the answer read back, nothing to press.
+          await applier.reload({ waitUntil: "domcontentloaded" });
+          await applier.getByText(sentLine).waitFor({ timeout: WAIT });
+          await applier.getByText(FACILITATE_ANSWER).first().waitFor({ timeout: WAIT });
+          assert.equal(await applier.getByRole("button", { name: FA.SEND, exact: true }).count(), 0, "the sent page still offers Send");
+        } finally {
+          await context.close();
+        }
+
+        // Stored once, with the question as it read, the form locked by it; and nobody emailed.
+        const stored = (await record.get()).data();
+        assert.ok(stored?.sentAt, "the application is not stored as sent");
+        assert.deepEqual(stored?.questions?.map((q) => q.id), [FACILITATE_QUESTION.id]);
+        assert.equal(stored?.decision ?? null, null);
+        assert.ok((await settings.get()).data()?.facilitatorForm?.lockedAt, "the form's questions were not locked by the send");
+        assert.equal((await messagesTo(APPLIER.email)).length, mailBefore, "somebody applying to facilitate was emailed");
+      } finally {
+        // Put back what the step changed: the application, the intake's settings and the member's week.
+        await record.delete();
+        await settings.set(settingsBefore.data());
+        if (weekBefore.exists) await week.set(weekBefore.data());
+        else await week.delete();
+      }
     });
   } finally {
     recorder.writeMarker();

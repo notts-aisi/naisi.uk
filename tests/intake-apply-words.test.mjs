@@ -76,6 +76,11 @@ const FILES = [
   "src/app/(public)/apply/[roundId]/[intakeId]/page.tsx",
   "src/app/(public)/applications/[roundId]/[intakeId]/page.tsx",
   "src/app/(public)/applications/[roundId]/[intakeId]/free/page.tsx",
+  // Applying to facilitate a course: the page, its client part, its loader and every sentence it says.
+  "src/lib/courses/facilitating/applyWords.ts",
+  "src/lib/courses/facilitating/applyPage.ts",
+  "src/features/applications/facilitate/FacilitateApply.tsx",
+  "src/app/(public)/applications/[roundId]/[intakeId]/facilitate/page.tsx",
 ];
 
 const BANNED = /\b(?:waitlist(?:ed|s)?|wait-list(?:ed)?|waiting[\s-]+lists?|rejected|rejection|pool(?:ed|s)?|on hold|held|flagged|review queue|scores?|scored|scoring|leans?|leaning)\b/i;

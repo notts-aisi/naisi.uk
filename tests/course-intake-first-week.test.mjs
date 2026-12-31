@@ -115,7 +115,27 @@ const { loadVisitRequestPage } = await loadTs(join("lib", "courses", "visitReque
 const { loadMoveRequestPage } = await loadTs(join("lib", "courses", "moveRequest", "page.ts"));
 const { loadExcusedRequestPage } = await loadTs(join("lib", "courses", "excused", "page.ts"));
 const { CHECK_IN_REFUSAL } = await loadTs(join("lib", "surveys", "checkIns", "words.ts"));
-const { CANT_MAKE_IT_REFUSAL } = await loadTs(join("lib", "courses", "cantMakeIt", "words.ts"));
+const { NO_MORE_REQUESTS } = await loadTs(join("lib", "courses", "fourChoices", "words.ts"));
+const { askForVisit } = await loadTs(join("lib", "courses", "visitRequest", "ask.ts"));
+const { parseVisitAsk } = await loadTs(join("lib", "courses", "visitRequest", "model.ts"));
+const { askToBeExcused } = await loadTs(join("lib", "courses", "excused", "ask.ts"));
+const { parseAsk } = await loadTs(join("lib", "courses", "excused", "model.ts"));
+
+/**
+ * A request stored before an intake's course stopped taking new ones (its two
+ * routes now answer 409): written by the ask itself, past the route, so what
+ * stored requests still do (listed, counted, decided) is held.
+ */
+async function storedVisitAsk(who, hostGroupId) {
+  const outcome = await askForVisit(world.courseDb, sessionOf(who), SPRING, parseVisitAsk({ hostGroupId }).value, new Date());
+  assert.ok(outcome.ok, JSON.stringify(outcome));
+  return outcome.request.id;
+}
+async function storedExcusedAsk(who, groupId, body) {
+  const outcome = await askToBeExcused(world.courseDb, sessionOf(who), groupId, parseAsk(body).value, new Date());
+  assert.ok(outcome.ok, JSON.stringify(outcome));
+  return outcome.request.id;
+}
 
 const at = (when) => mock.timers.setTime(new Date(when).getTime());
 /** Let the work a route left running after its answer (its email) finish. */
@@ -212,13 +232,11 @@ describe("1. a correction request on the intake's run reaches the intake's lead'
   });
 
   test("for every kind the list carries, an admin's count on the intake's home is the intake's rows, kind by kind", async () => {
-    // A request of each kind an admin's list carries, each through the person's own press, before the first sessions.
-    const excused = await ask("paula", R.excused.POST, { groupId: THURSDAYS }, {
-      body: { sessionKeys: ["w01"], reason: "Away that day.", inPerson: true, ownOnline: true, otherOnline: true },
-    });
-    assert.equal(excused.status, 200, JSON.stringify(excused.body));
-    const visit = await ask("lena", R.visit.POST, { runId: SPRING }, { body: { hostGroupId: TUESDAYS } });
-    assert.equal(visit.status, 200, JSON.stringify(visit.body));
+    // A request of each kind an admin's list carries, before the first sessions. CHANGED ON PURPOSE: an
+    // intake's course takes no new request to be excused or to go to another session, so those two are
+    // stored ones (`storedExcusedAsk`, `storedVisitAsk`); the change of group is the person's own press.
+    await storedExcusedAsk("paula", THURSDAYS, { sessionKeys: ["w01"], reason: "Away that day.", inPerson: true, ownOnline: true, otherOnline: true });
+    await storedVisitAsk("lena", TUESDAYS);
     const move = await ask("gwen", R.move.POST, { runId: SPRING }, { body: { toGroupId: THURSDAYS, reason: "Tuesdays clash with a lab." } });
     assert.equal(move.status, 200, JSON.stringify(move.body));
     await settle();
@@ -422,8 +440,10 @@ describe("3. the check-in card is not offered on the intake's register, where th
 /** Every persona but the one who may, for a sweep of a press nobody else may make. */
 const everybodyBut = (...allowed) => PERSONAS.filter(([who]) => !allowed.includes(who));
 
+// CHANGED ON PURPOSE: an intake's course takes no new request to go to another session (the person goes
+// from their session card, `POST /api/courses/runs/[runId]/swap`); a request stored before is still decided.
 describe("4. Mo asks to go to Spring Thursdays' session in week 1, and an admin approves it", () => {
-  test("the ask, as every kind of reader: Mo's writes one request on the intake's run and emails the admins alone; everybody else is refused, writing and sending nothing", async () => {
+  test("the ask, as every kind of reader: Mo is told there is no need to ask, and nothing is written or sent; everybody else is refused as before", async () => {
     for (const [who, what] of everybodyBut("mo")) {
       const before = everything();
       const answer = await ask(who, R.visit.POST, { runId: SPRING }, { body: { hostGroupId: THURSDAYS } });
@@ -433,10 +453,16 @@ describe("4. Mo asks to go to Spring Thursdays' session in week 1, and an admin 
       assert.deepEqual(world.mail, [], what);
     }
     assert.equal((await ask("mo", R.visit.POST, { runId: SPRING }, { body: { hostGroupId: THURSDAYS }, viewAs: true })).status, 403);
+    const before = everything();
     const answer = await ask("mo", R.visit.POST, { runId: SPRING }, { body: { hostGroupId: THURSDAYS } });
-    assert.equal(answer.status, 200, JSON.stringify(answer.body));
     await settle();
-    const doc = read(`courseRequests/${answer.body.request.id}`);
+    assert.deepEqual([answer.status, answer.body.error], [409, NO_MORE_REQUESTS]);
+    assert.equal(everything(), before, "nothing is written");
+    assert.deepEqual(world.mail, [], "nobody is emailed");
+    // A request stored before is the request it always was.
+    const id = await storedVisitAsk("mo", THURSDAYS);
+    await settle();
+    const doc = read(`courseRequests/${id}`);
     assert.deepEqual([doc.kind, doc.runId, doc.groupId, doc.sessionKey, doc.subjectUid, doc.status], ["visit", SPRING, TUESDAYS, "w01", "mo", "waiting"]);
     assert.deepEqual([doc.roundId, doc.programmeId], [TERM, INTAKE]);
     assert.equal(doc.change.hostGroupId, THURSDAYS);
@@ -444,8 +470,7 @@ describe("4. Mo asks to go to Spring Thursdays' session in week 1, and an admin 
   });
 
   test("approving, as every kind of reader: an admin alone; the visit is arranged on Mo's place, and the emails the page counts go to Mo and Spring Thursdays' facilitator", async () => {
-    const { body } = await ask("mo", R.visit.POST, { runId: SPRING }, { body: { hostGroupId: THURSDAYS } });
-    const id = body.request.id;
+    const id = await storedVisitAsk("mo", THURSDAYS);
     await settle();
     world.mail.length = 0;
     const page = await loadVisitRequestPage(world.courseDb, sessionOf("zach"), id, new Date());
@@ -511,8 +536,10 @@ describe("5. Mo says they will join Spring Tuesdays' first session online", () =
 /** What the form sends: every confirmation ticked. The reason is never asserted on. */
 const EXCUSED_ASK = { sessionKeys: ["w01"], reason: "Away that day.", inPerson: true, ownOnline: true, otherOnline: true };
 
+// CHANGED ON PURPOSE: an intake's course takes no new request to be excused; missing a week is Can't make it,
+// open to everybody named in the group, which stores no reason. A request stored before is still decided.
 describe("6. Paula asks to be excused from Spring Thursdays' first session and an admin approves it; Can't make it on the spot", () => {
-  test("the ask, as every kind of reader: Paula's writes one request and emails the admins alone; everybody else is refused, writing and sending nothing", async () => {
+  test("the ask, as every kind of reader: Paula is told there is no need to ask, and nothing is written or sent; everybody else is refused as before", async () => {
     for (const [who, what] of PERSONAS) {
       const before = everything();
       const answer = await ask(who, R.excused.POST, { groupId: THURSDAYS }, { body: EXCUSED_ASK });
@@ -522,10 +549,16 @@ describe("6. Paula asks to be excused from Spring Thursdays' first session and a
       assert.deepEqual(world.mail, [], what);
     }
     assert.equal((await ask("paula", R.excused.POST, { groupId: THURSDAYS }, { body: EXCUSED_ASK, viewAs: true })).status, 403);
+    const before = everything();
     const answer = await ask("paula", R.excused.POST, { groupId: THURSDAYS }, { body: EXCUSED_ASK });
-    assert.equal(answer.status, 200, JSON.stringify(answer.body));
     await settle();
-    const doc = read(`courseRequests/${answer.body.request.id}`);
+    assert.deepEqual([answer.status, answer.body.error], [409, NO_MORE_REQUESTS]);
+    assert.equal(everything(), before, "nothing is written");
+    assert.deepEqual(world.mail, [], "nobody is emailed");
+    // A request stored before is the request it always was.
+    const id = await storedExcusedAsk("paula", THURSDAYS, EXCUSED_ASK);
+    await settle();
+    const doc = read(`courseRequests/${id}`);
     assert.deepEqual([doc.kind, doc.runId, doc.groupId, doc.subjectUid, doc.status], ["excused", SPRING, THURSDAYS, "paula", "waiting"]);
     assert.deepEqual([doc.roundId, doc.programmeId], [TERM, INTAKE]);
     assert.deepEqual(mailed(), ["zach"], "the admins alone");
@@ -533,8 +566,7 @@ describe("6. Paula asks to be excused from Spring Thursdays' first session and a
   });
 
   test("approving, as every kind of reader: an admin alone; the register records Paula excused, and Paula and Spring Thursdays' facilitator are emailed", async () => {
-    const asked = await ask("paula", R.excused.POST, { groupId: THURSDAYS }, { body: EXCUSED_ASK });
-    const id = asked.body.request.id;
+    const id = await storedExcusedAsk("paula", THURSDAYS, EXCUSED_ASK);
     await settle();
     world.mail.length = 0;
     const page = await loadExcusedRequestPage(world.courseDb, sessionOf("zach"), id, new Date());
@@ -555,11 +587,22 @@ describe("6. Paula asks to be excused from Spring Thursdays' first session and a
     assert.deepEqual(mailed().sort(), ["kai", "paula"]);
   });
 
-  test("Can't make it on the spot: a member is refused in its sentence and nothing is written; a facilitator holding a place in the group they facilitate is recorded excused, and nobody is emailed", async () => {
+  test("Can't make it on the spot: a member is recorded excused on their own word, with no reason, and nobody decides it; a facilitator holding a place in the group they facilitate is recorded excused, and nobody is emailed", async () => {
+    // A reason is never taken: the body is refused and nothing is written.
     const before = everything();
-    const member = await ask("paula", R.cantMakeIt.POST, { groupId: THURSDAYS }, { body: { sessionKey: "w01", cantMakeIt: true } });
-    assert.deepEqual([member.status, member.body.error], [403, CANT_MAKE_IT_REFUSAL.askInstead]);
+    const withReason = await ask("paula", R.cantMakeIt.POST, { groupId: THURSDAYS }, { body: { sessionKey: "w01", cantMakeIt: true, reason: "Away that day." } });
+    assert.equal(withReason.status, 400);
     assert.equal(everything(), before);
+    const member = await ask("paula", R.cantMakeIt.POST, { groupId: THURSDAYS }, { body: { sessionKey: "w01", cantMakeIt: true } });
+    assert.equal(member.status, 200, JSON.stringify(member.body));
+    await settle();
+    const line = read(registerPath(THURSDAYS, 1));
+    assert.equal(line.records.paula, "excused");
+    assert.ok(Object.hasOwn(line.excusedInAdvance, "paula"));
+    assert.doesNotMatch(JSON.stringify(line), /reason|Away that day/i, "no reason is stored anywhere on the register");
+    assert.equal(read(`courseEnrolments/${SPRING}__paula`).visits, undefined);
+    assert.deepEqual(mailed(), ["kai"], "Spring Thursdays' facilitator is told, never the person");
+    world.mail.length = 0;
     // Kai facilitates Spring Thursdays and holds a place in it, as Publish leaves a told one.
     world.db.seed(`courseEnrolments/${SPRING}__kai`, { ...read(`courseEnrolments/${SPRING}__paula`), uid: "kai" });
     assert.equal((await ask("kai", R.cantMakeIt.POST, { groupId: THURSDAYS }, { body: { sessionKey: "w01", cantMakeIt: true }, viewAs: true })).status, 403);

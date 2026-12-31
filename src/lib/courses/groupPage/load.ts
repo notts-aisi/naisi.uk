@@ -9,7 +9,7 @@ import { slotDays } from "@/lib/courses/sessionChange/model";
 import { updateEmailAudience } from "@/lib/courses/updates/audience";
 import { addDaysToKey, londonDateKey } from "@/lib/courses/weekPlan";
 import { loadGroupHistory } from "@/lib/courses/groupHistory/load";
-import { intakeGroupSizing } from "@/lib/applications/intakes/placing/intakeRun";
+import { intakeGroupSizing, runNamedByIntake } from "@/lib/applications/intakes/placing/intakeRun";
 import { courseGroupSizeOf, groupCountOf } from "@/lib/applications/intakes/placing/size";
 import { placesInGroup } from "@/lib/courses/groupArchive/plan";
 import { registerOwed } from "@/lib/courses/groupArchive/restored";
@@ -167,6 +167,13 @@ export async function loadGroupPage(
   // places for the names and the week's work, the programme for its lead and
   // whether it is an incubator's, the registers for who covered.
   const namingRead = readNamingProgramme(db, run.id);
+  // On a run an intake names, the host group's page reads nothing of a
+  // visitor's work: they are listed as visiting and their name is plain. A
+  // read that fails reads as an intake's, so nothing of their work is shown.
+  const visitorWorkRead = runNamedByIntake(db, run.id).then(
+    (onIntake) => !onIntake,
+    () => false,
+  );
   // Three equalities, the order the declared (runId, groupId, status) index serves.
   const seatRead = db
     .collection("courseEnrolments")
@@ -248,8 +255,8 @@ export async function loadGroupPage(
   // The chosen week's work, read beside the names it is drawn with. Not for
   // an incubator's group, whose weeks are rows with no card, on either page.
   // A read of it that fails draws no card rather than no page.
-  const workRead = Promise.all([namingRead, seatsRead, visitorsRead])
-    .then(([naming, seats, visitors]) => {
+  const workRead = Promise.all([namingRead, seatsRead, visitorsRead, visitorWorkRead])
+    .then(([naming, seats, visitors, visitorWork]) => {
       const placed = seats.filter((seat) => !facilitatorSet.has(seat.uid));
       if (workWeek === null || placed.length === 0 || naming?.kind === "incubator") return null;
       return readGroupWeekWork(db, {
@@ -262,10 +269,10 @@ export async function loadGroupPage(
         // when their place belonged to it that week (`ownGroupForWeek`, the
         // card's own rule, `GroupWeekRead.belongs`).
         // A visitor to that week's session is read too, for their row: read,
-        // never reminded by this group.
+        // never reminded by this group; on an intake's run, never read here.
         uids: [
           ...seats.filter((seat) => ownGroupForWeek(seat, workWeek) === group.id).map((seat) => seat.uid),
-          ...visitors.seats.filter((seat) => visitInWeek(seat, workWeek)?.groupId === group.id).map((seat) => seat.uid),
+          ...(visitorWork ? visitors.seats.filter((seat) => visitInWeek(seat, workWeek)?.groupId === group.id).map((seat) => seat.uid) : []),
           ...(staff ? group.facilitatorUids : []),
         ],
         now,
@@ -312,7 +319,7 @@ export async function loadGroupPage(
       }))
     : Promise.resolve(null);
 
-  const [naming, registerSnaps, weekSnaps, seats, audience, history, withRecords, lead, names, worked, excuseFacts, visitors, places] = await Promise.all([
+  const [naming, registerSnaps, weekSnaps, seats, audience, history, withRecords, lead, names, worked, excuseFacts, visitors, places, visitorWork] = await Promise.all([
     namingRead,
     registerRead,
     weekRefs.length ? db.getAll(...weekRefs) : Promise.resolve([]),
@@ -333,6 +340,7 @@ export async function loadGroupPage(
     excuseRead,
     visitorsRead,
     placesRead,
+    visitorWorkRead,
   ]);
   const awayHosts = await awayHostsRead;
   const awayNameOf = (groupId: string) => awayHosts.get(groupId) || "another group";
@@ -375,6 +383,7 @@ export async function loadGroupPage(
         homeName: home?.name ?? "",
         weekNumber: session.weekNumber,
         homeFacilitatorFirstNames: (home?.facilitatorUids ?? []).map((uid) => names.get(uid)?.first ?? "").filter(Boolean),
+        readable: visitorWork,
       });
     };
     return [
@@ -476,8 +485,9 @@ export async function loadGroupPage(
           }))
           .sort((a, b) => a.name.localeCompare(b.name)),
         // Somebody from another group at that week's session: their row, read and never reminded here.
+        // On an intake's run, no row: the week's people list them as visiting, by name alone.
         visitors: visitors.seats
-          .filter((seat) => workWeek !== null && visitInWeek(seat, workWeek)?.groupId === group.id)
+          .filter((seat) => visitorWork && workWeek !== null && visitInWeek(seat, workWeek)?.groupId === group.id)
           .map((seat) => ({ uid: seat.uid, name: nameOf(seat.uid) || "NAISI member", firstName: names.get(seat.uid)?.first ?? "" }))
           .sort((a, b) => a.name.localeCompare(b.name)),
         readsOwnWork: staff,
@@ -549,6 +559,7 @@ export async function loadGroupPage(
     openWeek,
     workWeek,
     work,
+    visitorWorkShown: visitorWork,
     todayKey,
     notice: { emails: audience.refused ? 0 : audience.recipients.length, refused: audience.refused },
     linkSessionKey: linkWeek?.sessionKey ?? null,

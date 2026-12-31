@@ -44,6 +44,7 @@ export const KEY_LINES: readonly KeyLine[] = [
   { word: "started", label: "Started", means: "something is saved but not sent" },
   { word: "not-started", label: "Not started", means: "nothing is saved" },
   { word: "asked-again", label: "Asked again", means: "sent back, and nothing new is in yet" },
+  { word: "new-version", label: "New version in", means: "sent again after it was asked for again, not read yet" },
 ];
 
 /** "Sent: in time, and nobody has read it yet". */

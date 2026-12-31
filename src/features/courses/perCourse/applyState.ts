@@ -1,5 +1,6 @@
 import { termCivilDay, termDay } from "@/features/term/termWords";
 import type { PublicIntakeStage } from "@/lib/applications/intakes/public";
+import { CERTIFICATE_RULE_COMES_WITH_OFFER } from "@/lib/applications/intakes/certificateRuleWords";
 import { INVITATION_LABEL } from "./intakeWords";
 
 /**
@@ -73,6 +74,12 @@ export type ApplyView =
       note: string | null;
       /** "Hear back by Mon 25 Jan", drawn under the line, or null. */
       hearBack: string | null;
+      /**
+       * `CERTIFICATE_RULE_COMES_WITH_OFFER`, one more line of the facts about applying, while the intake
+       * can be applied to now or is announced (states 1, 2, 3 and 5); null once applications have closed and for
+       * somebody who has sent theirs.
+       */
+      ruleLine: string | null;
       href: string;
       /** `primary` is the filled button; `quiet` the outlined one. */
       look: "primary" | "quiet";
@@ -143,6 +150,7 @@ export function applyView(facts: ApplyFacts): ApplyView {
       line: sent ? `Sent ${sent}` : "Sent",
       note: null,
       hearBack: null,
+      ruleLine: null,
       href: myApplicationPath(facts.termId, facts.intakeId),
       look: "quiet",
     };
@@ -157,6 +165,7 @@ export function applyView(facts: ApplyFacts): ApplyView {
       line: "Applications closed",
       note: null,
       hearBack: null,
+      ruleLine: null,
       href: interest,
       look: "quiet",
     };
@@ -172,6 +181,7 @@ export function applyView(facts: ApplyFacts): ApplyView {
       line: opens ? `Opens ${opens}` : "Opens soon",
       note: null,
       hearBack,
+      ruleLine: CERTIFICATE_RULE_COMES_WITH_OFFER,
       href: interest,
       look: "quiet",
     };
@@ -189,6 +199,7 @@ export function applyView(facts: ApplyFacts): ApplyView {
       line: late ? `${done} · Still open` : `${done} · ${applyByLine(facts.applyBy)}`,
       note: null,
       hearBack,
+      ruleLine: CERTIFICATE_RULE_COMES_WITH_OFFER,
       href: apply,
       look: "primary",
     };
@@ -206,6 +217,7 @@ export function applyView(facts: ApplyFacts): ApplyView {
         ? `We read late applications when we can. Applying by ${by} was the safe bet.`
         : "We read late applications when we can.",
       hearBack,
+      ruleLine: CERTIFICATE_RULE_COMES_WITH_OFFER,
       href: apply,
       look: "primary",
     };
@@ -219,6 +231,7 @@ export function applyView(facts: ApplyFacts): ApplyView {
     line: applyByLine(facts.applyBy),
     note: "You’ll make an account so your answers save as you go.",
     hearBack,
+    ruleLine: CERTIFICATE_RULE_COMES_WITH_OFFER,
     href: apply,
     look: "primary",
   };

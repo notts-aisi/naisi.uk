@@ -241,6 +241,10 @@ const READERS = {
     treats: "by-id",
     why: "the person's one door to the team's marks: reads the row of one piece asked for again by its id, a written answer, a task or a link box and never a reflection's prompt, and hands it with its kind to pieceFactsOf",
   },
+  "lib/courses/coursework/gridLoad.ts": {
+    treats: "every-row",
+    why: "an intake's Coursework grid and Home's work to read read every row on the run on purpose, reflections among them: each is taken by the id of a piece its owner's copy of the week asks for and handed with that piece's kind to pieceFactsOf, which tells the kinds apart; the boxes behind their own gate, never a word kept or handed to the page",
+  },
 };
 
 const KINDS = new Set(["tells", "every-row", "by-id"]);

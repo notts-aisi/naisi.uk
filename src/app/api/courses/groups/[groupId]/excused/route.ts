@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { isAddressableId } from "@/lib/addressableId";
 import { askToBeExcused } from "@/lib/courses/excused/ask";
+import { ownPlaceIsOnIntakeOfGroup } from "@/lib/courses/fourChoices/intake";
+import { NO_MORE_REQUESTS } from "@/lib/courses/fourChoices/words";
 import { parseAsk } from "@/lib/courses/excused/model";
 import { EXCUSED_REFUSAL } from "@/lib/courses/excused/words";
 import { getAdminDb } from "@/lib/firebase/admin";
@@ -28,6 +30,12 @@ import { getCurrentUser } from "@/lib/firebase/session";
  * the transaction that writes the request. Nobody can ask for anybody else:
  * there is no way to spell another person here. A group that is not there,
  * and one they are not in, are the same 404.
+ *
+ * ON AN INTAKE'S COURSE nobody asks: somebody whose own place is on one is
+ * answered 409 and one sentence (`NO_MORE_REQUESTS`), before anything is
+ * written, and says they will miss a week with "Can't make it" instead,
+ * which stores no reason. Requests stored before keep their states, and the
+ * job that takes their reasons off when the programme closes keeps running.
  */
 
 type Ctx = { params: Promise<{ groupId: string }> };
@@ -53,6 +61,8 @@ export async function POST(req: Request, ctx: Ctx) {
 
   const db = getAdminDb();
   if (!db) return NextResponse.json({ error: "Server not configured" }, { status: 500 });
+
+  if (await ownPlaceIsOnIntakeOfGroup(db, groupId, user.uid)) return NextResponse.json({ error: NO_MORE_REQUESTS }, { status: 409 });
 
   const outcome = await askToBeExcused(db, user, groupId, parsed.value, new Date());
   if (!outcome.ok) return NextResponse.json({ error: outcome.error }, { status: outcome.status });

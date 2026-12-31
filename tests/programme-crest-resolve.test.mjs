@@ -89,6 +89,10 @@ const CREST_READERS = new Map([
     "hands a person's own page about their week for a place the intake view's crest, which the resolver chose (`crestForProgramme` in the intake view), never a stored one",
   ],
   [
+    "src/lib/courses/facilitating/applyPage.ts",
+    "hands the page a person applies to facilitate on the intake view's crest, which the resolver chose (`crestForProgramme` in the intake view), never a stored one",
+  ],
+  [
     "src/lib/applications/intakes/apply/mine.ts",
     "hands a person's own page for a place the intake view's crest, which the resolver chose (`crestForProgramme` in the intake view), never a stored one",
   ],

@@ -203,6 +203,13 @@ export type GroupPageView = {
    * alone. Null for a week with nothing to count, or a group with nobody.
    */
   work: GroupWeekWorkView | null;
+  /**
+   * Whether a visitor's work is this group's to read: false on a run an
+   * intake names, where a visitor is listed as visiting by name alone (no
+   * link to their week, no row on the week's work) and their own group's
+   * facilitators read their work.
+   */
+  visitorWorkShown: boolean;
   todayKey: string;
   /** Who a notice about the group's room reaches, never the viewer: the send's own count. */
   notice: { emails: number; refused: boolean };

@@ -906,6 +906,10 @@ const COPY_READERS = {
     kind: "group",
     why: "See it as draws the course home for a reader who is nobody, in the group chosen: the week its card lists before the group first meets, as that group reads it (resolveWeekDoc with the group), never any person's; the uid it names is the empty one of nobody",
   },
+  "lib/courses/coursework/gridLoad.ts": {
+    kind: "person",
+    why: "an intake's Coursework grid and Home's work to read read each person's weeks each on the copy they worked in (readsGroupIdFor), reading the copies of a group archived since that a moved person's record names, as the combined form's tab does",
+  },
 };
 
 describe("the tree: whose copy of a week each reader reads", () => {

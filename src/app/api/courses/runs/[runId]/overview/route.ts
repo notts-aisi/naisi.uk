@@ -1971,8 +1971,15 @@ export async function GET(
   // nothing.
   const certificateRule =
     takingPart && facilitates.length === 0 && currentWeek?.phase !== "after" ? await readFinishRule(db, run.id).catch(() => null) : null;
+  // A course that takes its own applications is never told the fixed sentence: its rule comes with its offer. Whether an
+  // intake names the run is the answer already read for somebody taking part; for anybody else holding a learner's
+  // place it is read now, only with a rule to say, and with the terms unread the combined forms' own answer
+  // (`runOpensWeeksWhenReady`, which fails closed). A read that fails says nothing.
+  const certificateOnIntake =
+    certificateRule === null ? false : readsAsParticipant ? namedByIntake : await runOpensWeeksWhenReady(db, run.id).catch(() => true);
   const certificateNeeds = certificateNeedsFor({
     rule: certificateRule,
+    perCourse: certificateOnIntake,
     run,
     group: liveEnrolment?.groupId ? (groups.find((each) => each.id === liveEnrolment.groupId) ?? null) : null,
     enrolment: liveEnrolment,

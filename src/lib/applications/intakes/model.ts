@@ -236,7 +236,9 @@ export const INTAKE_OUTCOMES: readonly IntakeOutcome[] = [
  * somebody a place by hand: "You have a place on …" (`added-by-hand`) and
  * "Join NAISI" (`join-link`), each tested only, the same way; and the two
  * emails about an ask for a different group, the move to a group they asked
- * for and "Write back" (`different-group`, one test of both, tested only).
+ * for and "Write back" (`different-group`, one test of both, tested only);
+ * and the email to somebody added as a facilitator by hand
+ * (`facilitator-added`), tested only too.
  */
 export type IntakeEmailKind =
   | IntakeOutcome
@@ -250,7 +252,8 @@ export type IntakeEmailKind =
   | "free-elsewhere"
   | "added-by-hand"
   | "join-link"
-  | "different-group";
+  | "different-group"
+  | "facilitator-added";
 
 export const INTAKE_EMAIL_KINDS: readonly IntakeEmailKind[] = [
   ...INTAKE_OUTCOMES,
@@ -265,6 +268,7 @@ export const INTAKE_EMAIL_KINDS: readonly IntakeEmailKind[] = [
   "added-by-hand",
   "join-link",
   "different-group",
+  "facilitator-added",
 ];
 
 /**

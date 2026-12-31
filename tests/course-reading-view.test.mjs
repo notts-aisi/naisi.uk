@@ -850,7 +850,8 @@ describe("8. the tree", () => {
       "anybody but the group's facilitator is refused a person who is not one of its people",
     );
     const visitor = loader.slice(loader.indexOf("async function loadVisitorWeek("), loader.indexOf("export async function loadGroupPersonWeek("));
-    const asked = visitor.indexOf("hostReadsWeek(actor, seat, liveGroups, weekNumber)");
+    // CHANGED ON PURPOSE: the rule is told which kind of run it is, and reads nothing for a host on an intake's course.
+    const asked = visitor.indexOf("hostReadsWeek(actor, seat, liveGroups, weekNumber, { onIntake })");
     const refusedVisitor = visitor.indexOf('if (!seat || weeks.length === 0) return { status: "refused" };');
     assert.ok(asked !== -1 && refusedVisitor > asked && refusedVisitor < visitor.indexOf("readPersonWeek("), "a visitor's week is read before the second answer");
     assert.match(visitor, /hostWeek,\n  \}\);/, "the visitor's week is read as the host's, that week alone");

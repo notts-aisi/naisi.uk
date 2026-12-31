@@ -574,6 +574,16 @@ const READERS = new Map([
     ],
     why: "a request to go to another session, for admins alone: the person, who has it, who decided and replied, named for the reader",
   }],
+  ["src/lib/courses/fourChoices/load.ts", {
+    who: "rule",
+    proof: ['const nameOf: Namer = (uid) => nameForViewer({ role: user.role }, accountNamesOf(accounts.get(uid) ?? {}), "NAISI member");'],
+    why: "a participant's own session card on an intake's course: the facilitators of the week's sessions, whoever covers one, and who is told, named for the reader (a participant sees the name they go by)",
+  }],
+  ["src/lib/courses/fourChoices/swap.ts", {
+    who: "rule",
+    proof: ['const told = counted.map((each) => nameForViewer({ role: input.actor.role }, accountNamesOf(first.facts.accounts.get(each.uid) ?? {}), "NAISI member"));'],
+    why: "the answer to a participant's own swap: the facilitators its emails told, named for the presser (a participant sees the name they go by)",
+  }],
   ["src/lib/courses/groupAttendance/load.ts", {
     who: "rule",
     proof: ['const nameOf = (uid: string) => nameForViewer(viewer, accountNamesOf(accounts.get(uid) ?? {}), "NAISI member");'],
@@ -763,6 +773,16 @@ const READERS = new Map([
     who: "rule",
     proof: ['names.set(snap.id, nameForViewer(viewer, accountNamesOf(snap.exists ? (snap.data() ?? {}) : {}), "NAISI member"));'],
     why: "facilitators' notes about people, for the course's lead and admins (and an admin across courses): the person and each writer, named for the reader",
+  }],
+  ["src/lib/courses/facilitating/add.ts", {
+    who: "rule",
+    proof: ['const name = nameForViewer(actor, accountNamesOf(data), "");', 'const name = nameForViewer(actor, accountNamesOf(data), "That person");'],
+    why: "the accounts found for Add a facilitator and the sentences of the add and of Ask for their availability, named through `nameForViewer` for the session's own viewer, an admin or an intake's lead (the committee or an admin), who already read the member roster",
+  }],
+  ["src/lib/courses/facilitating/naming.ts", {
+    who: "rule",
+    proof: ['nameForViewer(viewer, accountNamesOf(account.data() ?? {}), "That person")'],
+    why: "the person named in the refusal to give somebody a group while their availability is needed, through `nameForViewer` for the session's own viewer: an admin, the intake's lead or a run's track lead, each of whom staffs the run's groups",
   }],
 ]);
 

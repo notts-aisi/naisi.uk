@@ -354,6 +354,18 @@ export function sitsElsewhereWords(name: string, elsewhere: readonly SitsElsewhe
     : `${where}, so ${group} comes back with ${andList(left)} as its ${left.length === 1 ? "facilitator" : "facilitators"}.`;
 }
 
+/**
+ * Before the press, on a course that takes its own applications, when one of
+ * the group's facilitators was since added to the course by hand and has not
+ * given their availability: they are left off as it comes back, as nobody is
+ * given a group until they have. "" for nobody.
+ */
+export function notPutBackWords(name: string, held: readonly string[]): string {
+  if (held.length === 0) return "";
+  const who = andList(held.map((each) => line(each) || "One of its facilitators"));
+  return `${who} won’t be put back on ${groupName(name)}: we don’t know when they’re free and their main campus yet. Ask for their availability from the facilitators’ list.`;
+}
+
 /** The question's two buttons. */
 export const KEEP_IT_ARCHIVED = "Keep it archived";
 export function restoreButtonWords(name: string): string {

@@ -11,6 +11,10 @@ import { courseApplicationId, normalizeCourseApplication } from "@/lib/firestore
 import { courseEnrolmentId, normalizeCourseEnrolment, placementIsTold } from "@/lib/firestore/courseEnrolments";
 import { normalizeCourseGroup } from "@/lib/firestore/courseGroups";
 import { normalizeCourseRun } from "@/lib/firestore/courses";
+import { confirmedForStanding, standingHolds } from "@/lib/courses/facilitating/standing";
+import { readStanding } from "@/lib/courses/facilitating/standingStore";
+import { isNamedWithStanding } from "@/lib/firebase/eligibility";
+import type { SessionUser } from "@/lib/firebase/session";
 import {
   AVAILABILITY_COLLECTION,
   INTAKE_APPLICATIONS_COLLECTION,
@@ -43,8 +47,16 @@ import { usualWeekOnFile } from "./timesOnFile";
  *
  * The page is theirs while they hold a place on the intake, for placing
  * (`placingHoldOf`): said yes, accepted an invitation, or in one of the run's
- * groups. Anybody else, an offer not yet answered included, gets "missing",
- * which the page draws as the application pages' own "nothing here".
+ * groups. It is also theirs, with no place, while they hold a STANDING as a
+ * facilitator of the intake's run that has not ended
+ * (`src/lib/courses/facilitating/standing.ts`), asked of the signed-in
+ * caller's own session (`caller`) and still standing (an approved account):
+ * a facilitator gives their week and campuses here. Which confirmation counts
+ * is the standing's own rule (`confirmedForStanding`): one made after they
+ * were added by hand, or any they hold when they came by an invitation or an
+ * application (both ask the week as they answer). Anybody else, an offer
+ * not yet answered included, gets "missing", which the page draws as the
+ * application pages' own "nothing here".
  *
  * Every field is written out one by one: what leaves this file is what the
  * page may hand its client part, and nothing else of any record does.
@@ -94,7 +106,14 @@ function sentWeek(mask: { startMinute: number; endMinute: number; slotMinutes: n
   return sameGrid ? readDays(mask.days) : null;
 }
 
-export async function loadFreeConfirmPage(db: Firestore, uid: string, termId: string, intakeId: string, now: Date): Promise<FreeConfirmPage> {
+export async function loadFreeConfirmPage(
+  db: Firestore,
+  uid: string,
+  termId: string,
+  intakeId: string,
+  now: Date,
+  caller: SessionUser | null = null,
+): Promise<FreeConfirmPage> {
   if (!isIdPart(uid)) return MISSING;
   const loaded = await loadApplyContext(db, readerOf(db), termId, intakeId, now, { withSets: false });
   if (!loaded.ok) return MISSING;
@@ -138,7 +157,14 @@ export async function loadFreeConfirmPage(db: Firestore, uid: string, termId: st
     (row.fromForm === null || (row.fromForm.roundId === termId && row.fromForm.programmeId === intakeId));
 
   const hold = placingHoldOf(application, seat, (id) => live.has(id), acceptedRow);
-  if (hold === null) return MISSING;
+  // No place: a facilitator's standing on the run that has not ended, asked of the caller's own session, opens it.
+  const facilitating =
+    hold === null && run && runId && caller !== null && caller.uid === uid ? await readStanding(db, runId, caller.uid) : null;
+  const standing =
+    facilitating !== null && standingHolds(facilitating) && caller !== null && isNamedWithStanding(caller, "courseFacilitating.uid", facilitating.uid)
+      ? facilitating
+      : null;
+  if (hold === null && standing === null) return MISSING;
 
   // In a group they have been told about: the page names no day to be placed by.
   const inAGroup =
@@ -146,10 +172,14 @@ export async function loadFreeConfirmPage(db: Firestore, uid: string, termId: st
   const today = londonDateKey(now);
   const result = application?.result ?? null;
   const sentPlace = result !== null && (result.outcome === "accept" || result.outcome === "invitation") ? result : null;
-  const placeBy = inAGroup ? null : placeByDay(sentPlace, run?.groupsGoOutOn ?? null, today);
+  // A facilitator with no place is placed in no group by a day: nothing is said of one.
+  const placeBy = inAGroup || hold === null ? null : placeByDay(sentPlace, run?.groupsGoOutOn ?? null, today);
 
   const record = normaliseAvailability(read(weekSnap));
-  const confirmedAt = usualConfirmedSince(record, sentPlace?.sentAt ?? null);
+  // A facilitator's confirmation counts by the standing's own rule (by hand, since they were added; otherwise any they
+  // hold); a place's from when it was sent.
+  const confirmedAt =
+    hold === null && standing ? confirmedForStanding(standing, record) : usualConfirmedSince(record, sentPlace?.sentAt ?? null);
 
   const settings = normaliseIntakeSettings(settingsSnap.id, read(settingsSnap) ?? {});
   const length = lengthFromGroups(groups.map((group) => ({ id: group.id, name: group.name, session: group.session })));

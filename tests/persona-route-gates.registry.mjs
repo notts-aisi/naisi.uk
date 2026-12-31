@@ -1460,7 +1460,7 @@ export const ROUTES = {
     GET: {
       expect: signedIn(404),
       why:
-        "A view-as session is refused first, then the session (401). The battery's ids name no per-course term, so every signed-in persona is told \"Not found\", the one answer for no term, no intake and no role on it. The real answers (the lead, an admin, a reviewer, the lead of another intake, committee named on nothing, a member, the applicant) are executed by tests/intake-decide-routes.test.mjs.",
+        "A view-as session is refused first, then the session (401). The battery's ids name no per-course term, so every signed-in persona is told \"Not found\", the one answer for no term, no intake and no role on it. The real answers (the lead, an admin, a reviewer, the lead of another intake, committee named on nothing, a member, the applicant) are executed by tests/intake-decide-routes.test.mjs. Its 200 answer carries `offersHeld` (whether the hosting config holds offers of a place, the intake's deciders' alone), executed by tests/intake-offer-hold.test.mjs; the battery's build sets no such variable, so no status here changes.",
     },
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/ready/marker": {
@@ -2145,6 +2145,16 @@ export const ROUTES = {
         "address and the body (the week alone) are checked before anything is read, so every signed-in persona meets " +
         "the same 400 on an empty one. Only the caller's own place is read, never anybody else's; a cancel answers ok " +
         "and the week, and both groups' facilitators are emailed after the write.",
+    },
+  },
+  "/api/courses/runs/[runId]/swap": {
+    POST: {
+      expect: signedIn(400),
+      why:
+        "The person going to another group's session for one week on an intake's course, at once: view-as is refused " +
+        "first, then the session, then the body (the week and the group, and nothing else) is checked before anything " +
+        "is read, so every signed-in persona meets the same 400 on an empty one. Only the caller's own place is read, " +
+        "never anybody else's; a swap answers ok and the visit, and both groups' facilitators are emailed after the write.",
     },
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/room": {
@@ -3983,7 +3993,11 @@ export const ROUTES = {
   "/api/courses/runs/[runId]/facilitators": {
     GET: {
       expect: { anonymous: 401, "*": 403, suCommittee: 404, admin: 404 },
-      fields: ["groups", "people"],
+      // `waiting`: on a run an intake names, for an admin and the intake's lead alone, the course's facilitators with no
+      // group yet (uid, name, `first`: the first name the email asking for their availability greets them by, how they
+      // came, the days added, asked and given, and whether their availability is needed).
+      // Nobody else's: never on a combined form's run, never to a run's track lead by that alone, never an address.
+      fields: ["groups", "people", "waiting"],
       why:
         "The run's groups and the approved accounts by name, for the Facilitators view of a programme's Groups tab. " +
         "Refused from the session alone to anybody outside the roster's own tier (an admin or SU-recognised " +
@@ -4143,7 +4157,17 @@ export const ROUTES = {
       // the programme page's own server answers (`nextSessionAnswersFor`),
       // each null when there is nothing to offer, and whether an admin is
       // looking as the member (tests/course-next-session-card.test.mjs).
-      fields: ["cantMakeIt", "joiningOnline", "excused", "anotherSession", "viewAs"],
+      // `fourChoices` is the caller's own card on an intake's course (null
+      // on a combined form's, and for anybody else): their own group's
+      // session and the week's other sessions, each with its day, start and
+      // end as instants, room, its facilitators and whoever covers it named
+      // as the names rule names them to the caller; who saying they will
+      // miss the week tells (`miss.facilitators`) and who a swap of theirs
+      // told (`visiting.told`), the same names. Nothing of another person
+      // beyond those names, and nobody else's card. `?week=N` asks it for a
+      // week of theirs (a week that is not a whole number in range is a 400
+      // after the session, the run and whether they take part; the battery sends none).
+      fields: ["cantMakeIt", "joiningOnline", "excused", "anotherSession", "viewAs", "fourChoices"],
       why:
         "Session required, then the programme page's own gate reads the run. The battery's id " +
         "addresses nothing, so every signed-in persona is told the run is missing. It writes nothing.",
@@ -5753,6 +5777,87 @@ export const ROUTES = {
         "Use these groups on an intake's placing board: view-as is refused first, then the session, then the body (the " +
         "fingerprint of the suggestion shown) is checked before anything is read, then the placing reader's gate from the " +
         "term. Only the intake's lead and admins use one.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/add": {
+    POST: {
+      expect: signedIn(404),
+      why:
+        "Add a facilitator on an intake's Groups tab. A view-as session is refused first, then the session (401). Who may (an " +
+        "admin, or the intake's lead with standing) is read from the term before the body, and the battery's ids name no " +
+        "per-course term, so every signed-in persona is told \"Not found\". The real answers are executed by " +
+        "tests/facilitator-add-by-hand.test.mjs.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/add/test": {
+    POST: {
+      expect: signedIn(404),
+      why:
+        "A test of the email to somebody added as a facilitator. A view-as session is refused first, then the session (401). " +
+        "Who may is read from the term, and the battery's ids name no per-course term, so every signed-in persona is told " +
+        "\"Not found\". The real answers are executed by tests/facilitator-add-by-hand.test.mjs.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/availability": {
+    POST: {
+      expect: signedIn(404),
+      why:
+        "Ask for their availability on an intake's list of facilitators with no group. A view-as session is refused first, " +
+        "then the session (401). Who may is read from the term before the body, and the battery's ids name no per-course term, " +
+        "so every signed-in persona is told \"Not found\". The real answers are executed by tests/facilitator-add-by-hand.test.mjs.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/find": {
+    GET: {
+      expect: signedIn(404),
+      why:
+        "Finding an account in Add a facilitator: the session (401), then who may (an admin, or the intake's lead with " +
+        "standing), read from the term before the query, and the battery's ids name no per-course term, so every signed-in " +
+        "persona is told \"Not found\". Nothing is written. The real answers are executed by tests/facilitator-add-by-hand.test.mjs.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/form": {
+    GET: {
+      expect: signedIn(404),
+      why:
+        "An intake's form for applying to facilitate, on its Settings tab. A view-as session is refused first, then the session " +
+        "(401). Who may (an admin, or the intake's lead with standing) is read from the term, and the battery's ids name no " +
+        "per-course term, so every signed-in persona is told \"Not found\". The real answers are executed by tests/facilitator-apply.test.mjs.",
+    },
+    PUT: {
+      expect: signedIn(404),
+      why:
+        "Saving an intake's questions for facilitators or its closing day. A view-as session is refused first, then the session " +
+        "(401). Who may is read from the term before the body, and the battery's ids name no per-course term, so every signed-in " +
+        "persona is told \"Not found\" and nothing is written. The real answers are executed by tests/facilitator-apply.test.mjs.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/form/start-from": {
+    POST: {
+      expect: signedIn(404),
+      why:
+        "Start from an earlier term's questions for facilitators. A view-as session is refused first, then the session (401). " +
+        "Who may is read from the term before the body, and the battery's ids name no per-course term, so every signed-in persona " +
+        "is told \"Not found\" and nothing is written. The real answers are executed by tests/facilitator-apply.test.mjs.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/intakes/[intakeId]/facilitate": {
+    PUT: {
+      expect: signedIn(400, { rejected: 403 }),
+      why:
+        "A person's own draft of an application to facilitate, through the applicant lane for an intake (requireIntakeApplicant): " +
+        "a view-as session is refused first, then a signed-out caller (401) and a rejected account (403). The body (start, or " +
+        "answers) is checked before any document is read, so an empty one is a 400 for every session that gets past the gate.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/intakes/[intakeId]/facilitate/send": {
+    POST: {
+      expect: signedIn(404, { rejected: 403 }),
+      why:
+        "Sending a person's own application to facilitate, through the applicant lane for an intake (requireIntakeApplicant): a " +
+        "view-as session is refused first, then a signed-out caller (401) and a rejected account (403). A send takes no body and " +
+        "reads the term before anything about the person: the battery's ids name no intake, so every session that gets past the " +
+        "gate is told \"There is no application form here.\" (404), and nothing is written.",
     },
   },
 };
@@ -9212,6 +9317,9 @@ export const REAL_ROUTES = {
   "/api/courses/runs/[runId]/visit/cancel": {
     POST: bodyFirst("Then only the caller's own place on the run is read, and a cancel needs a visit of theirs in that week."),
   },
+  "/api/courses/runs/[runId]/swap": {
+    POST: bodyFirst("Then only the caller's own place on the run is read, and a swap needs a place on an intake's course, which the world's combined form is not."),
+  },
   "/api/courses/runs/[runId]/requests/move": {
     POST: bodyFirst("Then only the caller's own place on the run is read, and an ask needs a place the staff move could move."),
   },
@@ -10117,6 +10225,74 @@ export const REAL_ROUTES = {
     POST: bodyFirst(
       "Then the placing reader's own gate, an admin or the intake's lead, from the term, and a combined form's programme is answered as none; the real answers (the lead, an admin, a reviewer, the lead of the term's other intake, a facilitator, the run's track lead, a member, a view-as session) are executed by tests/intake-suggest-groups.test.mjs.",
     ),
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/add": {
+    POST: (() => {
+      const why =
+        "Add a facilitator: the world's programmes are sections of a combined form, which hold no per-course intake, so every signed-in persona gets the one \"Not found\" before the body is read, and the real answers are executed by tests/facilitator-add-by-hand.test.mjs.";
+      return {
+        another: { anonymous: c(401, NO_SESSION), "*": c(404, why) },
+        theirs: { lead: c(404, why), facilitator: c(404, why), participant: c(404, why) },
+      };
+    })(),
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/add/test": {
+    POST: (() => {
+      const why =
+        "A test of the email to somebody added as a facilitator: the world's programmes are sections of a combined form, which hold no per-course intake, so every signed-in persona gets the one \"Not found\" before the body is read, and the real answers are executed by tests/facilitator-add-by-hand.test.mjs.";
+      return {
+        another: { anonymous: c(401, NO_SESSION), "*": c(404, why) },
+        theirs: { lead: c(404, why), facilitator: c(404, why), participant: c(404, why) },
+      };
+    })(),
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/availability": {
+    POST: (() => {
+      const why =
+        "Ask for their availability: the world's programmes are sections of a combined form, which hold no per-course intake, so every signed-in persona gets the one \"Not found\" before the body is read, and the real answers are executed by tests/facilitator-add-by-hand.test.mjs.";
+      return {
+        another: { anonymous: c(401, NO_SESSION), "*": c(404, why) },
+        theirs: { lead: c(404, why), facilitator: c(404, why), participant: c(404, why) },
+      };
+    })(),
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/find": {
+    GET: (() => {
+      const why =
+        "Finding an account in Add a facilitator: the world's programmes are sections of a combined form, which hold no per-course intake, so every signed-in persona gets the one \"Not found\" before the query is read, and the real answers are executed by tests/facilitator-add-by-hand.test.mjs.";
+      return {
+        another: { anonymous: c(401, NO_SESSION), "*": c(404, why) },
+        theirs: { lead: c(404, why), facilitator: c(404, why), participant: c(404, why) },
+      };
+    })(),
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/form": {
+    GET: (() => {
+      const why =
+        "An intake's form for applying to facilitate: the world's programmes are sections of a combined form, which hold no per-course intake, so every signed-in persona gets the one \"Not found\", and the real answers are executed by tests/facilitator-apply.test.mjs.";
+      return {
+        another: { anonymous: c(401, NO_SESSION), "*": c(404, why) },
+        theirs: { lead: c(404, why), facilitator: c(404, why), participant: c(404, why) },
+      };
+    })(),
+    PUT: (() => {
+      const why =
+        "Saving an intake's form for applying to facilitate: the world's programmes are sections of a combined form, which hold no per-course intake, so every signed-in persona gets the one \"Not found\" before the body is read, and the real answers are executed by tests/facilitator-apply.test.mjs.";
+      return {
+        another: { anonymous: c(401, NO_SESSION), "*": c(404, why) },
+        theirs: { lead: c(404, why), facilitator: c(404, why), participant: c(404, why) },
+      };
+    })(),
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/form/start-from": {
+    POST: (() => {
+      const why =
+        "Start from an earlier term's questions for facilitators: the world's programmes are sections of a combined form, which hold no per-course intake, so every signed-in persona gets the one \"Not found\" before the body is read, and the real answers are executed by tests/facilitator-apply.test.mjs.";
+      return {
+        another: { anonymous: c(401, NO_SESSION), "*": c(404, why) },
+        theirs: { lead: c(404, why), facilitator: c(404, why), participant: c(404, why) },
+      };
+    })(),
   },
 };
 

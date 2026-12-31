@@ -330,6 +330,11 @@ const USERS = new Map([
       "hub's whole reach, which the shared loader compiles to one file a module",
   ],
   [
+    "certificate-needs-one-function.test.mjs",
+    "runs the words of a certificate's rule and the course page's Apply view, .ts modules, renders the Apply block, a .tsx " +
+      "component, with its stylesheets and Next's link stubbed, and runs the one function that says what a certificate needs",
+  ],
+  [
     "ai-survey-totals.test.mjs",
     "runs the AI at Nottingham survey's totals as a plain function, a .ts module, to hold what each count and each " +
       "share is out of",
@@ -1909,6 +1914,11 @@ const USERS = new Map([
     "rating-scale.test.mjs",
     "renders the kit's ten-button rating scale, a .tsx component, to HTML with its stylesheet stubbed, and runs its two key " +
       "rules as plain functions",
+  ],
+  [
+    "facilitator-standing.test.mjs",
+    "it executes `src/lib/courses/facilitating/standing.ts` and the availability model it reads for real: the standing's " +
+      "normaliser and Availability needed are pure, so its graph is those two modules and nothing is stubbed but server-only",
   ],
 ]);
 

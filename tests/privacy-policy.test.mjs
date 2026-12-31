@@ -4498,6 +4498,16 @@ describe("the course hub passage", () => {
         ["src/lib/firestore/accountDeletion.ts", "deleting an account deletes every ask sent to it"],
         ["src/lib/firestore/courseDeletion.ts", "destroying a run deletes its asks"],
         ["src/lib/courses/sendGroups/remove.ts", "removing an intake's empty group asks whether any record names the group, by one equality on the group's id, and reads none of it"],
+        // A facilitator's standing is a further kind in the same collection: read only on the server, by an admin, the
+        // intake's lead and the person's own free page; deleted with the account and with the run, as an ask is. It
+        // keeps how they came to facilitate, who did it and when, so the two files below address the collection too.
+        ["src/lib/courses/facilitating/standing.ts", "the standing's own shape, which names the collection it lives in"],
+        ["src/lib/courses/facilitating/standingStore.ts", "the one writer and every read of a facilitator's standing, never an ask"],
+        // An application to facilitate is a further kind in the same collection: the person's own answers, read only on the
+        // server; deleted with the account and with the run, as an ask is. It keeps the answers, the questions as they read
+        // when it was sent and the decision on it, so the two files below address the collection too.
+        ["src/lib/courses/facilitating/application.ts", "the shape of an application to facilitate, which names the collection it lives in"],
+        ["src/lib/courses/facilitating/applicationStore.ts", "the one writer and every read of an application to facilitate, never an ask"],
       ]),
       "addressing the record of asks to facilitate",
       "The policy says what an ask keeps and who sees it, and does not say a deletion leaves it. " +

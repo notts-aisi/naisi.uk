@@ -618,35 +618,44 @@ describe("1. the coursework door, for an intake", () => {
 // 2. The Coursework tab
 // ---------------------------------------------------------------------------
 
-/** The rows' names on the tab, in the order drawn. */
+/** The grid's rows, by section, in the order drawn (an intake's tab draws the grid, never the table). */
 function rowNames(drawn) {
-  const tables = findProps(drawn.element, "CourseworkTable");
-  assert.equal(tables.length, 1, `no table:\n${drawn.text}`);
-  return tables[0].view.sections.map((section) => [section.title, section.rows.map((row) => row.uid)]);
+  assert.equal(findProps(drawn.element, "CourseworkTable").length, 0, "an intake's tab drew the combined form's table");
+  const grids = findProps(drawn.element, "CourseworkGrid");
+  assert.equal(grids.length, 1, `no grid:\n${drawn.text}`);
+  return grids[0].view.sections.map((section) => [section.title, section.rows.map((row) => row.uid)]);
+}
+
+/** The grid's view, as the page handed it. */
+function gridOf(drawn) {
+  const grids = findProps(drawn.element, "CourseworkGrid");
+  assert.equal(grids.length, 1, `no grid:\n${drawn.text}`);
+  return grids[0].view;
 }
 
 describe("2. the Coursework tab, for an intake", () => {
-  test("an admin: the run's group with its facilitator, Mo and Hamza (not told yet) in it, everybody else holding a place in no group", async () => {
+  test("an admin: the grid, each group's facilitators first, Mo and Hamza (not told yet) in Spring Tuesdays, everybody else holding a place in no group", async () => {
     reset();
     const before = everything();
     const drawn = await draw(pages.tab, "zach", INTAKE_PARAMS);
     assert.equal(drawn.to, null);
-    // Rows by name within each group: Grace and Rahul facilitating, Dev holding a place by the seat alone.
     assert.deepEqual(rowNames(drawn), [
-      ["Spring Mondays", ["dev", "grace", "rahul"]],
+      ["Spring Mondays", ["grace", "rahul", "dev"]],
       ["Spring Tuesdays", ["fern", "hamza", "mo"]],
       ["Not in a group yet", ["freya", "una", "yasmin"]],
     ]);
-    assert.ok(drawn.text.includes("6 holding a place · 3 facilitating"), drawn.text);
-    assert.ok(drawn.text.includes("Not told yet"), "an admin is told Hamza has not been told");
-    // Who opens the tab, as it is true of an intake: its own lead by name.
-    assert.ok(drawn.text.includes("Only Tess and admins can open Coursework."), drawn.text);
-    assert.ok(!drawn.text.includes("Only admins can open Coursework."));
-    // Each row opens the person's week on the intake; nobody who left, was taken off, gave a place back or never had one.
-    const opens = (uid) => new RegExp(`href="${INTAKE_PATH}/coursework/${uid}[?"]`).test(drawn.html);
-    for (const uid of [...HOLDERS, "fern", "grace"]) assert.ok(opens(uid), `no way into ${uid}'s week`);
-    for (const uid of ["omar", "kofi", "farah", "sam", "chloe"]) assert.ok(!opens(uid), uid);
-    // Under the table, for an admin alone: Claude's best answers and Pangram, asked of the intake's own routes.
+    const view = gridOf(drawn);
+    assert.ok(view.sections[1].rows.find((row) => row.uid === "hamza").marks.includes("Not told yet"), "an admin is told Hamza has not been told");
+    assert.deepEqual(view.sections[0].rows.find((row) => row.uid === "rahul").marks, ["Facilitator"]);
+    // Each name opens the person's page; a cell opens the reading view only for somebody whose work an admin reads.
+    const named = (uid) => new RegExp(`href="${INTAKE_PATH}/(people|coursework)/${uid}"`).test(drawn.html);
+    for (const uid of ["dev", "hamza", "mo", "rahul", "fern", "grace"]) assert.ok(named(uid), `no way to ${uid}`);
+    const opens = (uid) => drawn.html.includes(`href="${INTAKE_PATH}/coursework/${uid}?week=1"`);
+    for (const uid of ["dev", "hamza", "mo", "rahul", "fern", "grace"]) assert.ok(opens(uid), `no way into ${uid}'s week`);
+    for (const uid of ["omar", "kofi", "farah", "sam", "chloe"]) assert.ok(!named(uid) && !drawn.html.includes(`/coursework/${uid}?`), uid);
+    // No list of what waits under the grid: the reading view keeps that list.
+    assert.doesNotMatch(drawn.text, /Waiting for feedback, oldest first/);
+    // Under the grid, for an admin alone: Claude's best answers and Pangram, asked of the intake's own routes.
     const panels = findProps(drawn.element, "CourseworkWeekPanels");
     assert.equal(panels.length, 1);
     assert.deepEqual([panels[0].roundId, panels[0].programmeId, panels[0].viewer], [TERM, INTAKE, "admin"]);
@@ -654,16 +663,17 @@ describe("2. the Coursework tab, for an intake", () => {
     assert.equal(everything(), before, "drawing the tab wrote something");
   });
 
-  test("the intake's lead: the same people, Hamza not in a group yet, and no panel under the table", async () => {
+  test("the intake's lead: the same people, Hamza not in a group yet and not read by the lead, and no panel under the grid", async () => {
     reset();
     const drawn = await draw(pages.tab, "tess", INTAKE_PARAMS);
     assert.deepEqual(rowNames(drawn), [
-      ["Spring Mondays", ["dev", "grace", "rahul"]],
+      ["Spring Mondays", ["grace", "rahul", "dev"]],
       ["Spring Tuesdays", ["fern", "mo"]],
       ["Not in a group yet", ["freya", "hamza", "una", "yasmin"]],
     ]);
-    assert.ok(drawn.text.includes("Only you and admins can open Coursework."));
     assert.ok(!drawn.text.includes("Not told yet"));
+    const hamza = gridOf(drawn).sections[2].rows.find((row) => row.uid === "hamza");
+    assert.ok(hamza.cells.every((cell) => cell.href === null), "the lead was offered the week of somebody not told their group");
     assert.equal(findProps(drawn.element, "CourseworkWeekPanels").length, 0);
     assert.doesNotMatch(drawn.html, /Pangram|Best answers/);
   });
@@ -685,7 +695,9 @@ describe("2. the Coursework tab, for an intake", () => {
   test("Autumn's tab is drawn for its own lead as before, and the intake's lead is shown no programme there", async () => {
     reset();
     const autumn = await draw(pages.tab, "claudia", { roundId: ROUND, programmeId: AGI });
+    // The term's kind chooses what is drawn: a combined form's programme keeps its table, and is never drawn the grid.
     assert.equal(findProps(autumn.element, "CourseworkTable").length, 1);
+    assert.equal(findProps(autumn.element, "CourseworkGrid").length, 0);
     assert.ok(autumn.text.includes("Only you and admins can open Coursework."));
     assert.ok(!autumn.text.includes("Mo Lindgren"));
     assert.match((await draw(pages.tab, "tess", { roundId: ROUND, programmeId: AGI })).text, /There is no programme here/);
@@ -1465,5 +1477,304 @@ describe("9. the Attendance tab's routes, on the intake", () => {
     // A group of Autumn's run is not the intake's, and Autumn's programme cannot reach the intake's group.
     assert.equal((await w.call("zach", R.remind.POST, INTAKE_PARAMS, { body: { groupId: "agi-autumn-2026-mondays__grp00004", sessionKey: "w03", emails: 1 } })).status, 404);
     assert.equal((await w.call("claudia", R.remind.POST, { roundId: ROUND, programmeId: AGI }, { body: REMIND_FERN })).status, 404);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 10. An intake's Coursework grid and Home's "Work to read"
+// ---------------------------------------------------------------------------
+
+const { loadWorkToRead } = await w.loadTs(join("lib", "courses", "coursework", "gridLoad.ts"));
+const { default: WorkToRead } = await w.loadTs(join("features", "applications", "intakeHome", "WorkToRead.tsx"));
+
+/** Tue 9 Feb 2027 at 7pm: Spring Mondays met for week 1 last night; Spring Tuesdays is meeting now. */
+const TUESDAY_IN_SESSION = "2027-02-09T19:00:00Z";
+/** After both of week 1's sessions, before anybody on the team reads anything. */
+const READ_AT = new Date("2027-02-10T09:00:00Z");
+
+/** The team's mark of read on a person's week 1 answer, as the read marks' route keeps one. */
+function markRead(uid, byUid = "tess") {
+  world.db.poke(`courseWeekWork/${SPRING}__${uid}__w01`, { teamRead: { "k1-wa": { at: READ_AT, byUid, version: null } } });
+}
+
+/** A piece of feedback on Mo's answer whose email has not gone. */
+const FEEDBACK_WORDS = "Fern's thoughts on the harbour board, never drawn on the grid.";
+function feedbackOnMo() {
+  world.db.seed("courseFeedback/spring-mo-1", {
+    runId: SPRING, uid: "mo", weekId: "w01", weekNumber: 1, on: { kind: "writtenAnswer", itemId: "k1-wa" }, text: FEEDBACK_WORDS,
+    aboutSavedAt: SUBMITTED, byUid: "fern", byRole: "facilitator", createdAt: READ_AT, editedAt: null, emailedAt: null,
+    emailedByUid: "", emailDelivery: null, emailClaimedAt: null, sendId: "",
+  });
+}
+
+/**
+ * Every key the grid's view holds, at any depth. Not walked: the feedback
+ * send's own model (today's card's, as the Overview has always handed it) and
+ * `names`, whose keys are account ids.
+ */
+function keysOf(value, out = new Set(), path = "") {
+  if (Array.isArray(value)) {
+    for (const each of value) keysOf(each, out, path);
+  } else if (value && typeof value === "object") {
+    for (const [key, inner] of Object.entries(value)) {
+      out.add(key);
+      if ((path === "feedback.send" && key === "model") || (path === "" && key === "names")) continue;
+      keysOf(inner, out, path ? `${path}.${key}` : key);
+    }
+  }
+  return out;
+}
+
+/**
+ * EVERY FIELD THE GRID'S VIEW MAY HAND THE PAGE, each with what it is. None
+ * holds anything a person wrote: names, the state words, the counts' words,
+ * the staff's own titles (a week's, a group's) and addresses built from ids.
+ */
+const GRID_FIELDS = {
+  roundId: "the term's id, for the panels' routes",
+  programmeId: "the intake's id, for the panels' routes",
+  viewer: "admin or lead, for what is drawn to whom",
+  columns: "the weeks written as blocks",
+  weekNumber: "a week's number, from the run's plan",
+  label: "a week's, a filter's, a step's or a state word's label, worded by the server",
+  title: "a week's title or a group's name, written by staff, or a section's own words",
+  head: "the reading list's week and its counts",
+  line: "a sentence of counts, worded by the server",
+  toRead: "the second line of the head, of counts",
+  read: "how many people's weeks are read, a count",
+  of: "read and to read together, a count",
+  startHref: "the reading view at the first person to read, from ids",
+  stillWriting: "the line about a later week still being written, of counts and a weekday",
+  feedback: "the feedback emails beside the head",
+  send: "an admin's button and the batch it opens",
+  model: "the Overview's own batch of feedback whose email has not gone, as today's card draws it",
+  runId: "the run, for the batch's routes",
+  leadLine: "the lead's line that an admin sends these emails",
+  shows: "the filters, one at a time, with their counts",
+  show: "a filter's key in the address",
+  count: "a filter's count of people",
+  href: "an address built from ids",
+  on: "whether a filter or a group link is the one shown",
+  groupLinks: "the group links beside the filters",
+  key: "a section's or a link's key: a group's id, all, or none; or the key's lines",
+  sections: "a section a group, and one for people in no group yet",
+  when: "a group's weekly time, from its settings",
+  open: "whether a group starts open",
+  counts: "a group's row, a week a column, worded from counts",
+  rows: "the people of a section",
+  uid: "a person's account id, for the row's key",
+  name: "a person's name, by the names rule for the reader",
+  marks: "Facilitator, and to an admin Not told yet",
+  cells: "a person's weeks",
+  word: "a week's one word, as weekCellOf decides it",
+  aria: "a cell's label for a screen reader: name, week and word",
+  week: "the one week drawn at phone width",
+  previous: "the week before, at phone width",
+  next: "the week after, at phone width",
+  note: "the line about what a group's row counts",
+  names: "every row's name by account, for the admins' panels",
+  empty: "what is said in place of the grid",
+};
+
+/** Words a person wrote, planted in the world: none may reach the grid or Home's card. */
+const PEOPLES_WORDS = [MO_ANSWER, MO_REFLECTION, RAHUL_ANSWER, DEV_ANSWER, MO_PRIVATE_NOTE, RAHUL_NOTE, LEAD_RATING, ADMIN_RATING, FEEDBACK_WORDS, OMAR_ANSWER];
+
+describe("10. an intake's Coursework grid, and Home's work to read", () => {
+  test("after week 1's sessions, for an admin: the head, each group's row and each person's word, worked out by the one function", async () => {
+    reset();
+    const drawn = await draw(pages.tab, "zach", INTAKE_PARAMS);
+    const view = gridOf(drawn);
+    assert.deepEqual(view.columns.map((column) => column.weekNumber), [1]);
+    assert.equal(view.head.line, "Week 1: 0 of 3 read");
+    // Mo sent before Spring Tuesdays met; Rahul and Dev after Spring Mondays had.
+    assert.equal(view.head.toRead, "3 to read: 1 sent in time and 2 sent late.");
+    assert.equal(view.head.startHref, `${INTAKE_PATH}/coursework/dev?week=1`);
+    assert.equal(view.stillWriting, null);
+    const words = Object.fromEntries(view.sections.flatMap((section) => section.rows.map((row) => [row.uid, row.cells[0].label])));
+    assert.deepEqual(words, { grace: "Not started", rahul: "Late", dev: "Late", fern: "Not started", hamza: "Not started", mo: "Sent", freya: "Not started", una: "Not started", yasmin: "Not started" });
+    // A group's row counts its participants without the facilitator; nobody's work in no group is the reader's to read.
+    assert.deepEqual(view.sections.map((section) => [section.key === "none" ? "none" : section.title, section.counts[0], section.open]), [
+      ["Spring Mondays", "1 to read", true],
+      ["Spring Tuesdays", "1 to read", true],
+      ["none", null, false],
+    ]);
+    assert.equal(view.note, "A group’s row counts its participants without the facilitator. The totals at the top count all 6.");
+    assert.deepEqual(view.shows.map((show) => [show.label, show.count, show.href]), [
+      ["Everybody", 9, `${INTAKE_PATH}/coursework`],
+      ["To read", 3, `${INTAKE_PATH}/coursework?show=to-read`],
+      ["Late", 2, `${INTAKE_PATH}/coursework?show=late`],
+      ["Changed", 0, `${INTAKE_PATH}/coursework?show=changed`],
+      ["Asked again", 0, `${INTAKE_PATH}/coursework?show=asked-again`],
+    ]);
+    assert.equal(view.key.length, 8);
+    assert.equal(view.key[7], "New version in: sent again after it was asked for again, not read yet");
+    for (const words of ["What the words mean", "Start reading", "Week 1: 0 of 3 read"]) assert.ok(drawn.text.includes(words), words);
+  });
+
+  test("the team's marks: a week read is Read and counts as read, and a group whose work is all read says so", async () => {
+    reset();
+    markRead("rahul");
+    markRead("dev");
+    const view = gridOf(await draw(pages.tab, "tess", INTAKE_PARAMS));
+    assert.equal(view.head.line, "Week 1: 2 of 3 read");
+    assert.equal(view.head.toRead, "1 to read: 1 sent in time.");
+    assert.equal(view.head.startHref, `${INTAKE_PATH}/coursework/mo?week=1`);
+    const mondays = view.sections.find((section) => section.title === "Spring Mondays");
+    assert.deepEqual(mondays.rows.map((row) => row.cells[0].label), ["Not started", "Read", "Read"]);
+    assert.equal(mondays.counts[0], "1 of 1 sent, all read");
+    // Nothing to read in it on the reading list's week: it starts closed.
+    assert.equal(mondays.open, false);
+    // A filter keeps only the people it names, and opens every group it shows.
+    const late = gridOf(await draw(pages.tab, "tess", INTAKE_PARAMS, { show: "late" }));
+    assert.deepEqual(late.sections.map((section) => [section.title, section.rows.map((row) => row.uid), section.open]), []);
+    const toRead = gridOf(await draw(pages.tab, "tess", INTAKE_PARAMS, { show: "to-read", group: SPRING_GROUP }));
+    assert.deepEqual(toRead.sections.map((section) => [section.title, section.rows.map((row) => row.uid), section.open]), [["Spring Tuesdays", ["mo"], true]]);
+    assert.deepEqual(toRead.shows.map((show) => show.count), [2, 1, 0, 0, 0]);
+  });
+
+  test("a week whose last session has not ended is not on the reading list: it is still being written, and any of it opens", async () => {
+    reset();
+    w.at(TUESDAY_IN_SESSION);
+    const view = gridOf(await draw(pages.tab, "zach", INTAKE_PARAMS));
+    assert.deepEqual(view.head, { weekNumber: null, line: "Nothing to read yet." });
+    assert.equal(view.stillWriting, "Week 1 is still being written: 3 of 6 sent. It joins the reading list after Tuesday’s session, and any of it can be read now.");
+    assert.deepEqual(view.sections.slice(0, 2).map((section) => section.counts[0]), ["1 of 1 sent", "1 of 2 sent"]);
+    const mo = view.sections[1].rows.find((row) => row.uid === "mo");
+    assert.equal(mo.cells[0].href, `${INTAKE_PATH}/coursework/mo?week=1`);
+    assert.equal(await loadWorkToRead(world.db, w.sessionOf("zach"), TERM, INTAKE, new Date()), null, "Home draws work to read before a week is on the list");
+  });
+
+  test("the feedback emails: an admin's button with its count opens today's list; the lead reads the count and that an admin sends them", async () => {
+    reset();
+    feedbackOnMo();
+    const admin = gridOf(await draw(pages.tab, "zach", INTAKE_PARAMS));
+    assert.equal(admin.feedback.line, "1 person has feedback waiting that they haven’t been told about.");
+    assert.equal(admin.feedback.send.label, "Send feedback emails to 1 person");
+    assert.equal(admin.feedback.send.runId, SPRING);
+    // Today's batch, unchanged: the press still waits for a test to yourself.
+    assert.equal(admin.feedback.send.model.tested, false);
+    assert.equal(admin.feedback.send.model.testFirst, "Send a test to yourself first. A test unlocks this for a day.");
+    const lead = gridOf(await draw(pages.tab, "tess", INTAKE_PARAMS));
+    assert.equal(lead.feedback.line, "1 person has feedback waiting that they haven’t been told about.");
+    assert.equal(lead.feedback.send, null);
+    assert.equal(lead.feedback.leadLine, "An admin sends these emails.");
+    // Before anybody has saved feedback on the run, no block at all.
+    reset();
+    assert.equal(gridOf(await draw(pages.tab, "zach", INTAKE_PARAMS)).feedback, null);
+  });
+
+  test("Home's work to read: the head's counts and the same way in, for an admin and the lead; nothing for anybody else, or for Autumn", async () => {
+    reset();
+    markRead("rahul");
+    for (const who of ["zach", "tess"]) {
+      const card = await loadWorkToRead(world.db, w.sessionOf(who), TERM, INTAKE, new Date());
+      assert.deepEqual(card, { toRead: 2, late: 1, changed: 0, line: "Week 1’s work. 1 of 3 already read.", startHref: `${INTAKE_PATH}/coursework/dev?week=1` }, who);
+      const html = renderToStaticMarkup(createElement(WorkToRead, { card }));
+      for (const words of ["Work to read", "Start reading", "to read", "sent late", "changed", "Week 1’s work. 1 of 3 already read."]) assert.ok(html.includes(words), `${who}: ${words}`);
+    }
+    for (const [who, what] of PERSONAS) {
+      if (who === "zach" || who === "tess" || who === null) continue;
+      assert.equal(await loadWorkToRead(world.db, w.sessionOf(who), TERM, INTAKE, new Date()), null, what);
+    }
+    assert.equal(await loadWorkToRead(world.db, w.sessionOf("claudia"), ROUND, AGI, new Date()), null, "a combined form's programme");
+  });
+
+  test("the grid draws nobody's words: every field it hands the page is listed, every one listed is handed, and no planted words are in it", async () => {
+    reset();
+    markRead("rahul");
+    feedbackOnMo();
+    const seen = new Set();
+    const views = [];
+    for (const [who, when, query] of [["zach", WEEK_ONE_MET, {}], ["tess", WEEK_ONE_MET, {}], ["zach", TUESDAY_IN_SESSION, {}], ["zach", WEEK_ONE_MET, { week: "1" }]]) {
+      w.at(when);
+      const drawn = await draw(pages.tab, who, INTAKE_PARAMS, query);
+      const view = gridOf(drawn);
+      views.push(view);
+      keysOf(view, seen);
+      for (const words of PEOPLES_WORDS) {
+        assert.ok(!JSON.stringify(view).includes(words), `${who}: the grid's view holds words a person wrote`);
+        assert.ok(!drawn.html.includes(words), `${who}: the page holds words a person wrote`);
+      }
+    }
+    assert.deepEqual([...seen].sort(), Object.keys(GRID_FIELDS).sort(), "the grid hands the page a field nobody listed, or a listed one is never handed: list it with what it is");
+    for (const [field, what] of Object.entries(GRID_FIELDS)) assert.ok(what.length > 15, `${field}: say what it is`);
+    // Red: a view carrying an answer's words is caught by the walk.
+    assert.ok(keysOf({ sections: [{ rows: [{ text: "x" }] }] }).has("text"));
+    assert.equal(views.length, 4);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 11. The grid's rules, by themselves
+// ---------------------------------------------------------------------------
+
+const grid = await w.loadTs(join("lib", "courses", "coursework", "grid.ts"));
+const gridWords = await w.loadTs(join("lib", "courses", "coursework", "gridWords.ts"));
+
+describe("11. the grid's rules", () => {
+  const ended = new Date("2031-05-06T19:00:00Z");
+  const later = new Date("2031-05-13T19:00:00Z");
+  const now = new Date("2031-05-08T12:00:00Z");
+
+  test("the reading list's week is the newest whose last session has ended; a week with no dated session never joins it", () => {
+    const ends = new Map([[1, new Date("2031-04-29T19:00:00Z")], [2, ended], [3, later], [4, null]]);
+    assert.equal(grid.readingListWeekOf([1, 2, 3, 4], (n) => ends.get(n) ?? null, now), 2);
+    assert.equal(grid.readingListWeekOf([3, 4], (n) => ends.get(n) ?? null, now), null);
+    // To the millisecond: a session ending now has ended.
+    assert.equal(grid.readingListWeekOf([2], () => now, now), 2);
+    assert.equal(grid.stillBeingWrittenOf([1, 2, 3, 4], 2, (n) => n <= 3), 3);
+    assert.equal(grid.stillBeingWrittenOf([1, 2, 3], 2, () => false), null);
+    assert.equal(grid.stillBeingWrittenOf([2, 1], null, (n) => n === 1), 1);
+  });
+
+  test("a group's row: asked again counts as read, a new version as to read, and a week still being written says what is sent", () => {
+    assert.equal(grid.groupCellWords(["read", "asked-again", "not-started"], { onTheList: true, begun: true }), "2 of 3 sent, all read");
+    assert.equal(grid.groupCellWords(["read", "new-version"], { onTheList: true, begun: true }), "1 to read");
+    assert.equal(grid.groupCellWords(["sent", "late", null, "started"], { onTheList: false, begun: true }), "2 of 3 sent");
+    assert.equal(grid.groupCellWords(["not-started", "started"], { onTheList: true, begun: true }), "0 of 2 sent");
+    assert.equal(grid.groupCellWords(["not-started"], { onTheList: false, begun: false }), null);
+    assert.equal(grid.groupCellWords([null, null], { onTheList: true, begun: true }), null);
+    assert.equal(grid.sentCount(["sent", "read", "asked-again", "started", null]), 3);
+  });
+
+  test("each filter keeps its own word; To read keeps a new version and never a piece asked again", () => {
+    const keeps = (show) => ["sent", "late", "changed", "read", "asked-again", "new-version", "started", null].filter((word) => grid.showKeeps(show, word));
+    assert.deepEqual(keeps("to-read"), ["sent", "late", "changed", "new-version"]);
+    assert.deepEqual(keeps("late"), ["late"]);
+    assert.deepEqual(keeps("changed"), ["changed"]);
+    assert.deepEqual(keeps("asked-again"), ["asked-again"]);
+    assert.equal(keeps("everybody").length, 8);
+  });
+
+  test("Start reading opens at a new version first, then whoever has waited longest", () => {
+    const at = (day) => new Date(`2031-05-0${day}T10:00:00Z`);
+    assert.equal(grid.firstToRead([{ uid: "a", name: "Ide", newVersion: false, since: at(1) }, { uid: "b", name: "Bo", newVersion: true, since: at(5) }]), "b");
+    assert.equal(grid.firstToRead([{ uid: "a", name: "Ide", newVersion: false, since: at(4) }, { uid: "c", name: "Cy", newVersion: false, since: at(2) }]), "c");
+    assert.equal(grid.firstToRead([{ uid: "z", name: "Zed", newVersion: false, since: at(2) }, { uid: "y", name: "Abe", newVersion: false, since: at(2) }]), "y");
+    assert.equal(grid.firstToRead([{ uid: "n", name: "Nia", newVersion: false, since: null }, { uid: "m", name: "Ola", newVersion: false, since: at(3) }]), "m");
+    assert.equal(grid.firstToRead([]), null);
+  });
+
+  test("the filters' addresses: a show, a group and a week, each kept by the others; anything else is everybody", () => {
+    const base = "/x/coursework";
+    assert.equal(grid.gridHref(base, { group: "all", show: "everybody" }, null), base);
+    assert.equal(grid.gridHref(base, { group: "g1", show: "late" }, 2), `${base}?show=late&group=g1&week=2`);
+    assert.deepEqual(grid.readGridFilter({ show: "late", group: "g1" }, ["g1"]), { group: "g1", show: "late" });
+    assert.deepEqual(grid.readGridFilter({ show: "everyone", group: "elsewhere" }, ["g1"]), { group: "all", show: "everybody" });
+    assert.deepEqual(grid.readGridFilter({ show: ["late"], group: "none" }, []), { group: "none", show: "everybody" });
+  });
+
+  test("the head's words: a part with nothing in it is left out, a new version has words of its own, and nothing to read says nothing", () => {
+    const parts = (over) => ({ toRead: 0, sent: 0, late: 0, changed: 0, newVersion: 0, ...over });
+    assert.equal(gridWords.headToReadWords(parts({ toRead: 9, sent: 5, late: 1, changed: 3 })), "9 to read: 5 sent in time, 1 sent late and 3 changed after feedback.");
+    assert.equal(gridWords.headToReadWords(parts({ toRead: 4, sent: 3, newVersion: 1 })), "4 to read: 3 sent in time and 1 new version in.");
+    assert.equal(gridWords.headToReadWords(parts({ toRead: 2, newVersion: 2 })), "2 to read: 2 new versions in.");
+    assert.equal(gridWords.headToReadWords(parts({})), null);
+    assert.equal(gridWords.askedAgainWords(0), null);
+    assert.equal(gridWords.askedAgainWords(3), "3 asked again.");
+    assert.equal(gridWords.feedbackWaitingWords(7), "7 people have feedback waiting that they haven’t been told about.");
+    assert.equal(gridWords.sendFeedbackEmailsWords(7), "Send feedback emails to 7 people");
+    const all = JSON.stringify(gridWords) + Object.values(gridWords).filter((value) => typeof value === "function").map((fn) => fn(2, 3, 4, "Monday")).join(" ");
+    for (const banned of [/\bgrade/i, /\bscore/i, /\bflag/i, /detect/i, /\bAI\b/, /—|–/, /\bmark\b/i]) assert.doesNotMatch(all, banned, String(banned));
   });
 });

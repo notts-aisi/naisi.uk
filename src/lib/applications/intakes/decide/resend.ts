@@ -11,6 +11,8 @@ import { INTAKE_APPLICATIONS_COLLECTION, INTAKE_SETTINGS_COLLECTION, intakeAppli
 import { normaliseIntakeApplication } from "../apply/normalise";
 import { storedReplySaysAnswered } from "../apply/outcome";
 import { termRefusesWrites } from "../writable";
+import { SENT_OFFERS_WAIT_FOR_CERTIFICATE_RULE } from "../certificateRuleWords";
+import { offersWaitForCertificateRule } from "../offerHold";
 import type { OfferDays } from "../apply/offerDays";
 import type { OfferGroup } from "../apply/outcome";
 import { readRunIn } from "../../handover/run";
@@ -198,6 +200,10 @@ export async function resendDecisionEmail(
     if (outcome === "accept" && (app.reply !== null || storedReplySaysAnswered((await tx.get(facts.appRef)).data()?.reply))) {
       return refuse(409, ANSWERED_NO_RESEND);
     }
+    // AN OFFER OF A PLACE IS HELD while the hosting config says so (`../offerHold.ts`), sent again as at first: a place,
+    // and an invitation a suggestion made, which is accepted on the person's own page.
+    // Said without "Nothing was sent.": this decision was sent, only its email did not go.
+    if ((outcome === "accept" || invites) && offersWaitForCertificateRule()) return refuse(409, SENT_OFFERS_WAIT_FOR_CERTIFICATE_RULE);
     // An interview whose time has gone is not sent again: nobody is invited to a time that has passed.
     if (meeting && meeting.at.getTime() <= now.getTime()) return refuse(409, INTERVIEW_TIME_GONE_RESEND);
     // A place: the days of the email the person may have had, or, when it told them nothing, the days of a first send.

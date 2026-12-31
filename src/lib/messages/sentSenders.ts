@@ -76,6 +76,7 @@ export const SENT_KINDS: Record<EmailSendKind, SentEntry> = {
   "course-certificate": { notListed: "One email to each person with their own certificates." },
   "course-added-by-hand": { notListed: "One email to somebody given a place on a course by hand, about their own place." },
   "course-join-link": { notListed: "A link to make an account, to one address somebody running a course typed, so its owner can be added once they join." },
+  "course-facilitator-added": { notListed: "One email to somebody added as a facilitator by hand, asking when they are free and which campuses they can get to." },
   admissions: { notListed: "Somebody’s own application to a round: its receipt, a decision or an invitation." },
   "offer-reminder": { notListed: "An offer of a place sent again to the one person it was made to, with a line reminding them to answer." },
   "offer-more-time": { notListed: "An offer of a place sent again to the one person it was made to, with a later day to answer by." },
@@ -95,6 +96,9 @@ export const SENT_KINDS: Record<EmailSendKind, SentEntry> = {
   "subscription-welcome": { notListed: "The welcome to somebody who has just subscribed." },
   "subscription-added": { notListed: "The note to somebody an admin added to a list." },
   unknown: { notListed: "A row whose kind was not recorded, so nothing can say what it was." },
+  "course-missed-week": {
+    notListed: "One email to each of a group’s facilitators, saying somebody in the group will miss a session. Never a reason.",
+  },
 };
 
 /** A notice's surface: what it was, and whether the actor on the row wrote it. */

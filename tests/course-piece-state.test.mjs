@@ -261,6 +261,7 @@ describe("5. the words", () => {
       "Started: something is saved but not sent",
       "Not started: nothing is saved",
       "Asked again: sent back, and nothing new is in yet",
+      "New version in: sent again after it was asked for again, not read yet",
     ]);
     for (const line of words.KEY_LINES) assert.equal(words.weekWordLabel(line.word), line.label);
     assert.equal(words.weekWordLabel("new-version"), "New version in");
@@ -370,7 +371,7 @@ describe("6. one home for a piece's state", () => {
 
   test("the tree: only the store reads the team's marks", () => {
     const reading = files.filter(([rel, source]) => scan(rel, source).teamRead).map(([rel]) => rel).sort();
-    assert.deepEqual(reading, Object.keys(READS_MARKS).sort(), "a file reads the team's read marks outside readMarks.ts: ask pieceStateOf, from the marks readMarks.ts hands back");
+    assert.deepEqual(reading, Object.keys(READS_MARKS).sort(), "a file reads the team's read marks outside readMarks.ts: ask readingStateOf, over facts from pieceFactsOf");
   });
 
   test("the state function decides from a mark it is handed, and names no stored field", () => {

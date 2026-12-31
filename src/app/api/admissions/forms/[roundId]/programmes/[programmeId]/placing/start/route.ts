@@ -6,6 +6,7 @@ import { isId } from "@/lib/applications/normalise";
 import { START_PLACES_MOST, parseStartGroup, startGroup, type GroupStarted } from "@/lib/courses/groupTimes/start";
 import { startDoorsFor } from "@/lib/courses/groupTimes/startDoors";
 import { REFUSAL } from "@/lib/courses/groupTimes/words";
+import { firstNeedingAvailability, needsAvailabilityWords } from "@/lib/courses/facilitating/naming";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { getCurrentUser } from "@/lib/firebase/session";
@@ -41,6 +42,11 @@ import { getCurrentUser } from "@/lib/firebase/session";
  * was shown, else 409 with the question (`{ error, warnings }`, the board's
  * bars) and NOTHING made: no group, no facilitator, nobody placed. A press
  * that names them goes through; a warning never refuses.
+ *
+ * A FACILITATOR WHOSE AVAILABILITY IS NEEDED (added to the course by hand, and
+ * no main campus and confirmed week since: `firstNeedingAvailability`) is
+ * refused before anything is read of the people, in one sentence (409), and
+ * nothing is made. Somebody with no standing is named as before.
  *
  * A refusal of the group itself (`addGroup`'s: a name taken, as many groups as
  * a run holds, a length no new group may last, places a group may not have)
@@ -88,6 +94,10 @@ export async function POST(req: Request, ctx: Ctx) {
   if (!view.run) {
     return NextResponse.json({ error: view.blank === "run-gone" ? REFUSAL.runGone : REFUSAL.noRun }, { status: 409 });
   }
+
+  // A facilitator added by hand whose availability is still needed cannot be given a group: nothing is made.
+  const waiting = parsed.value.facilitatorUid ? await firstNeedingAvailability(db, view.run.id, [parsed.value.facilitatorUid]) : null;
+  if (waiting) return NextResponse.json({ error: await needsAvailabilityWords(db, user, waiting) }, { status: 409 });
 
   const asked = await askBeforeStart(db, user, { termId: roundId, intakeId: programmeId }, view.run.id, parsed.value, seen.seen);
   if (asked.kind === "refused") return NextResponse.json({ error: asked.error }, { status: asked.status });

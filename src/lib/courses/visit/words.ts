@@ -122,12 +122,15 @@ export function visitingLineWords(input: {
   homeName: string;
   weekNumber: number;
   homeFacilitatorFirstNames: readonly string[];
+  /** False on a run an intake names, where the host reads nothing of a visitor's work: the "You can read" clause is left out. */
+  readable?: boolean;
 }): string {
   const first = line(input.firstName) || "their";
   const givers = andList(input.homeFacilitatorFirstNames);
   const gives = givers
     ? `${givers} ${input.homeFacilitatorFirstNames.filter((name) => line(name)).length === 1 ? "gives" : "give"} the feedback`
     : `${possessive(groupName(input.homeName))} facilitators give the feedback`;
+  if (input.readable === false) return `${visitingFromWords(input.homeName)}, week ${input.weekNumber} only. ${gives.charAt(0).toUpperCase()}${gives.slice(1)}.`;
   return `${visitingFromWords(input.homeName)}, week ${input.weekNumber} only. You can read ${possessive(first)} week ${input.weekNumber}; ${gives}.`;
 }
 
@@ -274,6 +277,20 @@ export type VisitEmailFacts = {
   /** When the earlier of the two sessions of that week starts: the last moment the visit can be cancelled. */
   /** Until when the person can cancel it; null once that time has passed (a visit replacing one, their own session started): the line is left out. */
   cancelUntil: { dateKey: string; startTimeLocal: string } | null;
+  /**
+   * The run is an intake's course: the host's facilitators read none of the
+   * visitor's work there, so their email does not say they can. Absent or
+   * false on a course a combined form names.
+   */
+  onIntake?: boolean;
+  /**
+   * The person went to another session themselves, on an intake's course
+   * (the swap): nobody approved it, so the facilitators' emails carry no
+   * footnote saying a visit was approved, and nothing in its place. Absent or
+   * false for a visit staff arranged, and for every visit on a course a
+   * combined form names.
+   */
+  ownPress?: boolean;
 };
 
 /**
@@ -323,11 +340,14 @@ export function hostEmailWords(facts: VisitEmailFacts, online: readonly string[]
     subject: `${person} is joining ${host} for week ${facts.weekNumber}`,
     lines: [
       `${person}, from ${groupName(facts.homeName)}, is coming to your week ${facts.weekNumber} session${when ? ` on ${when}` : ""}, for that week only.`,
-      `Your register will list ${first} as visiting, and you can read ${possessive(first)} week ${facts.weekNumber} work. ${possessive(groupName(facts.homeName))} facilitators still give the feedback.`,
+      facts.onIntake === true
+        ? `Your register will list ${first} as visiting. ${possessive(groupName(facts.homeName))} facilitators read ${possessive(first)} work for the week and give the feedback.`
+        : `Your register will list ${first} as visiting, and you can read ${possessive(first)} week ${facts.weekNumber} work. ${possessive(groupName(facts.homeName))} facilitators still give the feedback.`,
       ...online,
     ],
     button: "Open your group",
-    footnote: "This is an automated email, sent because a visit to your session was approved.",
+    // The person's own swap: nobody approved it, so nothing is said of an approval.
+    footnote: facts.ownPress === true ? "" : "This is an automated email, sent because a visit to your session was approved.",
   };
 }
 
@@ -358,7 +378,7 @@ export function homeEmailWords(facts: VisitEmailFacts): VisitEmailWords {
       `Your register will show ${first} as “${awayAtWords(facts.hostName)}”. There’s nothing for you to do, and you still give the feedback on ${possessive(first)} work.`,
     ],
     button: "Open your group",
-    footnote: "This is an automated email, sent because a visit was approved for somebody in your group.",
+    footnote: facts.ownPress === true ? "" : "This is an automated email, sent because a visit was approved for somebody in your group.",
   };
 }
 

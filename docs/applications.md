@@ -3897,6 +3897,67 @@ blind first pass alone. The record is kept staff-only on the application's decis
 account's deletion already find it. A part cannot be run again for two minutes, and a call in flight holds
 a claim that is let go on failure.
 
+#### Offers wait for the certificate's rule
+
+An offer of a place on a course that takes its own applications carries that course's certificate rule,
+and until each course has certificate settings of its own there is no rule to carry. So, for now, such
+offers are HELD on the live site and not on the staging site, where offers must still be tried.
+
+- **Where the setting lives.** One server-only variable, `INTAKE_OFFERS_WAIT_FOR_CERTIFICATE_RULE`, read
+  in one function (`src/lib/applications/intakes/offerHold.ts`). `apphosting.yaml` sets it to `"true"`,
+  so the live site holds; `apphosting.dev.yaml` sets it to `"false"`, so the staging site does not.
+  HELD UNLESS TOLD NOT TO: `"true"` holds, and so does any other value, a missing one included, in a
+  production build (`next build`, `next start`); only `"false"` lets offers go there. So a live build
+  that never received the value, or received a mistyped one, holds, and says so once in the server's log
+  (without the value) the first time it is asked. Outside a production build (`next dev`, the unit
+  tests) only `"true"` holds. Every production build that is not the live site says `"false"` itself:
+  the staging backend's file, and the servers the two browser runners start (`buildServerEnv` in
+  `scripts/e2e/run.mjs`, which the persona battery's server shares, and `siteEnv` in
+  `scripts/run-e2e-emulators.mjs`). `tests/intake-offer-hold.test.mjs` reads both hosting files, and walks
+  `scripts` and `.github` for anything else that starts a production server.
+- **Proving what the live build received.** A value set in a backend's console overrides the file, and
+  nothing in the repository can see the console. After a rollout, read the live build's own record of
+  each variable it received and where it came from (`config.effectiveEnv`, through the App Hosting API,
+  filtered to names and sources): `INTAKE_OFFERS_WAIT_FOR_CERTIFICATE_RULE` should be there from
+  `apphosting.yaml` with `"true"` (a plain value, not a secret), and neither backend's console should
+  carry a variable of that name.
+- **What is held.** Every send of an offer: Send on one application (and Offer and send now), Send on a
+  row of Ready to send, "Send n now", and sending a place's email again. AN INVITATION IS HELD TOO,
+  because it is accepted on the person's own page and so offers a place: Invite on a course joined by
+  invitation (`inviteToIntake`, asked before its plan), the send of a suggestion of such a course (which
+  is an invitation), and sending that invitation's email again. Each refuses before anything is
+  written, nobody is emailed, and the decider reads: "Offers for this course can’t go out yet. The offer
+  carries the certificate’s rule, and that isn’t set for this course. Nothing was sent." Ready to send
+  and the decide panel say the same sentence before the press, with Send off (`offersHeld` on Ready to
+  send's answer; the row's `blocked` sentence, a place's or an invitation's, and the panel's); a second
+  place's "Write the second-place message" is off, a place or an invitation alike.
+- **An offer already sent, while held.** Only one sent before the hold can exist (a held press writes
+  nothing). A reminder is the offer's email with a line above it, so Remind on it is refused, and so is
+  "Remind everyone who hasn't answered" when it reaches anybody about their place (one reaching only
+  people about their group goes). Its email is not sent again either. Beside such an offer, whose
+  decision WAS sent, the sentence never says "Nothing was sent.": the refusal of a reminder or of sending
+  the email again, and the row of Ready to send whose email did not go, say "Offers for this course can’t
+  go out yet. The offer carries the certificate’s rule, and that isn’t set for this course."
+- **What is not held, on purpose.** Recording a decision without sending it; more time or a withdrawal
+  of an offer already sent (one sent on the staging site must stay workable); an interview, a waiting
+  list, and a suggestion of a course that takes applications by its form (an Another course email,
+  which offers nothing); a reminder about somebody's group, who holds a place already; a place given
+  by hand, which is how people the society already knows are added, asks for no answer and is not an
+  offer; a test email to the person pressing it; everything on a course of the older combined form.
+- **Held offers never go by themselves.** A decision made while offers are held is recorded and waits
+  in Ready to send. Nothing sends it later, the lifting of the hold included: it goes only when a decider
+  presses Send or "Send n now" again, and every check is asked again then.
+- **What lifts it.** The step that gives each course its certificate settings takes out the hold itself
+  and the variable from both files together, and puts the real check in its place (a course's offers
+  can be sent once its settings are saved). Nothing needs doing by hand on either site.
+
+Somebody who may apply to such a course reads one line instead, "The certificate’s rule comes with your
+offer." (`src/lib/applications/intakes/certificateRuleWords.ts`): on the course's page beside the facts
+about applying, and on the apply screen, under the lede of the screen it opens on and on Check and send.
+Somebody holding a place on such a course is never told the combined form's fixed sentence about what a
+certificate needs (`certificateNeedsFor` says nothing for a run an intake names, whatever number is
+stored), and the Setup tab, which serves only a combined form's programme, offers no number for it.
+
 ### Email by stage
 
 A decider of an intake (an admin, or that intake's lead, never anybody else: `canEmailByStage`) writes one
@@ -4097,6 +4158,68 @@ then sends.
 
 **The order of a person's courses** stays changeable after a send, with no marker: the order is a preference;
 placement is decided by people.
+
+### Applying to facilitate an intake
+
+An intake of a per-course term can take applications to FACILITATE its course, separate from applications to take
+it: a person may hold both. Code: `src/lib/courses/facilitating/` (`form.ts`, `formStore.ts`, `application.ts`,
+`applicationStore.ts`, `applyPage.ts`, `applyWords.ts`).
+
+**The form** lives on the intake's settings, `intakeSettings/{termId}__{intakeId}.facilitatorForm`:
+`{ questions, closesOn, startedFrom, lockedAt }`. The questions are the per-course form's own shape (at most 12; never
+the availability grid; never scored). It is written only by `formStore.ts`, by field path, so no other writer of the
+settings document meets it, and it is not a section in `questionSets`, which the combined form's readers walk. An
+admin or the intake's lead sets it up on the Settings tab ("Applying to facilitate"), through
+`GET`/`PUT …/programmes/<intake>/facilitators/form`. While the form has no questions, "Start from {term}'s questions"
+(`POST …/facilitators/form/start-from`) copies the facilitating set of an earlier combined form, by text and type: a
+short or long answer stays one, a choice keeps its options when they fit, anything else becomes a long answer, and text
+over 600 characters is kept up to the limit and the card says so. It never copies over questions already there, and it
+copies only from a term the card offers (an earlier combined form with questions for facilitators): any other id is
+refused, and nothing is read from it beyond that list. The
+combined form's sets are read, never written. The card edits a question's text, type, options and whether it needs an
+answer; its help text and word bounds (kept by a copied question, and held to on the server) are shown read only under
+it.
+
+**Open** means: a closing day is set (a London civil date), today in London is on or before it, and the form has at
+least one question. Nothing else opens it: not the course's own application dates, and not its switch. **The questions
+lock** at the first application to facilitate sent (`lockedAt`, stamped in that send's transaction), because answers
+are keyed by question id; the closing day still changes after that. A course TAKEN OFF its term, and a term archived
+or being destroyed, takes none whatever its form says: the page says the form is closed, a draft and a send are
+refused as not open (a sent application still reads back), the form's writes are refused with the sentence every
+other Settings write answers, and the card is drawn read only, saying why.
+
+**The address** people apply at is `/applications/<term>/<course>/facilitate`, built from the ids
+(`facilitatePath`). Settings shows it with "Copy link". Nothing on the course's own apply page links to it: the team
+shares it.
+
+**Who may apply**: a signed-in APPROVED account (a member, committee or an admin: the accounts a facilitator may be)
+with a confirmed university email. A waiting account is told "You can apply to facilitate once your account is
+approved." A collaborator's session (no member's account, which approval never makes one) reads the house's card for an
+account that cannot apply, and its requests are refused "This account cannot apply." A view-as session is shown the
+notice and nothing of the member's. A term, an intake or a run that is not there is "There is no application form
+here." to everybody, the course application's own words; a draft that did not save says so in the saver's words.
+
+**The record** is `courseFacilitating/{runId}__facapply__{uid}` (construct-only id), one a person a run:
+`{ kind: "application", runId, termId, intakeId, uid, startedAt, answers, questions, sentAt, decision: null,
+byUid: "", decidedAt: null, toldAt: null, message: "" }`. The person's routes,
+`PUT …/intakes/<intake>/facilitate` (the draft, saved as they type by the apply page's own queue) and
+`POST …/facilitate/send`, key on the SESSION's uid alone. The record is started by the person's first CHANGE (the
+queue's first save), never by a focus or a touch, and "Yes, this is right" under their week waits for that start before
+it posts, so a week confirmed on the page always counts. Send is refused until every question is answered as it
+asks, a main campus is said, and their usual week has been confirmed SINCE the record was started (their own
+`availability/{uid}`, through the free page's part on the same page). After Send the answers read only, with the line
+about who reads them. A closed form keeps every draft and every sent application. A run's applications are read by
+`readFacilitatorApplicationsOfRun`, which returns the SENT ones only (a draft is the person's own until they send it);
+the reader that returns drafts too says so in its name (`readFacilitatorApplicationsOfRunWithDrafts`). Nothing here emails anybody; the
+decision and its emails are a separate step's, and only it writes the decision's fields.
+
+The record goes with the account (`uid`: a draft and a sent application alike; where the account decided somebody
+else's, only its `byUid` is cleared) and with the run (`runId`), by the steps that already delete every document of the
+collection naming them. The account's deletion also clears who started the form from another term
+(`facilitatorForm.startedFrom.byUid`, by that one field path), beside the intake's own `startedFrom.byUid`.
+`tests/facilitator-apply.test.mjs` holds all of this, including that only `formStore.ts` writes the form's field, only
+`applicationStore.ts` builds the record's id, and no other file takes the record's ref and writes unless it is listed
+with why (the decision's writer will be).
 
 ## What deletes what
 

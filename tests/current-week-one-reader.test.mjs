@@ -169,6 +169,7 @@ const READERS = new Map([
   ["lib/courses/drawCard/overviewReads.ts", { kind: CALENDAR, why: "reads only a group's resolved dates, to list its sessions for the draw card; it decides no week" }],
   ["lib/courses/drawCard/reads.ts", { kind: CALENDAR, why: "reads only a group's resolved dates, to list its sessions for the draw card; it decides no week" }],
   ["lib/courses/packsAndCases/readers.ts", { kind: CALENDAR, why: "reads only a group's resolved dates, to list the sessions a pick closes at; it decides no week" }],
+  ["lib/courses/coursework/gridLoad.ts", { kind: CALENDAR, why: "an intake's Coursework grid: how far each group's calendar has reached, for staff reading everybody's work, as the combined form's tab reads it" }],
 ]);
 
 /**

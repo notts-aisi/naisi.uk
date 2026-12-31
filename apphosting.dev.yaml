@@ -6,8 +6,11 @@
 # no other backend may carry that name, and the production backend does not.
 #
 # Everything else the dev backend changes is set in its console settings. This
-# file holds the one setting the console cannot keep: a secret only the running
-# server may read, which a save of the console's settings drops.
+# file holds two settings. The first is one the console cannot keep: a secret
+# only the running server may read, which a save of the console's settings
+# drops. The second is a plain value that has to overlay the one apphosting.yaml
+# gives the live site, so it lives in a file a test reads: a value set in the
+# console would do the same, but nothing in the repository can see the console.
 
 env:
   # The end-to-end harness's reCAPTCHA bypass (src/lib/recaptcha/bypass.ts).
@@ -18,4 +21,13 @@ env:
   # file that names it, and only this way.
   - variable: E2E_RECAPTCHA_BYPASS_SECRET
     secret: E2E_RECAPTCHA_BYPASS_SECRET
+    availability: [RUNTIME]
+  # Holds every offer of a place on a course that takes its own applications
+  # (src/lib/applications/intakes/offerHold.ts): an offer carries the course's
+  # certificate rule, and until each course has certificate settings of its own
+  # there is none to carry. The staging site builds in production mode, where
+  # anything but "false" holds, so offers can be tried here only because this
+  # says "false".
+  - variable: INTAKE_OFFERS_WAIT_FOR_CERTIFICATE_RULE
+    value: "false"
     availability: [RUNTIME]

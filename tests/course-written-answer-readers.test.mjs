@@ -153,6 +153,10 @@ const READERS = {
     treats: "no-words",
     why: "the person's one door to the team's marks: one handed-in piece's row read by its id and handed to pieceFactsOf for its times; it answers only a name and a day, never a word",
   },
+  "lib/courses/coursework/gridLoad.ts": {
+    treats: "no-words",
+    why: "an intake's Coursework grid and Home's work to read: every row on the run handed to pieceFactsOf, which asks readableAnswer for a written answer, for a week's one word and its counts; names, words of state and addresses reach the page, never a word anybody wrote",
+  },
 };
 
 const KINDS = new Set(["others", "own", "no-words"]);

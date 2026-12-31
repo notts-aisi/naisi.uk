@@ -1841,6 +1841,14 @@ const BUILT = new Map([
       from: "the intake's own Offers view, handed in by the home's loader as the intake's own path (the term's and the intake's ids in the address) and `/offers`. Nothing anybody typed",
     },
   ],
+  [
+    "src/features/applications/intakeHome/WorkToRead.tsx",
+    // ADDED (December 2026): Home's work to read, drawing the address the Coursework grid's loader built.
+    {
+      built: ["card.startHref"],
+      from: "the reading view at one person and one week, built by `loadWorkToRead` on the server from the intake's ids in the address, a person's account id (encoded) and a week's number. Nothing anybody typed",
+    },
+  ],
 ]);
 
 describe("no other file under the form's folders makes an address out of stored text", () => {

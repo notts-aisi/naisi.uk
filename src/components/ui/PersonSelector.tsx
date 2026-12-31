@@ -83,6 +83,11 @@ type Props = {
   notifyableUids?: string[];
   onNotify?: (uid: string) => void;
   notifyBusyUids?: string[];
+  /** People shown in the list who cannot be picked yet, each with the few
+   *  words said beside them in place of their role ("Needs availability
+   *  first"). A held person already picked can still be taken off. The
+   *  server refuses them too: this only says so before the press. */
+  heldUids?: Record<string, string>;
 };
 
 export default function PersonSelector({
@@ -99,6 +104,7 @@ export default function PersonSelector({
   notifyableUids,
   onNotify,
   notifyBusyUids,
+  heldUids,
 }: Props) {
   const effectiveTone: PersonTone = tone ?? TONE_FROM_ROLE[role];
   const chipClass = [
@@ -149,6 +155,7 @@ export default function PersonSelector({
       onChange(selected.filter((u) => u !== uid));
     } else {
       if (selected.length >= max) return;
+      if (heldUids && Object.hasOwn(heldUids, uid)) return;
       onChange([...selected, uid]);
     }
   }
@@ -270,22 +277,26 @@ export default function PersonSelector({
           )}
           {sorted.map((u) => {
             const isSelected = selected.includes(u.uid);
+            const held = heldUids && Object.hasOwn(heldUids, u.uid) ? heldUids[u.uid] : null;
             return (
               <label
                 key={u.uid}
-                className={
-                  isSelected
-                    ? `${styles.listRow} ${styles.listRowSelected}`
-                    : styles.listRow
-                }
+                className={[
+                  styles.listRow,
+                  isSelected ? styles.listRowSelected : "",
+                  held !== null && !isSelected ? styles.listRowHeld : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
               >
                 <input
                   type="checkbox"
                   checked={isSelected}
+                  disabled={held !== null && !isSelected}
                   onChange={() => toggle(u.uid)}
                 />
                 <span>{u.displayName ?? u.email ?? u.uid}</span>
-                <span className={styles.listRoleHint}>{u.role}</span>
+                <span className={styles.listRoleHint}>{held ?? u.role}</span>
               </label>
             );
           })}

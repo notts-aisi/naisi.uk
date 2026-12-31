@@ -381,6 +381,17 @@ test("a register holding only their word that they were joining online still qua
   assert.deepEqual(db.raw.get("run1__grp1__w10").online, {});
 });
 
+test("when the group's facilitators were emailed that they can't make a session goes too; somebody else's stays", async () => {
+  // Like the joining online stamp, it outlives their word (taking it back leaves it), so a register can hold it alone.
+  const db = makeDb({
+    run1__grp1__w15: register({ records: { stays: "present" }, participantNotes: {}, missedEmailed: { gone: "2026-12-14T09:00:00.000Z", stays: "2026-12-14T10:00:00.000Z" } }),
+    run1__grp1__w16: register({ records: { stays: "present" }, participantNotes: {}, missedEmailed: { gone: "2026-12-21T09:00:00.000Z" } }),
+  });
+  assert.equal(await clearCourseAttendanceMarks(db, ["run1"], "gone"), 2);
+  assert.deepEqual(db.raw.get("run1__grp1__w15").missedEmailed, { stays: "2026-12-14T10:00:00.000Z" }, "somebody else's record is untouched");
+  assert.deepEqual(db.raw.get("run1__grp1__w16").missedEmailed, {}, "a register holding only the record still qualifies");
+});
+
 test("when the group's facilitators were emailed that they were joining online goes too, with their word; somebody else's stays", async () => {
   // The record of having told them is about the person it is keyed by, and
   // outlives their word (taking it back leaves it), so a register can hold

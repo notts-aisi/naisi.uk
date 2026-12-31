@@ -4,6 +4,8 @@ import { isAddressableId } from "@/lib/addressableId";
 import { groupHistoryRow } from "@/lib/courses/groupChange/facts";
 import { facilitatorRemovedHeadline, historyDetail } from "@/lib/courses/groupChange/words";
 import { enrolmentRefsFor, writeFacilitatorChange } from "@/lib/courses/groupFacilitators";
+import { allNeedingAvailability } from "@/lib/courses/facilitating/naming";
+import { intakeNamingRun } from "@/lib/applications/intakes/placing/intakeRun";
 import { archiveRefusal, restorePlan, type ArchiveFix, type GroupArchiveFacts } from "@/lib/courses/groupArchive/plan";
 import { readGroupArchiveFacts } from "@/lib/courses/groupArchive/read";
 import { readRestoreQuestion } from "@/lib/courses/groupArchive/restoreQuestion";
@@ -60,7 +62,13 @@ import { accountNamesOf, nameForViewer } from "@/lib/names/staffName";
  * `restoredAt` and `updatedAt`, one row of History, and, for each of its
  * facilitators who now holds a place in another group of the run, that
  * person taken off its facilitators through the one writer
- * (`writeFacilitatorChange`), with its own `facilitator-removed` row. No
+ * (`writeFacilitatorChange`), with its own `facilitator-removed` row. On a
+ * run an intake names, the same for each of its facilitators who was since
+ * added to the course by hand and has not given their availability: the
+ * question the two naming routes ask (`allNeedingAvailability`), asked before
+ * the transaction, so nobody is put back on a group without having been
+ * asked; the restore question says who (`readRestoreQuestion`). A combined
+ * form's run is never asked, and restores exactly as before. No
  * place moves and no count changes. NOBODY IS EMAILED OR TOLD, then or
  * later: every scheduled job leaves out a session that started before
  * `restoredAt` (`src/lib/courses/groupArchive/restored.ts`).
@@ -166,6 +174,13 @@ export async function PATCH(
   if (looked.kind === "refused") return NextResponse.json({ error: looked.error, fix: looked.fix }, { status: 409 });
   if (looked.kind === "already") return NextResponse.json({ ok: true, archived });
 
+  // Restoring, on a run an intake names: anybody on the group whose availability is needed (added to the course by
+  // hand since it was archived) is not put back, asked as the naming routes ask, before anything is written.
+  const held =
+    !archived && (await intakeNamingRun(db, first.group.runId)) !== null
+      ? new Set(await allNeedingAvailability(db, first.group.runId, first.group.facilitatorUids))
+      : new Set<string>();
+
   // And again inside the write, on what the transaction read.
   const outcome = await db.runTransaction(async (tx): Promise<Outcome> => {
     const at = new Date();
@@ -190,10 +205,13 @@ export async function PATCH(
       return decided;
     }
 
-    // Restoring: anybody who now sits in another group of the run comes off
-    // its facilitators, through the one writer, read before anything is written.
+    // Restoring: anybody who now sits in another group of the run, and anybody
+    // whose availability is needed, comes off its facilitators, through the one
+    // writer, read before anything is written.
     const plan = restorePlan(facts, at);
-    const dropping = plan.ok ? plan.dropping.map((each) => each.uid) : [];
+    const dropping = plan.ok
+      ? [...new Set([...plan.dropping.map((each) => each.uid), ...group.facilitatorUids.filter((uid) => held.has(uid))])]
+      : [];
     const [enrolments, accounts] = dropping.length
       ? await Promise.all([
           tx.getAll(...enrolmentRefsFor(db, runId, dropping)),
