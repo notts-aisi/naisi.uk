@@ -934,6 +934,124 @@ describe("6. the person's card, first on the week's page and the course home", (
 });
 
 // ---------------------------------------------------------------------------
+// 6b. Read before the session: the session's start lifts nothing
+// ---------------------------------------------------------------------------
+
+const readMarks = await w.loadTs(join("lib", "courses", "coursework", "readMarks.ts"));
+const pieceState = await w.loadTs(join("lib", "courses", "coursework", "pieceState.ts"));
+const ownWeek = await w.loadTs(join("lib", "courses", "weekWork", "own.ts"));
+const sessionDue = await w.loadTs(join("lib", "courses", "weekWork", "sessionDue.ts"));
+const groupStore = await w.loadTs(join("lib", "firestore", "courseGroups.ts"));
+const seatStore = await w.loadTs(join("lib", "firestore", "courseEnrolments.ts"));
+
+/** When somebody's session for week 3 starts, worked out as their own routes work it out (`ownSessionSource`, `weekDueOf`). */
+async function sessionStartOf(uid) {
+  const db = w.world.courseDb;
+  const runDoc = await ownWeek.readRunForWork(db, RUN.agi);
+  const groups = (await db.collection("courseGroups").where("runId", "==", RUN.agi).get()).docs
+    .map((doc) => groupStore.normalizeCourseGroup(doc.id, doc.data() ?? {}))
+    .filter((group) => !group.archived);
+  const seat = await db.collection("courseEnrolments").doc(`${RUN.agi}__${uid}`).get();
+  const place = seat.exists ? seatStore.normalizeCourseEnrolment(seat.id, seat.data() ?? {}) : null;
+  return sessionDue.weekDueOf(ownWeek.ownSessionSource(runDoc, groups, uid, place), 3).at;
+}
+
+/** Where each piece stands for the team reading it, by the one builder, with the team's marks and (unless told not to) the asks. */
+function teamStates(uid, ids, dueAt, { asks = true } = {}) {
+  const stored = record(uid);
+  const pieces = pieceFacts.weekPiecesOf(weekThree()).filter((piece) => ids.includes(piece.id));
+  const rows = new Map(pieces.map((piece) => [piece.id, w.world.db.read(row(uid, piece.id)) ?? null]));
+  const built = pieceFacts.pieceFactsOf({
+    pieces,
+    rows,
+    owner: { runId: RUN.agi, uid },
+    dueAt,
+    now: new Date(),
+    marks: readMarks.pieceMarksOf(readMarks.readMarksOf(stored)),
+    ...(asks ? { asks: model.asksFactsOf(model.readAsks(stored)) } : {}),
+    boxesRead: true,
+  });
+  return Object.fromEntries(built.map((piece) => [piece.id, pieceState.readingStateOf(piece.piece, piece.ask)]));
+}
+
+describe("6b. read before the session, with words typed after the send and never sent", () => {
+  test("the session's start lifts no lock, turns no card back and reads as no change; the words stay on the person's own row, unsent", async () => {
+    const pieces = ["k3-wa", "k3-tk", "k3-lb"];
+    for (const itemId of pieces) assert.equal((await askAs("rahul", askBody("chloe", itemId))).status, 200, itemId);
+    const task = (linkUrl) => w.call("chloe", R.task.PUT, { runId: RUN.agi, taskId: "k3-tk" }, { body: { weekId: "w03", linkUrl }, course: true });
+    const finish = () => w.call("chloe", R.finish.POST, { runId: RUN.agi, taskId: "k3-tk" }, { body: { weekId: "w03" }, course: true });
+    const link = (linkUrl) => w.call("chloe", R.link.PUT, { runId: RUN.agi, boxId: "k3-lb" }, { body: { weekId: "w03", linkUrl }, course: true });
+    later(10);
+    const sentWords = "The top lock, for the queue the readings measure.";
+    assert.equal((await save("chloe", sentWords)).status, 200);
+    later(1);
+    assert.equal((await send("chloe")).status, 200);
+    assert.equal((await task("https://example.com/keeper-log")).status, 200);
+    later(1);
+    assert.equal((await finish()).status, 200);
+    assert.equal((await link("https://example.com/new-sketch")).status, 200);
+    // Typed after the Send and never sent, as the box invites until somebody reads it.
+    later(10);
+    const unsent = "Words typed after the send that nobody was sent.";
+    assert.equal((await save("chloe", unsent)).status, 200);
+    // A note that reached the task's row after its Finish, so a Finish would write (a Finish of nothing new writes nothing).
+    w.world.db.poke(row("chloe", "k3-tk"), { text: "A note for the keeper's log.", updatedAt: new Date(Date.now() - 60_000) });
+    later(10);
+    const due = await sessionStartOf("chloe");
+    assert.ok(due && Date.now() < due.getTime(), "read before the session");
+    const read = await markRead("rahul", "chloe", pieces);
+    assert.deepEqual([read.status, read.body.notSaved], [200, []]);
+    assert.deepEqual(teamStates("chloe", pieces, due), { "k3-wa": "read", "k3-tk": "read", "k3-lb": "read" });
+
+    // The clock moves past the session's start.
+    mock.timers.setTime(due.getTime() + 30 * 60_000);
+    // Without the asks, the words never sent would be what the team reads now, and the answer would read as changed.
+    assert.equal(teamStates("chloe", ["k3-wa"], due, { asks: false })["k3-wa"], "changed", "the clock is not past the session's start");
+    // The team's reading does not go back to changed.
+    assert.deepEqual(teamStates("chloe", pieces, due), { "k3-wa": "read", "k3-tk": "read", "k3-lb": "read" });
+
+    // Still locked on all five routes and on the week's older Submit, and nothing is written.
+    const before = w.everything();
+    for (const [name, out] of [
+      ["save", await save("chloe", "Something else again.")],
+      ["send", await send("chloe")],
+      ["submit", await submit("chloe")],
+      ["task", await task("https://example.com/another-log")],
+      ["finish", await finish()],
+      ["link", await link("https://example.com/another-sketch")],
+      ["clear", await link("")],
+    ]) {
+      assert.deepEqual([out.status, out.body], [409, { error: words.READ_SINCE_LOCKED }], name);
+    }
+    assert.equal(w.everything(), before);
+
+    // The card says read, for each piece, and never "New version sent, waiting to be read".
+    const { cards, text } = await cardsOf("chloe");
+    assert.deepEqual(cards.map((card) => [card.pieceId, card.state]).sort(), [["k3-lb", "read"], ["k3-tk", "read"], ["k3-wa", "read"]]);
+    assert.ok(!text.includes("New version sent, waiting to be read"));
+
+    // The words never sent stay on the person's own row, where their own box draws them; nothing sent them.
+    const stored = w.world.db.read(row("chloe", "k3-wa"));
+    assert.equal(stored.text, unsent);
+    assert.ok(stored.sentAt.getTime() < stored.updatedAt.getTime(), "the words were sent");
+
+    // The team's routes read the version that was read: marking it again at that version is no change,
+    const again = await markRead("rahul", "chloe", ["k3-wa"]);
+    assert.deepEqual([again.status, again.body.notSaved], [200, []]);
+    // and a further ask is about the version that was read, never the words not sent.
+    later(1);
+    assert.equal((await askAs("rahul", askBody("chloe", "k3-wa", { why: "other" }))).status, 200);
+    const asked = model.readAsks(record("chloe")).get("k3-wa").at(-1);
+    const sentVersion = stored.earlierVersions.find((version) => version.sentAt && version.sentAt.getTime() === stored.sentAt.getTime());
+    assert.ok(sentVersion, "the version sent is kept");
+    assert.equal(asked.aboutSavedAt.getTime(), sentVersion.savedAt.getTime());
+    const answerCard = (await cardsOf("chloe")).cards.find((card) => card.pieceId === "k3-wa");
+    assert.equal(answerCard.state, "asked");
+    assert.equal(answerCard.asked.earlier.text, sentWords);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // 7. The one reminder, and what takes it away
 // ---------------------------------------------------------------------------
 

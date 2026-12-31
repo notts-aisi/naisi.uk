@@ -6,6 +6,7 @@ import { sendAskEmail } from "@/lib/courses/askAgain/email";
 import {
   ASK_LIMITS,
   askIsOpen,
+  asksFactsOf,
   asksPatch,
   parseAskBody,
   readAsks,
@@ -30,7 +31,7 @@ import {
 import { pieceFactsOf, weekPiecesOf } from "@/lib/courses/coursework/pieceFacts";
 import { isHandedInKind } from "@/lib/courses/coursework/pieceState";
 import { pieceChangedWords, pieceNameWords } from "@/lib/courses/coursework/pieceStateWords";
-import { teamReadPatch } from "@/lib/courses/coursework/readMarks";
+import { pieceMarksOf, readMarksOf, teamReadPatch } from "@/lib/courses/coursework/readMarks";
 import { feedbackGate, feedbackWeekOf } from "@/lib/courses/feedback/access";
 import { facilitatesOnRun } from "@/lib/courses/writtenAnswers/access";
 import { firstNameOfUser } from "@/lib/courses/programmeLead";
@@ -162,7 +163,16 @@ export async function POST(req: Request, ctx: { params: Promise<{ runId: string 
       // A record is the person's only when it says so.
       const theirs = stored && stored.uid === asked.uid && stored.runId === runId ? stored : null;
       const row = rowSnap.exists ? ((rowSnap.data() ?? {}) as Record<string, unknown>) : null;
-      const [facts] = pieceFactsOf({ pieces: [piece], rows: new Map([[piece.id, row]]), owner: { runId, uid: asked.uid }, dueAt, now: clock });
+      // With the team's marks and the asks, so a piece asked for again and read since is the version that was read, as the lock holds it.
+      const [facts] = pieceFactsOf({
+        pieces: [piece],
+        rows: new Map([[piece.id, row]]),
+        owner: { runId, uid: asked.uid },
+        dueAt,
+        now: clock,
+        marks: pieceMarksOf(readMarksOf(theirs)),
+        asks: asksFactsOf(readAsks(theirs)),
+      });
       // The version the asker's page drew: a piece changed since is not asked about, and nothing is written.
       if (facts && facts.version !== asked.version) throw new AskRefusal(pieceChangedWords(pieceNameWords(kind, piece.title)), 409);
       const handedInAt = facts?.piece.handedInAt ?? null;

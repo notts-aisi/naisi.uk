@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { isAddressableId } from "@/lib/addressableId";
 import { runNamedByIntake } from "@/lib/applications/intakes/placing/intakeRun";
+import { asksFactsOf, readAsks } from "@/lib/courses/askAgain/model";
 import { pieceFactsOf, weekPiecesOf, type FactsOfPiece, type PieceRef } from "@/lib/courses/coursework/pieceFacts";
 import {
   READ_MARKS_INTAKE_ONLY,
@@ -236,7 +237,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ runId: string 
       ]);
       const storedData = record.exists ? ((record.data() ?? {}) as Record<string, unknown>) : null;
       // A record is the person's only when it says so.
-      const stored = readMarksOf(storedData && storedData.uid === asked.uid && storedData.runId === runId ? storedData : null);
+      const theirs = storedData && storedData.uid === asked.uid && storedData.runId === runId ? storedData : null;
+      const stored = readMarksOf(theirs);
       const facts = new Map(
         pieceFactsOf({
           pieces: asking,
@@ -245,6 +247,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ runId: string 
           dueAt,
           now,
           marks: pieceMarksOf(stored),
+          // With the asks, so a piece asked for again and read since is held at the version read, as the lock holds it.
+          asks: asksFactsOf(readAsks(theirs)),
           boxesRead,
         }).map((piece) => [piece.id, piece]),
       );

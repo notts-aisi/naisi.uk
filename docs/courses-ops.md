@@ -6100,7 +6100,13 @@ and the latest asks, one set of facts a piece, with its version (the later of
 its readable save and its latest hand-in) and whether it may be marked read
 (`readableInFull`: a written answer whose readable version holds words, a task
 finished, a link box holding a link, a reflection with words, a fill-in box
-with words for a reader the boxes' own gate lets read them). The grid, both
+with words for a reader the boxes' own gate lets read them). A written answer
+asked for again, sent since the ask and read since that send is HELD at the
+version that was read (`heldReadable`): its facts go on taking that version
+as the one read once the session has started, so words typed before the
+read and never sent never read as a change. A builder holds it only when it is handed
+both the marks and the asks, as the read marks' route, the asking route and
+the person's one door are. The grid, both
 reading views, the person's own card and the route all build them there, and
 `tests/course-piece-facts.test.mjs` walks the tree for a file that builds them
 anywhere else.
@@ -6242,7 +6248,12 @@ later."). Once a
 new version handed in after the latest ask has been read, the person's save,
 Send, Finish and link routes refuse a change with 409, and so does the week's
 older Submit when it would send such an answer (nothing of that press is
-written).
+written). The lock is decided by the read against the latest hand-in after
+the ask, never against words saved and not sent, so it holds across the
+session's start: words typed after the send and before the read are never
+sent, never read as a change, and stay in the person's own box. The
+reader's own Undo of their mark of read takes the mark off, and with it the
+lock.
 
 **The reminder**: once, the day before the day wanted, by the
 `courses-asked-again-reminders` job, which ships switched off (see

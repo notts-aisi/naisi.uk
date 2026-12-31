@@ -14,8 +14,12 @@ import { askFactsOf, askedSavedAtsOf, latestAskOf, readAsks } from "./model";
  *  - `locked`: "You can change it until somebody reads it." is true on the
  *    server: once a new version handed in after the latest ask has been read
  *    since (the person's one door to the team's marks, `newVersionReadBy`),
- *    a change is refused with `READ_SINCE_LOCKED`. Every other piece, and a
- *    piece never asked for again, stays open as it always was.
+ *    a change is refused with `READ_SINCE_LOCKED`. Decided by the mark
+ *    against the latest hand-in after the ask, never against words saved and
+ *    not sent, so it holds whatever the clock does: the session starting,
+ *    which lets readers read words never sent on any other answer, never
+ *    lifts it (`heldReadable` in `../coursework/pieceFacts.ts`). Every other
+ *    piece, and a piece never asked for again, stays open as it always was.
  *  - `askedAbout`: the marks of the written answer's versions the asks were
  *    about, so the first change after an ask keeps the version asked about
  *    (`versionsToKeep`'s `askedAbout`).
