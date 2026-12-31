@@ -4256,8 +4256,17 @@ standing on the run holds; it writes `decision`, `byUid`, `decidedAt` and `messa
 most 1,000 characters; "" for Facilitator), and for Facilitator the person's standing (`writeStandingIn`, `how:
 "application"`). After the commit the person is emailed once, transactional: "You're facilitating {course}" with a
 button to their Home, or "Your application to facilitate {course}" with the note as a paragraph. `toldAt` is written
-when it went; one that did not go is said to the decider and not sent again. The decider's account going clears
-`byUid` and keeps the decision. The person reads the decision only in the email: their own page stops saying "we'll
+when it went. The decider's account going clears `byUid` and keeps the decision.
+
+**An email that did not go** is said from the record on every later read, to every reader of the page: under
+"Decided: …", "The email to {first} didn’t go.", and "Email didn’t go" on its row of the list. An admin or the intake's
+lead (never a reviewer) is offered "Send the email again" there (`POST …/facilitators/applications/<uid>/resend`, no
+body, view-as refused first, the same gate and refusals as the decision, the account read inside its transaction): THE
+SAME email for the decision on the record, with the note on the record, to the account's address as that transaction
+read it. Both sends go under one claim on the record, `sending: { byUid, since }`, taken inside a transaction before
+anything is sent (the decision takes it in its own write) and cleared when the email went or did not, so two presses,
+two tabs and a retry after a lost answer send one email. While a claim stands the page says "That email is being sent
+now." and offers no press; one older than ten minutes was left by a send that never finished and is taken again. The person reads the decision only in the email: their own page stops saying "we'll
 email you when it's decided" once it is decided, or once nobody can decide it (the course taken off its term, a term
 that takes no writes).
 

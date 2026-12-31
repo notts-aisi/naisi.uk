@@ -92,6 +92,7 @@ export const COVERS = {
       "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/applications/[uid]",
       "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/applications/[uid]/decide",
       "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/applications/test",
+      "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/applications/[uid]/resend",
     ],
     pages: [
       "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/facilitators",

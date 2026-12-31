@@ -54,3 +54,5 @@ export const facilitatorDecideWords = () => loadTs("lib/courses/facilitating/dec
 export const availabilityCodec = () => loadTs("lib/admissions/availability.ts");
 /** A person's saved week and its grid (src/lib/applications/availability/model.ts). */
 export const availabilityModel = () => loadTs("lib/applications/availability/model.ts");
+/** The id an address is kept under on the suppression list, as the one mail door reads it (src/lib/firestore/emailDocId.ts). */
+export const emailDocIds = () => loadTs("lib/firestore/emailDocId.ts");

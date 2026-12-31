@@ -1042,7 +1042,7 @@ const REGISTRY = {
     2,
   ),
   "src/lib/courses/facilitating/applicationDecide.ts#sendFacilitatorDecisionEmail": T(
-    "The one call site of a decision's email: after the transaction that wrote the decision commits, to the one person whose application it is, at their account's own address.",
+    "The one call site of a decision's email, shared by the decision and by Send the email again: after the transaction that claimed it on the application's record commits, to the one person whose application it is, at their account's own address. Send the email again sends the same email for the decision on the record, only while it has not gone and no claim on it stands.",
   ),
   "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/applications/test/route.ts#sendFacilitatorDecisionTest": T(
     "The call site of \"Send a test to yourself\" on the decision panel: once per press, after who may, to the caller's own session address alone.",

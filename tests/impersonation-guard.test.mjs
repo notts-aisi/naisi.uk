@@ -1062,6 +1062,10 @@ const MUST_GUARD = [
     "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/applications/test/route.ts",
     "sends a test of a decision's email to the session's own address and records it on the intake's settings in the caller's name",
   ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/applications/[uid]/resend/route.ts",
+    "sends a decision's email that did not go to the person it is about, in the caller's name, after claiming it on the application's record",
+  ],
 ];
 
 /**

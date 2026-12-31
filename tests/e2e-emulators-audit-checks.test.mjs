@@ -149,7 +149,7 @@ test("every step of every spec that runs is named by at least one row, so no ste
     "session:the person noted finds nothing of the note on any of their course pages, and the mailbox did not grow",
     // Deciding an application to facilitate belongs to the course's facilitators as well, which no audit of the apply,
     // review and decide journey covers.
-    "lead:the lead reads an application to facilitate from the Facilitators view, tests the email, says no with a note: one email",
+    "lead:the lead reads an application to facilitate, says no with a note, is told its email did not go, sends it again once",
   ]);
   for (const [spec, list] of Object.entries(STEPS)) {
     for (const step of list) {

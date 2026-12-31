@@ -8,7 +8,8 @@ import styles from "./applicationsToFacilitate.module.css";
 /**
  * "APPLICATIONS TO FACILITATE" on an intake's Facilitators view: each sent
  * application to facilitate the course, oldest first, with when they applied,
- * "To decide" or the decision, and "Read their application". Drawn only on an
+ * "To decide" or the decision (with "Email didn’t go" beside a decision
+ * whose email has not gone), and "Read their application". Drawn only on an
  * intake's course, from rows the page read on the server for its admin or
  * lead (`listFacilitatorApplications`): names and days, never an address.
  * A Server Component with no state; nothing is drawn while there are none.
@@ -26,7 +27,10 @@ export default function ApplicationsToFacilitate({ termId, intakeId, rows }: { t
             <li key={row.uid} className={styles.row}>
               <span className={styles.name}>{row.name}</span>
               <span className={styles.quiet}>{row.appliedOn}</span>
-              <Chip tone={row.toDecide ? "warning" : "neutral"}>{row.state}</Chip>
+              <span className={styles.states}>
+                <Chip tone={row.toDecide ? "warning" : "neutral"}>{row.state}</Chip>
+                {row.emailDidntGo ? <Chip tone="danger">{D.EMAIL_DIDNT_GO}</Chip> : null}
+              </span>
               <Link href={facilitatorApplicationPath(termId, intakeId, row.uid)} className={styles.read}>
                 {D.READ_THEIR_APPLICATION}
               </Link>

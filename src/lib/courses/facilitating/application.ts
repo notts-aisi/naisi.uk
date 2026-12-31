@@ -32,6 +32,13 @@ import { FACILITATING_COLLECTION } from "../facilitatorAsks/model";
  *    it, who made it, when, when they were told, and the words told them.
  *    Written empty when the record is made, and by the decision's own
  *    writer after that, never by the person's routes.
+ *  - `sending`: `{ byUid, since }` while the decision's email is being sent
+ *    (who is sending it and since when), else null or absent. The claim
+ *    that makes that one email go once: taken in the decision's own
+ *    transaction, and by "Send the email again" in one of its own; cleared
+ *    when the email went or did not; one older than
+ *    {@link SENDING_CLAIM_MS} was left by a send that never finished, and
+ *    may be taken again. Written only by the decision's writer.
  *
  * It goes with the account (`uid`) and with the run (`runId`), by the steps
  * that already delete every document of the collection naming them; an
@@ -74,7 +81,27 @@ export type FacilitatorApplication = {
   decidedAt: Date | null;
   toldAt: Date | null;
   message: string;
+  /** The decision's email being sent: who is sending it and since when, or null. */
+  sending: { byUid: string; since: Date } | null;
 };
+
+/** How long a claim on a decision's email is a send still at work: one older was left by a send that never finished. */
+export const SENDING_CLAIM_MS = 10 * 60 * 1000;
+
+/** Whether a claim on a decision's email stands at `now`: there, and no older than {@link SENDING_CLAIM_MS}. */
+export function sendingStands(sending: FacilitatorApplication["sending"], now: Date): boolean {
+  return sending !== null && now.getTime() - sending.since.getTime() <= SENDING_CLAIM_MS;
+}
+
+/** What became of a decided application's email, read at `now`: it went, it is being sent, or it has not gone. */
+export type DecisionEmailState = "went" | "sending" | "not-gone";
+
+/** The email's state, from the record alone; null while it is undecided. */
+export function decisionEmailState(application: Pick<FacilitatorApplication, "decision" | "toldAt" | "sending">, now: Date): DecisionEmailState | null {
+  if (application.decision === null) return null;
+  if (application.toldAt !== null) return "went";
+  return sendingStands(application.sending, now) ? "sending" : "not-gone";
+}
 
 /** The application's document id. CONSTRUCT-ONLY, NEVER PARSE: run ids already contain `__`. */
 export function facilitatorApplicationId(runId: string, uid: string): string {
@@ -100,6 +127,11 @@ export function facilitatorsViewPath(termId: string, intakeId: string): string {
   return `${intakeStaffPath(termId, intakeId)}/groups/facilitators`;
 }
 
+/** The intake's Review tab: a reviewer's own page, and their way back from an application to facilitate. */
+export function reviewTabPath(termId: string, intakeId: string): string {
+  return `${intakeStaffPath(termId, intakeId)}/review`;
+}
+
 function asDate(value: unknown): Date | null {
   if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
   const holder = value as { toDate?: () => Date } | null;
@@ -111,6 +143,15 @@ function asDate(value: unknown): Date | null {
 }
 
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
+
+/** A claim on the decision's email as stored: who and since when, both there, or none. */
+function sendingOf(raw: unknown): FacilitatorApplication["sending"] {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const claim = raw as Record<string, unknown>;
+  const byUid = text(claim.byUid);
+  const since = asDate(claim.since);
+  return byUid && since ? { byUid, since } : null;
+}
 
 /** The stored answers: a key that is not an id, or a value that is not text or a list of text, is dropped. */
 export function answersOf(raw: unknown): Record<string, FacilitatorAnswer> {
@@ -159,6 +200,7 @@ export function normaliseFacilitatorApplication(raw: unknown): FacilitatorApplic
     decidedAt: asDate(data.decidedAt),
     toldAt: asDate(data.toldAt),
     message: text(data.message),
+    sending: sendingOf(data.sending),
   };
 }
 

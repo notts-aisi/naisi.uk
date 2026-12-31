@@ -5,7 +5,7 @@ import ReadOnlyAnswers from "@/features/applications/applyIntake/ReadOnlyAnswers
 import { facilitatorApplicationPath, facilitatorsViewPath } from "@/lib/courses/facilitating/application";
 import type { FacilitatorApplicationView } from "@/lib/courses/facilitating/applicationRead";
 import * as D from "@/lib/courses/facilitating/decideWords";
-import FacilitatorDecidePanel from "./FacilitatorDecidePanel";
+import FacilitatorDecidePanel, { FacilitatorEmailAgain } from "./FacilitatorDecidePanel";
 import styles from "./facilitatorDecide.module.css";
 
 /**
@@ -16,7 +16,8 @@ import styles from "./facilitatorDecide.module.css";
  * their main campus, when they are free and which groups they can make),
  * "Their answers", and "Your decision" for a decider (a reviewer reads
  * everything else). Once decided, the line saying what, by whom and when,
- * and no panel.
+ * and no panel; under it, while its email has not gone, the line saying so
+ * to every reader, and for a decider "Send the email again".
  *
  * Every fact was chosen on the server for the caller's role
  * (`readFacilitatorApplicationForStaff`); nothing here reads anything. A
@@ -84,6 +85,21 @@ export default function FacilitatorApplicationScreen({ view }: { view: Facilitat
             <Card padding="lg" as="section" className={styles.card}>
               <h2 className={styles.cardTitle}>{D.YOUR_DECISION}</h2>
               <p className={styles.decided}>{view.decided}</p>
+              {view.email ? (
+                <>
+                  <p className={view.email.again ? styles.problem : styles.quiet}>{view.email.line}</p>
+                  {view.email.again ? (
+                    <FacilitatorEmailAgain
+                      termId={view.termId}
+                      intakeId={view.intakeId}
+                      uid={view.uid}
+                      kind={view.email.again.kind}
+                      tested={view.email.again.tested}
+                      closed={view.email.again.closed}
+                    />
+                  ) : null}
+                </>
+              ) : null}
             </Card>
           ) : view.decide ? (
             <Card padding="lg" className={styles.card}>

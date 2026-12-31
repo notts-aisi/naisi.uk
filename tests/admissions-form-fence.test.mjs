@@ -2652,6 +2652,16 @@ const ROUND_SURFACES = {
       "a test of an email a decision on an application to facilitate sends. It reaches the round only through the staff reader's gate and the test's own " +
       "record, which answer anything but a per-course term as \"Not found\"",
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/applications/[uid]/resend": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "sends a decided application to facilitate's email again on one course of a per-course term, through readFacilitatorGate and sendDecisionEmailAgain, which " +
+      "read the round as a per-course term and answer a combined form and a round of the older kind as the one \"Not found\"",
+    why:
+      "sends the one email of a decision on an application to facilitate that did not go. It reaches the round only through the one staff reader's gate, which " +
+      "answers anything but a per-course term as \"Not found\" before anything about a person is read",
+  },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/people/facilitate/[uid]": {
     kind: "form",
     perCourse: "serves",
@@ -8256,6 +8266,10 @@ const PER_COURSE_READERS = new Map([
   [
     "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/applications/test/route.ts",
     { doors: [], why: "a test of a decision's email, through readFacilitatorGate, prepareDecisionTest and recordDecisionTest; answers where it went" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/applications/[uid]/resend/route.ts",
+    { doors: [], why: "a decision's email sent again, through readFacilitatorGate and sendDecisionEmailAgain; answers what the email did and a sentence" },
   ],
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/people/facilitate/[uid]/page.tsx",

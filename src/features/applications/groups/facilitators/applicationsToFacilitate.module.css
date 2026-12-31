@@ -47,6 +47,12 @@
   font-size: var(--text-sm, 0.875rem);
 }
 
+.states {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
 .read {
   display: inline-flex;
   align-items: center;

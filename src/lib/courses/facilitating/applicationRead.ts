@@ -33,7 +33,7 @@ import { normalizeCourseEnrolment } from "@/lib/firestore/courseEnrolments";
 import { compareGroupsByMeeting, normalizeCourseGroup } from "@/lib/firestore/courseGroups";
 import { normalizeCourseRun, type CourseRunDoc } from "@/lib/firestore/courses";
 import { accountNamesOf, goByNameOf, nameForViewer } from "@/lib/names/staffName";
-import type { FacilitatorApplication, FacilitatorDecision } from "./application";
+import { decisionEmailState, type FacilitatorApplication, type FacilitatorDecision } from "./application";
 import { readFacilitatorApplication, readFacilitatorApplicationsOfRun } from "./applicationStore";
 import * as W from "./applyWords";
 import * as D from "./decideWords";
@@ -80,6 +80,14 @@ import { NO_GROUP_YET } from "./words";
  * `placingFit` read through `placeable`, over the usual week as placing reads
  * it, `placingWeekOf`). The week leaves as words alone. Whether each email
  * of a decision is tested is read for a decider only.
+ *
+ * ## The email of a decision, from the record on every read
+ *
+ * For a DECIDED application whose email has not gone (`toldAt` empty), every
+ * reader of the page is told so ("The email to {first} didn’t go.", and
+ * "Email didn’t go" on its row), or, while a claim on it stands, "That email
+ * is being sent now." (`decisionEmailState`). Only a decider is given the
+ * press that sends it again, and never while a claim stands.
  */
 
 /** The intake as its access is asked: THE ONE PLACE this reader and the decision's writer say who leads it. */
@@ -150,10 +158,24 @@ async function sentApplications(db: Firestore, actor: SessionUser, gate: Facilit
 // The list on the Facilitators view
 // ---------------------------------------------------------------------------
 
-export type ApplicationRow = { uid: string; name: string; appliedOn: string; state: string; toDecide: boolean };
+export type ApplicationRow = {
+  uid: string;
+  name: string;
+  appliedOn: string;
+  state: string;
+  toDecide: boolean;
+  /** Decided, and its email has not gone (no claim on it standing): "Email didn’t go" on the row. */
+  emailDidntGo: boolean;
+};
 
 /** Every sent application to facilitate the intake's course, for its staff, oldest first; null for anybody else. */
-export async function listFacilitatorApplications(db: Firestore, actor: SessionUser, termId: string, intakeId: string): Promise<ApplicationRow[] | null> {
+export async function listFacilitatorApplications(
+  db: Firestore,
+  actor: SessionUser,
+  termId: string,
+  intakeId: string,
+  now: Date = new Date(),
+): Promise<ApplicationRow[] | null> {
   const gate = await readFacilitatorGate(db, actor, termId, intakeId);
   if (!gate) return null;
   const applications = await sentApplications(db, actor, gate);
@@ -164,6 +186,7 @@ export async function listFacilitatorApplications(db: Firestore, actor: SessionU
     appliedOn: each.sentAt ? D.appliedOn(londonDayLabel(each.sentAt)) : "",
     state: each.decision ? D.DECISION_WORD[each.decision] : D.TO_DECIDE,
     toDecide: each.decision === null,
+    emailDidntGo: decisionEmailState(each, now) === "not-gone",
   }));
 }
 
@@ -188,6 +211,11 @@ export type FacilitatorApplicationView = {
   walk: { line: string | null; nextUid: string | null };
   /** For a decider while it is to decide: whether each email is tested, and why it cannot be decided now. Null for a reviewer. */
   decide: { tested: Record<D.DecisionEmailKind, boolean>; closed: string | null } | null;
+  /**
+   * Decided, and its email has not gone: the line every reader is shown, and for a decider while no claim on it stands,
+   * the press that sends it again (which email, whether it is tested, and why it cannot go now). Null otherwise.
+   */
+  email: { line: string; again: { kind: D.DecisionEmailKind; tested: boolean; closed: string | null } | null } | null;
 };
 
 export type FacilitatorApplicationRead = { ok: true; view: FacilitatorApplicationView; gate: FacilitatorGate } | { ok: false; status: 404; error: string };
@@ -253,13 +281,14 @@ export async function readFacilitatorApplicationForStaff(
   const application = await readFacilitatorApplication(db, gate.runId, uid);
   if (!application || !application.sentAt || application.termId !== termId || application.intakeId !== intakeId) return notFound();
 
+  const emailState = decisionEmailState(application, now);
   const [accounts, weekSnap, runSnap, groupSnap, sent, tested] = await Promise.all([
     accountsOf(db, application.byUid ? [uid, application.byUid] : [uid]),
     db.collection(AVAILABILITY_COLLECTION).doc(availabilityId(uid)).get(),
     db.collection("courseRuns").doc(gate.runId).get(),
     db.collection("courseGroups").where("runId", "==", gate.runId).get(),
     sentApplications(db, actor, gate),
-    decides(gate.role) && application.decision === null ? facilitatorDecisionsTested(db, termId, intakeId) : Promise.resolve(null),
+    decides(gate.role) && (application.decision === null || emailState === "not-gone") ? facilitatorDecisionsTested(db, termId, intakeId) : Promise.resolve(null),
   ]);
   if (!runSnap.exists) return notFound();
   const run = normalizeCourseRun(runSnap.id, runSnap.data() ?? {});
@@ -282,6 +311,15 @@ export async function readFacilitatorApplicationForStaff(
       ? D.decidedLine(decision, nameOf(actor, accounts.get(application.byUid), D.DECIDER_GONE), application.decidedAt ? londonDayLabel(application.decidedAt) : "")
       : null;
 
+  const first = firstWord(goByNameOf(account?.exists ? account.data() : {}) ?? "") || firstWord(name) || name;
+  const kind = decision !== null ? D.EMAIL_OF[decision] ?? null : null;
+  const email: FacilitatorApplicationView["email"] =
+    emailState === "sending"
+      ? { line: D.BEING_SENT_NOW, again: null }
+      : emailState === "not-gone"
+        ? { line: D.emailDidntGo(first), again: tested && kind ? { kind, tested: tested[kind], closed: decisionClosedWhy(gate) } : null }
+        : null;
+
   return {
     ok: true,
     gate,
@@ -291,7 +329,7 @@ export async function readFacilitatorApplicationForStaff(
       uid,
       courseName: gate.entry.name,
       name,
-      first: firstWord(goByNameOf(account?.exists ? account.data() : {}) ?? "") || firstWord(name) || name,
+      first,
       appliedOn: D.appliedToFacilitateOn(londonDayLabel(application.sentAt)),
       decided,
       about: {
@@ -315,7 +353,8 @@ export async function readFacilitatorApplicationForStaff(
         value: own(application.answers, question.id) ?? null,
       })),
       walk: { line: at >= 0 ? D.toDecideCount(at + 1, toDecide.length) : null, nextUid },
-      decide: tested ? { tested, closed: decisionClosedWhy(gate) } : null,
+      decide: tested && decision === null ? { tested, closed: decisionClosedWhy(gate) } : null,
+      email,
     },
   };
 }

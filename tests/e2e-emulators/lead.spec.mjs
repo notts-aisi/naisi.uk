@@ -44,8 +44,12 @@
  * application to facilitate it seeds as sent, and a saved week. The lead opens
  * it from the Facilitators view's list, reads the answer and the week, chooses
  * No, sends themselves the test the press waits for, writes a note, and says
- * no: one email reaches the person, with the note, and the page says it is
- * decided. The step puts back what it changed.
+ * no while the person's address is on the suppression list, so the one mail
+ * door drops the email: the page says it is decided and, read from the
+ * screen after its own refresh and again after a reload, that the email did
+ * not go, and the list's row says so. With the address off the list, the lead
+ * presses Send the email again: one email reaches the person, with the note,
+ * and the line goes. The step puts back what it changed.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -59,6 +63,7 @@ import {
   availabilityCodec,
   availabilityModel,
   decideModel,
+  emailDocIds,
   facilitateApplyWords,
   facilitatingWords,
   facilitatorDecideWords,
@@ -81,6 +86,7 @@ const FREE = await freeConfirmWords();
 const IW = await invitationWords();
 const { dayLabel } = await invitationDays();
 const DW = await facilitatorDecideWords();
+const { emailDocId } = await emailDocIds();
 const CODEC = await availabilityCodec();
 const { AVAILABILITY_GRID } = await availabilityModel();
 const WAIT = 30_000;
@@ -176,6 +182,7 @@ const FACILITATOR_APPLICATION = (who) => `${BASE}/people/facilitate/${who.uid}`;
 const READ_FACILITATOR_APPLICATION = (who) => `/api/admissions/forms/${TERM}/programmes/${INTAKE.foundations}/facilitators/applications/${who.uid}`;
 const DECIDE_FACILITATOR_APPLICATION = (who) => `/api/admissions/forms/${TERM}/programmes/${INTAKE.foundations}/facilitators/applications/${who.uid}/decide`;
 const DECISION_TEST = `/api/admissions/forms/${TERM}/programmes/${INTAKE.foundations}/facilitators/applications/test`;
+const SEND_AGAIN = (who) => `/api/admissions/forms/${TERM}/programmes/${INTAKE.foundations}/facilitators/applications/${who.uid}/resend`;
 const DECIDE_ANSWER = "I have run a reading circle at my hall for a year and would like to try a course.";
 const DECIDE_NOTE = "Thank you for the care in your answer; we hope you will take part this term.";
 
@@ -848,9 +855,11 @@ test("lead: decisions, the test before a send, the send, and the person on hold"
       }
     });
 
-    // The lead reads an application to facilitate from the Facilitators view, tests the No email, and says no with a note.
+    // The lead reads an application to facilitate, tests the No email, says no with a note while its email cannot go, is
+    // told so by the page, and sends it again once it can.
     await step(STEPS.lead[15], async () => {
       const first = TO_DECIDE.displayName.split(" ")[0];
+      const suppressed = seedDb().doc(`suppressedEmails/${emailDocId(TO_DECIDE.email)}`);
       const settings = seedDb().doc(`intakeSettings/${TERM}__${INTAKE.foundations}`);
       const record = seedDb().doc(`courseFacilitating/${RUN.foundations}__facapply__${TO_DECIDE.uid}`);
       const standing = seedDb().doc(`courseFacilitating/${RUN.foundations}__standing__${TO_DECIDE.uid}`);
@@ -859,6 +868,7 @@ test("lead: decisions, the test before a send, the send, and the person on hold"
       const settingsBefore = await settings.get();
       assert.ok(settingsBefore.exists, "the intake has no settings to put a form on");
       assert.equal((await record.get()).exists, false, "the person the step makes has an application to facilitate already");
+      assert.equal((await suppressed.get()).exists, false, "the person the step makes is on the suppression list already");
       const leadMailBefore = (await messagesTo(PEOPLE.lead.email)).length;
       try {
         // What the step needs: the person, their week, the form (locked, as a send locks it) and their sent application.
@@ -938,11 +948,38 @@ test("lead: decisions, the test before a send, the send, and the person on hold"
           (res) => new URL(res.url()).pathname === DECIDE_FACILITATOR_APPLICATION(TO_DECIDE) && res.request().method() === "POST",
           { timeout: WAIT },
         );
+        // Their address on the suppression list, as a bounce puts it there: the one mail door drops the email.
+        await suppressed.set({ email: TO_DECIDE.email, reason: "bounce", source: "manual", addedAt: new Date() });
         await live.click();
         const answer = await decided;
         assert.equal(answer.status(), 200, "the decision was not made");
-        assert.equal((await answer.json()).said, DW.decidedAndEmailed("no", first));
+        assert.equal((await answer.json()).said, DW.decidedNotEmailed(first));
         await page.getByText(/^Decided: No, by /).waitFor({ timeout: WAIT });
+
+        // Read from the screen after the page's own refresh, then after a reload: the email did not go, with the press.
+        const line = page.getByText(DW.emailDidntGo(first), { exact: true });
+        await line.waitFor({ timeout: WAIT });
+        await page.reload({ waitUntil: "domcontentloaded" });
+        await line.waitFor({ timeout: WAIT });
+        const kept = (await record.get()).data();
+        assert.deepEqual([kept?.decision, kept?.toldAt ?? null, kept?.sending ?? null], ["no", null, null], "the record does not say the email did not go");
+        assert.equal((await messagesTo(TO_DECIDE.email)).length, 0, "the person was emailed while their address was suppressed");
+        await page.goto(`${origin}${FACILITATORS}`, { waitUntil: "domcontentloaded" });
+        const decidedRow = page.getByRole("region", { name: DW.APPLICATIONS_TO_FACILITATE }).getByRole("listitem").filter({ hasText: TO_DECIDE.displayName });
+        await decidedRow.getByText(DW.EMAIL_DIDNT_GO, { exact: true }).waitFor({ timeout: WAIT });
+        await page.goto(`${origin}${FACILITATOR_APPLICATION(TO_DECIDE)}`, { waitUntil: "domcontentloaded" });
+        await line.waitFor({ timeout: WAIT });
+
+        // Off the list again, the lead sends it again, once: the line goes.
+        await suppressed.delete();
+        const again = page.locator("button:not([disabled])").filter({ hasText: new RegExp(`^${DW.SEND_THE_EMAIL_AGAIN}$`) });
+        await again.waitFor({ timeout: WAIT });
+        const resent = page.waitForResponse((res) => new URL(res.url()).pathname === SEND_AGAIN(TO_DECIDE) && res.request().method() === "POST", { timeout: WAIT });
+        await again.click();
+        const resentAnswer = await resent;
+        assert.equal(resentAnswer.status(), 200, "the email was not sent again");
+        assert.equal((await resentAnswer.json()).emailed, true, "the email did not go the second time");
+        await line.waitFor({ state: "detached", timeout: WAIT });
 
         // One email to the person, with the owner's words and the note; the record says so; nothing else is made.
         const toThem = await waitForMessagesTo(TO_DECIDE.email, { count: 1, timeoutMs: WAIT });
@@ -954,9 +991,11 @@ test("lead: decisions, the test before a send, the send, and the person on hold"
         const stored = (await record.get()).data();
         assert.deepEqual([stored?.decision, stored?.byUid, stored?.message], ["no", PEOPLE.lead.uid, DECIDE_NOTE]);
         assert.ok(stored?.toldAt, "the record does not say they were told");
+        assert.equal(stored?.sending ?? null, null, "the claim on the email was left standing");
         assert.equal((await standing.get()).exists, false, "No made them a facilitator");
       } finally {
-        // Put back what the step changed: the application, the intake's settings, the person and their week.
+        // Put back what the step changed: the application, the intake's settings, the person, their week and the list.
+        await suppressed.delete();
         await record.delete();
         await standing.delete();
         await settings.set(settingsBefore.data());

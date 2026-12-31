@@ -6002,6 +6002,16 @@ export const ROUTES = {
         "signed-in persona is told \"Not found\". The real answers are executed by tests/facilitator-decide.test.mjs.",
     },
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/applications/[uid]/resend": {
+    POST: {
+      expect: signedIn(404),
+      why:
+        "Send the email again, on a decided application to facilitate whose email did not go. A view-as session is refused " +
+        "first, then the session (401). Who may (an admin or the intake's lead) is read from the term before anything else, " +
+        "and the battery's ids name no per-course term, so every signed-in persona is told \"Not found\". Nothing is written " +
+        "and nobody is emailed. The real answers are executed by tests/facilitator-decide.test.mjs.",
+    },
+  },
 };
 
 /** Pages under src/app/(app): key -> { expect, why }. */
@@ -10572,6 +10582,16 @@ export const REAL_ROUTES = {
     POST: (() => {
       const why =
         "A test of an email a decision on an application to facilitate sends: the world's programmes are sections of a combined form, which hold no per-course intake, so every signed-in persona gets the one \"Not found\" before the body is read, and the real answers are executed by tests/facilitator-decide.test.mjs.";
+      return {
+        another: { anonymous: c(401, NO_SESSION), "*": c(404, why) },
+        theirs: { lead: c(404, why), facilitator: c(404, why), participant: c(404, why) },
+      };
+    })(),
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/applications/[uid]/resend": {
+    POST: (() => {
+      const why =
+        "Send the email again, on a decided application to facilitate: the world's programmes are sections of a combined form, which hold no per-course intake, so every signed-in persona gets the one \"Not found\" before anything is read of an application, and the real answers are executed by tests/facilitator-decide.test.mjs.";
       return {
         another: { anonymous: c(401, NO_SESSION), "*": c(404, why) },
         theirs: { lead: c(404, why), facilitator: c(404, why), participant: c(404, why) },

@@ -1,4 +1,4 @@
-import { testFirst } from "@/lib/applications/intakes/decide/model";
+import { COULD_NOT_SEND_DECISION, testFirst } from "@/lib/applications/intakes/decide/model";
 import { peopleWords } from "@/lib/words/emails";
 import type { FacilitatorDecision } from "./application";
 
@@ -152,6 +152,23 @@ export const decidedAndEmailed = (decision: FacilitatorDecision, first: string) 
   decision === "facilitator" ? `Made ${first} a facilitator and emailed them.` : `Said no and emailed ${first}.`;
 export const decidedNotEmailed = (first: string) => `That’s decided, but the email to ${first} didn’t go.`;
 export const decidedMayHaveGone = (first: string) => `That’s decided. Nobody can say whether the email to ${first} went.`;
+
+// ---------------------------------------------------------------------------
+// An email that did not go, read from the record on every later read
+// ---------------------------------------------------------------------------
+
+/** Under "Decided: …" while the decision's email has not gone. */
+export const emailDidntGo = (first: string) => `The email to ${first} didn’t go.`;
+/** The same on the application's row on the Facilitators view. */
+export const EMAIL_DIDNT_GO = "Email didn’t go";
+/** The one press that sends that same email, for an admin or the intake's lead. */
+export const SEND_THE_EMAIL_AGAIN = "Send the email again";
+/** While a claim on the email stands: no press. */
+export const BEING_SENT_NOW = "That email is being sent now.";
+/** A press on an email that went since the page was drawn. */
+export const GONE_ALREADY = "That email has gone already.";
+/** A fault at our end on that press: the house's sentence for a send that failed. */
+export const COULD_NOT_SEND = COULD_NOT_SEND_DECISION;
 
 // ---------------------------------------------------------------------------
 // Refusals

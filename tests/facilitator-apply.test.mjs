@@ -732,7 +732,7 @@ const WRITES = /\.(?:set|update|create|delete)\s*\(/;
  */
 const WRITES_BESIDE_THE_RECORD = {
   "src/lib/courses/facilitating/applicationDecide.ts":
-    "the one writer of a decision on a sent application: decision, byUid, decidedAt, toldAt and message, in the transaction that reads the record and refuses one decided already, and toldAt once its email went; nothing of the person's own",
+    "the one writer of a decision on a sent application: decision, byUid, decidedAt, toldAt, message and the claim on its email (sending), in the transaction that reads the record and refuses one decided already; then toldAt once its email went and the claim cleared; Send the email again claims and settles the same field; nothing of the person's own",
 };
 
 /** THE FILES THAT NAME THE FORM'S FIELD, with why each may. */
