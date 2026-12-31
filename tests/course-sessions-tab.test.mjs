@@ -23,7 +23,7 @@
  *     form's has Attendance and never Sessions.
  *  4. THE PAGE, in the shared intake world, as an admin, the intake's lead
  *     (who is not counted somebody not told their group, as the register lists
- *     them),
+ *     them, and is told that somebody placed is not on the register yet),
  *     the lead of the term's other intake, its reviewer, a facilitator and a
  *     member; Attendance's address forwards the intake's lead and admins
  *     here, and this address forwards a combined form's to its Attendance,
@@ -38,7 +38,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { intakeHubSeed, findElements, AGI, INTAKE, INTAKE_PATH, PROGRAMME_PATH, ROUND, TERM, TUESDAYS } from "./lib/intakeHubWorld.mjs";
+import { intakeHubSeed, findElements, AGI, INTAKE, INTAKE_PATH, PROGRAMME_PATH, ROUND, SPRING, TERM, THURSDAYS, TUESDAYS } from "./lib/intakeHubWorld.mjs";
 import { makeWeeksTabWorld } from "./lib/weeksTabWorld.mjs";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -181,14 +181,15 @@ const FACILITATORS = new Map(GROUPS.map((group) => [group.id, [`Host of ${group.
 
 /**
  * Who the register lists for a reader, as the loader asks the register's own rule (`listGroups`) for it: every active
- * place for an admin, and for a lead every one told their group. (The rule itself is held on the real page below.)
+ * place for an admin, and for a lead every one told their group; and the groups it leaves somebody out of, not told
+ * (never for an admin). (The rule itself is held on the real page below.)
  */
 const ACTIVE = PLACES.filter((each) => each.status === "active").map((each) => each.uid);
-const LEAD = { role: "member", shown: new Set(ACTIVE.filter((uid) => uid !== "p10")) };
-const ADMIN = { role: "admin", shown: new Set(ACTIVE) };
-const build = ({ role, shown }) =>
+const LEAD = { role: "member", shown: new Set(ACTIVE.filter((uid) => uid !== "p10")), notTold: new Set(["yew"]) };
+const ADMIN = { role: "admin", shown: new Set(ACTIVE), notTold: new Set() };
+const build = ({ role, shown, notTold }) =>
   buildSessionsTab(
-    { run, groups: GROUPS, enrolments: PLACES, shown, registers: REGISTERS, accounts: ACCOUNTS, facilitators: FACILITATORS, base: BASE, viewer: { role }, thisWeek: 3 },
+    { run, groups: GROUPS, enrolments: PLACES, shown, notTold, registers: REGISTERS, accounts: ACCOUNTS, facilitators: FACILITATORS, base: BASE, viewer: { role }, thisWeek: 3 },
     NOW,
   );
 const reg = (groupId, week) => `${BASE}/groups/${groupId}/register?session=w0${week}`;
@@ -244,7 +245,7 @@ describe("1. the model, by the one rule", () => {
     assert.deepEqual(oak.cells.map((cell) => cell.href), [reg("oak", 1), reg("oak", 2), reg("oak", 3), null, reg("oak", 6)]);
     assert.equal(oak.slot, "Mon, 6pm to 8pm");
     assert.equal(oak.facilitators, "Host of Oak");
-    assert.equal(oak.empty, false);
+    assert.equal(oak.placed, null);
   });
 
   test("an admin is counted everybody placed, told or not, as the register lists them", () => {
@@ -350,13 +351,37 @@ describe("1. the model, by the one rule", () => {
     assert.ok(plain(build(LEAD)));
   });
 
-  test("a group with nobody placed says so; a run with no week with no session has no project column", () => {
+  test("a group's head: nobody placed, people placed and none told, somebody not told; a run with no week with no session has no project column", () => {
     const empty = groupOf("fir", "Fir", 2, "18:00", 60, 4);
+    const untold = groupOf("bay", "Bay", 2, "19:00", 60, 4);
     const model = buildSessionsTab(
-      { run, groups: [...GROUPS, empty], enrolments: PLACES, shown: LEAD.shown, registers: REGISTERS, accounts: ACCOUNTS, facilitators: FACILITATORS, base: BASE, viewer: { role: LEAD.role }, thisWeek: 3 },
+      {
+        run,
+        groups: [...GROUPS, empty, untold],
+        // Placed in Bay and not told yet; somebody who left Fir is no place in it.
+        enrolments: [...PLACES, place("p14", "bay", { allocatedEmailAt: null }), place("p15", "fir", { status: "withdrawn" })],
+        shown: LEAD.shown,
+        notTold: new Set([...LEAD.notTold, "bay"]),
+        registers: REGISTERS,
+        accounts: ACCOUNTS,
+        facilitators: FACILITATORS,
+        base: BASE,
+        viewer: { role: LEAD.role },
+        thisWeek: 3,
+      },
       NOW,
     );
-    assert.equal(model.groups.find((group) => group.id === "fir").empty, true);
+    const placed = Object.fromEntries(model.groups.map((group) => [group.id, group.placed]));
+    assert.deepEqual(placed, { oak: null, elm: null, ash: null, yew: "some-not-told", fir: "nobody", bay: "none-told" });
+    // An admin is shown everybody placed, so is never told somebody is left out.
+    assert.deepEqual(build(ADMIN).groups.map((group) => group.placed), [null, null, null, null]);
+    assert.equal(words.placedWords("nobody"), "Nobody here yet.");
+    assert.equal(words.placedWords("none-told"), "Nobody in this group has been told their group yet, so the register is empty until they are.");
+    assert.equal(words.placedWords("some-not-told"), "Somebody placed in this group isn’t on the register yet: Publish hasn’t told them their group.");
+    assert.equal(words.placedWords(null), null);
+    // The Attendance grid's own words, said the same on both pages.
+    const grid = readFileSync(join(REPO_ROOT, "src", "features", "applications", "groups", "ProgrammeAttendance.tsx"), "utf8");
+    for (const said of [words.NOBODY_TOLD_YET, words.SOMEBODY_NOT_TOLD]) assert.ok(grid.includes(said), said);
     const flat = normalizeCourseRun(RUN, { ...run, weekPlan: [1, 2, 3].map((n) => ({ kind: "week", weekNumber: n, weekId: `w0${n}` })) });
     assert.deepEqual(sessionsColumns(flat, GROUPS, 3).projectWeeks, []);
   });
@@ -437,6 +462,30 @@ describe("4. the page, as each reader", () => {
     }
     const person = await w.draw("tess", SessionsPage, PARAMS, { searchParams: { view: "person" } });
     assert.ok(person.text.includes("A person has one word a week, wherever they went."), person.text.slice(0, 300));
+  });
+
+  test("the intake's lead reads that somebody placed is not told yet, and when nobody in a group is, the intake's own sentence; an admin reads neither", async () => {
+    const placedOn = async (who) => {
+      const drawn = await w.draw(who, SessionsPage, PARAMS);
+      const [tab] = findElements(drawn.element, "SessionsTab");
+      assert.ok(tab, `${who}: ${drawn.text.slice(0, 300)}`);
+      return { text: drawn.text, placed: tab.props.model.groups.map((group) => [group.id, group.placed]) };
+    };
+    // Keira is placed in Spring Tuesdays and not told; Mo and Gwen are told.
+    const lead = await placedOn("tess");
+    assert.deepEqual(lead.placed, [[TUESDAYS, "some-not-told"], [THURSDAYS, null]]);
+    assert.ok(lead.text.includes("Somebody placed in this group isn’t on the register yet: Publish hasn’t told them their group."), lead.text.slice(0, 600));
+    assert.ok(!lead.text.includes("Nobody here yet."));
+    const admin = await placedOn("zach");
+    assert.deepEqual(admin.placed, [[TUESDAYS, null], [THURSDAYS, null]]);
+    assert.ok(!admin.text.includes("isn’t on the register yet") && !admin.text.includes("been told their group yet"));
+    // Nobody in Spring Tuesdays told: the intake's sentence, which never names Publish, and never "Nobody here yet.".
+    for (const uid of ["mo", "gwen"]) w.world.db.poke(`courseEnrolments/${SPRING}__${uid}`, { allocatedEmailAt: null });
+    const none = await placedOn("tess");
+    assert.deepEqual(none.placed, [[TUESDAYS, "none-told"], [THURSDAYS, null]]);
+    assert.ok(none.text.includes("Nobody in this group has been told their group yet, so the register is empty until they are."), none.text.slice(0, 600));
+    assert.ok(!none.text.includes("Publish"), "an intake's page names Publish");
+    assert.ok(!none.text.includes("Nobody here yet."));
   });
 
   test("a reviewer is sent back to Review; the lead of another course is shown no programme; a facilitator and a member are sent away by the tree", async () => {

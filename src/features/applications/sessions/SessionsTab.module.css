@@ -152,6 +152,11 @@
   font-size: 13px;
 }
 
+/* Who is placed and not on the register yet: a sentence, so it wraps inside the sticky column. */
+.groupNote {
+  max-width: 14rem;
+}
+
 .cell {
   padding: 0;
   vertical-align: top;

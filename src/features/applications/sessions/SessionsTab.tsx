@@ -6,10 +6,10 @@ import {
   BY_PERSON,
   BY_SESSION,
   GROUP_HEAD,
-  NOBODY_HERE_YET,
   SESSIONS_LEAD,
   SESSIONS_TITLE,
   WAITING_FOR_YOU,
+  placedWords,
   sessionsFootWords,
   waitingWords,
 } from "@/lib/courses/sessionsTab/words";
@@ -123,21 +123,24 @@ function BySession({ model }: { model: SessionsTabModel }) {
             </tr>
           </thead>
           <tbody>
-            {model.groups.map((group) => (
-              <tr key={group.id} className={styles.row}>
-                <th scope="row" className={`${styles.groupHead} ${styles.first}`}>
-                  <span className={styles.groupName}>{group.name}</span>
-                  {group.slot && <span className={styles.groupLine}>{group.slot}</span>}
-                  {group.facilitators && <span className={styles.groupLine}>{group.facilitators}</span>}
-                  {group.empty && <span className={styles.groupLine}>{NOBODY_HERE_YET}</span>}
-                </th>
-                {group.cells.map((cell, index) => (
-                  <td key={model.columns[index].key} className={model.columns[index].now ? `${styles.cell} ${styles.nowCol}` : styles.cell}>
-                    <SessionCell cell={cell} />
-                  </td>
-                ))}
-              </tr>
-            ))}
+            {model.groups.map((group) => {
+              const placed = placedWords(group.placed);
+              return (
+                <tr key={group.id} className={styles.row}>
+                  <th scope="row" className={`${styles.groupHead} ${styles.first}`}>
+                    <span className={styles.groupName}>{group.name}</span>
+                    {group.slot && <span className={styles.groupLine}>{group.slot}</span>}
+                    {group.facilitators && <span className={styles.groupLine}>{group.facilitators}</span>}
+                    {placed && <span className={`${styles.groupLine} ${styles.groupNote}`}>{placed}</span>}
+                  </th>
+                  {group.cells.map((cell, index) => (
+                    <td key={model.columns[index].key} className={model.columns[index].now ? `${styles.cell} ${styles.nowCol}` : styles.cell}>
+                      <SessionCell cell={cell} />
+                    </td>
+                  ))}
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>

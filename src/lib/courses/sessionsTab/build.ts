@@ -47,7 +47,9 @@ import {
  * are read (`listGroups`: told their group unless the reader is an admin, and
  * named to the intake's staff, asked people included). Whether a session is
  * full counts every active place, as places at a session always have
- * (`placesLeft`).
+ * (`placesLeft`), so a group's head says when somebody placed in it is left
+ * out because they have not been told their group (`notTold`, the lister's
+ * own answer), and says a group is empty only when no active place is in it.
  *
  * ── THE COLUMNS ─────────────────────────────────────────────────────────────
  * Every taught week of the run's plan, and of a group's own calendar. Weeks
@@ -76,6 +78,8 @@ export type SessionsTabInput = {
   enrolments: readonly CourseEnrolmentDoc[];
   /** The uids of the places the register lists for this reader (told, unless an admin; named to staff). */
   shown: ReadonlySet<string>;
+  /** The ids of the groups the register leaves somebody placed out of for this reader, not told their group yet. Never for an admin. */
+  notTold?: ReadonlySet<string>;
   /** Every register of the run, by its document id. */
   registers: ReadonlyMap<string, CourseAttendanceDoc>;
   /** The accounts of the run's people, by uid. */
@@ -115,8 +119,12 @@ export type SessionsGroupRow = {
   name: string;
   slot: string | null;
   facilitators: string;
-  /** Nobody this reader is shown is placed in it. */
-  empty: boolean;
+  /**
+   * What the group's head says of who is placed in it: `nobody` when no active place is in it (as places count);
+   * `none-told` when people are placed and this reader is shown none, because none has been told their group;
+   * `some-not-told` when this reader is shown some and somebody placed is left out, not told; null otherwise.
+   */
+  placed: "nobody" | "none-told" | "some-not-told" | null;
   cells: SessionsCell[];
 };
 
@@ -261,6 +269,13 @@ export function buildSessionsTab(input: SessionsTabInput, now: Date): SessionsTa
     return line;
   };
 
+  /** What a group's head says of who is placed in it (`SessionsGroupRow.placed`). */
+  const placedOf = (groupId: string): SessionsGroupRow["placed"] => {
+    if (!active.some((place) => place.groupId === groupId)) return "nobody";
+    if (!input.notTold?.has(groupId)) return null;
+    return shown.some((place) => place.groupId === groupId) ? "some-not-told" : "none-told";
+  };
+
   // ── By session ─────────────────────────────────────────────────────────────
   const groupRows: SessionsGroupRow[] = groups.map((group) => {
     const byWeek = sessions.get(group.id) ?? new Map<number, ResolvedSession>();
@@ -305,7 +320,7 @@ export function buildSessionsTab(input: SessionsTabInput, now: Date): SessionsTa
       name: group.name,
       slot: groupSlotWords(group.session),
       facilitators: (facilitators.get(group.id) ?? []).join(", "),
-      empty: !shown.some((place) => place.groupId === group.id),
+      placed: placedOf(group.id),
       cells,
     };
   });

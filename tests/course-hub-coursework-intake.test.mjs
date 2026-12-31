@@ -1307,8 +1307,9 @@ describe("8. the Attendance tab, for an intake", () => {
   });
 
   // CHANGED ON PURPOSE (December 2026): an intake's lead no longer reaches the grid (Attendance's address forwards them to
-  // Sessions, which counts only the people told, held below); Autumn's grid says Publish as before.
-  test("a group whose people have not been told: an intake's lead is sent to Sessions; Autumn's says Publish as before", async () => {
+  // Sessions, which counts only the people told, held below, and says so in the intake's words); Autumn's grid says
+  // Publish as before.
+  test("a group whose people have not been told: an intake's lead is sent to Sessions, which says so without naming Publish; Autumn's says Publish as before", async () => {
     reset();
     assert.equal((await draw(w.pages.attendance, "tess", INTAKE_PARAMS)).to, `${INTAKE_PATH}/sessions`);
     // The page's own props, with its first group's people taken out as untold: the words the grid draws then.
@@ -1322,6 +1323,12 @@ describe("8. the Attendance tab, for an intake", () => {
     const autumn = await said("claudia", { roundId: ROUND, programmeId: AGI });
     assert.equal(autumn.perCourse, false);
     assert.ok(autumn.text.includes("so the register is empty until Publish tells them."), autumn.text);
+    // On the intake's Sessions tab, with nobody in Spring Tuesdays told yet (Mo's group not sent either): the lead reads
+    // the intake's own sentence, which never names Publish.
+    world.db.poke(`courseEnrolments/${SPRING}__mo`, { allocatedEmailAt: null });
+    const intake = await draw(w.pages.sessions, "tess", INTAKE_PARAMS);
+    assert.ok(intake.text.includes("Nobody in this group has been told their group yet, so the register is empty until they are."), intake.text);
+    assert.ok(!intake.text.includes("Publish"));
   });
 
   test("a reviewer is sent back to the intake's Review tab, and on Autumn to its applications as before", async () => {

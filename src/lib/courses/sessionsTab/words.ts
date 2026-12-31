@@ -23,6 +23,24 @@ export const EVERY_GROUP = "Every group";
 export const FIND_A_PERSON = "Find a person";
 export const WAITING_FOR_YOU = "Waiting for you";
 export const NOBODY_HERE_YET = "Nobody here yet.";
+/** A group's head when people are placed in it and none has been told their group yet: an intake's words on the Attendance grid. */
+export const NOBODY_TOLD_YET = "Nobody in this group has been told their group yet, so the register is empty until they are.";
+/** A group's head when somebody placed in it is left off the register, not told their group yet: the Attendance grid's words. */
+export const SOMEBODY_NOT_TOLD = "Somebody placed in this group isn’t on the register yet: Publish hasn’t told them their group.";
+
+/** What a group's head says of who is placed in it, or null for nothing. */
+export function placedWords(placed: "nobody" | "none-told" | "some-not-told" | null): string | null {
+  switch (placed) {
+    case "nobody":
+      return NOBODY_HERE_YET;
+    case "none-told":
+      return NOBODY_TOLD_YET;
+    case "some-not-told":
+      return SOMEBODY_NOT_TOLD;
+    default:
+      return null;
+  }
+}
 export const PERSON_FOOT = "A person has one word a week, wherever they went. A word leads to that session’s register.";
 /** Said under the person list when a search or a group leaves nobody to show. */
 export const NOBODY_MATCHES = "Nobody matches that.";

@@ -20,7 +20,9 @@ import { buildSessionsTab, type SessionsTabModel } from "./build";
  * groups a place's record names, places, registers and the accounts they
  * name), who the register lists for this
  * reader (`listGroups`, the register's own rule where the places are read:
- * told their group unless an admin, and named to the intake's staff), each
+ * told their group unless an admin, and named to the intake's staff) and
+ * which groups it leaves somebody placed out of because they have not been
+ * told (`notYetTold`, its own answer), each
  * group's facilitators by the names rule for the reader (`facilitatorsOf`),
  * and the tab worked out from them by the one rule (`./build.ts`). The number of requests waiting is the
  * head's own, read once for the page (`requestsWaitingOnRunOnce`): a lead is
@@ -57,11 +59,10 @@ export async function loadSessionsTab(
   if (!records) return { status: "blank", view: { ...view, blank: "run-gone" } };
   // The names rule for the reader: the lead and admins are staff of the intake, named everybody placed.
   const reader = { role: user.role };
-  const shown = new Set(
-    listGroups(records, { isAdmin: view.viewer === "admin", role: user.role, staff: true }, now, weeksOf(records)).flatMap((entry) =>
-      entry.people.map((person) => person.enrolment.uid),
-    ),
-  );
+  const listed = listGroups(records, { isAdmin: view.viewer === "admin", role: user.role, staff: true }, now, weeksOf(records));
+  const shown = new Set(listed.flatMap((entry) => entry.people.map((person) => person.enrolment.uid)));
+  // The groups somebody placed in is left out of for this reader, not told their group yet (never for an admin).
+  const notTold = new Set(listed.filter((entry) => entry.notYetTold).map((entry) => entry.group.id));
   const facilitators = new Map(records.groups.map((group) => [group.id, facilitatorsOf(records, group, reader).map((person) => person.name)]));
   const model = buildSessionsTab(
     {
@@ -71,6 +72,7 @@ export async function loadSessionsTab(
       archivedGroups: records.archivedGroups ?? [],
       enrolments: records.enrolments,
       shown,
+      notTold,
       registers: records.registers,
       accounts: records.accounts,
       facilitators,
