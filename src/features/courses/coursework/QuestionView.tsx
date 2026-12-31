@@ -313,7 +313,10 @@ export default function QuestionView({ view }: { view: View }) {
         ) : view.rows.length === 0 ? (
           <p className={styles.quiet}>{NOBODY_HERE}</p>
         ) : (
-          view.rows.map((row) => <Person key={row.uid} row={row} view={view} />)
+          // Keyed by the person, the week and the question: the router keeps this page mounted when only
+          // the query changes, so another question or week would otherwise keep one answer's boxes and
+          // save their words, or a rating, onto another's.
+          view.rows.map((row) => <Person key={`${row.uid} week ${view.weekNumber} ${view.question?.kind ?? ""} ${view.question?.id ?? ""}`} row={row} view={view} />)
         ))}
 
       {view.ownLine && <p className={styles.meta}>{view.ownLine}</p>}

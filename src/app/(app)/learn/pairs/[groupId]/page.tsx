@@ -147,6 +147,9 @@ export default async function PairsPage({
 
         {pairs ? (
           <PairsEditor
+            // Keyed by the week: the router keeps the page mounted when only `?week=` changes, so the boxes
+            // would otherwise keep the week before's pairs and save them onto this week.
+            key={pairs.weekId}
             groupId={groupId}
             weekId={pairs.weekId}
             weekNumber={weekNumber}
