@@ -843,6 +843,18 @@ describe("5. one writer", () => {
     assert.equal(read(appPathOf("ines")), undefined, "a sent application goes with its person");
   });
 
+  test("the account's deletion asks the database for every field it then reads of a settings document", () => {
+    // The suite's store hands back whole documents whatever a query selects, so the run above cannot see a field
+    // dropped from the select: real Firestore would hand the step no form, and it would clear nothing.
+    const source = stripSource(readFileSync(join(SRC, "lib", "firestore", "accountDeletion.ts"), "utf8"), { keepStrings: true });
+    const body = /export async function clearIntakeSetUpNames\([\s\S]*?\n\}\n/.exec(source)?.[0] ?? "";
+    const selected = /\.collection\(INTAKE_SETTINGS_COLLECTION\)\.select\(([^)]*)\)/.exec(body)?.[1] ?? "";
+    const asked = [...selected.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
+    const read = [...new Set([...body.matchAll(/\(doc\.data\(\) \?\? \{\}\)\.(\w+)/g)].map((match) => match[1]))];
+    assert.ok(read.includes("facilitatorForm"), "the step no longer reads the form: has it moved?");
+    for (const field of read) assert.ok(asked.includes(field), `the step reads ${field} and does not select it`);
+  });
+
   test("the run's destroy takes the record, by the step that drains every document of the run", () => {
     const destroy = stripSource(readFileSync(join(SRC, "lib", "firestore", "courseDeletion.ts"), "utf8"), { keepStrings: true });
     assert.match(destroy, /drainQuery\(db, FACILITATING_COLLECTION, byRunId\(FACILITATING_COLLECTION\)/);
