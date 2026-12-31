@@ -1962,6 +1962,21 @@ describe("8. the list of everybody on an intake, the roles from People, and a pe
     }
   });
 
+  test("a name opens the panel where it sits beside the list, keeping the scroll; narrower, the person's page at its top", () => {
+    const source = readFileSync(fileURLToPath(new URL("../src/features/applications/people/IntakePeople.tsx", import.meta.url)), "utf8");
+    const css = readFileSync(fileURLToPath(new URL("../src/features/courses/personPage/PeopleWithPanel.module.css", import.meta.url)), "utf8");
+    // The width a press opens the panel at is the width the panel sits beside the list: the layout's narrow block
+    // ends at 60rem (where the panel goes above the list), and a press opens the panel only past it.
+    assert.match(source, /const WIDE = "\(min-width: 60\.01rem\)";/);
+    assert.match(css, /@media \(max-width: 60rem\) \{[^}]*\.withPanel \{\s*display: flex;\s*flex-direction: column-reverse;/);
+    // Wide: the press is taken and the panel opened with the page's scroll kept, so the list stays where it was.
+    assert.match(source, /if \(!tab \|\| event\.metaKey \|\| event\.ctrlKey \|\| event\.shiftKey \|\| !window\.matchMedia\(WIDE\)\.matches\) return;\s*event\.preventDefault\(\);\s*router\.push\(panelHref, \{ scroll: false \}\);/);
+    // Narrower: the link to the person's page keeps Next's own scroll, which opens a page whose top is out of sight at
+    // the top, never as far down as the list was. A name with no page opens the panel, whose heading takes focus.
+    assert.match(source, /href=\{tab \? tab\.personHref : panelHref\}\s*scroll=\{tab \? undefined : false\}/);
+    assert.equal(source.match(/scroll=\{false\}/g), null, "no link to a person's page keeps the list's scroll");
+  });
+
   test("somebody who left, a reviewer with no place and an admin with no place: each panel draws what is theirs and nothing else", async () => {
     fresh();
     const omar = panelOf(await draw(pages.people, "tess", on(), { person: "omar" }));

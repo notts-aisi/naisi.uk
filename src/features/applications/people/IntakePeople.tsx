@@ -41,7 +41,9 @@ import styles from "./IntakePeople.module.css";
  * A NAME opens the person's panel beside the list on a laptop (`?person=`,
  * read on the server), and their page on a phone, where the panel is a page:
  * the link is to their page, and a press where the panel sits beside the list
- * goes to the panel instead. Somebody with no place on the course has no page,
+ * (`WIDE`) goes to the panel instead, keeping the page's scroll. Below that
+ * width the page opens at its top, with its panel in view, however far down
+ * the list the name was. Somebody with no place on the course has no page,
  * so their name opens the panel on either. The list is drawn once and stays:
  * an address with `?person=` seeds its first load (`listOpenedOn`), and a
  * press, a close, Back and a role changed leave its filter, its search, the
@@ -339,10 +341,11 @@ export default function IntakePeople({
                           <span className={styles.avatar}>
                             <InitialsChip name={row.name} uid={row.uid} size="lg" />
                           </span>
-                          {/* A phone opens the person's page, where there is one; a laptop opens the panel beside the list. */}
+                          {/* A phone opens the person's page, where there is one, at its top (Next's own scroll); a laptop
+                              opens the panel beside the list, and the press keeps the list's scroll. */}
                           <Link
                             href={tab ? tab.personHref : panelHref}
-                            scroll={false}
+                            scroll={tab ? undefined : false}
                             className={styles.nameLink}
                             data-person={row.uid}
                             onClick={(event) => {
