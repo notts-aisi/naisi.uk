@@ -63,7 +63,8 @@
 .pill:focus-visible,
 .arrow:focus-visible,
 .who:focus-visible,
-.fold > summary:focus-visible {
+.fold > summary:focus-visible,
+.ask > summary:focus-visible {
   outline: 3px solid var(--color-accent-text);
   outline-offset: 2px;
 }
@@ -599,7 +600,8 @@
   padding-top: 8px;
 }
 
-.fold > summary {
+.fold > summary,
+.ask > summary {
   display: flex;
   align-items: center;
   min-height: 44px;

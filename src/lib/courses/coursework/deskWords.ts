@@ -47,13 +47,10 @@ export const DESK_WORDS = {
   saveWithoutAsking: "Save and next, without asking",
   forTheTeam: "For the team",
   forTheTeamLine: "Only the lead and admins see the rating, the note and what you point out.",
-  note: "Note",
-  pointOut: "Point out",
   readByQuestion: "Read by question instead",
   previousPerson: "Previous person",
   nextPerson: "Next person",
   readings: "Readings",
-  reflections: "Reflections",
   facilitatorsNotes: "Facilitators’ notes",
 } as const;
 

@@ -12,7 +12,7 @@ import { askForThePerson } from "@/lib/courses/askAgain/person";
 import { ASK_NOT_SAVED, askEmailWords } from "@/lib/courses/askAgain/words";
 import type { DeskAsk, DeskPanel as DeskPanelModel } from "@/lib/courses/coursework/deskLoad";
 import { ASK_WHY_WORDS, DESK_WORDS, askButtonWords, everybodyReadWords, feedbackLineWords, modifierWords, ratingMenuWords, readsWords } from "@/lib/courses/coursework/deskWords";
-import { POINT_OUT_WORDS } from "@/lib/courses/coursework/pieceStateWords";
+import { POINT_OUT_WORDS, pieceNameWords } from "@/lib/courses/coursework/pieceStateWords";
 import { changedSinceRatingWords } from "@/lib/courses/workRatings/words";
 import type { HandedInKind } from "@/lib/courses/coursework/pieceState";
 import { leftToSave, saveAndNext, type PointOutChoice, type SaveAndNextInput } from "../saveAndNext";
@@ -31,8 +31,7 @@ import styles from "./desk.module.css";
  *
  * THE KEYS, only while the focus is not in a box: J the next person, K the
  * one before, 1 to 0 the rating (0 is 10) for a reader who rates; Ctrl or Cmd
- * with Enter anywhere, Save and next. The next person's week is read ahead,
- * so J does not wait.
+ * with Enter anywhere, Save and next.
  */
 
 type Props = {
@@ -117,10 +116,6 @@ export default function DeskPanel(props: Props) {
   });
   const pending = useRef<SaveAndNextInput | null>(null);
   const press = useRef<() => void>(() => {});
-
-  useEffect(() => {
-    if (next) router.prefetch(next);
-  }, [next, router]);
 
   // A box changed after a refusal: the next press is worked out afresh from what is saved now.
   useEffect(() => {
@@ -374,7 +369,7 @@ export default function DeskPanel(props: Props) {
                 <Select id={`${ids}-piece`} value={askPiece} onChange={(event) => setAskPiece(event.target.value)} disabled={off}>
                   {ask.pieces.map((piece) => (
                     <option key={piece.id} value={piece.id}>
-                      {piece.line.split(".")[0]}
+                      {pieceNameWords(piece.kind, piece.title)}
                     </option>
                   ))}
                 </Select>

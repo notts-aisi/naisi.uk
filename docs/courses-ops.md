@@ -6302,7 +6302,6 @@ is marked read by opening the page: the desk mounts no first-read beacon.
 **The keys**, only while the focus is not in a box (`deskKeyOf`): J the next
 person, K the one before, 1 to 0 the rating for a reader who rates (the
 rating scale's own keys); Ctrl or Cmd with Enter, anywhere, Save and next.
-The next person's week is fetched ahead.
 
 **On a phone** one person fills the page: the arrows move, the name with
 "{group} · {n} left to read" opens the list as a sheet, the panel follows
