@@ -6217,7 +6217,9 @@ the list of asks, oldest first (`src/lib/courses/askAgain/model.ts`). Asking
 is reading: the same write sets the team's mark of read at the version asked
 about. A written answer's version asked about is kept on its own row at the
 first change after the ask (the version reason `asked-again`, which the cap
-on earlier versions keeps to the last); a task's or a link box's words are
+on earlier versions never drops, by count or by length: at most three asks
+are made on a piece, so this can hold the row over that cap by at most one
+version, far inside a document's size); a task's or a link box's words are
 kept on the ask itself (`copy`). Nothing is written to the site's task
 system.
 

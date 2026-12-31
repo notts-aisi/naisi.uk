@@ -54,6 +54,7 @@ const words = await w.loadTs(join("lib", "courses", "askAgain", "words.ts"));
 const person = await w.loadTs(join("lib", "courses", "askAgain", "person.ts"));
 const versions = await w.loadTs(join("lib", "courses", "weekWork", "versions.ts"));
 const pieceFacts = await w.loadTs(join("lib", "courses", "coursework", "pieceFacts.ts"));
+const WRITTEN_ANSWER_MAX = (await w.loadTs(join("lib", "courses", "writtenAnswers", "model.ts"))).WRITTEN_ANSWER_LIMITS.maxChars;
 const R = {
   write: await w.courseRoute("runs", "[runId]", "written-answers", "[answerId]"),
   send: await w.courseRoute("runs", "[runId]", "written-answers", "[answerId]", "send"),
@@ -624,6 +625,56 @@ describe("4. the versions kept, and the lock once a new version is read", () => 
       plain = { ...plain, text: `plain ${change}`, savedAt: at(1 + change * 2), sentAt: at(2 + change * 2), earlierVersions: kept.list };
     }
     assert.ok(!plain.earlierVersions.some((version) => version.savedAt.getTime() === at(0).getTime()), "the cap no longer drops the oldest version nobody asked about");
+  });
+});
+
+describe("4b. the versions asked about are kept at the cap, whatever their length", () => {
+  test("three long versions asked about stay through many long changes, each after a send; the rest give way", () => {
+    const at = (minutes) => new Date(NOW.getTime() + minutes * 60_000);
+    // As long as one answer may be, and each its own words.
+    const long = (word) => `${word} `.repeat(Math.floor(WRITTEN_ANSWER_MAX / (word.length + 1)));
+    assert.ok(long("tide").length <= WRITTEN_ANSWER_MAX && long("tide").length > WRITTEN_ANSWER_MAX - 10);
+    const due = { due: { at: null } };
+    let prior = { text: long("before"), boxes: null, words: 1, savedAt: at(0), firstSentAt: at(0), sentAt: at(0), earlierVersions: [] };
+    let minute = 1;
+    const askedAbout = [];
+    // Three asks, each about the long words standing then, each followed by a long change and a send.
+    for (const word of ["first", "second", "third"]) {
+      askedAbout.push(prior.savedAt);
+      const kept = versionsToKeepOf(prior, due, at(minute), askedAbout);
+      assert.ok(kept.reasons.includes("asked-again"));
+      prior = { ...prior, text: long(word), savedAt: at(minute), sentAt: at(minute + 1), earlierVersions: kept.list };
+      minute += 2;
+    }
+    // Fourteen more long changes, each after a send, so each keeps the version it replaces.
+    for (let change = 0; change < 14; change += 1) {
+      const kept = versionsToKeepOf(prior, due, at(minute), askedAbout);
+      assert.ok(kept.reasons.includes("sent"));
+      prior = { ...prior, text: long(`later${change}`), savedAt: at(minute), sentAt: at(minute + 1), earlierVersions: kept.list };
+      minute += 2;
+    }
+    for (const mark of askedAbout) assert.ok(prior.earlierVersions.some((version) => version.savedAt.getTime() === mark.getTime()), `the version asked about at ${mark.toISOString()} gave way`);
+    assert.ok(prior.earlierVersions.length <= versions.MAX_EARLIER_VERSIONS);
+    // The rest gave way: beside the three asked about, only the version just replaced is left.
+    const rest = prior.earlierVersions.filter((version) => !askedAbout.some((mark) => mark.getTime() === version.savedAt.getTime()));
+    assert.deepEqual(rest.map((version) => version.text.split(" ")[0]), ["later12"]);
+    // Over the bound by at most that one version, so the row stays far inside a document's size.
+    const chars = prior.earlierVersions.reduce((sum, version) => sum + version.text.length, 0);
+    assert.ok(chars > versions.MAX_EARLIER_VERSION_CHARS && chars <= 4 * WRITTEN_ANSWER_MAX, `${chars} characters kept`);
+  });
+
+  test("a version asked about is never dropped by the count either", () => {
+    const at = (minutes) => new Date(NOW.getTime() + minutes * 60_000);
+    const version = (n, reasons) => ({ text: `Version ${n}`, boxes: null, words: 2, savedAt: at(n), replacedAt: at(n), sentAt: null, reasons });
+    // Twelve kept, the oldest asked about; one more.
+    const full = [version(0, ["sent", "asked-again"]), ...Array.from({ length: versions.MAX_EARLIER_VERSIONS - 1 }, (_, i) => version(i + 1, ["session"]))];
+    const kept = versions.withEarlierVersion(full, version(versions.MAX_EARLIER_VERSIONS, ["sent"]));
+    assert.equal(kept.length, versions.MAX_EARLIER_VERSIONS);
+    assert.equal(kept[0].text, "Version 0", "the version asked about gave way to the count");
+    assert.ok(!kept.some((each) => each.text === "Version 1"), "the oldest of the rest gives way");
+    // Named by an ask's mark alone, the same.
+    const marked = versions.withEarlierVersion([version(0, ["sent"]), ...full.slice(1)], version(versions.MAX_EARLIER_VERSIONS, ["sent"]), [at(0)]);
+    assert.equal(marked[0].text, "Version 0");
   });
 });
 

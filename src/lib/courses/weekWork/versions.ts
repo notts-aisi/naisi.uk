@@ -52,9 +52,14 @@
  * ask names by its mark), gives way (the version at the session is what late
  * is told against; one kept because the block changed holds the only copy of
  * words the answer no longer asks for; one asked about is the earlier version
- * the person and the team open beside the new one). At most three asks are
- * made on one piece, so those stay far inside the cap. So a version kept
- * because the block changed is the last
+ * the person and the team open beside the new one). A version asked about
+ * NEVER gives way, to either bound, for as long as the row is kept ("It’s
+ * kept."): when only versions asked about and the one just replaced are
+ * left, the list stays over the bound. At most three asks are made on one
+ * piece, each about one version of at most `WRITTEN_ANSWER_LIMITS.maxChars`
+ * (40,000) characters, so that is at most 160,000 characters of earlier
+ * versions, still far inside a document's size. Of the rest, a version kept
+ * because the block changed, or the one at the session, is the last
  * to go, and what can still drop it is the cap itself (12 versions, or
  * 120,000 characters between them), reached only after many such changes on
  * one answer, fewer for very long answers. Feedback that
@@ -300,19 +305,26 @@ function charsOf(version: PieceWords): number {
 /**
  * The list with `entry` added at its end, held to the cap: while it is over
  * either bound, the oldest version that is not the one at the session, nor
- * one kept for a change of shape, nor one asked for again about (kept for
- * `asked-again`, or whose mark is among `askedAbout`, the marks a piece's
- * asks name), gives way (and, should every one be, the oldest).
+ * one kept for a change of shape, nor one asked for again about, gives way;
+ * should every one be, the oldest at the session or kept for a change of
+ * shape. A version asked for again about (kept for `asked-again`, or whose
+ * mark is among `askedAbout`, the marks a piece's asks name) never gives
+ * way, and neither does `entry`: with nothing else left to drop, the list
+ * stays over the bound (see THE CAP above for why that stays inside a
+ * document's size).
  */
 export function withEarlierVersion(list: readonly EarlierVersion[], entry: EarlierVersion, askedAbout: readonly Date[] = []): EarlierVersion[] {
   const out = [...list, entry];
   const named = new Set(askedAbout.map((at) => at.getTime()));
   const over = () => out.length > MAX_EARLIER_VERSIONS || out.reduce((sum, version) => sum + charsOf(version), 0) > MAX_EARLIER_VERSION_CHARS;
-  const lastToGo = (version: EarlierVersion) =>
-    version.reasons.includes("session") || version.reasons.includes("shape") || version.reasons.includes("asked-again") || named.has(version.savedAt.getTime());
+  const askedAboutIt = (version: EarlierVersion) => version.reasons.includes("asked-again") || named.has(version.savedAt.getTime());
+  const lastToGo = (version: EarlierVersion) => version.reasons.includes("session") || version.reasons.includes("shape");
+  const mayGo = (version: EarlierVersion, index: number) => index < out.length - 1 && !askedAboutIt(version);
   while (out.length > 1 && over()) {
-    const goes = out.findIndex((version, index) => index < out.length - 1 && !lastToGo(version));
-    out.splice(goes === -1 ? 0 : goes, 1);
+    let goes = out.findIndex((version, index) => mayGo(version, index) && !lastToGo(version));
+    if (goes === -1) goes = out.findIndex((version, index) => mayGo(version, index));
+    if (goes === -1) break;
+    out.splice(goes, 1);
   }
   return out;
 }
