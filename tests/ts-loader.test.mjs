@@ -1944,6 +1944,13 @@ const USERS = new Map([
       "real normalisers read and sessions the real resolver dates, on moments handed in, because which week a seat starts " +
       "at is decided by the code that runs. Only `server-only` is stubbed",
   ],
+  [
+    "course-visit-counter-deletion.test.mjs",
+    "it runs the account deletion cascade over a person's places and their counters of changes to their sessions, " +
+      "because which counters go with the account, and in which batch, is decided by the cascade's step over the places. " +
+      "`firebase-admin/firestore` is stubbed with the cascade store's sentinels, and `server-only`, `next/server` and the " +
+      "Firebase handles the cascade's graph imports are stubbed so that nothing reaches a project",
+  ],
 ]);
 
 /**
