@@ -41,6 +41,7 @@ import webpush from "web-push";
 import { existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { REPO_ROOT, parseEnvFile, signingServiceAccount } from "./lib/env.mjs";
+import { withBuildHeap } from "../lib/buildHeap.mjs";
 import { FAKE_CLAUDE_KEY, FAKE_CLAUDE_PORT, startFakeClaude } from "./lib/fakeClaude.mjs";
 import { clearMailbox, mailpitAvailable } from "./lib/mailpit.mjs";
 
@@ -356,7 +357,10 @@ async function ensureBuild(serverEnv, skipBuild, vapid) {
   log("Building the app for the local server (next build)…");
   await run(join(REPO_ROOT, "node_modules", ".bin", "next"), ["build"], {
     cwd: REPO_ROOT,
-    env: serverEnv,
+    // The build's own type check needs more heap than a runner gives a Node
+    // process unasked (scripts/lib/buildHeap.mjs). The server it then starts
+    // keeps `serverEnv` as it is.
+    env: { ...serverEnv, NODE_OPTIONS: withBuildHeap(serverEnv.NODE_OPTIONS) },
     stdio: "inherit",
   });
   writeFileSync(

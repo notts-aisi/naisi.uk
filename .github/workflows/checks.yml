@@ -42,7 +42,12 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx next typegen
+      # The whole tree's types in one Node process: more heap than a runner
+      # gives unasked. The number is scripts/lib/buildHeap.mjs's, and
+      # tests/build-heap.test.mjs holds this line to it.
       - run: npx tsc --noEmit
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
       - run: npm run lint
       # A build needs the public Firebase values to inline. They are public by
       # definition (they ship in the browser bundle), and a build does not
@@ -50,6 +55,8 @@ jobs:
       - name: Build
         run: npm run build
         env:
+          # The build type-checks the tree again (see the step above).
+          NODE_OPTIONS: --max-old-space-size=4096
           NEXT_PUBLIC_FIREBASE_API_KEY: ci-placeholder
           NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ci-placeholder.firebaseapp.com
           NEXT_PUBLIC_FIREBASE_PROJECT_ID: ci-placeholder
