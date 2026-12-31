@@ -46,8 +46,9 @@ import {
   filesOnNoList,
   heldFor,
   heldNotFound,
+  withoutHeld,
 } from "./lib/policyAwaiting.mjs";
-import { repeatedDescriptions, walkCallsOf } from "./lib/policyWalks.mjs";
+import { folderImportsOf, repeatedDescriptions, walkCallsOf, walkSitesOf } from "./lib/policyWalks.mjs";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const POLICY_TEST = "tests/privacy-policy.test.mjs";
@@ -94,6 +95,81 @@ function heldTwice(awaiting) {
   }
   return [...seen].filter(([, ids]) => ids.length > 1).map(([key, ids]) => `${key}: ${ids.join(", ")}`).sort();
 }
+
+/**
+ * The walks of the policy test that hold no list an entry could add to: each a
+ * PROPERTY every file it finds must have (every route that reaches the private
+ * answer logs the opening), or a check of the policy's own files. No entry can
+ * satisfy one. Keyed as `walkSitesOf` keys a site (the test or describe it is
+ * in, and its call with the white space taken out), with how many such calls
+ * there are, and why it is a property and not a list. Every other walk of the
+ * policy test hands what it found to `assertExactlyTheseFiles` or
+ * `assertWalkFinds`, which read the registry.
+ */
+const STRICT_WALKS = new Map([
+  [
+    'every version file on disk is listed in POLICIES :: readdirSync(join(SRC,"content/legal",key))',
+    { sites: 1, why: "Lists the policy's own version files on disk, to hold them to the site's list of versions: a check of the policy's files, never a reader of anything about a person." },
+  ],
+  [
+    "pointers to a version file :: textFilesUnder(join(REPO_ROOT,root))",
+    { sites: 1, why: "Every pointer to a version file in src and docs names a version that exists: a property of every pointer, so a file it finds is never a new reader." },
+  ],
+  [
+    "the applying section exists, is in the table of contents, and every link into the policy names a section it has :: textFilesUnder(SRC)",
+    { sites: 1, why: "Every link into the policy from src names a section the current version has: a property of every link, never a list of readers." },
+  ],
+  [
+    "the anonymous form keeps three answers, the programme and the day, reads nothing of the person, moves each day's answers overnight, is read from the next day by the lead and admins, and goes with the run :: sourceFilesNaming(/./)",
+    { sites: 1, why: "No file of the anonymous form reaches survey code: a wall every file of the form keeps, which \"never records who answers\" rests on, so no entry may let one through." },
+  ],
+  [
+    "a programme's lead reads its check-ins a whole week at a time, every group's together, totals from three answers and comments from five, never a name, a group or who answered, and cannot download them :: sourceFilesNaming(/\\b(?:readProgrammeCheckIns|leadSurveysOverview)\\(/)",
+    { sites: 1, why: "No API route calls the lead's check-ins reader, so neither view reaches a browser: a property of where the reader runs. A new reader is found by the walk \"reading a programme's check-ins for its lead\", which takes an entry." },
+  ],
+  [
+    "the list of changes from v6 is numbered in order, cross-refers to items that are there, and names files that exist :: textFilesUnder(SRC)",
+    { sites: 1, why: "Frozen version 7's header names files, and each must exist: a check of a frozen version's words, never a list of readers." },
+  ],
+  [
+    'the access-requirements read log :: routeFilesUnder(join(SRC,"app/api"))',
+    { sites: 1, why: "Every route that reaches the access-requirements answer logs the opening, as the policy promises of every reading: a property of every such route, so no entry may excuse one." },
+  ],
+  [
+    "nothing in src quotes the weekly note's sentence as versions 15 to 17 had it, outside the frozen versions themselves :: textFilesUnder(SRC)",
+    { sites: 1, why: "No file quotes the weekly note's replaced sentence: a property of the code's words, never a list of readers." },
+  ],
+]);
+
+/**
+ * What the policy test imports that could read a folder, each with why. A new
+ * one is a way of walking the tree the walk reader above does not know: teach
+ * it (`FOLDER_READS` in tests/lib/policyWalks.mjs), then list it here.
+ */
+const POLICY_TEST_READERS = new Map([
+  ["node:fs: existsSync", "asks whether one path exists; reads no folder"],
+  ["node:fs: readFileSync", "reads one file by its path; reads no folder"],
+  ["node:fs: readdirSync", "reads a folder: every call of it, and of every function of the file that makes one, is a walk read above"],
+  ["./policy-awaiting.registry.mjs", "the registry itself, a list of entries"],
+  ["./lib/policyAwaiting.mjs", "the pure functions a walk reads the registry through; none reads a folder"],
+  [
+    "(an import this reader cannot read: import(awaittranspileToDataUrl(join(SRC,relativePath))))",
+    "loadTs: one module of src, named by the caller and transpiled, imported to call its own functions; it reads no folder",
+  ],
+]);
+
+/** Which keyed sites are on no list, which entries match a different number of sites, and which match none. */
+function sortSites(sites, strict) {
+  const counts = new Map();
+  for (const site of sites.filter((each) => each.routedBy === null)) counts.set(site.key, (counts.get(site.key) ?? 0) + 1);
+  return {
+    unlisted: [...counts.keys()].filter((key) => !strict.has(key)).sort(),
+    miscounted: [...counts].filter(([key, count]) => strict.has(key) && strict.get(key).sites !== count).map(([key, count]) => `${key} (${count})`).sort(),
+    stale: [...strict.keys()].filter((key) => !counts.has(key)).sort(),
+  };
+}
+
+const POLICY_SITES = walkSitesOf(read(POLICY_TEST));
 
 describe("1. a walk of the policy test reads the registry", () => {
   const listed = new Map([["src/lib/listed.ts", "a reason that is true of the policy as it stands"]]);
@@ -168,6 +244,88 @@ describe("1. a walk of the policy test reads the registry", () => {
   test("every file an entry holds is held for a walk of the policy test, once", () => {
     assert.deepEqual(heldForNoWalk(AWAITING, WALK_NAMES), [], "these files are held for a walk the policy test has no description of");
     assert.deepEqual(heldTwice(AWAITING), [], "these files are held twice for one walk");
+  });
+
+  test("every walk of the policy test is one or the other: routed through a helper that reads the registry, or a property on STRICT_WALKS", () => {
+    const routed = POLICY_SITES.sites.filter((site) => site.routedBy !== null);
+    assert.ok(routed.length >= POLICY_WALKS.calls.length && POLICY_SITES.sites.length > 90, `read ${POLICY_SITES.sites.length} walks`);
+    assert.deepEqual(POLICY_SITES.walkers, ["callersOf", "routeFilesUnder", "sourceFilesNaming", "textFilesUnder", "walk"]);
+    const { unlisted, miscounted, stale } = sortSites(POLICY_SITES.sites, STRICT_WALKS);
+    assert.deepEqual(
+      unlisted,
+      [],
+      "these walks of the policy test hold what they found to a list directly. Hand it to assertExactlyTheseFiles or " +
+        "assertWalkFinds with a description of its own, so an entry can hold a file for it; or, if it is a property " +
+        "every file it finds must have, list it in STRICT_WALKS with why.",
+    );
+    assert.deepEqual(miscounted, [], "these walks of STRICT_WALKS are called a different number of times: list the new call, or route it");
+    assert.deepEqual(stale, [], "these entries of STRICT_WALKS match no walk of the policy test any more. Take them off.");
+    for (const [key, { why }] of STRICT_WALKS) assert.ok(why.length > 60, `${key} needs a reason a reader can weigh`);
+    // A routed walk reaches a description the registry can name.
+    for (const site of routed) assert.ok(WALK_NAMES.has(site.routedBy), `line ${site.line} reaches a helper whose description is not a plain string`);
+  });
+
+  test("the policy test reads folders only the ways the walk reader knows", () => {
+    assert.deepEqual(folderImportsOf(read(POLICY_TEST)), [...POLICY_TEST_READERS.keys()].sort());
+  });
+
+  test("red: a walk written either way that is not listed fails, and a routed one passes", () => {
+    const made = [
+      'import { readdirSync, globSync } from "node:fs";',
+      "function filesUnder(dir) { return readdirSync(dir); }",
+      "const ownWalker = (dir) => filesUnder(dir);",
+      'test("one", () => {',
+      '  assert.deepEqual(sourceFilesNaming(/a/), [], "a direct walk");',
+      '  assertWalkFinds(sourceFilesNaming(/b/), [], "walk b");',
+      "  const found = ownWalker(SRC).filter(Boolean);",
+      '  assertExactlyTheseFiles(found, new Map(), "walk c", "");',
+      "  for (const file of globSync(\"src/**\")) assert.ok(file);",
+      "  assert.deepEqual(filesUnder(SRC), []);",
+      "  assert.deepEqual(filesUnder(SRC), []);",
+      "});",
+      "function sourceFilesNaming(pattern) { return filesUnder(SRC).filter((file) => pattern.test(file)); }",
+    ].join("\n");
+    const { walkers, sites } = walkSitesOf(made);
+    assert.deepEqual(walkers, ["filesUnder", "ownWalker", "sourceFilesNaming"]);
+    assert.deepEqual(sites.filter((site) => site.routedBy !== null).map((site) => site.routedBy).sort(), ["walk b", "walk c"]);
+    const keyed = new Map([["one :: filesUnder(SRC)", { sites: 1, why: "w" }]]);
+    const { unlisted, miscounted } = sortSites(sites, keyed);
+    assert.deepEqual(unlisted, ['one :: globSync("src/**")', "one :: sourceFilesNaming(/a/)"]);
+    assert.deepEqual(miscounted, ["one :: filesUnder(SRC) (2)"], "a second call of a listed property's text is counted");
+    assert.deepEqual(sortSites([], keyed).stale, ["one :: filesUnder(SRC)"]);
+    assert.deepEqual(folderImportsOf(made), ["node:fs: globSync", "node:fs: readdirSync"]);
+  });
+
+  test("red, for every walk that reads the registry: a file found on no list and held by no entry fails it, held for it passes, held for another walk fails it", () => {
+    const madeUp = "src/zz/madeUpReader.ts";
+    const names = [...WALK_NAMES];
+    assert.equal(names.length, POLICY_WALKS.calls.length);
+    for (const [at, walk] of names.entries()) {
+      const other = names[(at + 1) % names.length];
+      const unheld = heldFor(AWAITING, walk);
+      // assertExactlyTheseFiles's check, and assertWalkFinds's.
+      assert.deepEqual(filesOnNoList([madeUp], new Map(), unheld), [madeUp], walk);
+      assert.notDeepEqual(withoutHeld([madeUp], unheld), [], walk);
+      const registry = [...AWAITING, { id: ["PL", "906"].join("-"), files: [{ file: madeUp, walk }], collections: [], labels: [] }];
+      assert.deepEqual(filesOnNoList([madeUp], new Map(), heldFor(registry, walk)), [], walk);
+      assert.deepEqual(withoutHeld([madeUp], heldFor(registry, walk)), [], walk);
+      assert.deepEqual(filesOnNoList([madeUp], new Map(), heldFor(registry, other)), [madeUp], walk);
+      assert.deepEqual(withoutHeld([[madeUp, 1]], heldFor(registry, other)), [[madeUp, 1]], walk);
+    }
+  });
+
+  test("the policy test's direct walks go through assertWalkFinds, which with nothing held is the comparison they made before", () => {
+    const at = POLICY_SOURCE.indexOf("function assertWalkFinds(found, expected, what, message) {");
+    assert.ok(at > 0, `${POLICY_TEST} no longer has assertWalkFinds as this guard reads it`);
+    const body = POLICY_SOURCE.slice(at, POLICY_SOURCE.indexOf("\n}\n", at));
+    assert.match(body, /const held = heldForWalk\(what\);/);
+    assert.match(body, /expected\.filter\(\(item\) => held\.has\(fileOf\(item\)\)\),\s*\[\],/);
+    assert.match(body, /assert\.deepEqual\(withoutHeld\(found, held\), expected, `\$\{message \?\? `the files \$\{what\} are not the list`\} \$\{bothWaysOut\(what\)\}`\);/);
+    assert.match(body, /assert\.deepEqual\(heldNotFound\(found\.map\(fileOf\), held\), \[\], `these files are held for \$\{what\}\. \$\{DEAD_ENTRY\}`\);/);
+    assert.equal((body.match(/assert\./g) ?? []).length, 3, "assertWalkFinds asserts something more");
+    // With nothing held, what it compares is what the walk found.
+    const found = ["src/a.ts", ["src/b.ts", 2]];
+    assert.deepEqual(withoutHeld(found, new Set()), found);
   });
 
   test("the policy test's walk helper asks all three, with the files held for its own walk", () => {

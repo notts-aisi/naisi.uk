@@ -194,10 +194,12 @@ import {
   DEAD_ENTRY,
   ONE_OR_THE_OTHER,
   bothWaysOut,
+  fileOf,
   filesOnBoth,
   filesOnNoList,
   heldFor,
   heldNotFound,
+  withoutHeld,
 } from "./lib/policyAwaiting.mjs";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -2067,6 +2069,28 @@ function assertExactlyTheseFiles(found, expected, what, ifNew) {
   );
 }
 
+/**
+ * Hold a walk of the tree to a list written in the test, exactly and in order:
+ * the walks that compare what they found with a list directly rather than
+ * through `assertExactlyTheseFiles`. With nothing held for the walk this is
+ * `assert.deepEqual(found, expected, message)` and nothing more. A file the
+ * walk finds that is not on the list passes when an entry of the registry of
+ * what waits for the next version holds it for this walk (by `what`); a file
+ * on the list that an entry also holds for it fails (it is one or the other),
+ * and so does a file held for it that the walk does not find. An item is a
+ * file, or a pair whose first part is the file (`[file, calls]`).
+ */
+function assertWalkFinds(found, expected, what, message) {
+  const held = heldForWalk(what);
+  assert.deepEqual(
+    expected.filter((item) => held.has(fileOf(item))),
+    [],
+    `these files are listed as ${what} and an entry of the registry holds them for it too. ${ONE_OR_THE_OTHER}`,
+  );
+  assert.deepEqual(withoutHeld(found, held), expected, `${message ?? `the files ${what} are not the list`} ${bothWaysOut(what)}`);
+  assert.deepEqual(heldNotFound(found.map(fileOf), held), [], `these files are held for ${what}. ${DEAD_ENTRY}`);
+}
+
 const joinRules = await loadTs("lib/applications/applicant/join.ts");
 const keptAnswers = await loadTs("features/applications/apply/keptAnswers.ts");
 const keptVersions = await loadTs("lib/applications/versions/kept.ts");
@@ -2692,13 +2716,14 @@ describe("the application form passage", () => {
       .map((file) => file.slice(REPO_ROOT.length + 1).split(sep).join("/"))
       .filter((file) => /\bbuildSendBoard\(/.test(read(file)))
       .sort();
-    assert.deepEqual(
+    assertWalkFinds(
       builders,
       [
         "src/app/(app)/admin/admissions/forms/[roundId]/send/page.tsx",
         "src/app/api/admissions/forms/[roundId]/send/route.ts",
         "src/lib/applications/decisionDay/send.ts",
       ],
+      "building the decision-day page",
       "the decision-day page is built somewhere new. It carries people's " +
         "answers about SU membership, which the policy says admins alone are shown.",
     );
@@ -2825,11 +2850,12 @@ describe("the application form passage", () => {
       "src/app/(public)/apply/",
       "src/app/(public)/applications/",
     ];
-    assert.deepEqual(
+    assertWalkFinds(
       sourceFilesNaming(/firestore\/memberships|firestore\/membershipImports|[mM]embershipTier|["'`]memberships["'`]/).filter(
         (file) => applicationSystem.some((folder) => file.startsWith(folder)),
       ),
       [],
+      "reading the membership record in the application system",
       "these files of the application system now read the membership record. " +
         "The policy names nobody who reads an application among those who " +
         "see the membership tier.",
@@ -4009,9 +4035,10 @@ describe("the course hub passage", () => {
     // The Overview is built for the programme's lead and admins alone: its one
     // page answers anybody else before building it.
     const overviewPage = "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/overview/page.tsx";
-    assert.deepEqual(
+    assertWalkFinds(
       sourceFilesNaming(/\bbuildProgrammeOverview\(/),
       [overviewPage, "src/lib/courses/programmeOverview.ts"],
+      "building the programme's Overview",
       "the programme's Overview, which reads out a leaver's reason, is built somewhere new.",
     );
     const overview = read(overviewPage);
@@ -4860,9 +4887,10 @@ describe("the course hub passage", () => {
       ),
       "the policy no longer says who finished is decided by the sessions somebody came to",
     );
-    assert.deepEqual(
+    assertWalkFinds(
       sourceFilesNaming(/["'`]courseProgress["'`]/).filter((file) => file.startsWith("src/lib/courses/finishing/")),
       [],
+      "reading ticks to decide who finished",
       "who finished now reads ticks, and the policy says it is decided by the sessions somebody came to",
     );
     // Reflections get no feedback and no mark (v14's words; v15 leaves them
@@ -7184,9 +7212,10 @@ describe("the course hub passage", () => {
         `${file} now writes something when a survey is opened`,
       );
     }
-    assert.deepEqual(
+    assertWalkFinds(
       sourceFilesNaming(/\b(?:localStorage|sessionStorage|indexedDB)\b/).filter((file) => insideSurveyCode(file) || file.startsWith("src/app/survey/")),
       [],
+      "keeping something of a survey in the browser",
       "a survey's page now keeps something in the browser before it is sent",
     );
     // The address is read once, inside the rate limit's key, and kept nowhere.
@@ -7974,7 +8003,7 @@ describe("the course hub passage", () => {
       "the policy no longer says a deletion removes the choice about Kairos",
     );
     assert.match(withoutComments(read("src/lib/firestore/accountDeletion.ts")), /summary\.kairosChoiceDeleted = await deleteKairosChoice\(db, uid\);/);
-    assert.deepEqual(sourceFilesNaming(/\bdeleteKairosChoice\(/).filter((file) => file !== "src/lib/kairos/choice.ts"), ["src/lib/firestore/accountDeletion.ts"]);
+    assertWalkFinds(sourceFilesNaming(/\bdeleteKairosChoice\(/).filter((file) => file !== "src/lib/kairos/choice.ts"), ["src/lib/firestore/accountDeletion.ts"], "deleting the choice about Kairos");
     assert.match(withoutComments(read("src/lib/kairos/choice.ts")), /\.collection\(KAIROS_CHOICES_COLLECTION\)\.doc\(uid\)/, "the Kairos choice is no longer one record for the person, which every programme's file reads");
     // "These never name anybody": the report, run with people in it, carries
     // no uid out.
@@ -8060,7 +8089,7 @@ describe("the course hub passage", () => {
     assert.match(view, /if \(fellow\.uid === actor\.uid\) continue;/, "a page now shows somebody a rating of themselves");
     assert.match(view, /const others = reader\s*\? ratings/, "a facilitator now reads other people's ratings");
     const reachesRatings = /(?:\bfrom\s*|\bimport\s*\(\s*)"(?:@\/(?:lib|features)\/ratings|(?:\.{1,2}\/)+(?:[\w-]+\/)*ratings)[/"]/;
-    assert.deepEqual(sourceFilesNaming(reachesRatings).filter((file) => file.startsWith("src/emails/")), [], "an email now reaches the ratings");
+    assertWalkFinds(sourceFilesNaming(reachesRatings).filter((file) => file.startsWith("src/emails/")), [], "reaching the ratings from an email", "an email now reaches the ratings");
     // How long they are kept: "two years after its last session", and a
     // deletion removes "the notes and ratings about you, the ratings you gave".
     const job = withoutComments(read("src/lib/scheduler/jobs/surveyNamesOff.ts"));
@@ -8189,13 +8218,17 @@ describe("the check-in passage", () => {
     // of the term's events, "Came to" among them, are read for somebody who
     // runs check-in, by the Check-in tab's own records; See who hands on
     // names behind the same bar and never an address (src/lib/audience/).
-    assert.deepEqual(readers, [
-      "src/app/(app)/events/manage/[id]/check-in/page.tsx",
-      "src/app/(app)/events/manage/[id]/door/page.tsx",
-      "src/app/api/events/[id]/check-ins/route.ts",
-      "src/lib/audience/load.ts",
-      "src/lib/surveys/term/load.ts",
-    ]);
+    assertWalkFinds(
+      readers,
+      [
+        "src/app/(app)/events/manage/[id]/check-in/page.tsx",
+        "src/app/(app)/events/manage/[id]/door/page.tsx",
+        "src/app/api/events/[id]/check-ins/route.ts",
+        "src/lib/audience/load.ts",
+        "src/lib/surveys/term/load.ts",
+      ],
+      "listing who came to an event by name",
+    );
     for (const file of readers) assert.match(read(file), /runsCheckIn\((?:viewer|user)\)/, file);
     const tab = withoutComments(read("src/app/(app)/events/manage/[id]/check-in/page.tsx"));
     assert.match(tab, /const staff = runsCheckIn\(viewer\);/);
@@ -8643,7 +8676,7 @@ describe("the check-in passage", () => {
     const checkInsByPerson = sourceFilesNaming(/EVENT_CHECK_INS_COLLECTION|"eventCheckIns"/).filter((file) =>
       /\.where\("uid"/.test(withoutComments(read(file))),
     );
-    assert.deepEqual(checkInsByPerson, ["src/lib/events/checkIns.ts", "src/lib/events/missedEvents.ts"]);
+    assertWalkFinds(checkInsByPerson, ["src/lib/events/checkIns.ts", "src/lib/events/missedEvents.ts"], "reading one person's check-ins");
     // And every read of sign-ups by person that is not about one event: the
     // sign-ups' collection, or a name bound to it, whose first filter is on
     // `uid`. A read of somebody's own sign-up for one event filters on the
@@ -8653,7 +8686,7 @@ describe("the check-in passage", () => {
       return new RegExp(`(?:collection\\("eventRsvps"\\)|${["(?!)", ...bound].join("|")})\\s*\\.where\\("uid",`).test(source);
     };
     const signupsByPerson = sourceFilesNaming(/"eventRsvps"/).filter((file) => readsSignupsByPerson(withoutComments(read(file))));
-    assert.deepEqual(signupsByPerson, ["src/lib/events/missedEvents.ts"]);
+    assertWalkFinds(signupsByPerson, ["src/lib/events/missedEvents.ts"], "reading one person's sign-ups across events");
     // The reader itself, run on the two shapes it must tell apart.
     assert.equal(readsSignupsByPerson('db.collection("eventRsvps").where("uid", "in", piece)'), true);
     assert.equal(readsSignupsByPerson('const rsvps = db.collection("eventRsvps"); rsvps.where("uid", "==", uid)'), true);
@@ -8665,9 +8698,10 @@ describe("the check-in passage", () => {
     // Events card's route after it has refused everybody but an admin.
     // tests/missed-events.test.mjs walks every import of the module and runs
     // both routes as every caller.
-    assert.deepEqual(
+    assertWalkFinds(
       sourceFilesNaming(/\bmissedEventsOf\(|\beventsOfPerson\(|\beventsOfPersonInTerm\(/).filter((file) => file !== "src/lib/events/missedEvents.ts"),
       ["src/app/api/admin/members/[uid]/events/route.ts", "src/lib/courses/personPage/load.ts", "src/lib/events/requestCard.ts"],
+      "reading one person's list of events",
     );
     // A person's page on a programme reads them only once the programme's gate has answered an admin.
     const personPage = withoutComments(read("src/lib/courses/personPage/load.ts"));
@@ -9977,9 +10011,10 @@ describe("the re-consent gate", () => {
       .filter((file) => /redirect\("\/re-consent"\)/.test(codeOnly(readFileSync(file, "utf8"))))
       .map((file) => file.slice(REPO_ROOT.length + 1).split(sep).join("/"))
       .sort();
-    assert.deepEqual(
+    assertWalkFinds(
       asks,
       ["src/app/(app)/layout.tsx", "src/app/collaborator/layout.tsx"],
+      "asking a member to accept a policy version",
       "somewhere new asks a member to accept a policy version, or one of the two layouts no longer does.",
     );
     // Signing in is not where it happens: neither sign-in route asks.
@@ -11570,7 +11605,7 @@ describe("v15 lets the people running a programme rate written work for each oth
     const kairos = sourceFilesNaming(/workRatings|courseWorkRatings|WorkRating/).filter(
       (file) => file.startsWith("src/lib/kairos/") || file.startsWith("src/app/api/kairos/") || file.startsWith("src/lib/ratings/") || file.includes("/(tabs)/ratings/"),
     );
-    assert.deepEqual(kairos, [], "the Kairos file, or the Ratings tab, reads ratings for the team");
+    assertWalkFinds(kairos, [], "reading ratings for the team in the Kairos file or the Ratings tab", "the Kairos file, or the Ratings tab, reads ratings for the team");
     assert.match(read("src/lib/kairos/file.ts"), /readRunRatings\(db, programme\.runId\),/, "the Kairos file no longer reads the ratings at a programme's end");
   });
 
@@ -12161,14 +12196,14 @@ describe("v15 says you may tell us in advance that you can't make a session, whi
   });
 
   test("the one write has four callers: you, by your own uid, when you say so; staff, from your own words; or an admin approving your request, before the session", () => {
-    assert.deepEqual(callersOf("writeExcusedInAdvance"), [
+    assertWalkFinds(callersOf("writeExcusedInAdvance"), [
       // ADDED (November 2026), with excused weeks: an admin approving your
       // request to be excused before the session writes your line exactly as
       // "Can't make it" does, dated when you asked, set by the approval.
       ["src/lib/courses/excused/decide.ts", 1],
       ["src/lib/courses/timeAnswer/seat.ts", 1],
       ["src/lib/courses/timeAnswer/someWeeks.ts", 1],
-    ]);
+    ], "recording somebody as excused in advance");
     const approval = withoutComments(read("src/lib/courses/excused/decide.ts"));
     assert.match(
       approval,
@@ -12199,12 +12234,12 @@ describe("v15 says you may tell us in advance that you can't make a session, whi
     // "Most weeks, not all" ticks were about the old time, and a one-week visit
     // called off, whose session you no longer go to: your own word about THAT
     // session, on its register, while it is not finished, and nothing else.
-    assert.deepEqual(callersOf("writeTakenBack"), [
+    assertWalkFinds(callersOf("writeTakenBack"), [
       ["src/lib/courses/regularTime/apply.ts", 1],
       ["src/lib/courses/timeAnswer/seat.ts", 1],
       ["src/lib/courses/visit/hostOff.ts", 1],
       ["src/lib/courses/visit/save.ts", 1],
-    ]);
+    ], "taking back what somebody said about a session");
     // A visit that ends because its session was called off takes back the
     // same word the same way, on the host's register while it is not finished.
     const hostOff = withoutComments(read("src/lib/courses/visit/hostOff.ts"));
@@ -12338,13 +12373,14 @@ describe("v16 says a register records the room or online, and you may tell us in
     const hostOffText = withoutComments(read("src/lib/courses/visit/hostOff.ts"));
     assert.match(hostOffText, /const gone = onlineWordGone\(registerSnap\.data\(\) \?\? \{\}, visit\.uid\);/);
     assert.doesNotMatch(hostOffText, /\[ONLINE_SAID\]|ONLINE_SAID/, "a visit ending writes somebody's word");
-    assert.deepEqual(
+    assertWalkFinds(
       sourceFilesNaming(/\bonlineWordGone\(/).sort(),
       ["src/lib/courses/excused/decide.ts", "src/lib/courses/joiningOnline/gone.ts", "src/lib/courses/visit/hostOff.ts", "src/lib/courses/visit/save.ts"],
+      "taking somebody's word about joining online away",
       "a new caller of the rule that takes somebody's word away",
     );
     assert.match(withoutComments(read("src/lib/courses/excused/decide.ts")), /onlineWordGone\(data, fresh\.subjectUid, \{ keepSetBy: true \}\)/);
-    assert.deepEqual(
+    assertWalkFinds(
       sourceFilesNaming(/\bonlineWordsGoWithVisitsIn\(/).sort(),
       [
         "src/app/api/courses/runs/[runId]/enrolments/[uid]/remove/route.ts",
@@ -12353,6 +12389,7 @@ describe("v16 says a register records the room or online, and you may tell us in
         "src/lib/courses/joiningOnline/gone.ts",
         "src/lib/courses/leaveRun.ts",
       ],
+      "taking away the words that go with a place's visits",
       "a new caller of the words that go with a place's visits",
     );
     // ADDED (December 2026): a decline of the group somebody was asked to accept ends their seat, and takes their
@@ -12376,18 +12413,20 @@ describe("v16 says a register records the room or online, and you may tell us in
     assert.match(seat, /const \{ group, session, data, uid \} = input;/);
     assert.match(seat, /const said = sayingOnlineOn\(\{ group, session, data, registerId: ref\.id, uid: user\.uid, now \}\);/);
     assert.equal((seat.match(/\bsayingOnlineOn\(/g) ?? []).length, 2, "the definition and the press's own call");
-    assert.deepEqual(
+    assertWalkFinds(
       sourceFilesNaming(/\bsayingOnlineOn\(/).sort(),
       ["src/lib/courses/joiningOnline/seat.ts", "src/lib/courses/visit/plan.ts"],
+      "writing somebody's word that they are joining online",
       "a new caller of the one write of somebody's word",
     );
     const visitPlan = withoutComments(read("src/lib/courses/visit/plan.ts"));
     assert.equal((visitPlan.match(/\bsayingOnlineOn\(/g) ?? []).length, 1);
     assert.match(visitPlan, /export function joiningOnlineAtHost\([^)]*uid: string, now: Date\): HostOnline \{/);
     assert.match(visitPlan, /sayingOnlineOn\(\{ group: host, session, data: facts\.registers\.get\(registerId\), registerId, uid, now \}\)/);
-    assert.deepEqual(
+    assertWalkFinds(
       sourceFilesNaming(/\bjoiningOnlineAtHost\(/).sort(),
       ["src/lib/courses/visit/plan.ts", "src/lib/courses/visit/save.ts", "src/lib/courses/visitRequest/page.ts"],
+      "writing the word an approved visit writes",
       "a new caller of the word an approved visit writes",
     );
     const visitSave = withoutComments(read("src/lib/courses/visit/save.ts"));
@@ -12403,9 +12442,10 @@ describe("v16 says a register records the room or online, and you may tell us in
     // write a word for somebody who did not say it.
     // A request to change group passes its own approval to the MOVE's writer, which writes no
     // register word: only a file that calls the visit's writer counts here.
-    assert.deepEqual(
+    assertWalkFinds(
       sourceFilesNaming(/\bapproves:\s*\{/).filter((file) => /\barrangeVisit\(/.test(withoutComments(read(file)))),
       ["src/lib/courses/visitRequest/decide.ts"],
+      "passing an approval to the visit's writer",
       "an approval passed to the visit's writer from anywhere but the request's decision",
     );
     assert.equal((decide.match(/\bapproves:\s*\{/g) ?? []).length, 1);
@@ -13281,9 +13321,9 @@ describe("v22 says who opens a message about access needs and that a host group'
     assert.match(open, /const ref = db\.collection\(COURSE_REQUESTS_COLLECTION\)\.doc\(requestId\);/, "an opening reads more than the one ask it names");
     assert.match(open, /if \(ask\.askedByUid === actor\.uid\) return \{ ok: false, status: 403, error: ACCESS_OWN \};/);
     // The words leave the store through one helper, which the opening alone imports.
-    assert.deepEqual(sourceFilesNaming(/\baccessNeedsWordsOf\b/), ["src/lib/courses/teamAsk/openAccessNeeds.ts", "src/lib/firestore/courseAccessNeedsWords.ts"], "a second reader of what somebody wrote about access needs");
+    assertWalkFinds(sourceFilesNaming(/\baccessNeedsWordsOf\b/), ["src/lib/courses/teamAsk/openAccessNeeds.ts", "src/lib/firestore/courseAccessNeedsWords.ts"], "reading what somebody wrote about access needs", "a second reader of what somebody wrote about access needs");
     // The opening is reached from the one route, admins only, view-as refused first.
-    assert.deepEqual(sourceFilesNaming(/from "@\/lib\/courses\/teamAsk\/openAccessNeeds"|from "\.\/openAccessNeeds"/), ["src/app/api/courses/requests/[requestId]/team/open/route.ts"], "a second importer of the opening");
+    assertWalkFinds(sourceFilesNaming(/from "@\/lib\/courses\/teamAsk\/openAccessNeeds"|from "\.\/openAccessNeeds"/), ["src/app/api/courses/requests/[requestId]/team/open/route.ts"], "importing the opening of a message about access needs", "a second importer of the opening");
     const route = withoutComments(read("src/app/api/courses/requests/[requestId]/team/open/route.ts"));
     const blocked = route.indexOf("const blocked = await assertNotImpersonating();");
     const admin = route.indexOf('if (actor.role !== "admin") return NextResponse.json({ error: "Forbidden" }, { status: 403 });');

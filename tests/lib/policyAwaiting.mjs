@@ -39,6 +39,14 @@ export function heldNotFound(found, held) {
   return [...held].filter((file) => !seen.has(file)).sort();
 }
 
+/** The file an item of a walk stands for: the item, or the first part of a pair such as `[file, calls]`. */
+export const fileOf = (item) => (Array.isArray(item) ? item[0] : item);
+
+/** What a walk found, less the files held for it, in the order it found them. */
+export function withoutHeld(found, held) {
+  return found.filter((item) => !held.has(fileOf(item)));
+}
+
 /** What a walk's failure says to do with a file it found on no list. */
 export function bothWaysOut(walk) {
   return (
