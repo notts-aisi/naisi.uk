@@ -856,21 +856,27 @@ row, so each person answers once per programme. Then:
 
 **On an intake of a per-course term** (a course that takes its own
 applications) the leaving survey is a course's own, keyed by the term's id
-and the intake's, and the site makes and opens it with the course, so no
-admin has to remember (the owner, 27 Dec 2026). One function,
+and the intake's, and the site makes it with the course and opens it the
+first time it is needed, so no admin has to remember (the owner, 27 Dec
+2026): when somebody leaves by their own press, or when a member of staff
+opens the take-off dialog. While the course has no dated sessions yet it is
+made and waits (the day names come off is fixed when it opens, and a course
+just added has no first day and no groups). One function,
 `ensureCourseLeavingSurvey` in `src/lib/surveys/courseLeaving.ts`, safe to
 call again, is called where the course record is made (adding a course to a
-term, once that has committed) and where somebody's leaving is recorded on
-such a course (`leaveRun`, before the leaver's own link is made, and the
-run's remove route for taking somebody off or recording that they left, after
-the commit). It makes the survey at an id worked out from the term and the
-intake, so two calls make one, with nobody named as its maker; opens it in
-the same write once the course's last session can be dated (the day names
-come off is fixed when it opens, and a course just added has no first day
-and no groups), and otherwise leaves it for the next call to open. It does
-nothing once the course has one open, or one an admin closed by hand, and
-nothing for a combined form's programme. New survey makes it at the same id,
-from the same words. Nobody is emailed by any of it.
+term, once that has committed), where somebody's leaving is recorded on such
+a course (`leaveRun`, before the leaver's own link is made, and the run's
+remove route for taking somebody off or recording that they left, after the
+commit), and in that route's question, just before it reads whether one is
+open, so the first person staff take off is offered it as everybody after
+them is (the one thing that question writes; a combined form's question
+writes nothing). It makes the survey at an id worked out from the term and
+the intake, so two calls make one, with nobody named as its maker; opens it
+in the same write once the course's last session can be dated, and otherwise
+leaves it for the next call to open. It does nothing once the course has one
+open, or one an admin closed by hand, and nothing for a combined form's
+programme. New survey makes it at the same id, from the same words. Nobody is
+emailed by any of it.
 
 - **Its questions** are a course's own (`courseLeavingItems`), the same for
   every such course and never a question set's: "What got in the way?" (tick

@@ -53,8 +53,9 @@ export async function POST(req: Request, ctx: Ctx) {
   }
   if (!added.ok) return NextResponse.json({ error: added.error }, { status: added.status });
   const { intakeId, runId, copiedSets, copiedFrom, notCopied } = added.value;
-  // The course's own leaving survey, made with it (opened once the course can be dated): after the commit, best
-  // effort, so a failure here never undoes the course; the next leaving makes it.
+  // The course's own leaving survey, made with it and opened the first time it is needed (a leaving by somebody's own
+  // press, or the take-off dialog's question, once the course's sessions are dated): after the commit, best effort, so
+  // a failure here never undoes the course; the next leaving or take-off makes it.
   await ensureCourseLeavingSurveySafely(db, { termId: roundId, intakeId }, new Date());
   return NextResponse.json({ intakeId, runId, copiedSets, copiedFrom, notCopied }, { status: 201 });
 }
