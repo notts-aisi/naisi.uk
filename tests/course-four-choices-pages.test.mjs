@@ -370,3 +370,59 @@ describe("6. a visit staff arranged is said as staff's; only the person's own sw
     assert.doesNotMatch(card.text, /You’ve swapped for this week|have been told|Changed your mind\?|Go back to/);
   });
 });
+
+describe("7. a week held online carries no room, wherever a session of it is drawn", () => {
+  const ROOM = /Room S1/;
+  // A week switched online, as the mode route stores it: the server-owned map folded onto the week's override.
+  const online = (groupId, week) => world.db.poke(`courseGroups/${groupId}`, { sessionModes: { [`w0${week}`]: "virtual" } });
+  /** The card after an absence alone, out of Home's drawing (the next week's own card under it has a room of its own). */
+  const absenceCard = (html) => html.match(/<section[^>]*aria-label="You missed[^"]*"[\s\S]*?<\/section>/)?.[0] ?? "";
+
+  test("the answer: their own session and one of the week's other sessions held online have no room", async () => {
+    online(TUESDAYS, 1);
+    online(THURSDAYS, 1);
+    const { fourChoices: view } = await answersFor("mo");
+    assert.equal(view.own.room, "");
+    assert.equal(view.swap.sessions.find((each) => each.groupId === THURSDAYS).room, "");
+  });
+
+  test("Go to another session this week and Miss this week: an online session is listed with no room", async () => {
+    for (const page of [pages.swap, pages.miss]) assert.match((await draw("mo", page, { searchParams: { week: "1" } })).text, ROOM, "in person, its room");
+    online(THURSDAYS, 1);
+    for (const page of [pages.swap, pages.miss]) {
+      const drawn = await draw("mo", page, { searchParams: { week: "1" } });
+      assert.match(drawn.text, /Spring Thursdays/);
+      assert.doesNotMatch(drawn.text, ROOM, drawn.text);
+    }
+  });
+
+  test("the card after an absence: the week's later session held online has no room", async () => {
+    finished(TUESDAYS, 1, { mo: "absent" }, new Date("2027-02-09T20:40:00Z"));
+    at("2027-02-10T12:00:00Z");
+    assert.match(absenceCard((await homeCard("mo")).html), ROOM, "in person, its room");
+    online(THURSDAYS, 1);
+    const card = absenceCard((await homeCard("mo")).html);
+    assert.match(card, /Spring Thursdays/);
+    assert.doesNotMatch(card, ROOM, card);
+  });
+
+  test("the swap's card: a week at a session held online has no room", async () => {
+    const swapped = await w.call("mo", routes.swap.POST, { runId: SPRING }, { body: { weekNumber: 1, groupId: THURSDAYS }, course: true });
+    assert.equal(swapped.status, 200, JSON.stringify(swapped.body));
+    assert.match((await homeCard("mo")).text, ROOM, "in person, its room");
+    online(THURSDAYS, 1);
+    const card = await homeCard("mo");
+    assert.match(card.text, /This week you’re with Spring Thursdays/);
+    assert.doesNotMatch(card.text, ROOM, card.text);
+  });
+
+  test("Your sessions: a past week held online has no room", async () => {
+    finished(TUESDAYS, 1, { mo: "present" }, new Date("2027-02-09T20:40:00Z"));
+    at("2027-02-10T12:00:00Z");
+    assert.match((await draw("mo", pages.sessions)).text, ROOM, "in person, its room");
+    online(TUESDAYS, 1);
+    const page = await draw("mo", pages.sessions);
+    assert.match(page.text, /1 Tue 9 Feb Spring Tuesdays In person/);
+    assert.doesNotMatch(page.text, ROOM, page.text);
+  });
+});

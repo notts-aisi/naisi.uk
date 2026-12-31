@@ -7,7 +7,7 @@ import { dayWords } from "@/lib/courses/sessionChange/words";
 import { tonightWord } from "@/lib/courses/memberPageWords";
 import { attendanceDocId, normalizeCourseAttendance } from "@/lib/firestore/courseAttendance";
 import type { CourseEnrolmentDoc } from "@/lib/firestore/courseEnrolments";
-import type { CourseGroupDoc } from "@/lib/firestore/courseGroups";
+import { sessionModeForWeek, type CourseGroupDoc } from "@/lib/firestore/courseGroups";
 import type { CourseRunDoc } from "@/lib/firestore/courses";
 import { londonKeyOf, nextDayKey, type WeekState, type YourWeek } from "./pageWords";
 
@@ -15,7 +15,8 @@ import { londonKeyOf, nextDayKey, type WeekState, type YourWeek } from "./pageWo
  * YOUR SESSIONS, ONE ROW A WEEK, for a participant on an intake's course:
  * each week they were or are due at a session (`linesOf`, the one line a
  * person has for a week), with its day, the group and room it is at (the
- * host's, in a week they went to another session) and how it counted, as
+ * host's, in a week they went to another session; no room for a week held
+ * online) and how it counted, as
  * the line says it: in person, online, missed, or a session that did not
  * happen; for a week still to come, tonight, today, tomorrow or to come. A
  * session over whose register is not finished says nothing yet.
@@ -81,7 +82,8 @@ export async function yourSessionsFor(
       dateKey: session.dateKey,
       day: dayWords(session.dateKey),
       groupName: group.name.trim() || "Untitled group",
-      room: (session.session.location ?? "").trim(),
+      // A week held online has no room to go to (the session card's own rule).
+      room: sessionModeForWeek(group, session.weekId) === "virtual" ? "" : (session.session.location ?? "").trim(),
       startsAt: startsAt ? startsAt.toISOString() : null,
       endsAt: endsAt ? endsAt.toISOString() : null,
       state,

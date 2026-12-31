@@ -40,7 +40,7 @@ export type SwapSessionView = SessionWhen & {
   day: string;
   /** "6pm", or "" with no time set. */
   time: string;
-  /** The room, or "" with none set. */
+  /** The room, or "" with none set and for a week held online (`sessionModeForWeek`: no room to go to). */
   room: string;
   /**
    * The group's facilitators who still stand behind the role, named as the

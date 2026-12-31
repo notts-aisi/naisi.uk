@@ -15,7 +15,7 @@ import { isNamedWithStanding } from "@/lib/firebase/eligibility";
 import type { SessionUser } from "@/lib/firebase/session";
 import { attendanceDocId, cameBy, normalizeCourseAttendance } from "@/lib/firestore/courseAttendance";
 import { visitInWeek, type CourseEnrolmentDoc } from "@/lib/firestore/courseEnrolments";
-import { compareGroupsByMeeting, type CourseGroupDoc } from "@/lib/firestore/courseGroups";
+import { compareGroupsByMeeting, sessionModeForWeek, type CourseGroupDoc } from "@/lib/firestore/courseGroups";
 import type { CourseRunDoc } from "@/lib/firestore/courses";
 import { hasTheChoices, joiningOnlineOffered, readIntakeOfRun, readSessionsMode, type RunIntake } from "./intake";
 import { accountNamesOf, nameForViewer } from "@/lib/names/staffName";
@@ -84,6 +84,11 @@ function coverUidOf(registers: ReadonlyMap<string, Record<string, unknown>>, run
   const data = registers.get(id);
   const cover = data ? normalizeCourseAttendance(id, data).cover : null;
   return cover && holdsGivenCover(cover, cover.byUid, now) ? cover.byUid : null;
+}
+
+/** A session's room as a participant is told it: none for a week held online, where there is no room to go to (the session card's own rule). */
+function roomOf(group: CourseGroupDoc, session: ResolvedSession): string {
+  return sessionModeForWeek(group, session.weekId) === "virtual" ? "" : (session.session.location ?? "").trim();
 }
 
 function hasStarted(session: ResolvedSession, now: Date): boolean {
@@ -169,7 +174,7 @@ function swapSessionsOf(facts: VisitFacts, week: number, ownId: string, now: Dat
             ...whenOf(session),
             day: dayWords(session.dateKey),
             time: clockWords(session.session.startTimeLocal),
-            room: (session.session.location ?? "").trim(),
+            room: roomOf(group, session),
             facilitators: facilitatorNames(group, accounts, uid, nameOf),
             covering: covering ? nameOf(covering) : null,
             placesLeft,
@@ -284,7 +289,7 @@ export async function fourChoicesFor(db: Firestore, input: Input): Promise<FourC
       day: dayWords(ownSession.dateKey),
       started: ownStarted,
       time: clockWords(ownSession.session.startTimeLocal),
-      room: (ownSession.session.location ?? "").trim(),
+      room: roomOf(ownGroup, ownSession),
       facilitators: facilitatorNames(ownGroup, accounts, user.uid, nameOf),
       covering: ownCover ? nameOf(ownCover) : null,
     },
