@@ -462,6 +462,12 @@ const HELD = new Map([
       why: "the page applying to facilitate: each of the person's own answers by its question's id, from the form's questions or the questions as sent, read through `own`",
     },
   ],
+  [
+    "src/lib/courses/facilitating/invitationAnswer.ts",
+    {
+      why: "the yes to an invitation to facilitate, asked of the term its transaction read: the intake's entry by the intake's id the invitation was made with, read through `own` as every reader of a term's programmes does",
+    },
+  ],
 ]);
 
 /**
