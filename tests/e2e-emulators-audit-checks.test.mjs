@@ -132,7 +132,7 @@ test("every step of every spec that runs is named by at least one row, so no ste
     // Inviting somebody to facilitate belongs to the course's facilitators as well, which no audit of the apply, review
     // and decide journey covers.
     "lead:the lead invites a member on nothing after its test, who says yes on their own page and is listed with no group",
-    // The running course's coursework grid belongs to a course under way, which no audit of the
+    // The running course's coursework grid and session report belong to a course under way, which no audit of the
     // apply, review and decide journey covers.
     "coursework:the lead's Coursework tab: a row a group, the reading list's week at the top with its counts, a count in each row",
     "coursework:a filter narrows the grid to the rows its count says, and a group's link leaves that group alone with its own count",
@@ -140,6 +140,12 @@ test("every step of every spec that runs is named by at least one row, so no ste
     "coursework:Home has the Work to read card with its count, and its Start reading opens the reading view at the first to read",
     "coursework:the lead is offered no press that sends, and reads the feedback waiting and that an admin sends those emails",
     "coursework:an admin opens the feedback emails' list, its test first, and closes it without sending; the mailbox did not grow",
+    "session:a facilitator on a phone opens the report from a finished register, and part one lists only who came, Online beside one",
+    "session:one person is noted as not having done the reading, with a note typed once the box has the keyboard",
+    "session:Save and go to the questions puts the focus on the questions' heading, and Back to part 1 still holds the note",
+    "session:the three questions are answered and Send my report sends it, saying all done for the week",
+    "session:the intake's lead reads on the reports page how it went, the hand asked for and the note with the person's name",
+    "session:the person noted finds nothing of the note on any of their course pages, and the mailbox did not grow",
   ]);
   for (const [spec, list] of Object.entries(STEPS)) {
     for (const step of list) {

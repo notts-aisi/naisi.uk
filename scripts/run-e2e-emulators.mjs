@@ -414,10 +414,11 @@ async function startServer() {
  * anywhere; it runs after the others but one. The People list's spec seats
  * people of its own on that same run, which the editor's spec does not expect
  * to find there, so it runs after the editor's, last of those. The running
- * course's coursework grid, which changes nothing, reads a term no other spec
- * reads, after them. A spec not listed runs after these.
+ * course's two journeys (the coursework grid, which changes nothing, then the
+ * session report, which writes one report) read a term no other spec reads,
+ * after them. A spec not listed runs after these.
  */
-export const SPEC_ORDER = ["smoke", "admin", "reviewer", "negative", "applicant", "lead", "waiting", "details", "waitingtwo", "approvals", "editor", "people", "coursework"];
+export const SPEC_ORDER = ["smoke", "admin", "reviewer", "negative", "applicant", "lead", "waiting", "details", "waitingtwo", "approvals", "editor", "people", "coursework", "session"];
 
 /**
  * Specs that own people the seed does not write: a module that, run on its own,

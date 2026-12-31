@@ -154,4 +154,15 @@ export const COVERS = {
       "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/coursework/[uid]",
     ],
   },
+  "session.spec.mjs": {
+    routes: ["/api/courses/groups/[groupId]/session-report"],
+    pages: [
+      "/(app)/learn/[runId]/group/[groupId]/register",
+      "/(app)/learn/[runId]/group/[groupId]/report",
+      "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/reports",
+      "/(app)/learn/[runId]",
+      "/(app)/learn/[runId]/weeks/[n]",
+      "/(app)/learn/[runId]/progress",
+    ],
+  },
 };

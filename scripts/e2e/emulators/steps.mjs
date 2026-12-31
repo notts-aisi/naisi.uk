@@ -128,4 +128,12 @@ export const STEPS = {
     "the lead is offered no press that sends, and reads the feedback waiting and that an admin sends those emails",
     "an admin opens the feedback emails' list, its test first, and closes it without sending; the mailbox did not grow",
   ],
+  session: [
+    "a facilitator on a phone opens the report from a finished register, and part one lists only who came, Online beside one",
+    "one person is noted as not having done the reading, with a note typed once the box has the keyboard",
+    "Save and go to the questions puts the focus on the questions' heading, and Back to part 1 still holds the note",
+    "the three questions are answered and Send my report sends it, saying all done for the week",
+    "the intake's lead reads on the reports page how it went, the hand asked for and the note with the person's name",
+    "the person noted finds nothing of the note on any of their course pages, and the mailbox did not grow",
+  ],
 };
