@@ -105,6 +105,6 @@ export const STEPS = {
     "the lead fills the empty week 2 from an earlier term with Start from another term, ids kept, and opens it in the editor",
     "In the session switched to people working in pairs is saved, and the group's pairs page then asks for pairs for that week",
     "Mark as ready is off while the week lacks minutes, and once nothing is missing it marks the week ready through its route, which publishes it",
-    "at a window 1,050 px wide, with a title typed, what is missing said and an empty line of the outcomes refused, the top bar keeps Save in the window, See it as no narrower than its label and clear of the week's menu, and the title at least its least width, and scrolled, the rail and the panel start under it",
+    "at 1,050 px the top bar keeps Save in the window and See it as clear of the menu, and the rail and panel sit under it",
   ],
 };
