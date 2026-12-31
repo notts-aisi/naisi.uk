@@ -536,7 +536,7 @@ describe("3. each link a page draws to another of an intake's pages", () => {
     assert.equal(hrefsIn(autumn.html).filter((href) => href.startsWith(`/admin/admissions/forms/${ROUND}/rooms`)).length, 2, "Autumn's two room links");
   });
 
-  test("the tabs: Attendance, Coursework, Messages and Surveys from the day groups go out, Surveys landing on Before; none of them before; Settings last throughout", async () => {
+  test("the tabs: Sessions, Coursework, Messages and Surveys from the day groups go out, Surveys landing on Before; none of them before; Settings last throughout", async () => {
     const Layout = (await loadTs(LAYOUT)).default;
     const tabs = async (who) =>
       hrefsIn((await draw(who, Layout, PARAMS, { segment: "home", children: null })).html)
@@ -546,8 +546,12 @@ describe("3. each link a page draws to another of an intake's pages", () => {
     // CHANGED ON PURPOSE: an intake's own Settings tab is last from the day the intake exists.
     // CHANGED ON PURPOSE (December 2026): Review, Ready to send and Application form are one tab, Applications, which
     // opens Review; its pages draw the rest as a row of views (held in the test below).
+    // CHANGED ON PURPOSE (December 2026): an intake's Sessions tab takes Attendance's place, and Attendance's address
+    // forwards an intake there.
     for (const who of ["tess", "zach"]) {
-      assert.deepEqual(await tabs(who), ["home", "review", "people", "groups", "weeks", "attendance", "coursework", "messages", "surveys", "settings"], who);
+      assert.deepEqual(await tabs(who), ["home", "review", "people", "groups", "weeks", "sessions", "coursework", "messages", "surveys", "settings"], who);
+      const attendance = await draw(who, await page("(tabs)", "attendance", "page.tsx"), PARAMS);
+      assert.equal(attendance.to, `${INTAKE_PATH}/sessions`, who);
       const surveys = await draw(who, await page("(tabs)", "surveys", "page.tsx"), PARAMS);
       assert.equal(surveys.to, `${INTAKE_PATH}/surveys/before`, who);
     }

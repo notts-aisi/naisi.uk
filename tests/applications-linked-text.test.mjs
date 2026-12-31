@@ -1866,6 +1866,31 @@ const BUILT = new Map([
       from: "the reading view at one person and one week, built by `loadWorkToRead` on the server from the intake's ids in the address, a person's account id (encoded) and a week's number. Nothing anybody typed",
     },
   ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/sessions/page.tsx",
+    {
+      built: [
+        'hubPageOpens(true, "question") ? firstQuestionHref( `${questionPath}?group=${encodeURIComponent(group.id)}`, (writtenQueues.get(group.id) ?? [])[0]?.weekNumber ?? null, "answer", ) : null',
+        'hubPageOpens(true, "week") ? `${base}/week?group=${encodeURIComponent(group.id)}` : null',
+      ],
+      from:
+        "an intake's Sessions tab, under its two views, as the Attendance tab draws them for an intake: the intake's own page of one question across a group, at the written answer (its path from the intake's ids, encoded), a live group's id and the week number of the oldest answer waiting; and the lead's view of a group's week, from the same ids and the group's id, encoded. Each drawn while its page opens for an intake (`hubPageOpens`); null otherwise. Nothing anybody typed",
+    },
+  ],
+  [
+    "src/features/applications/sessions/ByPerson.tsx",
+    {
+      built: ["week.href"],
+      from: "an intake's Sessions tab, By person: each week's word leads to that session's register, a page of this site built on the server from the intake's ids, the group's id and the session's key, encoded (buildSessionsTab), never from stored text",
+    },
+  ],
+  [
+    "src/features/applications/sessions/SessionsTab.tsx",
+    {
+      built: ["`${base}/sessions?view=person`", "`${base}/sessions`", "cell.href", "requestsHref", "requestsHref"],
+      from: "an intake's Sessions tab: its two views are the intake's own address (built from the intake's ids, encoded) and the tab's segment, each cell leads to that session's register, built on the server from the intake's ids, the group's id and the session's key, encoded (buildSessionsTab), and the way to the requests waiting is the Requests page narrowed to the run (requestsForRunPath, the run's id encoded), never from stored text",
+    },
+  ],
 ]);
 
 describe("no other file under the form's folders makes an address out of stored text", () => {

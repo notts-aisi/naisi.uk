@@ -593,8 +593,8 @@ const ROUND_SURFACES = {
     kind: "form",
     perCourse: "serves",
     perCourseWhy:
-      "the Attendance tab for an intake of a per-course term too, through loadHubProgrammeRun, which reads a term of " +
-      "either kind: every register of the intake's run, and its participants' names linked from the list behind its People",
+      "the Attendance tab's address for an intake of a per-course term too, through loadHubProgrammeRun, which reads a term of " +
+      "either kind: once the gate has answered, it sends the intake's lead and admins on to its Sessions tab, in Attendance's place",
     why:
       "one programme's Attendance tab, every register of the run it names. It reaches the round only through " +
       "loadHubProgrammeRun, which reads a combined form as the form's own loader does and answers 'none' for a round " +
@@ -2579,6 +2579,18 @@ const ROUND_SURFACES = {
     why:
       "sends the caller's own application to facilitate. It reaches the round only through the application's own store, which " +
       "answers anything but a per-course term as \"Not found\" before anything about the person is read",
+  },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/sessions": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "an intake's Sessions tab, through loadSessionsTab, which asks loadHubProgrammeRun, a reader of a term of either kind: every " +
+      "session of the intake's run by group and by person, counted by the one rule of who is due where, and the Attendance tab's " +
+      "cards under it",
+    why:
+      "the Sessions tab's address on a programme of a combined form, which keeps its Attendance tab: after the gate it forwards " +
+      "the lead and admins there and reads nothing of the run. It reaches the round only through loadHubProgrammeRun, which reads " +
+      "a combined form as the form's own loader does and answers 'none' for a round of the older kind",
   },
 };
 
@@ -7996,6 +8008,24 @@ const PER_COURSE_READERS = new Map([
     {
       doors: [],
       why: "the one place the person's card and the ask's email for a piece asked for again name the course's leads, asking readRunLeads, in who can see it; it hands on their first names, never the term",
+    },
+  ],
+  [
+    "src/lib/courses/sessionsTab/load.ts",
+    {
+      doors: ["loadSessionsTab"],
+      why:
+        "an intake's Sessions tab: loadHubProgrammeRun's gate (an admin and the intake's lead), then the run the intake names, read " +
+        "once (readRunRecords); a combined form's programme is answered as combined, and nothing of its run is read",
+    },
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/sessions/page.tsx",
+    {
+      doors: [],
+      why:
+        "an intake's Sessions tab: loadSessionsTab for the gate and the tab, then readRunLeads for every lead's first name on " +
+        "the notes' lines, as the Attendance tab reads them; a combined form's programme is forwarded to its Attendance tab",
     },
   ],
 ]);

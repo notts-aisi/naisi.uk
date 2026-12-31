@@ -359,6 +359,8 @@ const READER_CALLERS = {
   "app/(app)/learn/[runId]/group/[groupId]/page.tsx": "the group page: its live facilitators and admins",
   "app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/attendance/page.tsx":
     "the programme's Attendance tab: its lead and admins",
+  "app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/sessions/page.tsx":
+    "an intake's Sessions tab, in Attendance's place: its lead and admins",
 };
 
 function sourceFiles(dir = SRC, out = []) {

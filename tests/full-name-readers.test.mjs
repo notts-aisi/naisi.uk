@@ -808,6 +808,11 @@ const READERS = new Map([
     proof: ['const name = snap.exists ? nameForViewer(user, accountNamesOf(snap.data() ?? {}), "") : "";'],
     why: "the person's own card for a piece asked for again: who on the team asked, named for the person reading their own page",
   }],
+  ["src/lib/courses/sessionsTab/build.ts", {
+    who: "rule",
+    proof: ['const name = nameForViewer(viewer, accountNamesOf(data ?? {}), "NAISI member");'],
+    why: "an intake's Sessions tab, By person: each participant named for the lead or admin reading it, as the Attendance grid names them; the full name is read besides only to sort the list by surname, and is never drawn for a reader the rule shows the name people go by",
+  }],
 ]);
 
 const WHO = ["rule", "shape", "own", "committee", "scrub", "viewer", "other"];

@@ -509,6 +509,13 @@ const READERS = {
     proof: ["if (!session || session.cancelled) return [];", "if (register && !normalizeCourseAttendance(id, register).held) return [];"],
     why: "a participant's session card lists the week's other sessions: one called off through Change a session, or said on its register not to have happened, is left out",
   },
+  "lib/courses/sessionsTab/build.ts": {
+    kind: "asks",
+    proof: ["const held = !session.cancelled && (register ? register.held : true);"],
+    why:
+      "an intake's Sessions tab: a session called off through Change a session, or whose register says it did not happen, " +
+      "is a cell that says so and counts for nobody; each person's week is the rule's line, which reads both the same way",
+  },
 };
 
 const KINDS = new Set(["asks", "told", "defines", "sends"]);

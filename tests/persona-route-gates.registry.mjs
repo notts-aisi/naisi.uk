@@ -336,6 +336,8 @@ export const REDIRECTS = {
   weeksTab: "/admin/admissions/forms/[roundId]/programmes/[programmeId]/weeks",
   /** A week's page on a programme's Weeks tab (second pass): where the week editor forwards whoever it admits on a run no intake names. */
   weeksTabWeek: "/admin/admissions/forms/[roundId]/programmes/[programmeId]/weeks/[weekId]",
+  /** A programme's Attendance tab (second pass): where an intake's Sessions address forwards a combined form's lead and admins. */
+  programmeAttendance: "/admin/admissions/forms/[roundId]/programmes/[programmeId]/attendance",
 };
 
 /** Anonymous is refused for having no session; everyone signed in gets `rest`. */
@@ -7458,6 +7460,16 @@ export const PAGES = {
       "circulation renders its own not-found state for any approved account, and the " +
       "response itself is client-direct behind the rules.",
   },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/sessions": {
+    expect: everyone("dashboard", { anonymous: "login", pending: "pendingApproval", rejected: "home", admin: 200, approveCourse: 200, lead: 200 }),
+    why:
+      "The admissions tree's gate, then the programme layout's and the page's own: an intake's Sessions tab, every " +
+      "session of its run by group and by person, is the intake's lead's and an admin's, so a reviewer is told so " +
+      "before the run is read, and a programme the caller has no role on, or one that does not exist, renders " +
+      "'there is no programme here' with a 200. " +
+      "The lead persona is admitted as an approveCourse holder is (appointing a lead sets the flag the tree reads), " +
+      "and with an address that names nothing is drawn the same not-here state.",
+  },
 };
 
 // ===========================================================================
@@ -10902,6 +10914,20 @@ export const REAL_PAGES = {
   },
   "/(app)/events/manage/[id]/check-in": eventsAreaTab("the event's Check-in tab, its Sign-ups tab beside it"),
   "/(app)/events/manage/[id]/survey": eventsAreaTab("the event's Survey after tab, its Sign-ups tab beside it"),
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/sessions": {
+    another: {
+      ...PAGE_BASE,
+      "*": c("dashboard", "Not an admin, an approveCourse holder or anybody appointed on a form: the admissions tree sends them to the dashboard."),
+      admin: c("programmeAttendance", "An admin, on a programme of a combined form, which keeps its Attendance tab: sent there, after the gate."),
+      approveCourse: c("noProgramme", "Authors application forms, so the admissions tree admits them, but holds no role on this programme: drawn 'there is no programme here'."),
+      lead: c("noProgramme", "Appointed to lead a programme on another form, so admitted, but holds no role on this one: drawn 'there is no programme here'."),
+    },
+    theirs: {
+      lead: c("programmeAttendance", "The programme's own lead, on a combined form, which keeps its Attendance tab: sent there, after the gate."),
+      facilitator: c("dashboard", "Facilitating one of the run's groups is not a role on the form: the admissions tree sends a plain member to the dashboard."),
+      participant: c("dashboard", "Holding a place is not a role on the form: the admissions tree sends a plain member to the dashboard."),
+    },
+  },
 };
 
 /** A tab of an event's own page that the whole events area opens: what each draws differs, never whether it opens. */

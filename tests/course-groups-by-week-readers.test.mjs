@@ -604,6 +604,10 @@ const READERS = {
     kinds: ["own"],
     why: "the person's own card for a piece asked for again reads the copy of that week they worked in (copyGroupIdFor, the group their place belonged to that week), as their own saves do; the session they were due at comes through ownSessionSource",
   },
+  "lib/courses/sessionsTab/build.ts": {
+    kinds: ["week", "now"],
+    why: "an intake's Sessions tab, a reader that asks the rule and never reads a place's visits or record of groups by week itself: who is due at each group's session each week is peopleDueAt, whether it is full placesLeft, and each person's week, and whether they came, is their one line that week (weekLineOf), at the session they were due at wherever it was; the person list's Group column, and whether a group has anybody placed, is the group their place names now",
+  },
 };
 
 describe("the tree: every reader of a week's group says which group it means", () => {

@@ -1108,6 +1108,8 @@ const DRAWS_A_PROVIDER = {
     "the Attendance tab: a group's shared notes inside the live writes",
   "src/features/courses/seeItAs/SeeAsWeek.tsx": "a week in See it as, inside writes held in the page",
   "src/features/courses/seeItAs/SeeAsHome.tsx": "the course home in See it as: its view, every card on it, inside writes held in the page",
+  "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/sessions/page.tsx":
+    "an intake's Sessions tab: a group's shared notes inside the live writes, as on the Attendance tab",
 };
 
 /**

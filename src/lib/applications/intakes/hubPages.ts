@@ -45,7 +45,10 @@ export const INTAKE_HUB_PAGES: ReadonlySet<string> = new Set([
   "weeks/[weekId]/review",
   "weeks/[weekId]/review/explainer",
   "weeks/[weekId]/notes",
+  // The Attendance tab's address, which forwards an intake to Sessions.
   "attendance",
+  // An intake's Sessions tab, in Attendance's place: every session, by group and by person.
+  "sessions",
   "coursework",
   "coursework/[uid]",
   "messages",

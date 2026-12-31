@@ -1241,30 +1241,27 @@ describe("7. what is sent, who is emailed, and where each write lands", () => {
 // 8. The Attendance tab
 // ---------------------------------------------------------------------------
 
-/**
- * Who has a People row on the intake: everybody it sent a place or an
- * invitation, whatever became of it, and Dev, whose seat on its run is the
- * place. Never Sam or Chloe, who hold none and have no seat on it, nor a
- * facilitator holding no place.
- */
-const PARTICIPANTS = ["dev", "farah", "freya", "hamza", "kofi", "mo", "omar", "rahul", "una", "yasmin"];
-
 describe("8. the Attendance tab, for an intake", () => {
-  test("an admin: the intake's run's register, every participant's name opening their page, and the notes' line naming the intake's lead", async () => {
+  // CHANGED ON PURPOSE (December 2026): an intake's Attendance address forwards its lead and admins to its Sessions tab,
+  // which lists the run's people by the one rule of who is due where and draws the Attendance tab's cards under it. The
+  // old grid, and the links from its names, are a combined form's alone now.
+  test("an admin: Attendance's address forwards to Sessions, which lists the intake's run's people, and the notes' line naming the intake's lead", async () => {
     reset();
     const before = everything();
-    const drawn = await draw(w.pages.attendance, "zach", INTAKE_PARAMS);
+    assert.equal((await draw(w.pages.attendance, "zach", INTAKE_PARAMS)).to, `${INTAKE_PATH}/sessions`);
+    const drawn = await draw(w.pages.sessions, "zach", INTAKE_PARAMS);
     assert.equal(drawn.to, null);
-    const [grid] = findProps(drawn.element, "ProgrammeAttendance");
-    assert.ok(grid, drawn.text);
-    assert.deepEqual([grid.roundId, grid.programmeId], [TERM, INTAKE]);
-    // Omar left before week 1's session, so no register holds them.
-    assert.deepEqual(grid.model.groups.map((group) => [group.name, group.people.map((person) => person.uid).sort()]), [
-      ["Spring Mondays", ["dev", "rahul"]],
-      ["Spring Tuesdays", ["hamza", "mo"]],
-    ]);
-    assert.deepEqual(Object.keys(grid.personHrefs).sort(), PARTICIPANTS);
-    assert.equal(grid.personHrefs.mo, `${INTAKE_PATH}/people/mo`);
+    const [tab] = findProps(drawn.element, "SessionsTab");
+    assert.ok(tab, drawn.text);
+    assert.equal(tab.base, INTAKE_PATH);
+    // Omar left before week 1's session; nobody who left is a row.
+    assert.deepEqual(
+      tab.model.groups.map((group) => [group.name, tab.model.people.filter((person) => person.groupId === group.id).map((person) => person.uid).sort()]),
+      [
+        ["Spring Mondays", ["dev", "rahul"]],
+        ["Spring Tuesdays", ["hamza", "mo"]],
+      ],
+    );
     assert.ok(drawn.text.includes(GROUP_NOTE), "the facilitators' note is not drawn");
     assert.ok(drawn.text.includes("Only Spring Tuesdays’s facilitators, Tess and admins see these."), drawn.text);
     assert.ok(!drawn.html.includes(AUTUMN_PATH), "a link into Autumn's programme");
@@ -1274,7 +1271,8 @@ describe("8. the Attendance tab, for an intake", () => {
   test("the group's week and the written answers card lead into the intake's own two pages, which open for its lead and an admin; Autumn's keep theirs", async () => {
     reset();
     for (const who of ["zach", "tess"]) {
-      const drawn = await draw(w.pages.attendance, who, INTAKE_PARAMS);
+      // CHANGED ON PURPOSE (December 2026): the cards are drawn under the intake's Sessions tab.
+      const drawn = await draw(w.pages.sessions, who, INTAKE_PARAMS);
       const weeks = findProps(drawn.element, "GroupWeeksCard");
       const written = findProps(drawn.element, "LeadWrittenAnswersCard");
       assert.equal(weeks.length, 1, `${who}: the group's week card is not drawn`);
@@ -1297,8 +1295,9 @@ describe("8. the Attendance tab, for an intake", () => {
       }
     }
     // Nobody the Attendance tab refuses is drawn either card: the reviewer is sent to Review, the lead of another course is shown no programme.
-    for (const who of ["lloyd", "nadia", "claudia"]) {
-      const drawn = await draw(w.pages.attendance, who, INTAKE_PARAMS);
+    for (const [who, Page] of ["lloyd", "nadia", "claudia"].flatMap((each) => [[each, w.pages.attendance], [each, w.pages.sessions]])) {
+      const drawn = await draw(Page, who, INTAKE_PARAMS);
+      assert.equal(drawn.to, null, who);
       assert.equal(findProps(drawn.element, "GroupWeeksCard").length + findProps(drawn.element, "LeadWrittenAnswersCard").length, 0, who);
       assert.doesNotMatch(drawn.html, /\/week\?group=|\/question\?group=/, who);
     }
@@ -1307,8 +1306,11 @@ describe("8. the Attendance tab, for an intake", () => {
     assert.ok(autumnHrefs.length > 0 && autumnHrefs.every((href) => typeof href === "string" && href.startsWith(AUTUMN_PATH)), JSON.stringify(autumnHrefs));
   });
 
-  test("a group whose people have not been told says so without naming Publish on an intake; Autumn's says Publish as before", async () => {
+  // CHANGED ON PURPOSE (December 2026): an intake's lead no longer reaches the grid (Attendance's address forwards them to
+  // Sessions, which counts only the people told, held below); Autumn's grid says Publish as before.
+  test("a group whose people have not been told: an intake's lead is sent to Sessions; Autumn's says Publish as before", async () => {
     reset();
+    assert.equal((await draw(w.pages.attendance, "tess", INTAKE_PARAMS)).to, `${INTAKE_PATH}/sessions`);
     // The page's own props, with its first group's people taken out as untold: the words the grid draws then.
     const said = async (who, params) => {
       const [grid] = findProps((await draw(w.pages.attendance, who, params)).element, "ProgrammeAttendance");
@@ -1317,10 +1319,6 @@ describe("8. the Attendance tab, for an intake", () => {
       const html = renderToStaticMarkup(createElement(ProgrammeAttendance, { ...grid, model: { ...grid.model, groups: [{ ...first, people: [], notYetTold: true }] } }));
       return { perCourse: grid.perCourse, text: html.replace(/<[^>]+>/g, " ") };
     };
-    const intake = await said("tess", INTAKE_PARAMS);
-    assert.equal(intake.perCourse, true);
-    assert.ok(intake.text.includes("Nobody in this group has been told their group yet, so the register is empty until they are."), intake.text);
-    assert.ok(!intake.text.includes("Publish"));
     const autumn = await said("claudia", { roundId: ROUND, programmeId: AGI });
     assert.equal(autumn.perCourse, false);
     assert.ok(autumn.text.includes("so the register is empty until Publish tells them."), autumn.text);
@@ -1343,15 +1341,15 @@ describe("8. the Attendance tab, for an intake", () => {
     assert.ok(autumn.text.includes("Go to applications"));
   });
 
-  test("the intake's lead: the people Publish has told, the same names opening their page, and the line saying so to them", async () => {
+  // CHANGED ON PURPOSE (December 2026): drawn on the intake's Sessions tab, whose names are not links.
+  test("the intake's lead: the people Publish has told, and the line saying so to them", async () => {
     reset();
-    const drawn = await draw(w.pages.attendance, "tess", INTAKE_PARAMS);
-    const [grid] = findProps(drawn.element, "ProgrammeAttendance");
-    assert.ok(grid, drawn.text);
-    const people = grid.model.groups.flatMap((group) => group.people.map((person) => person.uid));
+    const drawn = await draw(w.pages.sessions, "tess", INTAKE_PARAMS);
+    const [tab] = findProps(drawn.element, "SessionsTab");
+    assert.ok(tab, drawn.text);
+    const people = tab.model.people.map((person) => person.uid);
     assert.ok(people.includes("mo"));
     assert.ok(!people.includes("hamza"), "the lead is shown somebody Publish has not told");
-    assert.deepEqual(Object.keys(grid.personHrefs).sort(), PARTICIPANTS);
     assert.ok(drawn.text.includes("Only Spring Tuesdays’s facilitators, you and admins see these."), drawn.text);
     assert.doesNotMatch(drawn.html, /@example\.com/);
   });

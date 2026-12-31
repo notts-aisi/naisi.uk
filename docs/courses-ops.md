@@ -3882,16 +3882,30 @@ the day of the last sessions), are worked out on the server from the run's
 own records, once, by `src/lib/courses/programmeAttendance.ts`, so every
 number agrees between them and the CSV.
 
-The Attendance tab and its CSV open for an intake of a per-course term as for
-a programme on a combined form: they read the term through
-`loadHubProgrammeRun`, and everything after it is the intake's run's. On an
-intake a name opens the person's page when the list behind its People has
-them as a participant (`loadEverybodyOnIntake`), the line under the
-facilitators' notes names the intake's lead (`readRunLead`, which reads a term
-of either kind), and the week card and the written answers card link to the
-lead's view of a group's week and to the page of one question, both of which
-open for an intake too. The register reminder's route serves an intake
-too; its button is on the Overview, which does not open for an intake.
+The Attendance tab's CSV opens for an intake of a per-course term as for a
+programme on a combined form: it reads the term through
+`loadHubProgrammeRun`, and everything after it is the intake's run's. The
+register reminder's route serves an intake too; its button is on the
+Overview, which does not open for an intake.
+
+AN INTAKE HAS A SESSIONS TAB IN ATTENDANCE'S PLACE
+(`(tabs)/sessions/page.tsx`, worked out by `src/lib/courses/sessionsTab/`):
+every session of the intake's run by group and week (By session) and every
+participant's weeks (By person, `?view=person`), each cell and each week's
+word opening that session's register on the group's register page. It is
+counted by the one rule of who is due where (`src/lib/courses/dueAt/`):
+`peopleDueAt` for who is due, `weekLineOf` for a person's week and whether
+they came, so a register not finished counts nothing yet and a person counts
+once a week, at the session they were due at, wherever it was. That is not
+the Attendance tab's counting (above), which a combined form keeps. Who is
+counted is who the register lists for the reader. The Attendance tab's
+address forwards an intake's lead and admins to Sessions after the gate, and
+Sessions draws under it what the Attendance tab drew there for an intake: the
+written answers card and the week card (linking to the page of one question
+and to the lead's view of a group's week), the notes a group's facilitators
+share, whose line names the intake's lead (`readRunLead`), and the notes a
+group shares on its week pages. On a combined form the Sessions address
+forwards to Attendance, and its bar has no Sessions.
 
 - **Who is a row** follows the register: the lead sees the people Publish
   has told; an admin sees everybody placed. Somebody who left (withdrawn,

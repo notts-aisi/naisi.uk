@@ -5473,6 +5473,7 @@ describe("the course hub passage", () => {
         ["src/lib/courses/groupNotes/readers.ts", "the one reader, which asks nobody who is reading, so each caller decides that first"],
         [groupPage, "the group's page, which sends away everybody but the group's live facilitators and admins first"],
         [attendanceTab, "the programme's Attendance tab, for its lead and admins (loadHubProgrammeRun: a programme or an intake, its own lead)"],
+        ["src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/sessions/page.tsx", "an intake's Sessions tab, in Attendance's place, for its lead and admins (loadSessionsTab asks loadHubProgrammeRun: the intake's own lead), its cards read after that gate"],
       ]),
       "reading the notes a group's facilitators share",
       "The policy says the group's facilitators, the programme's lead and " +

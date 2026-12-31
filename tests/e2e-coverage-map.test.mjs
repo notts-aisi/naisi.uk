@@ -3064,6 +3064,12 @@ const NOT_COVERED = {
     coverWhen:
       "When the risk-ordered list reaches admin CRUD, which is after every applicant-facing and member-facing journey in this map is verified.",
   },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/sessions": {
+    reason:
+      "Course hub: an intake's Sessions tab, every session of its run by group and by person, for its lead and admins, each cell opening that session's register. tests/course-sessions-tab.test.mjs executes the model over a run with every state a session and a week can be in, and the real page as an admin, the intake's lead, the lead of another course, its reviewer, a facilitator and a member. No browser journey reaches it yet: the emulator suite's seed holds no running course of an intake with registers to show.",
+    coverWhen:
+      "When the emulator seed holds a running course of an intake with a finished register, and a step of the session journey opens Sessions as the lead, reads how many came at a finished session and opens its register from the cell.",
+  },
 };
 
 /* -------------------------------------------------------------------------
