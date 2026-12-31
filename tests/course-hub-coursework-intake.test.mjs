@@ -2409,3 +2409,28 @@ describe("16. the feedback already given is drawn in the panel, as today's readi
     assert.match(source, /<StaffFeedbackCards\s+key=\{record\}/);
   });
 });
+
+describe("17. every lead who stands reads and rates on the desk as the lead does", () => {
+  test("a co-lead who stands is handed the lead's panel and rates; one named below the bar is drawn no desk and refused the rating; the group's side treats both as the lead", async () => {
+    reset();
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE}.coLeadUids`]: ["yusuf", "nico"] });
+    // Named on the term, so the admissions pages' gate admits both, as it does Nadia (`reset`).
+    for (const uid of ["yusuf", "nico"]) world.db.poke(`users/${uid}`, { admissionsReviewer: true });
+    const lead = deskOf(await programmeDesk("tess", "mo"));
+    const coLead = deskOf(await programmeDesk("yusuf", "mo"));
+    assert.deepEqual(deskLib.deskFieldsFor(coLead), PANEL_FIELDS.lead);
+    assert.equal(coLead.panel.team.mine, null, "the co-lead is handed another's rating as their own");
+    assert.deepEqual(new Set(coLead.panel.team.said.map((row) => row.raterUid)), new Set(lead.panel.team.said.map((row) => row.raterUid)));
+    assert.deepEqual(coLead.panel.notes, lead.panel.notes);
+    const below = await programmeDesk("nico", "mo");
+    assert.equal(below.element ? findProps(below.element, "DeskView").length : 0, 0, "a co-lead below the bar is drawn the desk");
+    const before = everything();
+    const rate = (who) => w.call(who, ratingsRoute.PUT, { runId: SPRING }, { body: { uid: "mo", weekId: "w01", itemId: "k1-wa", rating: 5, comment: "" } });
+    assert.notEqual((await rate("nico")).status, 200);
+    assert.equal(everything(), before, "a co-lead below the bar saved a rating");
+    assert.equal((await rate("yusuf")).status, 200);
+    assert.equal(world.db.read(`courseWorkRatings/${SPRING}__mo__w01__yusuf`).raterRole, "lead");
+    // The group's side: the lead is sent to the course's own pages unless the run admits them otherwise, and so is a co-lead.
+    assert.equal((await groupDesk("yusuf", "mo")).to !== null, (await groupDesk("tess", "mo")).to !== null);
+  });
+});
