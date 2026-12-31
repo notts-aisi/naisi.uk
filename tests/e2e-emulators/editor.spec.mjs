@@ -1874,8 +1874,10 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
         const row = dialog.getByRole("radiogroup", { name: `Week 2: ${KEPT_TITLE}`, exact: true });
         await row.waitFor({ timeout: WAIT });
         assert.equal(await row.getByRole("radio", { name: "Keep mine", exact: true }).isChecked(), true, "Keep mine is chosen to start");
-        // Replace, once the choice takes a press: the week is read again, and the question is under its row.
+        // Replace, once the choice takes a press and no read is out (the dialog says it is not busy), so the response
+        // waited for below is the one this press asks: the week is read again, and the question is under its row.
         await row.getByRole("radio", { name: "Replace", exact: true, disabled: false }).waitFor({ state: "attached", timeout: WAIT });
+        await dialog.locator('section[aria-busy="false"]').waitFor({ timeout: WAIT });
         const asked = read();
         await row.getByText("Replace", { exact: true }).click();
         const answer = await asked;
