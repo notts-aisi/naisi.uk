@@ -7880,6 +7880,15 @@ const PER_COURSE_READERS = new Map([
     "src/lib/courses/visit/card.ts",
     { doors: [], why: "who of the host may read each visit week of the caller's work: nobody on an intake's course; hands nothing of the term on" },
   ],
+  [
+    "src/lib/courses/coursework/gridLoad.ts",
+    {
+      doors: ["loadCourseworkGrid", "loadWorkToRead"],
+      why:
+        "an intake's Coursework grid, behind a gate openCoursework has already answered, and Home's work to read, which asks " +
+        "openCoursework itself and answers nothing for a combined form's programme: the run the intake names, its holders by the hub's one answer",
+    },
+  ],
 ]);
 
 /**

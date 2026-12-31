@@ -202,6 +202,12 @@ const STAGING_LINE = {
       { "deletes field": 3 },
       "a read mark, a point-out on a piece, or a writer's whole point-outs taken off the person's week record (`courseWeekWork`) by its own key, in a patch its caller merges; no answer row",
     ],
+    ["src/lib/courses/coursework/grid.ts", { "sets whole": 3 }, URL_QUERY],
+    [
+      "src/lib/courses/feedback/send.ts",
+      { "deletes document": 1, "sets whole": 3, updates: 3 },
+      "the feedback emails' batch, reached now from an intake's Coursework grid, which reads only its card: the press's lock, its own record of each test and send (`courseFeedbackSends`) and each piece's claim and outcome (`courseFeedback`); no answer row",
+    ],
   ],
 };
 

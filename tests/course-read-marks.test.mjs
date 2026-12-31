@@ -565,6 +565,10 @@ const NAMERS = {
 const DOORS = {
   "app/api/courses/runs/[runId]/work-read/route.ts":
     "the one writer: the one gate on whose work admits the caller first, and it answers the pieces read and the caller's own point-out, never anybody else's",
+  "app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/coursework/page.tsx":
+    "an intake's Coursework grid, for its lead and admins behind the tab's own gate: the marks of people whose work the reader acts on, handed to pieceFactsOf for each week's one word; never a point-out, never who marked what",
+  "app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/home/page.tsx":
+    "an intake's Home, for its lead and admins: Work to read asks the Coursework tab's own gate again and reads the same marks for the counts of the reading list's week; never a point-out, never who marked what",
 };
 
 /** Why a door is not one for the person's own pages, or null when it may be. */
@@ -628,7 +632,10 @@ describe("6. the marks never reach the person", () => {
   });
 
   test("the person's own week, read back to them, names none of them", async () => {
-    await markRead("rahul", "chloe", ["k3-wa", "k3-rp1"], { pointOut: "needs-a-hand" });
+    const marked = await markRead("rahul", "chloe", ["k3-wa", "k3-rp1"], { pointedOut: { "k3-wa": "needs-a-hand" } });
+    assert.equal(marked.status, 200, JSON.stringify(marked.body));
+    // The record holds the point-out, so the overview's silence below is about a point-out that is there.
+    assert.equal(record("chloe").pointOuts.rahul["k3-wa"].kind, "needs-a-hand");
     const overview = await w.call("chloe", (await w.courseRoute("runs", "[runId]", "overview")).GET, { runId: RUN.agi }, { course: true });
     assert.equal(overview.status, 200);
     const said = JSON.stringify(overview.body);

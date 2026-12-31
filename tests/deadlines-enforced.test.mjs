@@ -658,6 +658,8 @@ const DEADLINE_NAMES = new Map([
         // person's one door to the team's marks hands it on.
         "src/lib/courses/coursework/pieceFacts.ts",
         "src/lib/courses/coursework/newVersionRead.ts",
+        // An intake's Coursework grid hands each person's session to that builder, week by week.
+        "src/lib/courses/coursework/gridLoad.ts",
       ],
       promises: [
         {

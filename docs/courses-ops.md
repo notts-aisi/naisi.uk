@@ -5725,9 +5725,87 @@ screen; the page never scrolls sideways.
 A placement Publish has not told is shown to admins alone (marked "Not told
 yet"); the lead sees that person under "Not in a group yet".
 
+Everything above is the tab of a programme on a combined form. **An intake of
+a per-course term is drawn the grid instead**, described next.
+
+### The Coursework tab of an intake: the grid
+
+The page asks the tab's one gate once (`openCoursework`, so the same people
+reach it and everybody else is answered as before), then chooses by the
+term's kind: a combined form's programme keeps the table above, its flags,
+its filters and "Waiting for feedback" exactly; an intake is drawn the grid
+(`loadCourseworkGrid` in `src/lib/courses/coursework/gridLoad.ts`, its rules
+pure in `grid.ts`, its words in `gridWords.ts`, the components in
+`src/features/courses/coursework/grid/`). For the course's lead and admins
+only, as the tab always was; a facilitator, a reviewer and the lead of
+another course never reach it.
+
+**Rows**: a row a group (its name and weekly time; pressing it opens or
+closes its people), then its people, the group's facilitators first with
+"Facilitator", then "Not in a group yet". A group starts open when somebody
+in it has something to read in the reading list's week, or when a filter or
+a group is chosen. **A cell is the week's one word** (`weekCellOf` over
+facts from `pieceFactsOf`, for the copy of the week the person read and the
+session they were due at): Sent, Late, Changed, Read, Started, Not started,
+and, once asks for a piece again are read here, Asked again and New version
+in. A week not begun for them with nothing in is an empty cell. The whole
+cell opens the reading view at that person and week (`.../coursework/[uid]
+?week=N`); the name opens the person's page. The team's read marks are read
+(`readMarksOf`, `pieceMarksOf`) only for somebody whose work the reader acts
+on (`writtenReviewRole`): never the reader's own row, which shows what its
+owner handed in, opens nothing and is left out of the counts. Never a
+point-out, never who marked what, never a word anybody wrote.
+
+**A group's row** counts its participants without the facilitator, week by
+week: "{n} to read" for the reading list's week or an earlier one with
+something to read; "{n} of {m} sent, all read" once all of it is read;
+"{n} of {m} sent" otherwise, and always for a week still being written.
+
+**The head reads the reading list's week**: the newest week whose last
+session, across every live group's own calendar, has ended. "Week {n}: {r} of
+{m} read", then what is to read ("{t} to read: {a} sent in time, {b} sent late
+and {c} changed after feedback.", a part with nothing in it left out, new
+versions in a part of their own) and "{d} asked again." Read is Read and
+Asked again; to read is Sent, Late, Changed and New version in; people, one
+word each (`weekCountsOf`). "Start reading" opens the reading view at the
+first person to read: a new version first, then whoever has waited longest
+(the oldest version of what they handed in that is still to read). While a
+later week has begun, "Week {n} is still being written: {s} of {p} sent. It
+joins the reading list after {day}’s session, and any of it can be read
+now." Before any week is on the list: "Nothing to read yet." A week joins the
+list only by the clock; anything sent opens from its cell before that.
+
+**Filters, one at a time, as plain links, each with its count** of the
+chosen group's people on the reading list's week: Everybody, To read, Late,
+Changed, Asked again (`?show=to-read`, `?show=late`, `?show=changed`,
+`?show=asked-again`), and the group links (`?group=<id>`, `?group=none`).
+Under the grid, "A group’s row counts its participants without the
+facilitator. The totals at the top count all {n}.", then what the words mean
+(the eight lines of `KEY_LINES`). At phone width the grid gives way to one
+week at a time (`?week=N`, else the reading list's week), each group with its
+count for that week and each person with their word. For an admin, Claude's
+best answers and Pangram stay under the grid, as they are under the table.
+
+**The feedback emails** move here for an intake (an intake has a Home in
+place of the Overview), beside the head, once anybody has saved feedback on
+the run: "{n} people have feedback waiting that they haven’t been told
+about." For an admin, "Send feedback emails to {n} people" opens today's list
+of what is owed (`FeedbackToSend`, `loadFeedbackBatch`), with its test to
+yourself first and the count on its own send; nothing about the send, its
+test rule or its route changes, and nothing emails until that send is
+pressed. The lead reads the count and "An admin sends these emails."
+
+**There is no "Waiting for feedback, oldest first" on an intake**: the
+reading view's own list of who is left replaces it.
+
+**Home's "Work to read"** (`loadWorkToRead`, the same gate and the same
+reading) is drawn on an intake's Home once a week is on the reading list:
+"{t} to read", "{b} sent late", "{c} changed", "Week {n}’s work. {r} of {m}
+already read." and "Start reading", opening where the tab's does.
+
 ### Waiting for feedback, oldest first
 
-Under the table, one list for the reader: every written answer of the people
+On a combined form's programme only. Under the table, one list for the reader: every written answer of the people
 of the chosen group that this reader may review (never their own), that its
 readers may read and that holds words, with no feedback from anyone or changed
 since the newest feedback (the same rules as the flags). Not bounded by any

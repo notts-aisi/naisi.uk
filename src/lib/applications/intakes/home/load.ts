@@ -2,6 +2,7 @@ import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import type { ChipTone } from "@/components/ui/Chip";
 import { resolveWeekDoc } from "@/lib/courses/groupResolve";
+import { loadWorkToRead, type WorkToRead } from "@/lib/courses/coursework/gridLoad";
 import { londonClockLabel, londonDayLabel } from "@/lib/courses/londonLabels";
 import { listGroups, readRunRecords, registerEnding, weeksOf, type GroupSessionFacts, type ListedGroup, type RunRecords } from "@/lib/courses/programmeAttendance";
 import { onRegister, reachedWeeksOf, registerNotDoneTitle, weekReachedTitle } from "@/lib/courses/programmeOverview";
@@ -216,6 +217,8 @@ export type IntakeHomeView = {
   thisWeek: ThisWeekView | null;
   /** The groups, while they are being made and until week 1; null otherwise. */
   groups: GroupsCard | null;
+  /** Work to read, once a week is on the reading list (the Coursework grid's own loader); null otherwise. */
+  workToRead: WorkToRead | null;
   people: PeopleCard;
   /** While setting up, for an admin and the lead: the checklist, from the steps the guided page works out. */
   setUp: HomeSetUp | null;
@@ -677,6 +680,7 @@ export async function loadIntakeHome(
   // The week under way, as the head and the line say it (a week off included); null outside the weeks.
   const week = weekOf(facts, now);
   const thisWeek = reading && week ? await thisWeekOf(db, reading, week, facts, reader, base, now) : null;
+  const workToRead = run && (stage === "weeks" || stage === "finished") ? await loadWorkToRead(db, user, termId, intakeId, now) : null;
 
   // Needs you, gathered here and handed over most pressing first (`mostPressingFirst`).
   const needsYou: NeedLine[] = reading ? await runLines(db, reading, stage, base) : [];
@@ -750,6 +754,7 @@ export async function loadIntakeHome(
       needsYou: mostPressingFirst(needsYou),
       thisWeek,
       groups: reading && (stage === "placing" || stage === "groups-out") ? groupsCardOf(reading, placing, base) : null,
+      workToRead,
       people: peopleCardOf(view, base),
       setUp,
     },
