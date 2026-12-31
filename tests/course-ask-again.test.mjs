@@ -987,6 +987,38 @@ describe("7. the one reminder, the day before the day wanted", () => {
     assert.equal(w.world.mail.length, 0);
   });
 
+  test("a day with more reminders than one tick takes is finished by the ticks after it; nothing claimed is read again", async () => {
+    // Five reminders for one day: Chloe's three pieces, Tom's and Rahul's written answers.
+    for (const [who, uid, itemId] of [["rahul", "chloe", "k3-wa"], ["rahul", "chloe", "k3-tk"], ["rahul", "chloe", "k3-lb"], ["claudia", "tom", "k3-wa"], ["claudia", "rahul", "k3-wa"]]) {
+      const out = await askAs(who, askBody(uid, itemId));
+      assert.equal(out.status, 200, `${uid} ${itemId}: ${JSON.stringify(out.body)}`);
+    }
+    // Chloe hands a new task in, so its reminder is skipped and claimed, never read again.
+    later(30);
+    w.world.db.poke(row("chloe", "k3-tk"), { sentAt: new Date(), updatedAt: new Date() });
+    w.world.mail.length = 0;
+    mock.timers.setTime(new Date("2026-11-19T10:00:00Z").getTime());
+    // One a tick, so a page of two: four sends and one skip need more ticks than one.
+    const small = () => job.runAskedAgainReminders(w.world.courseDb, { now: new Date(), budget: { remainingMs: () => 60_000, expired: () => false }, maxPerTick: 1 });
+    const results = [];
+    for (let n = 0; n < 12; n += 1) {
+      const out = await small();
+      results.push(out);
+      if (!out.hasMore && out.processed === 0) break;
+    }
+    assert.equal(results[0].hasMore, true, "the first tick says nothing of what is left");
+    assert.equal(results.reduce((sum, out) => sum + out.processed, 0), 4, JSON.stringify(results));
+    assert.equal(w.world.mail.length, 4);
+    assert.deepEqual(w.world.mail.map((mail) => mail.to).sort(), [w.world.db.read("users/chloe").email, w.world.db.read("users/chloe").email, w.world.db.read("users/rahul").email, w.world.db.read("users/tom").email].sort());
+    const records = w.world.db.paths().filter((path) => path.startsWith("courseNudges/askagain__"));
+    assert.equal(records.length, 5);
+    for (const path of records) assert.ok(w.world.db.read(path).claimedAt, `${path} never claimed`);
+    assert.deepEqual(records.map((path) => w.world.db.read(path).skipped).filter(Boolean), ["handed-in"]);
+    // Once all are claimed, a tick reads none and says nothing is left.
+    const last = await small();
+    assert.deepEqual([last.processed, last.hasMore], [0, false]);
+  });
+
   test("account deletion takes the person's waiting reminders; the asks go with their week records", async () => {
     assert.equal((await askAs("rahul", askBody("chloe"))).status, 200);
     const askId = record("chloe").askedAgain["k3-wa"][0].id;

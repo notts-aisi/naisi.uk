@@ -27,9 +27,13 @@ import type { JobContext, JobRegistration, JobResult } from "../registry";
  * person asked alone.
  *
  * ── WHAT IT READS ─────────────────────────────────────────────────────────────
- * The day's reminder records (`courseNudges`, kind `ask-again-reminder`,
- * `remindOn` today: two equalities, written by the asking route,
- * `src/lib/courses/askAgain/reminder.ts`). For each, inside one transaction
+ * The day's reminder records not yet claimed (`courseNudges`, kind
+ * `ask-again-reminder`, `remindOn` today, `claimedAt` null: three equalities,
+ * which need no declared index; written by the asking route,
+ * `src/lib/courses/askAgain/reminder.ts`), a page at a time: every record a
+ * tick reads is claimed (sent or skipped) before the next tick reads, so a
+ * day with more reminders than one tick takes is finished by the ticks after
+ * it, each told there is more (`hasMore`). For each, inside one transaction
  * that claims it (`claimedAt`, so it is sent once whatever two ticks do): the
  * person's week record and the ask on it, the piece's row, their seat and the
  * run. It sends only while the ask is still the latest on the piece and not
@@ -140,7 +144,17 @@ export async function runAskedAgainReminders(db: Firestore, ctx: Pick<JobContext
   const hour = londonHour(ctx.now);
   if (hour < FROM_HOUR || hour >= UNTIL_HOUR) return { processed: 0, hasMore: false, note: "outside 9am to 6pm" };
   const today = londonDateKey(ctx.now);
-  const snap = await db.collection(ASK_REMINDER_COLLECTION).where("kind", "==", ASK_REMINDER_KIND).where("remindOn", "==", today).limit(ctx.maxPerTick * 2).get();
+  // Only the records nobody has claimed: a claimed one is sent or skipped, and never read again.
+  const page = ctx.maxPerTick * 2;
+  const snap = await db
+    .collection(ASK_REMINDER_COLLECTION)
+    .where("kind", "==", ASK_REMINDER_KIND)
+    .where("remindOn", "==", today)
+    .where("claimedAt", "==", null)
+    .limit(page)
+    .get();
+  // A full page may leave more behind it: the next tick reads them.
+  const more = snap.docs.length >= page;
   const waiting = snap.docs
     .map((doc) => readAskReminder(doc.id, (doc.data() ?? {}) as Record<string, unknown>))
     .filter((reminder): reminder is AskReminder => reminder !== null && !reminder.claimed && !reminder.sent);
@@ -192,7 +206,7 @@ export async function runAskedAgainReminders(db: Firestore, ctx: Pick<JobContext
       console.error(`[scheduler:${JOB_ID}] reminder failed`, { runId: reminder.runId, uid: reminder.uid, itemId: reminder.itemId, err });
     }
   }
-  return { processed, hasMore: false, note: `${processed} sent, ${skipped} skipped` };
+  return { processed, hasMore: more, note: `${processed} sent, ${skipped} skipped` };
 }
 
 export const askedAgainRemindersJob: JobRegistration = {
