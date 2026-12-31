@@ -382,6 +382,7 @@ const FACILITATOR_UIDS_BESIDE = {
   "src/lib/applications/intakes/placing/slotLoad.ts": "the placing board's groups as read, handed to its slot view",
   "src/lib/applications/intakes/whenFree/read.ts": "the groups as read, beside when people are free",
   "src/lib/applications/people/load.ts": "the People list's set of who facilitates on the run, as read",
+  "src/lib/courses/cantMakeIt/seat.ts": "the group as read, handed to the tell that somebody can't make a session (`tellFacilitatorsMissedWeek`)",
   "src/lib/courses/facilitatorAsks/load.ts": "the Facilitators view's group as read",
   "src/lib/courses/groupWeekWork/load.ts": "the run's own list of facilitators (`runFacilitatorUids`), read into who a reminder is not sent to; not a group's",
   "src/lib/courses/joiningOnline/seat.ts": "the group as read, handed to the tell that somebody joins online",
