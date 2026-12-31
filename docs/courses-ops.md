@@ -3496,6 +3496,53 @@ group's pages show a visitor by name alone on an intake's course: no row on
 the week's work, nothing of what they handed in, and no link to their week
 (their own group's facilitators read it).
 
+**The participant's pages.** Everything is drawn from the card's own answer
+(`fourChoices` on `nextSessionAnswersFor`, which the course page hands its
+card and Home reads from `GET /api/courses/runs/[runId]/next-session`); no
+page works out a time, a name, who is told or whether something is full.
+
+- The card has one button, "Can't make it", opening the four choices
+  (`src/features/courses/fourChoices/FourChoicesSheet.tsx`, the kit's
+  `ChoiceSheet`: a sheet on a phone, a menu under the button on a laptop),
+  each row only where the answer offers it. "Join online" presses today's
+  "Joining online" at once; the other three open their pages. Under them,
+  where the course has a rule, the one sentence of what a certificate needs.
+  Once they have said they will miss it the card has today's "I can make it
+  after all"; once they have said they are joining online, today's way back.
+  The request to be excused, the two request buttons and the card after the
+  last session that asks to be excused are not drawn on an intake's course;
+  requests stored before keep their states.
+- `/learn/[runId]/another-session` on an intake's course is the week's other
+  sessions in day order, with the places left this week; "Go to this one"
+  (only where the answer offers it) presses the swap at once and goes Home.
+  `?week=N` asks for that week of theirs.
+- After a swap the visit's card says who was told, "This week you're with
+  ..." and, while going back is open, "Changed your mind?" with today's
+  cancel, pressed at once.
+- `/learn/[runId]/miss` is the session, what a certificate needs, the week's
+  other sessions to go to instead, joining online where offered, and last,
+  on the quietest button, "Tell ... I'll miss week N": today's "Can't make
+  it", which sends the session and the press and nothing else.
+- After an absence (only when the answer says so: the register is finished
+  and does not say they came) the answer's card comes first with the week's
+  sessions still to come, then next week's card, whose "Can't make it" reads
+  that week's answer on the press (`weekChoices`, through the page's writes).
+- `/learn/[runId]/sessions`, Your sessions, lists each week they were or are
+  due at a session from their own line (`yourSessionsFor`, `linesOf`): in
+  person, online, missed, didn't happen, or tonight, tomorrow, to come, with
+  "Can't make it" on the next week and "Can't make a later week?" for the
+  rest. The course's menu section links it on an intake's course only (the
+  `yourSessions` flag on `GET /api/courses/me`'s rows).
+- Nothing on these pages counts a person against what a certificate needs:
+  where the design shows where they stand, the place is left empty in the
+  code, for its own change (`tests/course-four-choices-pages.test.mjs`).
+- Somebody asked to accept their group who has not (`acceptGroupFirst` on
+  the card's answers) is offered none of the four choices and none of the
+  requests: the card and each page say "Accept your group first.", the
+  routes' own sentence.
+- A combined form's card, its request pages and Autumn 2026 are unchanged;
+  Miss this week and Your sessions send its people back to the course's home.
+
 ## A member asks to go to another group's session for a week
 
 The person asks; an admin decides. Only admins decide these for now, through
