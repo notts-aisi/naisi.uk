@@ -48,7 +48,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { walkSource } from "./lib/functionScan.mjs";
-import { AGI, INTAKE, INTAKE_TWO, ROUND, SPRING, TERM, THURSDAYS, TUESDAYS, intakeHubSeed } from "./lib/intakeHubWorld.mjs";
+import { AGI, COURSE, INTAKE, INTAKE_TWO, ROUND, SPRING, TERM, THURSDAYS, TUESDAYS, intakeHubSeed } from "./lib/intakeHubWorld.mjs";
 import { stripSource } from "./lib/stripSource.mjs";
 import { withEveryRequired } from "./lib/surveyAnswers.mjs";
 import { makeWeeksTabWorld } from "./lib/weeksTabWorld.mjs";
@@ -73,6 +73,8 @@ const R = {
   open: await loadTs(join("app", "api", "surveys", "[surveyId]", "open", "route.ts")),
   answer: await loadTs(join("app", "api", "surveys", "answer", "route.ts")),
   kairosFile: await loadTs(join("app", "api", "kairos", "export", "route.ts")),
+  addCourse: await loadTs(join("app", "api", "admissions", "forms", "[roundId]", "courses", "route.ts")),
+  enrol: await courseRoute("runs", "[runId]", "enrol"),
 };
 const lib = {
   items: await loadTs(join("lib", "surveys", "items.ts")),
@@ -88,6 +90,8 @@ const lib = {
   hub: await loadTs(join("lib", "surveys", "hub", "load.ts")),
   words: await loadTs(join("lib", "surveys", "words.ts")),
   answerView: await loadTs(join("lib", "surveys", "answerView.ts")),
+  courseLeaving: await loadTs(join("lib", "surveys", "courseLeaving.ts")),
+  templates: await loadTs(join("lib", "surveys", "templates.ts")),
   records: await loadTs(join("lib", "firestore", "surveys.ts")),
 };
 const kairosReportPage = (await loadTs(join("app", "(app)", "admin", "(admin-only)", "surveys", "kairos", "[roundId]", "[programmeId]", "page.tsx"))).default;
@@ -451,6 +455,105 @@ describe("6. a course's own survey draws no Kairos box, and an answer to one nev
     const answers = withEveryRequired(lib.items, world.db.read(`surveys/${id}`).items, {});
     assert.equal((await call(null, R.answer.POST, {}, { body: { token: row.token, answers, kairos: false } })).status, 200);
     assert.equal(world.db.read(`kairosChoices/${uid}`)?.shared, false, "the combined form's Kairos box no longer keeps the choice");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 7. A course's own leaving survey, made and opened with the course
+// ---------------------------------------------------------------------------
+
+/** A course's own leaving survey's questions, in the words the owner approved for it. */
+const COURSE_LEAVING = [
+  ["q_leave_why", "multipleChoice", "What got in the way?", ""],
+  ["q_leave_stay", "longText", "What would have helped?", "Anything we could change, however small."],
+  ["q_leave_again", "singleChoice", "Would you take part in a NAISI programme again?", ""],
+];
+const questionsOf = (items) => lib.items.surveyQuestionsOf(items).map((question) => [question.id, question.type, question.title, question.hint ?? ""]);
+const ensure = (intakeId = INTAKE) => lib.courseLeaving.ensureCourseLeavingSurvey(world.db, { termId: TERM, intakeId }, new Date());
+const settle = async () => {
+  for (let i = 0; i < 25; i += 1) await new Promise((resolve) => setImmediate(resolve));
+};
+
+describe("7. a course's own leaving survey: the approved words, made and opened with the course, emailing nobody", () => {
+  test("its questions: the first two reworded, the third and every option the programme's; a combined form's keeps its own", () => {
+    const course = lib.templates.courseLeavingItems();
+    assert.deepEqual(questionsOf(course), COURSE_LEAVING);
+    const programme = lib.templates.templateItems("leaving", "fellowship", null);
+    assert.deepEqual(questionsOf(programme).map((question) => question[2]), ["What made you leave?", "What would have helped you stay?", "Would you take part in a NAISI programme again?"]);
+    const [why, , again] = lib.items.surveyQuestionsOf(course);
+    const [programmeWhy, , programmeAgain] = lib.items.surveyQuestionsOf(programme);
+    assert.deepEqual(why.options, programmeWhy.options);
+    assert.deepEqual(why.options.map((option) => option.label), [
+      "I didn’t have enough time",
+      "The session times stopped working for me",
+      "It wasn’t what I expected",
+      "The reading or the pace was too much",
+      "My group didn’t work for me",
+      "Something outside the programme",
+      "Something else",
+    ]);
+    assert.deepEqual(again, programmeAgain);
+    assert.deepEqual(lib.items.missingRequired(course, {}), lib.items.missingRequired(programme, {}), "the two ask for answers differently");
+  });
+
+  test("made with the course: adding a course to the term makes its leaving survey, as the site, waiting while the course cannot be dated; a second call makes nothing; nobody is emailed", async () => {
+    world.db.poke(`courses/${COURSE.tais}`, { kind: "fellowship" });
+    const added = await call("zach", R.addCourse.POST, { roundId: TERM }, { body: { courseId: COURSE.tais, startFromLastIntake: false } });
+    assert.equal(added.status, 201, JSON.stringify(added.body));
+    const { intakeId, runId } = added.body;
+    const survey = world.db.read(`surveys/${lib.courseLeaving.courseLeavingSurveyId(TERM, intakeId)}`);
+    assert.ok(survey, "adding the course made no leaving survey");
+    assert.deepEqual(
+      [survey.kind, survey.audience, survey.roundId, survey.runId, survey.createdByUid, survey.firstSentAt, survey.namesOffOn, survey.closesAt],
+      ["leaving", { kind: "leaving", roundId: TERM, programmeId: intakeId }, TERM, runId, "", null, null, null],
+    );
+    assert.deepEqual(questionsOf(survey.items), COURSE_LEAVING);
+    assert.equal(world.mail.length, 0, "making the course's leaving survey emailed somebody");
+    const before = everything();
+    assert.equal(await ensure(intakeId), "waiting");
+    assert.equal(everything(), before, "a second call wrote something");
+  });
+
+  test("by its first leaving: a course whose record was made before has its leaving survey made and opened as the first person leaves, and that person is reached by it", async () => {
+    world.db.seed(`courseApplications/${SPRING}__mo`, { runId: SPRING, courseId: COURSE.agi, uid: "mo", displayName: "Mo Lindgren", status: "accepted", fromForm: { roundId: TERM, programmeId: INTAKE } });
+    const id = lib.courseLeaving.courseLeavingSurveyId(TERM, INTAKE);
+    assert.equal(world.db.read(`surveys/${id}`), undefined, "the course had a leaving survey already");
+    const left = await call("mo", R.enrol.DELETE, { runId: SPRING }, { body: { confirmName: world.db.read(`courseRuns/${SPRING}`).courseTitle, reason: null }, course: true });
+    assert.equal(left.status, 200, JSON.stringify(left.body));
+    await settle();
+    const survey = world.db.read(`surveys/${id}`);
+    assert.ok(survey?.firstSentAt, "the first leaving did not open the course's leaving survey");
+    assert.match(survey.namesOffOn, /^\d{4}-\d{2}-\d{2}$/);
+    assert.deepEqual([survey.createdByUid, survey.reached, questionsOf(survey.items)], ["", 1, COURSE_LEAVING]);
+    assert.equal(world.db.read(`surveyPeople/${id}__mo`)?.respondent?.uid, "mo", "the person leaving was not reached by it");
+    // Only the leaving email, to the person who left: making and opening the survey emailed nobody.
+    assert.deepEqual([...new Set(world.mail.map((message) => message.to))], ["mo@example.com"]);
+    const before = everything();
+    assert.equal(await ensure(), "open");
+    assert.equal(everything(), before, "a second call wrote something");
+
+    // At its top, the approved line: the admins with the name, the course's lead without it.
+    const screen = await screenOf(id, "mo");
+    assert.equal(screen.state, "open", JSON.stringify(screen));
+    assert.equal(
+      screen.survey.box.points[0],
+      "NAISI’s admins read your answers with your name. Tess, who leads AGI Strategy, reads them without it; on a small course they may be able to tell whose they are.",
+    );
+    const box = screen.survey.box.points.join(" ");
+    for (const older of ["Only NAISI’s admins can see who said what.", "sees totals and comments, never names."]) assert.ok(!box.includes(older), older);
+    assert.equal(screen.survey.kairos, null);
+  });
+
+  test("an admin's New survey makes it at the same id, from the same words; the next leaving opens it; a second making is refused", async () => {
+    const made = await call("zach", R.create.POST, {}, { body: { roundId: TERM, programmeId: INTAKE, stage: "leaving" } });
+    assert.equal(made.status, 200, JSON.stringify(made.body));
+    const id = lib.courseLeaving.courseLeavingSurveyId(TERM, INTAKE);
+    assert.equal(made.body.survey.id, id);
+    assert.deepEqual([questionsOf(world.db.read(`surveys/${id}`).items), world.db.read(`surveys/${id}`).firstSentAt], [COURSE_LEAVING, null]);
+    assert.equal(await ensure(), "opened");
+    assert.ok(world.db.read(`surveys/${id}`).firstSentAt, "not opened");
+    assert.deepEqual(short(await call("zach", R.create.POST, {}, { body: { roundId: TERM, programmeId: INTAKE, stage: "leaving" } })), [409, "It has its leaving survey already."]);
+    assert.equal(world.mail.length, 0, "making or opening it emailed somebody");
   });
 });
 

@@ -6843,10 +6843,20 @@ describe("the course hub passage", () => {
         // CHANGED ON PURPOSE: the leaving survey reaches somebody as
         // they leave, through their own row made then, and the page that
         // says they left draws its card while it is theirs to answer.
-        ["src/lib/courses/leaveRun.ts", "leaving makes the leaver's own row on the programme's open leaving survey, with their own link for their email: no answer is read"],
+        // CHANGED ON PURPOSE: a course of a per-course term has its own
+        // leaving survey made and opened by the site, by its first leaving
+        // or taking off if nothing made it before.
+        [
+          "src/lib/courses/leaveRun.ts",
+          "leaving makes and opens a per-course term's course's own leaving survey if nothing made it before, then makes the leaver's own row on the programme's open leaving survey, with their own link for their email: no answer is read",
+        ],
         [
           "src/app/api/courses/runs/[runId]/enrolments/[uid]/remove/route.ts",
-          "taking somebody off an intake's course, when whoever takes them off chooses to send the leaving survey, makes their own row on its open leaving survey after the commit, with their own link for their email alone: no answer is read",
+          "taking somebody off an intake's course makes and opens its own leaving survey after the commit if nothing made it before, and, when whoever takes them off chooses to send it, makes their own row on its open leaving survey, with their own link for their email alone: no answer is read",
+        ],
+        [
+          "src/app/api/admissions/forms/[roundId]/courses/route.ts",
+          "an admin's action: adding a course to a per-course term makes the course's own leaving survey with it once the add has committed, opened once the course can be dated; it reads no answer and no row, and emails nobody",
         ],
         [
           "src/lib/courses/takeOff/intake.ts",
@@ -7231,12 +7241,29 @@ describe("the course hub passage", () => {
       // words, and decides nothing by it.
       ["src/app/(app)/learn/[runId]/page.tsx", ["the programme page once it is over: asks endSurveyFor for the survey at the end as it stands for the reader", ["@/lib/surveys/waiting"]]],
       ["src/features/courses/weekly/AfterTheEnd.tsx", ["draws the survey at the end it is handed, by the card's own component", ["@/lib/surveys/waiting", "@/features/surveys/cards/EndSurveyCard"]]],
-      ["src/lib/courses/leaveRun.ts", ["leaving makes the leaver's own row on the programme's open leaving survey (reachLeaver), after the leave has committed", ["@/lib/surveys/leaving"]]],
+      // CHANGED ON PURPOSE: a per-course term's course has its own leaving
+      // survey made and opened by the site (ensureCourseLeavingSurvey) when
+      // the course is added, and by its first leaving or taking off if
+      // nothing made it before; it reads no answer and no row.
+      [
+        "src/lib/courses/leaveRun.ts",
+        [
+          "leaving makes and opens a per-course term's course's own leaving survey if nothing made it before (ensureCourseLeavingSurvey), then makes the leaver's own row on the programme's open leaving survey (reachLeaver), after the leave has committed",
+          ["@/lib/surveys/courseLeaving", "@/lib/surveys/leaving"],
+        ],
+      ],
       [
         "src/app/api/courses/runs/[runId]/enrolments/[uid]/remove/route.ts",
         [
-          "taking somebody off an intake's course makes their own row on its open leaving survey (reachLeaver) after the take-off has committed, only where whoever took them off chose to send it; it reads no answer, and nothing in a survey decides the take-off",
-          ["@/lib/surveys/leaving"],
+          "taking somebody off an intake's course makes and opens its own leaving survey if nothing made it before (ensureCourseLeavingSurvey), and makes their own row on its open leaving survey (reachLeaver), both after the take-off has committed, the row only where whoever took them off chose to send it; it reads no answer, and nothing in a survey decides the take-off",
+          ["@/lib/surveys/courseLeaving", "@/lib/surveys/leaving"],
+        ],
+      ],
+      [
+        "src/app/api/admissions/forms/[roundId]/courses/route.ts",
+        [
+          "adding a course to a per-course term makes the course's own leaving survey with it (ensureCourseLeavingSurvey) once the add has committed; it reads no answer and no row, and nothing in a survey decides the add",
+          ["@/lib/surveys/courseLeaving"],
         ],
       ],
       [

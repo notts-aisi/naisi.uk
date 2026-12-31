@@ -46,6 +46,7 @@ import {
   type FlagInput,
 } from "@/lib/firestore/memberConductFlags";
 import { openConductFlagRecorded } from "@/lib/firestore/recordOpenings";
+import { ensureCourseLeavingSurveySafely } from "@/lib/surveys/courseLeaving";
 import { reachLeaver, type Reached } from "@/lib/surveys/leaving";
 import { londonDateKey } from "@/lib/courses/weekPlan";
 import { formatRunStartShort } from "@/lib/courses/window";
@@ -898,6 +899,10 @@ export async function POST(req: Request, ctx: Ctx) {
   // cannot be made, their email goes without the line and what the press came to says so.
   let surveyLink: string | null = null;
   let surveyMissed = false;
+  // The course's own leaving survey, made and opened by its first leaving or taking off if nothing made it before
+  // (`ensureCourseLeavingSurvey`): after the commit, so what this press chose is what the sheet showed, and it is
+  // open for whoever is taken off next.
+  if (intake) await ensureCourseLeavingSurveySafely(db, { termId: intake.termId, intakeId: intake.intakeId }, now);
   // Set inside the transaction's callback, which the compiler does not follow.
   if (intake && (surveyChosen as boolean)) {
     let reached: Reached | null = null;

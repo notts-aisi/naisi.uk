@@ -7,6 +7,7 @@ import { normalizeCourseGroup, type CourseGroupDoc } from "@/lib/firestore/cours
 import { normalizeCourseRun, type CourseRunDoc } from "@/lib/firestore/courses";
 import type { SurveyDoc } from "@/lib/firestore/surveys";
 import { facilitatesOnRun } from "@/lib/courses/writtenAnswers/access";
+import { isCourseSurvey } from "./courseTerm";
 import { isLinesQuestion } from "./items";
 import { FACILITATOR_LINE_ID } from "./templates";
 import type { ConfidentialFacts } from "./words";
@@ -85,12 +86,15 @@ async function firstNamesOf(db: Firestore, uids: readonly string[]): Promise<str
  */
 export async function confidentialFactsFor(
   db: Firestore,
-  survey: Pick<SurveyDoc, "runId" | "namesOffOn" | "programmeKind"> & Partial<Pick<SurveyDoc, "kind">>,
+  survey: Pick<SurveyDoc, "runId" | "namesOffOn" | "programmeKind"> & Partial<Pick<SurveyDoc, "kind" | "audience" | "programmeName">>,
   uid: string | null,
 ): Promise<ConfidentialFacts> {
-  const [lead, told] = await Promise.all([
+  // A course's own leaving survey says who reads it in the line at its top: asked of its own term, and of nothing else.
+  const courseLeaving = survey.kind === "leaving" && survey.audience ? isCourseSurvey(db, { audience: survey.audience }) : Promise.resolve(false);
+  const [lead, told, course] = await Promise.all([
     readRunLead(db, survey.runId),
     uid ? toldGroupOf(db, survey.runId, uid) : Promise.resolve(null),
+    courseLeaving,
   ]);
   let facilitatorNames: string[] | null = null;
   if (told && told.group.facilitatorUids.length > 0) {
@@ -103,6 +107,7 @@ export async function confidentialFactsFor(
     facilitatorNames,
     namesOffOn: survey.namesOffOn ?? "",
     programmeKind: survey.programmeKind,
+    ...(course ? { courseLeaving: { course: survey.programmeName ?? "" } } : {}),
   };
 }
 

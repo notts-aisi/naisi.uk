@@ -7492,6 +7492,15 @@ const PER_COURSE_READERS = new Map([
     },
   ],
   [
+    "src/lib/surveys/courseLeaving.ts",
+    {
+      doors: [],
+      why:
+        "reads the term through loadTermForHub to make and open a per-course term's intake's own leaving survey, from the " +
+        "intake's name, kind and course record; a combined form's programme is left alone; hands on what it did, never the term",
+    },
+  ],
+  [
     "src/lib/surveys/personFacts.ts",
     { doors: [], why: "readRunLead for who leads the run (who signs, who is told, who is given the task): for an intake's run that is the intake's lead, held to the same bar, and nothing of the term is read" },
   ],

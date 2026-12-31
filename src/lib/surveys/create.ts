@@ -7,6 +7,7 @@ import { loadTermForHub } from "@/lib/applications/repo";
 import { listTermsForHub } from "@/lib/applications/handover/run";
 import { isValidDateKey, londonDateKey, londonWallClockToInstant } from "@/lib/courses/weekPlan";
 import { SURVEYS_COLLECTION, SURVEY_LIMITS, isEventSurvey, isProgrammeAudience, normalizeSurvey, type SurveyAudience, type SurveyDoc } from "@/lib/firestore/surveys";
+import { courseLeavingSurveyFields, courseLeavingSurveyId } from "./courseLeaving";
 import { alignWalkInEmails, eventNamesOffDay } from "./events/records";
 import { sameQuestions, sanitizeSurveyItems, surveyQuestionsOf, validateSurveyItems, type SurveyItem } from "./items";
 import type { IntakePlacesOf } from "./audience";
@@ -64,7 +65,9 @@ import { REFUSAL, STAGE_WORDS, introFor, surveyNameFor } from "./words";
  * one is a programme's.
  *
  * THE LEAVING SURVEY is made the same way, one per programme, from its
- * own template, and differs in four things: it pairs with no other survey; it
+ * own template (a course of a per-course term from a course's own, at the
+ * id `ensureCourseLeavingSurvey` makes it at in `./courseLeaving.ts`, which
+ * makes and opens it with the course), and differs in four things: it pairs with no other survey; it
  * has no closing day; nobody sends it, so it is opened (`openLeavingSurvey`
  * in `./leaving.ts`), which fixes it as a first send does; and its test link
  * is made with it, so an admin can see it as people will before opening it.
@@ -298,6 +301,30 @@ export async function createSurvey(
   if (!namesOffOn) return { ok: false, status: 409, error: REFUSAL.noNamesOff };
 
   const name = programmeNameOf(form, input.programmeId);
+  // A course's own leaving survey: its own template, at its own id, made as
+  // `ensureCourseLeavingSurvey` makes it, so two ways of making it make one.
+  if (input.stage === "leaving" && isPerCourseReading(form)) {
+    const ref = db.collection(SURVEYS_COLLECTION).doc(courseLeavingSurveyId(input.roundId, input.programmeId));
+    try {
+      await ref.create(
+        courseLeavingSurveyFields({
+          termId: input.roundId,
+          intakeId: input.programmeId,
+          name,
+          kind: programme.kind,
+          runId,
+          namesOffOn,
+          createdByUid,
+          open: false,
+        }),
+      );
+    } catch (err) {
+      const code = (err as { code?: number | string } | null)?.code;
+      if (code === 6 || code === "already-exists") return { ok: false, status: 409, error: HAS_ONE.leaving };
+      throw err;
+    }
+    return { ok: true, id: ref.id };
+  }
   const items = await programmeTemplateItems(db, input.stage, programme.kind, strand);
   const minutes = templateMinutes(input.stage);
   const leaving = input.stage === "leaving";

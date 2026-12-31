@@ -838,12 +838,43 @@ row, so each person answers once per programme. Then:
   them, and they get no leaving email. Nobody presses send, and nobody is
   reminded.
 
-**On an intake of a per-course term** the leaving survey is made and opened
-with the course, from New survey as a programme's is, once the intake names
-its run, keyed by the term's id and the intake's. It reaches somebody who
-leaves the intake's run by their own hand as above, and, on an intake alone,
-somebody staff take off when whoever takes them off chooses to send it, by
-the same `reachLeaver` (`src/lib/surveys/leaving.ts`).
+**On an intake of a per-course term** (a course that takes its own
+applications) the leaving survey is a course's own, keyed by the term's id
+and the intake's, and the site makes and opens it with the course, so no
+admin has to remember (the owner, 27 Dec 2026). One function,
+`ensureCourseLeavingSurvey` in `src/lib/surveys/courseLeaving.ts`, safe to
+call again, is called where the course record is made (adding a course to a
+term, once that has committed) and where somebody's leaving is recorded on
+such a course (`leaveRun`, before the leaver's own link is made, and the
+run's remove route for taking somebody off or recording that they left, after
+the commit). It makes the survey at an id worked out from the term and the
+intake, so two calls make one, with nobody named as its maker; opens it in
+the same write once the course's last session can be dated (the day names
+come off is fixed when it opens, and a course just added has no first day
+and no groups), and otherwise leaves it for the next call to open. It does
+nothing once the course has one open, or one an admin closed by hand, and
+nothing for a combined form's programme. New survey makes it at the same id,
+from the same words. Nobody is emailed by any of it.
+
+- **Its questions** are a course's own (`courseLeavingItems`), the same for
+  every such course and never a question set's: "What got in the way?" (tick
+  any, the programme's seven options), "What would have helped?" ("Anything
+  we could change, however small."), and "Would you take part in a NAISI
+  programme again?", under the programme's ids, so every leaving survey
+  compares with every other.
+- **Its box** opens with the line the owner approved, in place of the two
+  that say who reads a programme's: "NAISI’s admins read your answers with
+  your name. [Lead], who leads [course], reads them without it; on a small
+  course they may be able to tell whose they are." (`courseLeavingTopLine`;
+  with no lead who stands, its first sentence alone). The rest is the
+  programme's leaving box.
+- **It reaches** somebody who leaves the intake's run by their own hand as
+  above, and, on an intake alone, somebody staff take off when whoever takes
+  them off chooses to send it (the take-off's box starts ticked for "has
+  left" and unticked for "We’re taking them off"), by the same `reachLeaver`
+  (`src/lib/surveys/leaving.ts`). Who reads it stays as for a programme's:
+  admins with the name, each opening recorded, and the course's lead without
+  names.
 
 ## Check-ins at the end of a session
 

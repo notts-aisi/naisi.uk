@@ -17,6 +17,7 @@ import {
 import { courseRunChannel, type CourseRunDoc } from "@/lib/firestore/courses";
 import { courseTaskId, MIRRORED_TASK_SOURCE } from "@/lib/firestore/courseTasks";
 import { unsubscribe } from "@/lib/firestore/subscriptions";
+import { ensureCourseLeavingSurveySafely } from "@/lib/surveys/courseLeaving";
 import { reachLeaver, type Reached } from "@/lib/surveys/leaving";
 import type { LeavePath } from "./leaving";
 import { onlineWordsGoWithVisitsIn } from "@/lib/courses/joiningOnline/gone";
@@ -267,6 +268,9 @@ export async function leaveRun(
   // The programme's leaving survey, when it has an open one: their own row,
   // made as they leave. When it reaches them, the outside form is not
   // offered beside it, here or in their email.
+  // A course of a per-course term has its own leaving survey made and opened by its first leaving, if nothing made it
+  // before (`ensureCourseLeavingSurvey`, which does nothing for a combined form's programme), so it reaches this person.
+  if (path.kind === "form") await ensureCourseLeavingSurveySafely(db, { termId: path.roundId, intakeId: path.programmeId }, now);
   const reached = path.kind === "form" ? await reachLeaverSafely(db, { roundId: path.roundId, programmeId: path.programmeId, uid: user.uid, now }) : null;
 
   // ── Everything after the commit is best effort ────────────────────────────

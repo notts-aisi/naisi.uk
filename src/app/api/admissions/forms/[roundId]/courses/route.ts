@@ -5,6 +5,7 @@ import { getCurrentUser } from "@/lib/firebase/session";
 import { canRunTerm } from "@/lib/applications/access";
 import { parseAddCourse } from "@/lib/applications/intakes/parse";
 import { ONLY_ADMINS_ADD_COURSES, addCourseToTerm } from "@/lib/applications/intakes/write";
+import { ensureCourseLeavingSurveySafely } from "@/lib/surveys/courseLeaving";
 
 /**
  * Add a course to a term whose courses each take their own applications,
@@ -20,8 +21,9 @@ import { ONLY_ADMINS_ADD_COURSES, addCourseToTerm } from "@/lib/applications/int
  * kind it is (409), and no run of the course already named for the term
  * (409). It writes the intake, its draft run, its side document and, when
  * asked, a copy of the last intake's question sets, and answers with the
- * intake's id, its run's and how many sets were copied from where. Nobody is
- * emailed.
+ * intake's id, its run's and how many sets were copied from where. Once that
+ * has committed, the course's own leaving survey is made with it
+ * (`ensureCourseLeavingSurvey`). Nobody is emailed.
  */
 
 type Ctx = { params: Promise<{ roundId: string }> };
@@ -51,5 +53,8 @@ export async function POST(req: Request, ctx: Ctx) {
   }
   if (!added.ok) return NextResponse.json({ error: added.error }, { status: added.status });
   const { intakeId, runId, copiedSets, copiedFrom, notCopied } = added.value;
+  // The course's own leaving survey, made with it (opened once the course can be dated): after the commit, best
+  // effort, so a failure here never undoes the course; the next leaving makes it.
+  await ensureCourseLeavingSurveySafely(db, { termId: roundId, intakeId }, new Date());
   return NextResponse.json({ intakeId, runId, copiedSets, copiedFrom, notCopied }, { status: 201 });
 }
