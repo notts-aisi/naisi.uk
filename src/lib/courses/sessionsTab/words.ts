@@ -25,8 +25,11 @@ export const WAITING_FOR_YOU = "Waiting for you";
 export const NOBODY_HERE_YET = "Nobody here yet.";
 /** A group's head when people are placed in it and none has been told their group yet: an intake's words on the Attendance grid. */
 export const NOBODY_TOLD_YET = "Nobody in this group has been told their group yet, so the register is empty until they are.";
-/** A group's head when somebody placed in it is left off the register, not told their group yet: the Attendance grid's words. */
-export const SOMEBODY_NOT_TOLD = "Somebody placed in this group isn’t on the register yet: Publish hasn’t told them their group.";
+/**
+ * A group's head when somebody placed in it is left off the register, not told their group yet: the Attendance grid's
+ * words, with the press named as an intake names it (Send groups; the grid's Publish is a combined form's press).
+ */
+export const SOMEBODY_NOT_TOLD = "Somebody placed in this group isn’t on the register yet: Send groups hasn’t told them their group.";
 
 /** What a group's head says of who is placed in it, or null for nothing. */
 export function placedWords(placed: "nobody" | "none-told" | "some-not-told" | null): string | null {

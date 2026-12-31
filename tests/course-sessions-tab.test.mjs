@@ -402,11 +402,15 @@ describe("1. the model, by the one rule", () => {
     assert.deepEqual(build(ADMIN).groups.map((group) => group.placed), [null, null, null, null]);
     assert.equal(words.placedWords("nobody"), "Nobody here yet.");
     assert.equal(words.placedWords("none-told"), "Nobody in this group has been told their group yet, so the register is empty until they are.");
-    assert.equal(words.placedWords("some-not-told"), "Somebody placed in this group isn’t on the register yet: Publish hasn’t told them their group.");
+    assert.equal(words.placedWords("some-not-told"), "Somebody placed in this group isn’t on the register yet: Send groups hasn’t told them their group.");
     assert.equal(words.placedWords(null), null);
-    // The Attendance grid's own words, said the same on both pages.
+    // The Attendance grid's own words, said the same on both pages, but for the name of the press that tells people:
+    // Send groups on an intake, Publish on a combined form, which the grid keeps.
     const grid = readFileSync(join(REPO_ROOT, "src", "features", "applications", "groups", "ProgrammeAttendance.tsx"), "utf8");
-    for (const said of [words.NOBODY_TOLD_YET, words.SOMEBODY_NOT_TOLD]) assert.ok(grid.includes(said), said);
+    assert.ok(grid.includes(words.NOBODY_TOLD_YET), words.NOBODY_TOLD_YET);
+    assert.equal(words.SOMEBODY_NOT_TOLD.split("Send groups").length, 2, "the press is named once");
+    const onACombinedForm = words.SOMEBODY_NOT_TOLD.replace("Send groups", "Publish");
+    assert.ok(grid.includes(onACombinedForm), onACombinedForm);
     const flat = normalizeCourseRun(RUN, { ...run, weekPlan: [1, 2, 3].map((n) => ({ kind: "week", weekNumber: n, weekId: `w0${n}` })) });
     assert.deepEqual(sessionsColumns(flat, GROUPS, 3).projectWeeks, []);
   });
@@ -503,7 +507,7 @@ describe("4. the page, as each reader", () => {
     // Keira is placed in Spring Tuesdays and not told; Mo and Gwen are told.
     const lead = await placedOn("tess");
     assert.deepEqual(lead.placed, [[TUESDAYS, "some-not-told"], [THURSDAYS, null]]);
-    assert.ok(lead.text.includes("Somebody placed in this group isn’t on the register yet: Publish hasn’t told them their group."), lead.text.slice(0, 600));
+    assert.ok(lead.text.includes("Somebody placed in this group isn’t on the register yet: Send groups hasn’t told them their group."), lead.text.slice(0, 600));
     assert.ok(!lead.text.includes("Nobody here yet."));
     const admin = await placedOn("zach");
     assert.deepEqual(admin.placed, [[TUESDAYS, null], [THURSDAYS, null]]);
