@@ -3882,11 +3882,15 @@ the day of the last sessions), are worked out on the server from the run's
 own records, once, by `src/lib/courses/programmeAttendance.ts`, so every
 number agrees between them and the CSV.
 
-The Attendance tab's CSV opens for an intake of a per-course term as for a
-programme on a combined form: it reads the term through
-`loadHubProgrammeRun`, and everything after it is the intake's run's. The
-register reminder's route serves an intake too; its button is on the
-Overview, which does not open for an intake.
+The Attendance tab's CSV route still serves an intake of a per-course term
+as it serves a programme on a combined form: it reads the term through
+`loadHubProgrammeRun`, and everything after it is the intake's run's. No page
+of an intake offers it. An intake's Sessions tab (below) has no CSV download,
+on purpose: the file's "Came" and "Of" follow the Attendance tab's counting,
+which can differ from the Sessions tab's for a one-week visit or a register
+not finished. A combined form's Attendance tab keeps its own. The register
+reminder's route serves an intake too; its button is on the Overview, which
+does not open for an intake.
 
 AN INTAKE HAS A SESSIONS TAB IN ATTENDANCE'S PLACE
 (`(tabs)/sessions/page.tsx`, worked out by `src/lib/courses/sessionsTab/`):
@@ -3898,7 +3902,15 @@ counted by the one rule of who is due where (`src/lib/courses/dueAt/`):
 they came, so a register not finished counts nothing yet and a person counts
 once a week, at the session they were due at, wherever it was. That is not
 the Attendance tab's counting (above), which a combined form keeps. Who is
-counted is who the register lists for the reader. The Attendance tab's
+counted is who the register lists for the reader, and a group's head says
+when somebody placed in it is not on the register yet because they have not
+been told their group; "Nobody here yet." is said only of a group nobody is
+placed in. A week a person spent in a group archived since is read from that
+group's finished registers of sessions held, as their person page and who
+finished read it (`countsFromArchivedGroup`), so it counts. A session that
+ended with no finished register is "Not finished" only when a register is
+owed for it (`registerOwed`): one that passed while its group was archived
+reads "Not held", as the Overview says it. The Attendance tab's
 address forwards an intake's lead and admins to Sessions after the gate, and
 Sessions draws under it what the Attendance tab drew there for an intake: the
 written answers card and the week card (linking to the page of one question
