@@ -3,12 +3,14 @@ import type { Firestore } from "firebase-admin/firestore";
 import { normaliseAvailability, usualConfirmedSince } from "@/lib/applications/availability/model";
 import { loadApplyContext, readerOf } from "@/lib/applications/intakes/apply/context";
 import { usualWeekOnFile } from "@/lib/applications/intakes/apply/timesOnFile";
+import { isDecider } from "@/lib/applications/intakes/access";
 import { AVAILABILITY_COLLECTION, availabilityId } from "@/lib/applications/intakes/collections";
 import type { IntakeEntry } from "@/lib/applications/intakes/model";
 import type { CampusAnswer } from "@/lib/courses/campus";
 import { facilitatorGuideReader } from "@/lib/courses/facilitatorGuide/access";
 import { facilitatorGuidePath } from "@/lib/courses/facilitatorGuide/model";
 import { londonDayLabel } from "@/lib/courses/londonLabels";
+import { standingUserOf } from "@/lib/courses/programmeLead";
 import type { ShownCrest } from "@/lib/crests/resolve";
 import type { SessionUser } from "@/lib/firebase/session";
 import { normalizeCourseRun } from "@/lib/firestore/courses";
@@ -27,7 +29,8 @@ import { readInvitation } from "./invitationStore";
  * week 1's first day, from the course as it stands now; the sender's line
  * with their name (and "who leads the course" when they lead it); their own
  * saved week and campuses, for the free page's own parts to draw and save;
- * who reads their answers; and, once answered, what their answer means.
+ * who reads their answers (the lead by name only while the intake's gate lets
+ * them read them); and, once answered, what their answer means.
  * Nothing of anybody else, and nothing of their own answers is shown back.
  *
  * After yes, "Open the facilitator guide" only while the guide's own gate
@@ -92,7 +95,18 @@ export async function loadInvitationPage(db: Firestore, actor: SessionUser, invi
   const stored = weekSnap.exists ? ((weekSnap.data() ?? {}) as Record<string, unknown>) : null;
   const record = normaliseAvailability(stored);
   const confirmedAt = invitation.at ? usualConfirmedSince(record, invitation.at) : null;
-  const leadFirst = leadSnap?.exists ? firstWord(goByNameOf(leadSnap.data() ?? {}) ?? "") || null : null;
+  // The lead is named as reading the answers only while the intake's own gate still lets them read them (an admin, or
+  // the lead with standing); otherwise the sentence takes its form for an intake with no lead.
+  const leadData = leadSnap?.exists ? ((leadSnap.data() ?? {}) as Record<string, unknown>) : null;
+  const leadReads =
+    leadData !== null &&
+    isDecider(standingUserOf(leads[0], leadData), {
+      termId: invitation.termId,
+      intakeId: invitation.intakeId,
+      leadUid: ctx.entry.leadUid,
+      reviewerUids: [...ctx.entry.reviewerUids],
+    });
+  const leadFirst = leadData !== null && leadReads ? firstWord(goByNameOf(leadData) ?? "") || null : null;
   const state = invitation.answer ?? "open";
   const guide = state === "yes" ? await facilitatorGuideReader(db, actor, run.courseId) : null;
 

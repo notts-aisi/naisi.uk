@@ -554,6 +554,20 @@ describe("4. the person invited", () => {
     );
   });
 
+  test("the lead is named as reading the answers only while the intake's gate lets them read them", async () => {
+    fresh();
+    const inviteId = await invited();
+    assert.equal((await pageAs("pia", inviteId)).leadFirst, "Tess");
+    world.db.poke("users/tess", { suRecognised: false });
+    const after = await pageAs("pia", inviteId);
+    assert.equal(after.leadFirst, null, "a lead with no standing is named");
+    assert.equal(I.readsYourAnswers(after.leadFirst), "The course’s lead and NAISI’s admins read your answers.");
+    world.db.poke("users/tess", { suRecognised: true, role: "member" });
+    assert.equal((await pageAs("pia", inviteId)).leadFirst, null, "a lead who is no longer committee is named");
+    world.db.poke("users/tess", { role: "admin" });
+    assert.equal((await pageAs("pia", inviteId)).leadFirst, "Tess", "an admin who leads the course reads the answers");
+  });
+
   test("the answer route: anybody else, and a guessed address, is \"There is no invitation here\"; view-as and signed out first", async () => {
     fresh();
     const inviteId = await invited();
