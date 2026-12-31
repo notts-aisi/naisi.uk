@@ -32,7 +32,7 @@
  * 1,050 and 320 px) is the editor's journey's
  * (`tests/e2e-emulators/editor.spec.mjs`).
  */
-import { describe, test } from "node:test";
+import { describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -41,6 +41,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { SRC, importersOf, repoPath, stripComments, walkModulesFrom } from "./lib/clientGraph.mjs";
 import { createLoader } from "./lib/tsLoader.mjs";
 import { makeWeeksTabWorld } from "./lib/weeksTabWorld.mjs";
+
+// The weeks tab world is a dated world: its clock is pinned before it is made.
+const NOW = new Date("2027-02-01T12:00:00Z");
+mock.timers.enable({ apis: ["Date"], now: NOW });
 
 const FRAME = join(SRC, "features", "courses", "weekEditor", "pageFrame", "PageFrame.tsx");
 const WEEK_EDITOR = join(SRC, "features", "courses", "weekEditor", "WeekEditor.tsx");
