@@ -24,7 +24,10 @@ import { RATING_NOT_CLEARED, RATING_NOT_SAVED } from "@/lib/courses/workRatings/
  * the marks. After a refusal, the next press sends only what was not saved:
  * `leftToSave(input, outcome.saved)`, so the same feedback is never saved
  * twice (a box changed again since is the page's to send as a change of the
- * piece saved, by its id). The marks route marks what it may and answers each
+ * piece saved, by its id). Each press after a refusal is the press before it
+ * less what that press saved (`leftToSave(lastInput, outcome.saved)`), never
+ * the first press's input, or a feedback saved two presses back would be
+ * saved again. The marks route marks what it may and answers each
  * piece it did not mark with its own sentence (`notSaved`); that is not a
  * refusal of the press.
  *
@@ -45,8 +48,8 @@ export type FeedbackChange =
 /** What changed in the rating for the team: null when nothing did, or the reader rates nothing. */
 export type RatingChange = { kind: "save"; itemId: string; rating: number; comment: string } | { kind: "clear" };
 
-/** One piece the view drew in full, with its version as drawn (`FactsOfPiece.version`). */
-export type PieceRead = { id: string; version: string };
+/** One piece the view drew in full, with its version as drawn (`FactsOfPiece.version`: null for a piece with no time on record, which the route takes). */
+export type PieceRead = { id: string; version: string | null };
 
 export type SaveAndNextInput = {
   runId: string;

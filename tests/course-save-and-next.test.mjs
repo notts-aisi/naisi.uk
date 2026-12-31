@@ -131,6 +131,30 @@ describe("stopping at the first refusal, and calling nothing after it", () => {
     const { send } = recorder({ "work-read": { status: 409, body: { error: stateWords.READ_MARK_STALE } } });
     const out = await saveAndNext(all, send);
     assert.deepEqual([out.ok, out.step, out.error], [false, "read", stateWords.READ_MARK_STALE]);
+    // The feedback and the rating went before the marks refused, and the outcome says so.
+    assert.deepEqual(out.saved, { feedback: { kind: "create", piece: { id: "f-new", text: "As saved." } }, rating: all.rating, read: false });
+  });
+
+  test("three presses: each press after a refusal is the press before it less what that press saved, never the first press's input", async () => {
+    const first = recorder({ "work-ratings": { status: 500, body: { error: "Not now." } } });
+    const one = await saveAndNext(all, first.send);
+    const pressTwo = leftToSave(all, one.saved);
+    const second = recorder({ "work-read": "offline" });
+    const two = await saveAndNext(pressTwo, second.send);
+    assert.deepEqual(second.calls.map((call) => call.route), ["work-ratings", "work-read"]);
+    // The second press saved the rating and nothing of the feedback, which the first press had saved.
+    assert.deepEqual([two.saved.feedback, two.saved.rating], [null, all.rating]);
+    const third = recorder();
+    await saveAndNext(leftToSave(pressTwo, two.saved), third.send);
+    assert.deepEqual(third.calls.map((call) => call.route), ["work-read"]);
+    // Red: chaining from the first press's input would save the same feedback a second time.
+    assert.notEqual(leftToSave(all, two.saved).feedback, null);
+  });
+
+  test("a piece drawn with no version on record is marked through Save and next with that version, null", async () => {
+    const { calls, send } = recorder();
+    await saveAndNext({ ...BASE, read: [{ id: "k4-lb", version: null }], feedback: null, rating: null }, send);
+    assert.deepEqual(calls.map((call) => call.body.read), [[{ id: "k4-lb", version: null }]]);
   });
 
   test("no answer at all, or one that is not ok: the line for what was being done, never the browser's own words", async () => {
@@ -143,9 +167,17 @@ describe("stopping at the first refusal, and calling nothing after it", () => {
       const out = await saveAndNext(all, send);
       assert.deepEqual([out.ok, out.step, out.error], [false, step, words]);
       assert.equal(calls.at(-1).route, route);
+      // What went before the refusal is saved, and nothing after it.
+      const savedBefore = {
+        feedback: step === "feedback" ? null : { kind: "create", piece: { id: "f-new", text: "As saved." } },
+        rating: step === "read" ? all.rating : null,
+        read: false,
+      };
+      assert.deepEqual(out.saved, savedBefore);
       const odd = recorder({ [route]: { status: 200, body: { nothing: true } } });
       const oddOut = await saveAndNext(all, odd.send);
       assert.deepEqual([oddOut.ok, oddOut.step, oddOut.error], [false, step, words]);
+      assert.deepEqual(oddOut.saved, savedBefore);
     }
     const emptied = recorder({ feedback: "offline" });
     assert.equal((await saveAndNext({ ...all, feedback: { kind: "delete", id: "f-1" } }, emptied.send)).error, feedbackWords.FEEDBACK_NOT_DELETED);
