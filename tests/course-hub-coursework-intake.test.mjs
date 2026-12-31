@@ -2071,4 +2071,38 @@ describe("13. the grid's loose ends", () => {
     const home = await loadWorkToRead(world.db, w.sessionOf("zach"), TERM, INTAKE, new Date());
     assert.ok(home && !/0 of 0/.test(home.line), JSON.stringify(home));
   });
+
+  test("Home's work to read is reached through Home: on the list's week, and absent before it", async () => {
+    reset();
+    const on = findProps((await draw(homePage, "zach", INTAKE_PARAMS)).element, "WorkToRead");
+    assert.equal(on.length, 1, "Home does not draw its work to read");
+    assert.equal(on[0].card.startHref, `${INTAKE_PATH}/coursework/dev?week=1`);
+    w.at(TUESDAY_IN_SESSION);
+    assert.equal(findProps((await draw(homePage, "zach", INTAKE_PARAMS)).element, "WorkToRead").length, 0, "Home draws work to read before a week is on the list");
+  });
+
+  test("a view-as session is drawn neither the grid nor Home's card", async () => {
+    reset();
+    // Viewing as the lead: the marker names the admin who started it, so it is live.
+    world.viewAs = true;
+    try {
+      const drawn = await draw(pages.tab, "tess", INTAKE_PARAMS);
+      assert.equal(drawn.element ? findProps(drawn.element, "CourseworkGrid").length : 0, 0);
+      assert.equal(await loadWorkToRead(world.db, w.sessionOf("tess"), TERM, INTAKE, new Date()), null);
+      assert.equal(findProps((await draw(homePage, "tess", INTAKE_PARAMS)).element ?? null, "WorkToRead").length, 0);
+    } finally {
+      world.viewAs = false;
+    }
+  });
+
+  test("the people holding a place in no group open their page, and none of their cells opens a week", async () => {
+    reset();
+    const drawn = await draw(pages.tab, "zach", INTAKE_PARAMS);
+    const noGroup = gridOf(drawn).sections.find((section) => section.key === "none");
+    for (const uid of ["freya", "una", "yasmin"]) {
+      const row = noGroup.rows.find((each) => each.uid === uid);
+      assert.equal(row.href, `${INTAKE_PATH}/people/${uid}`, `no way to ${uid}`);
+      assert.ok(row.cells.every((cell) => cell.href === null), `${uid}'s week opens`);
+    }
+  });
 });
