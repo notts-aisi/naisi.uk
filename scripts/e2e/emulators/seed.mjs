@@ -523,7 +523,8 @@ export function autumnDocuments(now = new Date()) {
  *
  * A this week: Juno said "joining online" and Cass "can't make it", the
  * day before, as their own presses write them on the session's register; Wynn
- * goes to B's session instead, as the one-week swap stores it on the place;
+ * goes to B's session instead, as the one-week swap stores it (on the place,
+ * and a line of history on each group);
  * Ottilie was placed yesterday morning, so Ottilie's place runs from week 2. A's
  * week 2 register is FINISHED by Tobin: Rhys, Juno (online) and Ottilie came,
  * Cass is excused on Cass's own word.
@@ -541,9 +542,11 @@ export function autumnDocuments(now = new Date()) {
  *   journey                        may change                                  may only read
  *   the session report             Tobin's report on A's week 2 session,       every register, place and
  *   (session.spec.mjs)             its note about Rhys                         piece of work
- *   the coursework grid            nothing: it opens and closes the feedback   everything
- *   (coursework.spec.mjs)          emails' list and sends nothing
- *   the register (to come)         D's week 2 register (Delphine, Fenna, Lowen,  A's, B's and C's registers;
+ *   the coursework grid            the first-read time of Cass's week 1        everything else
+ *   (coursework.spec.mjs)          answer (the reading view stamps it); it
+ *                                  opens and closes the feedback emails' list
+ *                                  and sends nothing
+ *   the register (to come)        D's week 2 register (Delphine, Fenna, Lowen,  A's, B's and C's registers;
  *                                  Bram, and Hollis visiting): its lines and   nothing of A's week 2 report
  *                                  its Finish
  *   the four choices (to come)     Perrin's and Sloane's word for B's week 2   everything else
@@ -553,6 +556,27 @@ export function autumnDocuments(now = new Date()) {
  * Mail: nothing here is sent. The journeys above it that press a writer of a
  * person's word (the four choices) email the group's facilitators as those
  * writers do; the two built so far email nobody.
+ *
+ * FOR WHOEVER WRITES THE NEXT JOURNEY ON THIS WORLD:
+ *  - The world is dated when the seed runs, before the build and before the
+ *    specs. A run that crosses London midnight between the seed and a spec
+ *    reads a world a day older: "yesterday" is two days ago and B's
+ *    "tomorrow" is today. So NO JOURNEY ASSERTS A DAY'S NAME, A DATE AS
+ *    DRAWN, OR "tomorrow": assert what the site says about the session, not
+ *    which day it falls on.
+ *  - A change to a finished register is a facilitator's request for a
+ *    correction (`POST /api/courses/groups/[groupId]/attendance/requests`),
+ *    decided on the Requests page by an admin or the programme's lead, never
+ *    by the person who asked. Asking emails nobody, and neither does
+ *    approving it.
+ *  - Neither journey built on this world can be repeated in one world: they
+ *    have no reset (`SPEC_RESETS` in the runner), so `--repeat` refuses them,
+ *    and each repeat is a whole run (fresh emulators, a fresh seed). A reset
+ *    for the session report would have to delete Tobin's report on A's week
+ *    2 session (`courseSessionReports`, `sessionReportId` of the run, A,
+ *    "w02" and Tobin); one for the coursework grid would have to take the
+ *    first-read time off Cass's week 1 record, and rewrite
+ *    `runningDocuments()` whole for both.
  */
 
 const WEEKDAY = (key) => new Date(`${key}T00:00:00Z`).getUTCDay();
