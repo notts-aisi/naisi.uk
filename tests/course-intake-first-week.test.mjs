@@ -392,6 +392,29 @@ describe("3. the check-in card is offered on the intake's register, as Autumn's 
     assert.equal(card.body.card?.state, "open", JSON.stringify(card.body));
   });
 
+  // Somebody asked to accept their group who has not accepted it is no row of the register a facilitator reads, so
+  // a check-in, which reaches the told rows marked there, neither counts nor emails them, whoever marked them.
+  for (const presser of ["fern", "zach"]) {
+    test(`a seat asked to accept its group and not yet accepted, marked there by an admin: not counted on the card and not emailed by ${presser === "fern" ? "the facilitator's" : "an admin's"} press`, async () => {
+      start();
+      world.db.poke(`courseEnrolments/${SPRING}__gwen`, { groupReplyBy: "2027-02-15" });
+      at(DURING_TUESDAY);
+      const marked = await ask("zach", R.register.POST, { groupId: TUESDAYS }, {
+        body: { weekNumber: 1, marks: [{ uid: "mo", status: "present" }, { uid: "gwen", status: "present" }] },
+      });
+      assert.equal(marked.status, 200, JSON.stringify(marked.body));
+      for (const who of ["fern", "zach"]) {
+        const answer = await ask(who, R.checkIn.GET, { groupId: TUESDAYS }, { query: "?session=w01" });
+        assert.equal(answer.body.card?.state, "ready", `${who}: ${JSON.stringify(answer.body)}`);
+        assert.deepEqual(answer.body.card.counted, ["mo"], `${who}: the asked seat was counted`);
+      }
+      const pressed = await ask(presser, R.checkIn.POST, { groupId: TUESDAYS }, { body: { session: "w01", people: 1 } });
+      assert.deepEqual(pressed.body, { ok: true, people: 1, emailed: 1, failed: 0, noAddress: 0 }, JSON.stringify(pressed.body));
+      await settle();
+      assert.deepEqual(mailed(), ["mo"], "the asked seat was emailed");
+    });
+  }
+
   test("when the terms cannot be read, nobody is offered the card, on the intake's run or Autumn's; the register answers, the failure is logged, and the press opens nothing", async () => {
     await tuesdayTaken();
     at(new Date("2026-11-17T19:30:00Z"));
