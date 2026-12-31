@@ -33,6 +33,7 @@ import {
 import type { JoinMode } from "@/lib/applications/intakes/model";
 import ResponsiveSelect from "@/components/ui/ResponsiveSelect";
 import DatesFields from "./DatesFields";
+import FacilitatorFormCard from "./FacilitatorFormCard";
 import PlacesFields, { placesBody, placesFormOf, type PlacesForm } from "./PlacesFields";
 import WhoSection from "./WhoSection";
 import { useIntakeSave } from "./setUpClient";
@@ -280,6 +281,8 @@ export default function IntakeSettings({
           </Card>
         </div>
       </div>
+
+      <FacilitatorFormCard termId={view.termId} intakeId={view.intakeId} />
 
       <Card padding="lg" as="section">
         <div className={styles.cardHead}>

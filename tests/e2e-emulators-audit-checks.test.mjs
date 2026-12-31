@@ -110,6 +110,9 @@ test("every step of every spec that runs is named by at least one row, so no ste
     // Adding a facilitator by hand belongs to the course's facilitators, which no audit of the apply, review and decide
     // journey covers.
     "lead:a facilitator the lead adds by hand, emailing nobody, is listed with no group as needing availability and refused a new group",
+    // Applying to facilitate the course belongs to the course's facilitators too, which no audit of the apply, review
+    // and decide journey covers.
+    "lead:an approved member on nothing applies to facilitate the course: answers, confirms their week, sends, reads the sent page after a reload, and nobody is emailed",
   ]);
   for (const [spec, list] of Object.entries(STEPS)) {
     for (const step of list) {

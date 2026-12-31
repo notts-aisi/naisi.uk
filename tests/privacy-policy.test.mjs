@@ -4503,6 +4503,11 @@ describe("the course hub passage", () => {
         // policy's next version is to say it is kept (how they came to facilitate, who did it and when).
         ["src/lib/courses/facilitating/standing.ts", "the standing's own shape, which names the collection it lives in"],
         ["src/lib/courses/facilitating/standingStore.ts", "the one writer and every read of a facilitator's standing, never an ask"],
+        // An application to facilitate is a further kind in the same collection: the person's own answers, read only on the
+        // server; deleted with the account and with the run, as an ask is. The policy's next version is to say it is kept
+        // (the answers, when the person is free and their campuses) and who reads it.
+        ["src/lib/courses/facilitating/application.ts", "the shape of an application to facilitate, which names the collection it lives in"],
+        ["src/lib/courses/facilitating/applicationStore.ts", "the one writer and every read of an application to facilitate, never an ask"],
       ]),
       "addressing the record of asks to facilitate",
       "The policy says what an ask keeps and who sees it, and does not say a deletion leaves it. " +

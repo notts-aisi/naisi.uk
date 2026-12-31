@@ -567,6 +567,10 @@ const USES_THE_ROLE = new Map([
     "src/lib/courses/facilitating/add.ts",
     "asks roleOnIntake again, of the term its transaction read, whether the caller is an admin or the intake's lead before it writes a facilitator's standing; no application is read, shown or decided, so there is no applicant to leave out",
   ],
+  [
+    "src/lib/courses/facilitating/formStore.ts",
+    "asks roleOnIntake whether the caller is an admin or the intake's lead before the form for applying to facilitate is read for the Settings card or changed (asked again inside each write's transaction); it reads and writes questions and a closing day, never an application, so there is no applicant to leave out",
+  ],
 ]);
 
 function sourceFiles(dir = SRC, found = []) {

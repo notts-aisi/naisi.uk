@@ -47,6 +47,11 @@ type Answer = {
  * saying so ("Add at least one hour you’re free, then confirm."). Somebody
  * who accepted an invitation was asked no week, so this is how they usually
  * arrive.
+ *
+ * `beforeConfirm`, when a page gives it, is awaited after the press and
+ * before anything is sent: a page whose record has to exist for the
+ * confirmation to count (applying to facilitate) starts it there. A sentence
+ * back stops the press with that sentence in the line above the buttons.
  */
 export default function ConfirmFree({
   usual: drawn,
@@ -54,12 +59,15 @@ export default function ConfirmFree({
   applicationWeek,
   placeBy,
   confirmedOn: confirmedAtFirst,
+  beforeConfirm,
 }: {
   usual: string[];
   campuses: CampusAnswer;
   applicationWeek: string[] | null;
   placeBy: string | null;
   confirmedOn: string | null;
+  /** Awaited before the confirmation is sent; a sentence back is a refusal, and nothing is sent. */
+  beforeConfirm?: () => Promise<string | null>;
 }) {
   const hydrated = useHydrated();
   const weekTitleId = useId();
@@ -117,6 +125,11 @@ export default function ConfirmFree({
     setBusy(true);
     setLine(null);
     try {
+      const refused = beforeConfirm ? await beforeConfirm() : null;
+      if (refused) {
+        setLine(refused);
+        return;
+      }
       const res = await fetch(USUAL_RIGHT_PATH, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const data = (await res.json().catch(() => null)) as Answer | null;
       const fresh = data?.availability ?? null;

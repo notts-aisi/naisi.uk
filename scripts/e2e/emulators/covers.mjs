@@ -75,6 +75,8 @@ export const COVERS = {
   },
   "lead.spec.mjs": {
     routes: [
+      "/api/admissions/forms/[roundId]/intakes/[intakeId]/facilitate",
+      "/api/admissions/forms/[roundId]/intakes/[intakeId]/facilitate/send",
       "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/add",
       "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/find",
       "/api/admissions/forms/[roundId]/programmes/[programmeId]/review/setup",
@@ -86,6 +88,7 @@ export const COVERS = {
       "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/review",
       "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]",
       "/(public)/applications/[roundId]/[intakeId]",
+      "/(public)/applications/[roundId]/[intakeId]/facilitate",
     ],
   },
   "negative.spec.mjs": {

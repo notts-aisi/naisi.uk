@@ -3031,6 +3031,16 @@ const NOT_COVERED = {
       "Ask for their availability on the list of facilitators with no group, an admin's or the intake's lead's press; tests/facilitator-add-by-hand.test.mjs executes it as every kind of caller, with once a London day and the refusal once availability is given. The emulator lead journey shows the button on the person it adds and does not press it: it emails, and only after a test.",
     coverWhen: "When a step in the emulator suite's lead journey presses Ask for their availability after the test and reads the email from the mail catcher.",
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/form": {
+    reason:
+      "The card Applying to facilitate on an intake's Settings tab, an admin's or the intake's lead's; tests/facilitator-apply.test.mjs executes it as every kind of caller, with the lock refusing questions and never the closing day, and the card read only while the course is taken off or the term archived. The emulator lead journey seeds the form it applies to rather than setting it on the card: no browser spec opens an intake's Settings tab, which is not covered itself.",
+    coverWhen: "When a step of the emulator suite's lead journey opens the intake's Settings tab as its lead and sets the closing day and a question on the card.",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/form/start-from": {
+    reason:
+      "Start from an earlier term's questions on the card Applying to facilitate; tests/facilitator-apply.test.mjs executes it as every kind of caller, the copy by text and type, never over questions already there, and only from a term the card offered. The emulator seed's combined form asks facilitators no questions, so the card offers nothing to start from there.",
+    coverWhen: "When the emulator seed's combined form has a set of questions for facilitators and a step of the lead journey presses Start from on the intake's Settings tab.",
+  },
 };
 
 /* -------------------------------------------------------------------------

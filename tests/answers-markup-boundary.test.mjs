@@ -113,6 +113,10 @@ const MATHS_READERS = new Map([
     "hands questionSegments each stored question's text, which a decider wrote, so the apply screen's questions are drawn from segments the server made and maths never renders in a browser",
   ],
   [
+    "src/lib/courses/facilitating/applyPage.ts",
+    "hands questionSegments each question for facilitators, which an intake's lead or an admin wrote (and each as it read when sent), so the page applying to facilitate draws segments the server made and maths never renders in a browser",
+  ],
+  [
     "src/lib/applications/intakes/apply/props.ts",
     "imports only the type of a segment, to say that the apply screen is handed segments the server made; it hands questionSegments no text",
   ],

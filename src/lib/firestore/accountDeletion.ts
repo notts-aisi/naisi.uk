@@ -2241,31 +2241,34 @@ export async function clearIntakeEmailTestNames(db: Firestore, uid: string): Pro
 
 /**
  * Take a deleted account's uid off every intake's setting up: who said one of
- * its two steps was right (`checked.dates.byUid`, `checked.questions.byUid`)
- * and who started it from another term (`startedFrom.byUid`), an admin or the
- * intake's lead. Each becomes null: the mark keeps its time and still counts,
- * and the note still says where the intake was started from, with nobody
- * named. Each side document that names the account is rewritten in a
- * transaction of its own from what that transaction read. Counts the side
- * documents changed.
+ * its two steps was right (`checked.dates.byUid`, `checked.questions.byUid`),
+ * who started it from another term (`startedFrom.byUid`), and who started its
+ * form for applying to facilitate from another term's questions
+ * (`facilitatorForm.startedFrom.byUid`), an admin or the intake's lead. Each
+ * becomes null: the mark keeps its time and still counts, and each note
+ * still says where it was started from, with nobody named. Each side
+ * document that names the account is rewritten in a transaction of its own
+ * from what that transaction read, by field path only, so nothing else of the
+ * form for facilitators is written. Counts the side documents changed.
  */
 export async function clearIntakeSetUpNames(db: Firestore, uid: string): Promise<number> {
-  const snap = await db.collection(INTAKE_SETTINGS_COLLECTION).select("checked", "startedFrom").get();
+  const snap = await db.collection(INTAKE_SETTINGS_COLLECTION).select("checked", "startedFrom", "facilitatorForm").get();
   const asMap = (v: unknown): Record<string, unknown> =>
     v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
-  const named = (checkedField: unknown, startedFromField: unknown): string[] => {
+  const named = (checkedField: unknown, startedFromField: unknown, facilitatorFormField: unknown): string[] => {
     const checked = asMap(checkedField);
     const paths = ["dates", "questions"].filter((step) => asMap(checked[step]).byUid === uid).map((step) => `checked.${step}.byUid`);
     if (asMap(startedFromField).byUid === uid) paths.push("startedFrom.byUid");
+    if (asMap(asMap(facilitatorFormField).startedFrom).byUid === uid) paths.push("facilitatorForm.startedFrom.byUid");
     return paths;
   };
   let cleared = 0;
   for (const doc of snap.docs) {
-    if (named((doc.data() ?? {}).checked, (doc.data() ?? {}).startedFrom).length === 0) continue;
+    if (named((doc.data() ?? {}).checked, (doc.data() ?? {}).startedFrom, (doc.data() ?? {}).facilitatorForm).length === 0) continue;
     cleared += await db.runTransaction(async (tx) => {
       const fresh = await tx.get(doc.ref);
       if (!fresh.exists) return 0;
-      const paths = named((fresh.data() ?? {}).checked, (fresh.data() ?? {}).startedFrom);
+      const paths = named((fresh.data() ?? {}).checked, (fresh.data() ?? {}).startedFrom, (fresh.data() ?? {}).facilitatorForm);
       if (paths.length === 0) return 0;
       const patch: Record<string, unknown> = { updatedAt: FieldValue.serverTimestamp() };
       for (const path of paths) patch[path] = null;

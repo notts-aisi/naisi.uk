@@ -1005,6 +1005,23 @@ const MUST_GUARD = [
     "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/availability/route.ts",
     "emails somebody added as a facilitator by hand to ask when they are free, in the caller's name",
   ],
+  // ── Applying to facilitate an intake ────────────────────────────────────────
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/form/route.ts",
+    "reads and saves an intake's questions for facilitators and its closing day in the caller's name; during a view-as session even the read is refused",
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/form/start-from/route.ts",
+    "copies an earlier term's questions for facilitators into an intake's form in the caller's name",
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/intakes/[intakeId]/facilitate/route.ts",
+    "starts and saves a person's own application to facilitate an intake, through the intake applicant's gate, which refuses a view-as session first",
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/intakes/[intakeId]/facilitate/send/route.ts",
+    "sends a person's own application to facilitate an intake and locks the form's questions, through the intake applicant's gate, which refuses a view-as session first",
+  ],
 ];
 
 /**

@@ -778,6 +778,12 @@ const FETCHES_IT_CANNOT_READ = new Map([
       "account, the add, its test and Ask for their availability, each addressed by the term's and the intake's ids, and the " +
       "run's facilitators read for its list of people with no group. It lists no run's groups.",
   ],
+  [
+    "src/features/applications/intakeSetUp/FacilitatorFormCard.tsx",
+    "The card Applying to facilitate on an intake's Settings tab: its reads and saves through one helper (call(url, method, body)) " +
+      "to the form's route and its start-from route, addressed by the term's and the intake's ids. It reads questions and a closing " +
+      "day, and lists no run's groups.",
+  ],
 ]);
 
 // ---------------------------------------------------------------------------
