@@ -912,19 +912,19 @@ const NOT_COVERED = {
   },
   "/api/courses/requests/ask": {
     reason:
-      "Ask the team: a member sending the people running NAISI a message. tests/course-ask-the-team.test.mjs executes it as a member, an admin, signed out and waiting, with the daily limit of five, the topics offered, the 2,000 characters, a message that belongs to no programme and the admins' email only for an admin who switched it on, under its cap; tests/course-ask-access-needs.test.mjs executes the access form's ask through it, with its refusals, the tick, the shared daily limit and an answer that never carries the words. No browser spec signs in as a member and sends one.",
+      "Ask the team: a member sending the people running NAISI a message. tests/course-ask-the-team.test.mjs executes it as a member, an admin, signed out and waiting, with the daily limit of five, the topics offered, the 2,000 characters, a message that belongs to no programme and the admins' email only for an admin who switched it on, under its cap; tests/course-ask-access-needs.test.mjs executes the access form's ask through it, with its refusals, the tick, the shared daily limit and an answer that never carries the words; tests/course-ask-the-team-from-the-card.test.mjs executes a message sent from an asked-again card (the course kept only for a sender the card is for, from their own records; every other course, and every access ask, no course). No browser spec signs in as a member and sends one, and no journey's world holds a participant with an asked-again card: no page presses the asking route yet, and no emulator step seeds an ask.",
     coverWhen:
-      "When a browser spec signs in as a member, opens Ask the team from the foot of a page, sends a message and reads it under Your requests. A message belongs to no run, so that spec's teardown has to delete it by askedByUid: a world's teardown deletes courseRequests by runId.",
+      "When a browser spec signs in as a member, opens Ask the team from the foot of a page, sends a message and reads it under Your requests; and, for the card, when a journey's world holds a participant asked for a piece again (the staff's reading panel that asks, or a step that seeds an ask), so the spec opens Ask the team from the card, reads who it goes to and sends it. A message belongs to no run, so that spec's teardown has to delete it by askedByUid: a world's teardown deletes courseRequests by runId.",
   },
   "/api/courses/requests/[requestId]/team/take": {
     reason:
-      "Ask the team: an admin saying they are dealing with a message. tests/course-ask-the-team.test.mjs executes it as an admin, the sender, a lead and signed out. No browser spec takes one.",
-    coverWhen: "When a browser spec signs in as an admin and presses Take it on a message to the team.",
+      "Ask the team: an admin saying they are dealing with a message. tests/course-ask-the-team.test.mjs executes it as an admin, the sender, a lead and signed out; tests/course-ask-the-team-from-the-card.test.mjs executes it on a message an asked-again card sent as each admin, that course's lead (admitted), every other kind of reader (refused), a lead who no longer stands and a view-as session. No browser spec takes one.",
+    coverWhen: "When a browser spec signs in as an admin and presses Take it on a message to the team, and, for a message from an asked-again card, as that course's lead once a journey's world holds a participant with such a card.",
   },
   "/api/courses/requests/[requestId]/team/reply": {
     reason:
-      "Ask the team: an admin replying to a message, which closes it and emails the person. tests/course-ask-the-team.test.mjs executes it as an admin, the sender, a lead and signed out, with the reply's rules, a second reply refused, the email's words and the reply then shown on the member's page. No browser spec replies to one.",
-    coverWhen: "When a browser spec signs in as an admin, replies to a message a member sent, and the member reads the reply on Ask the team.",
+      "Ask the team: an admin replying to a message, which closes it and emails the person. tests/course-ask-the-team.test.mjs executes it as an admin, the sender, a lead and signed out, with the reply's rules, a second reply refused, the email's words and the reply then shown on the member's page; tests/course-ask-the-team-from-the-card.test.mjs executes the lead's reply to a message an asked-again card sent about their course, and every other reader refused. No browser spec replies to one.",
+    coverWhen: "When a browser spec signs in as an admin, replies to a message a member sent, and the member reads the reply on Ask the team; and as that course's lead for a message from an asked-again card, once a journey's world holds a participant with such a card.",
   },
   "/api/courses/requests/[requestId]/team/open": {
     reason:
@@ -934,8 +934,8 @@ const NOT_COVERED = {
   },
   "/(app)/ask-the-team": {
     reason:
-      "Ask the team, the member's page: tests/course-ask-the-team.test.mjs draws it as a member with no place, a member with a told place (the way to another session and to the programme page) and with their own messages waiting and replied; tests/course-ask-access-needs.test.mjs draws it with an access-needs ask waiting and replied, listed as Access needs alone, never its words. No browser spec opens it.",
-    coverWhen: "When a browser spec signs in as a member, opens Ask the team from the foot of a page, sends a message and reads it under Your requests.",
+      "Ask the team, the member's page: tests/course-ask-the-team.test.mjs draws it as a member with no place, a member with a told place (the way to another session and to the programme page) and with their own messages waiting and replied; tests/course-ask-access-needs.test.mjs draws it with an access-needs ask waiting and replied, listed as Access needs alone, never its words; tests/course-ask-the-team-from-the-card.test.mjs draws it opened from an asked-again card (who it goes to, for somebody the card is for, and exactly as from anywhere else for everybody else). No browser spec opens it, and no journey's world holds a participant with an asked-again card.",
+    coverWhen: "When a browser spec signs in as a member, opens Ask the team from the foot of a page, sends a message and reads it under Your requests; and opens it from an asked-again card once a journey's world holds a participant asked for a piece again.",
   },
   "/api/courses/runs/[runId]/requests/visit": {
     reason:
