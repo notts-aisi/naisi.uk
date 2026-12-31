@@ -13,10 +13,11 @@ import { HydratedUiButton } from "@/components/ui/Hydrated";
 
 /**
  * WHAT KIND OF COURSE THIS IS AND ITS COLOUR, on a course's Settings, for an
- * admin. Both are sent every time (`PUT /api/courses/[courseId]/kind-and-colour`),
- * each one of its list or none, so what is saved is exactly what is shown.
- * A course says its kind before it can be added to a term, and nothing
- * guesses one.
+ * admin. A Save sends only the one its reader changed, or both when both
+ * changed (`PUT /api/courses/[courseId]/kind-and-colour`), each one of its
+ * list or none, so it never puts back a colour somebody else saved since the
+ * page was read (an intake's lead saves one from Course details). A course
+ * says its kind before it can be added to a term, and nothing guesses one.
  */
 export const KIND_WORDS: Record<CourseKind, string> = { fellowship: "Fellowship", incubator: "Incubator" };
 
@@ -53,8 +54,8 @@ export default function KindAndColourCard({
     setSaved(false);
     try {
       await saveKindAndColour(courseId, {
-        kind: COURSE_KINDS.find((each) => each === pickedKind) ?? null,
-        colour: isProgrammeColour(pickedColour) ? pickedColour : null,
+        ...(pickedKind !== (kind ?? "") ? { kind: COURSE_KINDS.find((each) => each === pickedKind) ?? null } : {}),
+        ...(pickedColour !== (colour ?? "") ? { colour: isProgrammeColour(pickedColour) ? pickedColour : null } : {}),
       });
       setSaved(true);
       onSaved();

@@ -36,7 +36,6 @@ import {
 import { runRowView } from "@/lib/courses/coursePage/runRows";
 import type { CourseTab } from "@/lib/courses/coursePage/adminTabs";
 import { facilitatorGuideAdminPath } from "@/lib/courses/facilitatorGuide/model";
-import type { Block } from "@/lib/firestore/newsletterBlocks";
 import { richTextSaveRefusal } from "@/lib/html/richTextSave";
 import {
   COURSE_FIELD_LIMITS,
@@ -52,6 +51,7 @@ import {
   courseStatusTone,
   levelOptions,
 } from "./AdminCourseList";
+import { changedOnly, metaFromCourse, sameMeta, type MetaDraft } from "./courseMeta";
 import { publishCourse, saveCourseCrest, updateCourse } from "./courseMutations";
 import CourseDangerZone from "./CourseDangerZone";
 import CourseRubricCard from "./CourseRubricCard";
@@ -91,46 +91,6 @@ import { HydratedUiButton } from "@/components/ui/Hydrated";
  * the live ones with the same row, so an archived run can still be reached
  * and brought back.
  */
-type MetaDraft = {
-  title: string;
-  tagline: string;
-  track: CourseTrack;
-  level: string;
-  weeklyHours: string;
-  /** "" for by the end of the day before; "HH:MM" for a time on it. */
-  dayBeforeDueTime: string;
-  /** The line every certificate of this course carries after its weeks. */
-  credit: string;
-  summaryBlocks: Block[];
-};
-
-function metaFromCourse(course: CourseDoc | null): MetaDraft {
-  return {
-    title: course?.title ?? "",
-    tagline: course?.tagline ?? "",
-    track: course?.track ?? "general",
-    level: course?.level ?? "",
-    weeklyHours:
-      course?.estimatedWeeklyHours != null ? String(course.estimatedWeeklyHours) : "",
-    dayBeforeDueTime: course?.dayBeforeDueTime ?? "",
-    credit: course?.credit ?? "",
-    summaryBlocks: course?.summaryBlocks ?? [],
-  };
-}
-
-function sameMeta(a: MetaDraft, b: MetaDraft): boolean {
-  return (
-    a.title === b.title &&
-    a.tagline === b.tagline &&
-    a.track === b.track &&
-    a.level === b.level &&
-    a.weeklyHours === b.weeklyHours &&
-    a.dayBeforeDueTime === b.dayBeforeDueTime &&
-    a.credit === b.credit &&
-    JSON.stringify(a.summaryBlocks) === JSON.stringify(b.summaryBlocks)
-  );
-}
-
 /** The course's two ways of reading "the day before" (`CourseDoc.dayBeforeDueTime`). */
 const DAY_BEFORE_OPTIONS: ResponsiveSelectOption<"end" | "time">[] = [
   { value: "end", label: "By the end of the day before" },
@@ -303,16 +263,21 @@ export default function CourseEditor({
     setMetaError(null);
     await runAction(
       async () => {
-        await updateCourse(courseId, {
-          title,
-          tagline,
-          track: meta.track,
-          level: meta.level,
-          estimatedWeeklyHours: hours,
-          dayBeforeDueTime,
-          credit,
-          summaryBlocks: meta.summaryBlocks,
-        });
+        // Only what this page's reader changed is sent (`changedOnly`), so a Save never puts back a field somebody
+        // else saved since the page was read.
+        await updateCourse(
+          courseId,
+          changedOnly(meta, base, {
+            title,
+            tagline,
+            track: meta.track,
+            level: meta.level,
+            estimatedWeeklyHours: hours,
+            dayBeforeDueTime,
+            credit,
+            summaryBlocks: meta.summaryBlocks,
+          }),
+        );
         setSaved({
           title,
           tagline,
