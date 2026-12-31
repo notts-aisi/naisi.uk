@@ -224,6 +224,7 @@ describe("2. the line after a second note: shown, spoken to, back again", () => 
     assert.deepEqual(line.action, { href: `${INTAKE_PATH}/people?person=mo`, label: "Read the notes" });
     assert.equal(line.press.label, "Mark as spoken to");
     assert.equal(line.press.method, "POST");
+    assert.equal("quiet" in line.press, false);
     assert.equal(line.press.action, `/api/admissions/forms/${TERM}/programmes/${INTAKE}/people/mo/spoken-to`);
   });
 
@@ -483,6 +484,7 @@ describe("5. a hand asked for: the line, Done, gone", () => {
     assert.equal(line.tone, "accent");
     assert.deepEqual(line.action, { href: `${INTAKE_PATH}/surveys/reports#${reportAnchorId(id)}`, label: "Read it" });
     assert.equal(line.press.label, "Done");
+    assert.equal(line.press.quiet, true, "Done is a quiet press");
     assert.equal(line.press.action, `/api/admissions/forms/${TERM}/programmes/${INTAKE}/reports/${encodeURIComponent(id)}/follow-up`);
     const before = JSON.stringify(world.db.read(reportPath("fern", 2)));
     for (const [who, status] of [[null, 401], ["nadia", 404], ["lloyd", 403], ["fern", 404], ["mo", 404]]) {

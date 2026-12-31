@@ -135,8 +135,8 @@ export type NeedLine = {
   press?: NeedPress;
 };
 
-/** A press on a line of Needs you: its words, and the route it sends to. */
-export type NeedPress = { label: string; busy: string; failed: string; action: string; method: "POST" | "DELETE" };
+/** A press on a line of Needs you: its words, the route it sends to, and whether it is drawn quietly, as a text button. */
+export type NeedPress = { label: string; busy: string; failed: string; action: string; method: "POST" | "DELETE"; quiet?: true };
 
 /** One group's session this week. */
 export type ThisWeekRow = {

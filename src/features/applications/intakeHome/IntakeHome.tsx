@@ -163,7 +163,7 @@ function NeedsYou({ lines }: { lines: NeedLine[] }) {
                       failed={line.press.failed}
                       action={line.press.action}
                       method={line.press.method}
-                      className={`${shared.btn} ${styles.needAction}`}
+                      className={line.press.quiet ? `${shared.btn} ${shared.btnQuiet} ${styles.needAction}` : `${shared.btn} ${styles.needAction}`}
                     />
                   </div>
                 ) : (

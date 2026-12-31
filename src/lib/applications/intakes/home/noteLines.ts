@@ -61,7 +61,8 @@ export async function noteLinesOf(
       title: handAskedWords(hand.writerUid ? (writers.get(hand.writerUid) ?? null) : null, hand.weekNumber),
       detail: handNoteWords(hand.handNote),
       action: { href: `${base}/surveys/reports#${reportAnchorId(hand.reportId)}`, label: LEAD_LINE_WORDS.readIt },
-      press: press(LEAD_LINE_WORDS.done, `${api}/reports/${encodeURIComponent(hand.reportId)}/follow-up`),
+      // A quiet press: the line's way is to read the report; Done only takes the line away.
+      press: { ...press(LEAD_LINE_WORDS.done, `${api}/reports/${encodeURIComponent(hand.reportId)}/follow-up`), quiet: true },
     });
   }
   return lines;
