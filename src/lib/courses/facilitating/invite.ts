@@ -49,8 +49,10 @@ import * as W from "./words";
  *
  * ## A reminder
  *
- * The same email as it went, with its one line above it, to the same person,
- * only while the invitation waits for an answer, at most three times, and at
+ * The same email as it went, with its one line above it, to the same person
+ * while their account is still approved (the "add a facilitator" ask's own
+ * sentence otherwise, nothing claimed), only while the invitation waits for an
+ * answer, at most three times, and at
  * least twelve hours after the last email about it. Counted before it goes
  * (`claimReminder`), so two presses send one, and taken back when it did not
  * go. Nothing lapses on the day to answer by: a reminder may go after it.
@@ -181,6 +183,8 @@ export async function remindInvitation(
   const data = account.exists ? ((account.data() ?? {}) as Record<string, unknown>) : {};
   const first = invitation.firstName || firstWord(invitation.toName) || (account.exists ? namesOf(actor, account).first : "They");
   if (!invitationOpen(invitation)) return refuse(409, I.NOT_WAITING);
+  // An account no longer approved is reminded of nothing: the page the email opens would refuse them.
+  if (!isEligible(data.role)) return refuse(409, W.askNotApproved(first));
   const to = typeof data.email === "string" ? data.email.trim() : "";
   if (!to) return refuse(409, W.noAddress(first));
   if (!(await invitationTested(db, at.termId, at.intakeId))) return refuse(409, I.TEST_FIRST);

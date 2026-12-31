@@ -475,6 +475,21 @@ describe("3. reminders", () => {
     assert.equal(read(`courseFacilitating/${inviteId}`).reminders, 1);
   });
 
+  test("an account no longer approved is reminded of nothing, in the add's own sentence, before anything is claimed", async () => {
+    for (const role of ["rejected", "pending"]) {
+      fresh();
+      const inviteId = await invited();
+      world.db.poke("users/pia", { role });
+      advance(12 * HOUR);
+      world.mail.length = 0;
+      const before = everything();
+      const done = await remind("tess", inviteId);
+      assert.deepEqual([done.status, done.body.error], [409, "Pia can’t be emailed: their account isn’t approved."], role);
+      assert.equal(everything(), before, `${role}: nothing claimed`);
+      assert.equal(world.mail.length, 0);
+    }
+  });
+
   test("refused before a current test, and for an invitation of another intake or none", async () => {
     fresh();
     const inviteId = await invited();
