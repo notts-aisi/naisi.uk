@@ -74,6 +74,9 @@
  * opens Start from another term, chooses that term by its label, marks week 2 Replace, reads the question with
  * its count under the row, presses Replace 1 week, finds week 2 holding the other term's version with the tick
  * still stored, and its History listing the record.
+ * Then a step of its own (another course's public page written by the step and put back as it found it): the lead
+ * opens the public page from that course's intake's Weeks tab, chooses a journey step's day in its date field, saves,
+ * and finds the step with that day on the course's public page.
  * Then a step
  * that stands alone (a week
  * and a page of its own, the week put back as it found it): Mark as ready off
@@ -208,6 +211,30 @@ const DETAILS_SAVE = `/api/courses/${COURSE.policy}/details`;
 const PUBLIC_COURSE = `/courses/${COURSE.policy}`;
 /** The tagline the Course details step types. */
 const NEW_TAGLINE = "A made-up tagline typed in Course details";
+
+/**
+ * The public page step's course: the Draft course, whose one intake the lead leads and which no term shows, so its
+ * public page is drawn the way that draws a journey. Its Weeks tab, its page's document, the public page in the
+ * editor, its Save, and the course's public page.
+ */
+const DRAFT_WEEKS = `/admin/admissions/forms/${TERM}/programmes/${INTAKE.draft}/weeks`;
+const DRAFT_PAGE_PATH = `coursePages/${COURSE.draft}`;
+const PUBLIC_PAGE_EDITOR = `/edit/${RUN.draft}/course/public-page`;
+const PUBLIC_PAGE_SAVE = `/api/courses/${COURSE.draft}/public-page`;
+const DRAFT_PUBLIC = `/courses/${COURSE.draft}`;
+/** The line under the public page's headline, for the lead with no link in it. */
+const OLDER_LINE = "The pitch and the cover picture are changed in the older course page for now.";
+/** The one journey step the step's page holds, with no date. */
+const JOURNEY_STEP = "A made-up step of the term";
+const journeyPageSeed = () => ({ headline: "A made-up headline for the journey", journey: [{ label: JOURNEY_STEP, detail: "" }] });
+
+/** A London day some weeks from now: as the date field takes it, and as the public page words it. */
+function madeUpDay() {
+  const at = new Date(Date.now() + 40 * 24 * 60 * 60 * 1000);
+  const key = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London", year: "numeric", month: "2-digit", day: "2-digit" }).format(at);
+  const label = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", weekday: "short", day: "numeric", month: "short" }).format(new Date(`${key}T12:00:00Z`));
+  return { key, label };
+}
 
 const run = (text) => ({ text });
 const p = (text) => ({ type: "p", runs: [run(text)] });
@@ -1913,6 +1940,55 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
     });
 
     await step(STEPS.editor[21], async () => {
+      // STANDS ALONE: it leans on nothing an earlier step left but the lead signed in. It works on the Draft course,
+      // whose public page draws a journey; it keeps that course's page as it finds it, writes one of its own (one
+      // journey step with no date), works on a page of its own, and puts the course's page back as it found it at the
+      // end. No other spec opens this course's public page, whose read of the page is kept for a minute once it is
+      // asked, so the one visit here, after the Save, reads the page as saved.
+      const pageRef = seedDb().doc(DRAFT_PAGE_PATH);
+      const found = await pageRef.get();
+      const day = madeUpDay();
+      const own = await page.context().newPage();
+      try {
+        await pageRef.set(journeyPageSeed());
+        await own.goto(`${origin}${DRAFT_WEEKS}`, { waitUntil: "domcontentloaded" });
+        await own.getByRole("link", { name: "Edit Public page", exact: true }).click();
+        await own.waitForURL((url) => url.pathname === PUBLIC_PAGE_EDITOR, { timeout: WAIT });
+        // A page of its own: no site menu round it. The pitch and the cover picture stay with the older page, with no way there for the lead.
+        await own.getByText(OLDER_LINE, { exact: true }).waitFor({ timeout: WAIT });
+        assert.equal(await own.getByRole("complementary", { name: "Primary" }).count(), 0);
+        assert.equal(await own.getByRole("link", { name: "older course page" }).count(), 0, "no link into the older editor for the lead");
+        // The fields are shut until the page's script has taken them over: held until the step's date field is open.
+        const date = own.locator('input[type="date"]:enabled');
+        await date.waitFor({ timeout: WAIT });
+        assert.equal(await date.count(), 1, "the one step's date field");
+        assert.equal(await date.inputValue(), "", "the step has no date yet");
+        await date.fill(day.key);
+        // Held until the field holds exactly the day chosen and has the keyboard.
+        await filledHeld(own, date, day.key);
+        await own.getByText("Not saved yet", { exact: true }).waitFor({ timeout: WAIT });
+        assert.equal((await pageRef.get()).data().journey[0].dateKey, undefined, "nothing chosen is stored before Save");
+
+        const saved = own.waitForResponse((res) => new URL(res.url()).pathname === PUBLIC_PAGE_SAVE && res.request().method() === "PUT", { timeout: WAIT });
+        await own.getByRole("button", { name: "Save", exact: true, disabled: false }).click();
+        assert.equal((await saved).status(), 200, "saved through the public page's own Save");
+        await own.getByText(/^Saved at \d{1,2}(:\d\d)?(am|pm)$/).waitFor({ timeout: WAIT });
+        const stored = (await pageRef.get()).data();
+        assert.deepEqual(stored.journey, [{ label: JOURNEY_STEP, detail: "", dateKey: day.key }], "the day stored as the date field gave it");
+        assert.equal(stored.headline, journeyPageSeed().headline, "the rest as it was");
+        assert.equal(stored.updatedByUid, PEOPLE.lead.uid, "who saved it");
+
+        // The course's public page shows the step with its day, in the house's short date words.
+        await own.goto(`${origin}${DRAFT_PUBLIC}`, { waitUntil: "domcontentloaded" });
+        await own.getByRole("listitem").filter({ hasText: JOURNEY_STEP }).getByText(day.label, { exact: true }).waitFor({ timeout: WAIT });
+      } finally {
+        await own.close();
+        if (found.exists) await pageRef.set(found.data());
+        else await pageRef.delete();
+      }
+    });
+
+    await step(STEPS.editor[22], async () => {
       // STANDS ALONE: it leans on nothing an earlier step left but the lead signed in. It keeps the week as it finds
       // it, writes a week of its own, opens it on a page of its own (whatever is typed on the journey's page is left
       // alone), and puts the week back as it found it at the end, whatever happened.
@@ -1945,7 +2021,7 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
       }
     });
 
-    await step(STEPS.editor[22], async () => {
+    await step(STEPS.editor[23], async () => {
       // STANDS ALONE, as the Ready step does: a week and a page of its own, the week put back as it was found.
       const found = (await seedDb().doc(WEEK_PATH).get()).data();
       const own = await page.context().newPage();

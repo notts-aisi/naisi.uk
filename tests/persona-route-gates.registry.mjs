@@ -2758,6 +2758,17 @@ export const ROUTES = {
         "course, saved and mark and nothing else, is held by tests/course-details-editor.test.mjs.",
     },
   },
+  "/api/courses/[courseId]/public-page": {
+    PUT: {
+      expect: adminOnly(400),
+      why:
+        "View-as is refused first, then the session, then the course's own gate (courseOwnPagesGate, the gate Course details asks: an admin, " +
+        "or the lead of an intake of this course that is not over, while they stand), decided before the body or the course is read: nobody " +
+        "but an admin leads an intake of a course that is not there, so every other session is forbidden, and the admin meets the body check " +
+        "(the battery sends none of the page's fields). It writes nothing for anybody here. No persona gets a 2xx in either pass, so it " +
+        "carries no fields list: its answer on an intake's course, saved and mark and nothing else, is held by tests/course-public-page-editor.test.mjs.",
+    },
+  },
   "/api/courses/[courseId]/destroy": {
     POST: {
       expect: adminOnly(400),
@@ -7343,9 +7354,16 @@ export const PAGES = {
   "/(app)/edit/[runId]/course/details": {
     expect: everyone("learn", { anonymous: "login", pending: "pendingApproval", rejected: "home" }),
     why:
-      "Course details in the editor: its layout and its page each ask requireCourseDetailsEditor (the run, then the course's own gate, " +
+      "Course details in the editor: its layout and its page each ask requireCourseOwnPageEditor (the run, then the course's own gate, " +
       "courseOwnPagesGate: an admin, or the lead of an intake of the run's course that is not over) and send everybody else to /learn; " +
       "a run that is not there has no course, so an admin, past the session, is sent to /learn too. Opening it writes nothing.",
+  },
+  "/(app)/edit/[runId]/course/public-page": {
+    expect: everyone("learn", { anonymous: "login", pending: "pendingApproval", rejected: "home" }),
+    why:
+      "A course's public page in the editor: its layout and its page each ask requireCourseOwnPageEditor (the run, then the course's own " +
+      "gate, courseOwnPagesGate, the gate Course details asks) and send everybody else to /learn; a run that is not there has no course, " +
+      "so an admin, past the session, is sent to /learn too. Opening it writes nothing.",
   },
   "/(app)/edit/[runId]/weeks/[weekId]": {
     expect: everyone("learn", { anonymous: "login", pending: "pendingApproval", rejected: "home" }),
@@ -8608,6 +8626,21 @@ export const REAL_ROUTES = {
         lead: c(403, "Leads the programme that names the run, on a combined form, which is no intake: the course's own gate admits only the lead of an intake of the course, so nothing is read or written."),
         facilitator: c(403, "Facilitating one of the run's groups gives no say over the course's details."),
         participant: c(403, "Holding a place on the run gives no say over the course's details."),
+      },
+    },
+  },
+  "/api/courses/[courseId]/public-page": {
+    PUT: {
+      another: {
+        anonymous: c(401, NO_SESSION),
+        "*": c(403, "Neither an admin nor the lead of an intake of this course that is not over: refused by the course's own gate before the body or the course is read."),
+        admin: c(400, "An admin passes the course's own gate and meets the body check: the battery sends none of the page's fields, so nothing is written."),
+        lead: c(403, "Leads a programme on another form, which is no intake of this course: refused before the body is read."),
+      },
+      theirs: {
+        lead: c(403, "Leads the programme that names the run, on a combined form, which is no intake: the course's own gate admits only the lead of an intake of the course, so nothing is read or written."),
+        facilitator: c(403, "Facilitating one of the run's groups gives no say over the course's public page."),
+        participant: c(403, "Holding a place on the run gives no say over the course's public page."),
       },
     },
   },
@@ -10949,7 +10982,8 @@ export const REAL_PAGES = {
   "/(app)/see-as/[runId]/[role]/glossary": seeAsPage("seeAsGlossary", "its Glossary"),
 
   // ---- The week editor, on a real run ---------------------------------------------
-  "/(app)/edit/[runId]/course/details": courseDetailsPage(),
+  "/(app)/edit/[runId]/course/details": courseOwnPagePage(),
+  "/(app)/edit/[runId]/course/public-page": courseOwnPagePage(),
   "/(app)/edit/[runId]/pages/[page]": coursePageEditorPage(),
   "/(app)/edit/[runId]/weeks/[weekId]": weekEditorPage(),
 
@@ -11112,12 +11146,13 @@ function coursePageEditorPage() {
 }
 
 /**
- * Course details in the editor, asked about a real run. Its gate (`requireCourseDetailsEditor`, in its layout and in
- * the page) reads the run and asks the course's own gate (`courseOwnPagesGate`): an admin, or the lead of an intake of
- * the run's course that is not over, while they stand. The battery's runs are named by programmes on combined forms,
- * which are no intakes, so only the admin is admitted, and is forwarded to the Weeks tab of the programme naming the run.
+ * A page of the course's own pages in the editor (Course details, the public page), asked about a real run. Its gate
+ * (`requireCourseOwnPageEditor`, in its layout and in the page) reads the run and asks the course's own gate
+ * (`courseOwnPagesGate`): an admin, or the lead of an intake of the run's course that is not over, while they stand.
+ * The battery's runs are named by programmes on combined forms, which are no intakes, so only the admin is admitted,
+ * and is forwarded to the Weeks tab of the programme naming the run.
  */
-function courseDetailsPage() {
+function courseOwnPagePage() {
   const refused = (who) => c("learn", `${who}: the course's own gate sends them to /learn, as it sends everybody but an admin and the lead of an intake of the run's course.`);
   return {
     another: {

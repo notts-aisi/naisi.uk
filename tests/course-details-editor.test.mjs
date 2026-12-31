@@ -600,32 +600,36 @@ describe("4. the course's own pages card, under the Course pages card on an inta
   const TAB = { roundId: TERM, programmeId: INTAKE };
   const escaped = (path) => path.replace(/[/.?#]/g, "\\$&");
 
-  test("the intake's lead: Course details with Edit into the editor, and the rest an admin's for now", async () => {
+  // CHANGED ON PURPOSE: the public page's row was the lead's line "An admin changes this for now." and is Edit into the editor now.
+  test("the intake's lead: Course details and the public page with Edit into the editor, and the rest an admin's for now", async () => {
     const before = everything();
     const page = await draw("tess", TabPage, TAB);
     assert.equal(page.to, null);
-    for (const said of [OWN.title, OWN.belongToCourse, `${OWN.details} ${OWN.edit}`, `${OWN.publicPage} ${OWN.publicPageByAdmin}`, OWN.rubric, OWN.routes, OWN.predictions, OWN.theseByAdmin]) {
+    for (const said of [OWN.title, OWN.belongToCourse, `${OWN.details} ${OWN.edit}`, `${OWN.publicPage} ${OWN.edit}`, OWN.rubric, OWN.routes, OWN.predictions, OWN.theseByAdmin]) {
       assert.ok(page.text.includes(said), `missing ${JSON.stringify(said)}`);
     }
     assert.ok(page.text.indexOf(COURSE_PAGES_WORDS.title) < page.text.indexOf(OWN.title), "under the Course pages card");
     assert.match(page.html, new RegExp(`<a[^>]*href="${escaped(editCoursePartPath(SPRING, "details"))}"[^>]*aria-label="Edit Course details"`));
+    assert.match(page.html, new RegExp(`<a[^>]*href="${escaped(editCoursePartPath(SPRING, "public-page"))}"[^>]*aria-label="Edit Public page"`));
     assert.ok(!page.html.includes("/admin/courses/"), "no link to the older course pages for the lead");
     assert.ok(!page.text.includes("Changed"), "the course keeps nobody's name for its details, so none is said");
     assert.equal(everything(), before);
   });
 
-  test("an admin: Edit for each, the four others into the older course pages", async () => {
+  // CHANGED ON PURPOSE: the public page's row went into the older public page editor and goes into the editor now.
+  test("an admin: Edit for each, Course details and the public page into the editor, the three others into the older course pages", async () => {
     const page = await draw("zach", TabPage, TAB);
     for (const [name, href] of [
       ["Course details", editCoursePartPath(SPRING, "details")],
-      ["Public page", `/admin/courses/${COURSE.agi}/page`],
+      ["Public page", editCoursePartPath(SPRING, "public-page")],
       ["Rubric for written answers", `/admin/courses/${COURSE.agi}?tab=settings#rubric`],
       ["Routes and deadlines", `/admin/courses/${COURSE.agi}?tab=settings#routes`],
       ["Predictions", `/admin/courses/${COURSE.agi}?tab=settings#predictions`],
     ]) {
       assert.match(page.html, new RegExp(`<a[^>]*href="${escaped(href)}"[^>]*aria-label="Edit ${name}"`), name);
     }
-    for (const absent of [OWN.publicPageByAdmin, OWN.theseByAdmin]) assert.ok(!page.text.includes(absent), absent);
+    assert.ok(!page.html.includes(`/admin/courses/${COURSE.agi}/page`), "no link into the older public page editor");
+    for (const absent of [OWN.theseByAdmin]) assert.ok(!page.text.includes(absent), absent);
   });
 
   test("no card for a lead the course's gate refuses, nor on a combined form's tab", async () => {
@@ -657,11 +661,13 @@ const OPENER = join(SRC, "features", "courses", "weekEditor", "courseDetails", "
  */
 const OWN_PAGES_ROUTES = {
   "app/api/courses/[courseId]/details/route.ts": "Course details' Save: the six fields of the course.",
+  "app/api/courses/[courseId]/public-page/route.ts": "The public page's Save: every field of the course's public page but the pitch and the cover picture.",
 };
 
 /** The folders the course's own pages' routes live in: every route under one is one of them, whatever it imports or asks. */
 const OWN_PAGES_ROUTE_FOLDERS = {
   "app/api/courses/[courseId]/details": "Course details' Save, and any route later put under it.",
+  "app/api/courses/[courseId]/public-page": "The public page's Save, and any route later put under it.",
 };
 
 /**
@@ -670,8 +676,8 @@ const OWN_PAGES_ROUTE_FOLDERS = {
  * other.
  */
 const OPENERS = {
-  requireCourseDetailsEditor: "courseOwnPagesGate(",
-  openCourseDetails: "requireCourseDetailsEditor(",
+  requireCourseOwnPageEditor: "courseOwnPagesGate(",
+  openCourseOwnPage: "requireCourseOwnPageEditor(",
 };
 
 function walk(dir, out = []) {
@@ -780,7 +786,8 @@ describe("5. the guard: one gate for the course's own pages", () => {
         source: 'export async function PUT(req) { assertNotImpersonating(); const sent = await req.json(); const access = await courseOwnPagesGate(db, actor, sent.id); }',
       },
     ];
-    const found = ownPagesRoutesFound([{ path: Object.keys(OWN_PAGES_ROUTES)[0], source: listedSource }, ...made]);
+    const listed = Object.keys(OWN_PAGES_ROUTES).map((path) => ({ path, source: readFileSync(join(SRC, path), "utf8") }));
+    const found = ownPagesRoutesFound([...listed, ...made]);
     assert.deepEqual(routeListMismatch(found), { unlisted: made.map(({ path }) => path).sort(), notFound: [] }, "each made-up route is found and is not listed");
     assert.deepEqual(found.get(made[0].path), ["under a folder of the course's own pages"]);
     assert.deepEqual(found.get(made[1].path), ["imports the course's own pages' modules"]);
@@ -794,7 +801,7 @@ describe("5. the guard: one gate for the course's own pages", () => {
     const pages = pagesAmong([
       {
         path: "app/(app)/edit/[runId]/course/a-made-up-part/page.tsx",
-        source: 'import { openCourseDetails } from "@/features/courses/weekEditor/courseDetails/open";\nexport default async function P() { const x = await readSomething(); await openCourseDetails("r"); }',
+        source: 'import { openCourseOwnPage } from "@/features/courses/weekEditor/courseDetails/open";\nexport default async function P() { const x = await readSomething(); await openCourseOwnPage("r", "details"); }',
       },
       { path: "app/(app)/edit/[runId]/course/a-made-up-part/layout.tsx", source: "export default async function L({ children }) { await readSomething(); return children; }" },
       { path: "app/(app)/edit/[runId]/course/a-made-up-part/parts.tsx", source: "not a page" },

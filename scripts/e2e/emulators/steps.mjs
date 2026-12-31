@@ -108,6 +108,7 @@ export const STEPS = {
     "Start here takes First day from Date from the course, stored as its name and read as a date; the Glossary takes a term",
     "Course details opened from the Weeks tab takes a new tagline, saved, and the course's public page shows it",
     "the lead replaces week 2, holding a reading somebody ticked, from another term after its question; its History lists it",
+    "the public page from the Weeks tab takes a journey step's day from its date field, saved, and the course page shows it",
     "Mark as ready is off while the week lacks minutes, then marks the week ready through its route, which publishes it",
     "at 1,050 px the top bar keeps Save in the window and See it as clear of the menu, and the rail and panel sit under it",
   ],

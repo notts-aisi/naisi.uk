@@ -20,8 +20,6 @@ export const COURSE_OWN_PAGES_WORDS = {
   edit: "Edit",
   /** The way in, told apart from its neighbours. */
   editLabel: (page: string) => `Edit ${page}`,
-  /** The public page's row, for the lead, until it is changed here. */
-  publicPageByAdmin: "An admin changes this for now.",
   /** Under the rubric, routes and predictions, for the lead, until each has a form here. */
   theseByAdmin: "Only an admin changes these for now.",
 } as const;
