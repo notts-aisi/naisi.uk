@@ -248,7 +248,7 @@ describe("2. a piece that cannot be changed is not offered for change", () => {
     later(10);
     const read = await course("rahul", R.read.POST, {}, { uid: "chloe", weekId: "w03", read: drawn(["h3-wa"]) });
     assert.deepEqual([read.status, read.body.notSaved], [200, []]);
-    // Read since: before the session, and an hour after it has started (Group B meets on Tuesdays at 6pm).
+    // Read since: before the session, and an hour after it has started (the shared world's session for her group, this evening).
     for (const [when, clock] of [["before the session", null], ["after the session has started", new Date("2026-11-17T19:00:00Z")]]) {
       if (clock) mock.timers.setTime(clock.getTime());
       const { html, text } = await w.weekPage("chloe", 3);
