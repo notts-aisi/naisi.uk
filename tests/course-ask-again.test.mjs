@@ -785,6 +785,58 @@ describe("5. the guards on the tree", () => {
     assert.deepEqual(problemsOf(submit.replace(/ownAskIn\(tx, db,/g, "ownAskOut(tx, db,")), ["stamps a send on an answer row without asking ownAskIn first"]);
   });
 
+  test("every route that writes a person's answer rows asks the lock before its first write, or says why it never writes a piece that can be asked for again", () => {
+    // Every `route.ts` that names the answer store and holds a write call. ASKS: it saves, sends, finishes or clears
+    // a written answer, a task or a link box, and asks `ownAskIn` before its first write. NEVER: it writes no such
+    // row, with why. A new one is a decision, listed here.
+    const ASKS = {
+      "app/api/courses/runs/[runId]/written-answers/[answerId]/route.ts": "a written answer's save, and emptying it",
+      "app/api/courses/runs/[runId]/written-answers/[answerId]/send/route.ts": "a written answer's own Send",
+      "app/api/courses/runs/[runId]/weeks/[weekId]/submit/route.ts": "the week's older Submit, which sends every written answer changed since it was sent",
+      "app/api/courses/runs/[runId]/tasks/[taskId]/route.ts": "a task's save of its words or link, and emptying it",
+      "app/api/courses/runs/[runId]/tasks/[taskId]/finish/route.ts": "a task's Finish, which hands the task in",
+      "app/api/courses/runs/[runId]/link-boxes/[boxId]/route.ts": "a link box's save, which hands it in, and its clearing",
+    };
+    const NEVER = {
+      "app/api/courses/runs/[runId]/reflections/[promptId]/route.ts": "a reflection's own save: a typed piece, never asked for again",
+      "app/api/courses/runs/[runId]/fill-in-boxes/[boxId]/route.ts": "a fill-in box's own save: a typed piece, never asked for again",
+      "app/api/courses/runs/[runId]/exercises/[exerciseId]/submit/route.ts": "the older exercises' submit: finds its exercise in the week's exercises, never a block, so never a piece asked for again",
+      "app/api/courses/exercise-responses/[responseId]/review/route.ts": "a staff verdict on an older exercise's answer: a written answer, a task, a link box or a typed box reads there as no row and is refused, and it writes the review's own fields",
+      "app/api/courses/runs/[runId]/asked-again/route.ts": "the ask itself: writes the person's week record and the reminder's record, and reads the answer row only",
+      "app/api/courses/runs/[runId]/work-read/route.ts": "the read marks: writes the person's week record only, and reads the answer rows",
+      "app/api/courses/runs/[runId]/apply-template/route.ts": "a run's weeks from a template: writes week documents and the run, never a person's row",
+      "app/api/courses/runs/[runId]/normalise-weeks/route.ts": "renumbering a run's weeks: writes week documents and the run's plan, never a person's row",
+      "app/api/courses/groups/[groupId]/weeks/[weekId]/route.ts": "a group's own copy of a week: writes the copy, never a person's row",
+      "app/api/courses/groups/[groupId]/exercises/route.ts": "the group's answers read for its facilitators: its only write calls are on maps in memory",
+      "app/api/courses/runs/[runId]/my-exercises/route.ts": "the person's own answers read: its only write calls are on maps in memory",
+      "app/api/courses/runs/[runId]/overview/route.ts": "the run's overview read: its only write calls are on maps in memory",
+    };
+    const WRITES = /\.\s*(?:set|update|create|delete)\s*\(/;
+    const problemsOf = (source, listedAsAsking) => {
+      const code = stripSource(source, { keepStrings: true });
+      if (!/courseExerciseResponses|exerciseResponseId\(/.test(code) || !WRITES.test(code)) return null;
+      if (!listedAsAsking) return [];
+      const lock = code.indexOf("ownAskIn(tx, db,");
+      return lock > 0 && lock < code.search(WRITES) ? [] : ["writes before asking ownAskIn, or never asks it"];
+    };
+    const found = new Map();
+    for (const file of walkRoutes(join(SRC, "app", "api"))) {
+      const rel = file.slice(SRC.length + 1);
+      const problems = problemsOf(readFileSync(file, "utf8"), rel in ASKS);
+      if (problems !== null) found.set(rel, problems);
+    }
+    assert.deepEqual([...found.keys()].sort(), [...Object.keys(ASKS), ...Object.keys(NEVER)].sort(), "a route that writes a person's answer rows is new, or one listed writes them no longer: list it here with why");
+    for (const [file, problems] of found) assert.deepEqual(problems, [], file);
+    for (const [file, why] of [...Object.entries(ASKS), ...Object.entries(NEVER)]) assert.ok(why.length > 15, `${file}: say why`);
+    // Red: the task's save and the link box's save without their ask of the lock are caught.
+    for (const parts of [["tasks", "[taskId]"], ["link-boxes", "[boxId]"], ["written-answers", "[answerId]"]]) {
+      const source = readFileSync(join(SRC, "app", "api", "courses", "runs", "[runId]", ...parts, "route.ts"), "utf8");
+      assert.deepEqual(problemsOf(source.replace(/ownAskIn\(tx, db,/g, "ownAskOut(tx, db,"), true), ["writes before asking ownAskIn, or never asks it"], parts.join("/"));
+    }
+    // Red: a new route that saves a person's row is found, and is not on either list.
+    assert.deepEqual(problemsOf('const ref = db.collection("courseExerciseResponses").doc(id);\nawait ref.set({ linkUrl });\n', false), []);
+  });
+
   test("the course's lead is named to the person in one place, for the card and the email alike", () => {
     // `lead.ts` is the one reader of who leads, so a course with several leads is named in one place.
     const lead = stripSource(readFileSync(join(ASK_DIR, "lead.ts"), "utf8"), { keepStrings: true });
