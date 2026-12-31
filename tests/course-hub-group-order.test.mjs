@@ -438,6 +438,13 @@ const FETCHES_IT_CANNOT_READ = new Map([
     "the register on an intake's course: its GET, the line route and the push, each addressed by the group's id through one helper " +
       "(send(url, init)). None lists a run's groups: the register reads one group's own register, and its rows come ordered from the server.",
   ],
+  // ADDED (December 2026), with the reading view of one person's week on an intake.
+  [
+    "src/features/courses/coursework/saveAndNext.ts",
+    "Save and next's three presses through one helper (press(send, url, method, body, fallback)): the feedback, the rating " +
+      "and the read marks of one person's week, each addressed by the run's id. None lists a run's groups: the reading " +
+      "view's list comes from the server, ordered there.",
+  ],
   // ADDED (December 2026), with When people are free on an intake's Groups tab.
   [
     "src/features/applications/groups/WhenPeopleFree.tsx",
