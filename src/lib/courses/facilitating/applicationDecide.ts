@@ -118,7 +118,7 @@ async function mayBeEmailed(
   if (!mayApplyToFacilitate({ role: account.role as SessionUser["role"] })) return refuse(409, askNotApproved(first));
   const to = typeof account.email === "string" ? account.email.trim() : "";
   if (!to) return refuse(409, noAddress(first));
-  if (kind === "yes" && !homeUrl()) return refuse(409, NO_SITE_ADDRESS);
+  if (D.LINKS_HOME[kind] && !homeUrl()) return refuse(409, NO_SITE_ADDRESS);
   if (!(await testedIn(tx, db, termId, intakeId, kind))) return refuse(409, D.testFirstOf(kind));
   return { ok: true, to, firstName, first };
 }

@@ -7,7 +7,7 @@ import { normaliseAvailability, type AvailabilityRecord } from "@/lib/applicatio
 import { studyLine } from "@/lib/applications/decisionDay/boardWords";
 import { placingWeekOf } from "@/lib/applications/handover/paintedWeekOfAvailability";
 import { hasSessionTime } from "@/lib/applications/handover/times";
-import { roleOnIntake, type IntakeAccess, type IntakeRole } from "@/lib/applications/intakes/access";
+import { roleOnIntake, type IntakeRole } from "@/lib/applications/intakes/access";
 import type { ReadOnlyQuestion } from "@/lib/applications/intakes/apply/mine";
 import { AVAILABILITY_COLLECTION, availabilityId, isIdPart } from "@/lib/applications/intakes/collections";
 import { facilitatorDecisionsTested } from "@/lib/applications/intakes/decide/facilitatorDecisionTest";
@@ -39,6 +39,7 @@ import * as W from "./applyWords";
 import * as D from "./decideWords";
 import { standingHolds } from "./standing";
 import { readStandingsOfRun } from "./standingStore";
+import { intakeAccessOf } from "./intakeAccess";
 import { NO_GROUP_YET, alreadyAFacilitator } from "./words";
 
 /**
@@ -62,10 +63,10 @@ import { NO_GROUP_YET, alreadyAFacilitator } from "./words";
  * (`src/lib/applications/intakes/access.ts`); it is left out of the list and
  * of "{n} of {m} to decide".
  *
- * WHO LEADS is asked of ONE place, `intakeAccessOf` below: the lead and the
- * co-leads on the intake's entry, each of whom `roleOnIntake` answers "lead"
- * while they meet the bar a lead is held to, so every standing lead reads,
- * decides and tests as the lead does.
+ * WHO LEADS is asked of ONE place, `intakeAccessOf` (`./intakeAccess.ts`):
+ * the lead and the co-leads on the intake's entry, each of whom
+ * `roleOnIntake` answers "lead" while they meet the bar a lead is held to,
+ * so every standing lead reads, decides and tests as the lead does.
  *
  * ## What is read, and what leaves
  *
@@ -103,11 +104,6 @@ import { NO_GROUP_YET, alreadyAFacilitator } from "./words";
  * ended (nothing ends one today), the same rule makes it to decide again. A
  * reviewer, who is shown no standing anywhere, reads it as before.
  */
-
-/** The intake as its access is asked: THE ONE PLACE this reader and the decision's writer say who leads it. */
-export function intakeAccessOf(termId: string, intakeId: string, entry: Pick<IntakeEntry, "leadUid" | "coLeadUids" | "reviewerUids">): IntakeAccess {
-  return { termId, intakeId, leadUid: entry.leadUid, coLeadUids: [...entry.coLeadUids], reviewerUids: [...entry.reviewerUids] };
-}
 
 /** An admin or the intake's lead: the two who decide. */
 export const decides = (role: IntakeRole | null): boolean => role === "admin" || role === "lead";

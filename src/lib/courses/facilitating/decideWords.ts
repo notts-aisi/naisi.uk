@@ -122,6 +122,20 @@ export function facilitatorNoEmail(values: { firstName: string; courseName: stri
   };
 }
 
+/** What one decision's email is drawn with: the person's first name, the course, the decider's note and their Home. */
+export type DecisionEmailValues = { firstName: string; courseName: string; note: string; link: string };
+
+/**
+ * EACH EMAIL, BY ITS KIND: what draws it, and whether its button opens their Home (so it cannot go from a copy of the
+ * site that does not know its own address). Records over every kind, so a kind added to `DecisionEmailKind` without
+ * its email fails the typecheck, never falls through to another's.
+ */
+export const DECISION_EMAIL: Record<DecisionEmailKind, (values: DecisionEmailValues) => DecisionEmail> = {
+  yes: facilitatorYesEmail,
+  no: facilitatorNoEmail,
+};
+export const LINKS_HOME: Record<DecisionEmailKind, boolean> = { yes: true, no: false };
+
 /** The fixed values a test is drawn with, where a person's own would go: its fingerprint is taken with these. */
 export const DECISION_SAMPLE = { firstName: "Sample", courseName: "Sample course", link: "https://example.org/dashboard", note: "" };
 
@@ -133,8 +147,8 @@ export const DECISION_SAMPLE = { firstName: "Sample", courseName: "Sample course
 export type DecisionEmailKind = "yes" | "no";
 export const DECISION_EMAIL_KINDS: readonly DecisionEmailKind[] = ["yes", "no"];
 
-/** The email each decision sends. Only these two decisions email today. */
-export const EMAIL_OF: Partial<Record<FacilitatorDecision, DecisionEmailKind>> = { facilitator: "yes", no: "no" };
+/** The email each decision sends, every decision named: only these two decisions email today, and a co-facilitator's is not built. */
+export const EMAIL_OF: Record<FacilitatorDecision, DecisionEmailKind | null> = { facilitator: "yes", "co-facilitator": null, no: "no" };
 
 export const TEST_LABEL: Record<DecisionEmailKind, string> = {
   yes: "“You're facilitating”",

@@ -635,6 +635,22 @@ describe("11. the one reader for staff, both ways, and the one writer of a decis
     assert.ok(route.indexOf("decides(gate.role)") < route.indexOf("parseDecide("), "who may before the body");
   });
 
+  test("ONE PLACE SAYS WHO LEADS, and every choice between the two emails is a record keyed by kind, never a ternary", () => {
+    for (const file of ["src/lib/courses/facilitating/applicationRead.ts", "src/lib/applications/intakes/decide/facilitatorDecisionTest.ts"]) {
+      const code = codeOf(file);
+      assert.match(code, /\bintakeAccessOf\(/, `${file} builds its access through intakeAccessOf`);
+      assert.doesNotMatch(code, /leadUid:\s*entry\.leadUid/, `${file} builds an intake's access of its own`);
+    }
+    assert.match(codeOf("src/lib/courses/facilitating/intakeAccess.ts"), /export function intakeAccessOf\(/);
+    for (const file of ["src/lib/courses/facilitating/applicationEmails.ts", "src/lib/applications/intakes/decide/facilitatorDecisionTest.ts", "src/lib/courses/facilitating/applicationDecide.ts"]) {
+      assert.doesNotMatch(codeOf(file), /kind\s*===\s*"(?:yes|no)"|"(?:yes|no)"\s*===\s*\w*kind/i, `${file} chooses between the emails by a comparison`);
+    }
+    assert.deepEqual(Object.keys(D.DECISION_EMAIL).sort(), [...D.DECISION_EMAIL_KINDS].sort());
+    assert.deepEqual(Object.keys(D.LINKS_HOME).sort(), [...D.DECISION_EMAIL_KINDS].sort());
+    assert.deepEqual(Object.keys(D.EMAIL_OF).sort(), ["co-facilitator", "facilitator", "no"], "every decision is named");
+    assert.match(codeOf("src/lib/courses/facilitating/applicationEmails.ts"), /satisfies Record<DecisionEmailKind, EmailSendKind>/, "the log line is a record over every kind");
+  });
+
   test("the panel's choices are one list: each decision that emails has its email", () => {
     assert.deepEqual(D.DECISION_CHOICES.map((each) => each.decision), ["facilitator", "no"]);
     for (const choice of D.DECISION_CHOICES) assert.ok(D.EMAIL_OF[choice.decision], `${choice.decision} has no email`);

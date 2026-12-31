@@ -3,8 +3,9 @@ import FacilitatorDecisionEmail from "@/emails/FacilitatorDecisionEmail";
 import { handoverAfter } from "@/lib/applications/decisionDay/emailState";
 import { TEST_SUBJECT_MARK } from "@/lib/applications/intakes/confirmationWords";
 import { sendEmail } from "@/lib/email/send";
+import type { EmailSendKind } from "@/lib/firestore/emailSends";
 import { mailFailureCodes } from "@/lib/logging/mailFailureCodes";
-import { DECISION_SAMPLE, facilitatorNoEmail, facilitatorYesEmail, type DecisionEmail, type DecisionEmailKind } from "./decideWords";
+import { DECISION_EMAIL, DECISION_SAMPLE, LINKS_HOME, type DecisionEmail, type DecisionEmailKind, type DecisionEmailValues } from "./decideWords";
 
 /**
  * THE TWO EMAILS A DECISION ON AN APPLICATION TO FACILITATE SENDS, AND THEIR
@@ -31,8 +32,8 @@ export function homeUrl(): string {
 }
 
 /** The email for a decision, drawn for one person. */
-export function decisionEmailFor(kind: DecisionEmailKind, values: { firstName: string; courseName: string; note: string; link: string }): DecisionEmail {
-  return kind === "yes" ? facilitatorYesEmail(values) : facilitatorNoEmail(values);
+export function decisionEmailFor(kind: DecisionEmailKind, values: DecisionEmailValues): DecisionEmail {
+  return DECISION_EMAIL[kind](values);
 }
 
 /** What became of the email: it went; it did not; or nobody can say. */
@@ -49,18 +50,18 @@ export async function sendFacilitatorDecisionEmail(input: {
   runId: string;
 }): Promise<DecisionEmailFate> {
   const link = homeUrl();
-  if (input.kind === "yes" && !link) return "not-sent";
+  if (LINKS_HOME[input.kind] && !link) return "not-sent";
   let mailing = false;
   try {
     const email = decisionEmailFor(input.kind, { firstName: input.firstName, courseName: input.courseName, note: input.note, link });
     const react = FacilitatorDecisionEmail({ email });
-    const yes = input.kind === "yes";
     mailing = true;
     const result = await sendEmail({
       to: input.to,
       subject: email.subject,
       react,
-      kind: yes ? "course-facilitator-application-yes" : "course-facilitator-application-no",
+      // Each kind's log line, written where it is sent; a kind with none fails the typecheck.
+      kind: ({ yes: "course-facilitator-application-yes", no: "course-facilitator-application-no" } satisfies Record<DecisionEmailKind, EmailSendKind>)[input.kind],
       actorUid: input.byUid,
       referenceId: input.runId,
     });

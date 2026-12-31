@@ -2,12 +2,8 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { FieldValue, type Firestore, type Transaction } from "firebase-admin/firestore";
 import { isId, own } from "@/lib/applications/keys";
-import {
-  DECISION_SAMPLE,
-  facilitatorNoEmail,
-  facilitatorYesEmail,
-  type DecisionEmailKind,
-} from "@/lib/courses/facilitating/decideWords";
+import { DECISION_EMAIL, DECISION_SAMPLE, type DecisionEmailKind } from "@/lib/courses/facilitating/decideWords";
+import { intakeAccessOf } from "@/lib/courses/facilitating/intakeAccess";
 import type { SessionUser } from "@/lib/firebase/session";
 import { formRef } from "../../repo";
 import { isDecider } from "../access";
@@ -31,7 +27,8 @@ import { NO_INTAKE_TO_TEST, NO_SETTINGS_TO_TEST } from "./outcomeRecord";
  * changes, because the comparison is made here, where it is used.
  *
  * Who may send a test: an admin or the intake's lead (`isDecider`), the two
- * who decide. The record is written after the test was delivered, in a
+ * who decide, of the intake as `intakeAccessOf` says who leads it (the one
+ * place the reader and the decision's writer ask too). The record is written after the test was delivered, in a
  * transaction that asks again who may, whether the term takes writes, and
  * whether the words are still the ones it went with. The test itself is sent
  * by `src/lib/courses/facilitating/applicationEmails.ts`.
@@ -45,7 +42,7 @@ export const DECISION_TEST_KIND: Record<DecisionEmailKind, IntakeEmailKind> = {
 
 /** What the email says now, drawn with the fixed sample values. */
 export function facilitatorDecisionFingerprint(kind: DecisionEmailKind): string {
-  const email = kind === "yes" ? facilitatorYesEmail(DECISION_SAMPLE) : facilitatorNoEmail(DECISION_SAMPLE);
+  const email = DECISION_EMAIL[kind](DECISION_SAMPLE);
   return createHash("sha256").update(JSON.stringify([DECISION_TEST_KIND[kind], email]), "utf8").digest("hex");
 }
 
@@ -77,20 +74,12 @@ async function readIntake(db: Firestore, tx: Transaction | null, termId: string,
   return { entry, settingsRef, settingsSnap, closed: termRefusesWrites(termSnap.data()) };
 }
 
-const accessOf = (termId: string, intakeId: string, entry: { leadUid: string | null; coLeadUids: readonly string[]; reviewerUids: readonly string[] }) => ({
-  termId,
-  intakeId,
-  leadUid: entry.leadUid,
-  coLeadUids: entry.coLeadUids,
-  reviewerUids: entry.reviewerUids,
-});
-
 export type PreparedDecisionTest = { ok: false; status: 404 | 409; error: string } | { ok: true; courseName: string; runId: string; fingerprint: string };
 
 /** Who may send the test (an admin or the intake's lead), and the course it is drawn for. */
 export async function prepareDecisionTest(db: Firestore, user: SessionUser, termId: string, intakeId: string, kind: DecisionEmailKind): Promise<PreparedDecisionTest> {
   const found = await readIntake(db, null, termId, intakeId);
-  if (!found || !isDecider(user, accessOf(termId, intakeId, found.entry))) return { ok: false, status: 404, error: NO_INTAKE_TO_TEST };
+  if (!found || !isDecider(user, intakeAccessOf(termId, intakeId, found.entry))) return { ok: false, status: 404, error: NO_INTAKE_TO_TEST };
   if (found.closed) return { ok: false, status: 409, error: found.closed };
   if (!found.settingsSnap.exists) return { ok: false, status: 409, error: NO_SETTINGS_TO_TEST };
   return { ok: true, courseName: found.entry.name, runId: found.entry.runId ?? "", fingerprint: facilitatorDecisionFingerprint(kind) };
@@ -107,7 +96,7 @@ export async function recordDecisionTest(
 ): Promise<{ ok: true } | { ok: false; status: 404 | 409; error: string }> {
   return db.runTransaction(async (tx: Transaction) => {
     const found = await readIntake(db, tx, termId, intakeId);
-    if (!found || !isDecider(user, accessOf(termId, intakeId, found.entry))) return { ok: false, status: 404, error: NO_INTAKE_TO_TEST };
+    if (!found || !isDecider(user, intakeAccessOf(termId, intakeId, found.entry))) return { ok: false, status: 404, error: NO_INTAKE_TO_TEST };
     if (found.closed) return { ok: false, status: 409, error: found.closed };
     if (!found.settingsSnap.exists) return { ok: false, status: 409, error: NO_SETTINGS_TO_TEST };
     if (facilitatorDecisionFingerprint(kind) !== sentWith) return { ok: false, status: 409, error: WORDS_MOVED };
