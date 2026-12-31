@@ -97,6 +97,13 @@ export async function nextSessionAnswersFor(
      * week. Every other answer is the next session's either way.
      */
     weekNumber?: number;
+    /**
+     * The course's kind, when the page asking has read it already
+     * (`readCourseKind`): the card's answers and the page then go by the one
+     * read, so a page never draws one kind's card inside the other kind's
+     * page. Absent, it is read here.
+     */
+    kind?: CourseKind;
   },
 ): Promise<NextSessionAnswers> {
   if (!db || !input.takesPart) return NO_ANSWERS;
@@ -104,7 +111,11 @@ export async function nextSessionAnswersFor(
   // The course's kind, read once for a place in a group and handed to the two
   // answers that ask it (`readCourseKind`, which never throws: with the terms
   // unread, a run a combined form names is a combined form's, as always).
-  const kind: Promise<CourseKind> = input.enrolment?.groupId ? readCourseKind(db, input.run.id) : Promise.resolve(null);
+  const kind: Promise<CourseKind> = !input.enrolment?.groupId
+    ? Promise.resolve(null)
+    : input.kind !== undefined
+      ? Promise.resolve(input.kind)
+      : readCourseKind(db, input.run.id);
   const intake = kind.then((each) => (each === KIND_UNKNOWN ? null : each));
   // Four reads that do not depend on each other, asked together; the four
   // choices take the card's own "Joining online" answer, so the two agree

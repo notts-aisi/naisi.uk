@@ -111,8 +111,9 @@ export default async function AnotherSessionPage({
   const [view, answers, programme, change] = await Promise.all([
     // A read that fails is told apart from nothing to ask, and draws neither the form nor that sentence.
     anotherSessionPageFor(db, { ...asked, viewingAs: locked }).catch(() => "failed" as const),
-    // Their requests to be excused, for the one list under the form: the card's own answers.
-    nextSessionAnswersFor(db, { ...asked, takesPart: access.isEnrolled }),
+    // Their requests to be excused, for the one list under the form: the card's own answers, by the course's kind
+    // read once above (not an intake's: `intakePageData` answered null).
+    nextSessionAnswersFor(db, { ...asked, takesPart: access.isEnrolled, kind: null }),
     runProgrammeOf(db, access.run.id).catch(() => null),
     // Whether a request to change group for good could be sent instead: the foot line's way there.
     changeGroupFor(db, asked).catch(() => null),

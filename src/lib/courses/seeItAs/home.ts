@@ -60,6 +60,8 @@ import { seeAsPlainWeekOf } from "./week";
  *    be pressed. On an intake's course (the terms, read, say an intake names
  *    the run: `namedForCertain`) the card is the four choices', as such a
  *    person is answered them (`nobodysFourChoices`), never the older requests;
+ *    when the terms could not be read and no combined form names the run, the
+ *    card has nothing to press;
  *  - pitching, the team, certificates, the survey at the end, Messages and
  *    the next event after the end: none. Each is one person's, or (the next
  *    event) read beside one person's in Home's own reader;
@@ -173,12 +175,17 @@ export async function seeAsHome(
   // Nobody chose their own time on a course that places people, so they are asked it.
   const timeQuestion = placed && group && run.enrolMode !== "open" ? unansweredTimeQuestion(run, group, now) : null;
 
-  // The session card as somebody placed in the group who has said and asked nothing is told it.
+  // The session card as somebody placed in the group who has said and asked nothing is told it. When See it as's own
+  // read of the terms failed and no combined form names the run, the course's kind is not known: nothing to press, as a
+  // participant there is offered nothing, never the older requests on a guess (a combined form's run is answered as
+  // always: `perCourse` is false for it).
   const live = liveGroupsOf(run.id, seeAs.groups);
-  const said = placed && group ? nothingSaidAnswers(run, live, group, now) : null;
+  const kindUnknown = placed && group !== null && !seeAs.namedForCertain && seeAs.perCourse;
+  const offers = placed && !kindUnknown;
+  const said = offers && group ? nothingSaidAnswers(run, live, group, now) : null;
   const incubator = seeAs.programme?.kind === "incubator";
-  const anotherSession = placed && group ? anotherSessionOffered(run, live, group, incubator, now) : null;
-  const changeGroup = placed && group ? changeGroupOffered(run, live, incubator) : null;
+  const anotherSession = offers && group ? anotherSessionOffered(run, live, group, incubator, now) : null;
+  const changeGroup = offers && group ? changeGroupOffered(run, live, incubator) : null;
   // On an intake's course, the four choices in their place: where the course's sessions are held is its settings' (a
   // read of the intake, not of a person); unread, joining online is not offered.
   const onIntake = placed && group !== null && seeAs.namedForCertain;

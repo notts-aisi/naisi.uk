@@ -19,7 +19,9 @@ type PageAccess = { isEnrolled: boolean; user: SessionUser; run: CourseRunDoc; e
  * sessions): the card's own answers (`nextSessionAnswersFor`, for the week
  * asked with `?week=N` when it is a week number, else the card's week), so a
  * page offers exactly what the card offers; whether an admin is looking as
- * the member; and the course's short name for the bar.
+ * the member; and the course's short name for the bar. The course's kind is
+ * read ONCE, here, and handed to the card's answers, so the page and the
+ * card it draws can never be of two kinds.
  *
  * Null for a run no intake of a per-course term names: a combined form's
  * pages are what they always were, and with the terms unread a run a
@@ -62,6 +64,8 @@ export async function intakePageData(db: Firestore, access: PageAccess, weekNumb
       takesPart: access.isEnrolled,
       now,
       ...(weekNumber === undefined ? {} : { weekNumber }),
+      // The one read of the course's kind, the page's and the card's.
+      kind: intake,
     }),
     runProgrammeOf(db, access.run.id).catch(() => null),
     getImpersonator(),

@@ -864,3 +864,87 @@ describe("15. the run's destroy takes each person's own counter of changes to th
     assert.equal(world.db.read(`courseRuns/${SPRING}`), undefined, "the run itself is gone");
   });
 });
+
+describe("16. the course's kind is read once for a page and its card, and See it as offers nothing on a guess", () => {
+  /** While `run` runs, every read of the per-course terms after the first `allowed` fails, in both handles the code is given. */
+  async function laterReadsFail(run, allowed = 1) {
+    const stores = [...new Set([world.db, world.courseDb].filter(Boolean))];
+    const real = stores.map((store) => store.collection);
+    let reads = 0;
+    stores.forEach((store, index) => {
+      store.collection = function (name, ...rest) {
+        const collection = real[index].call(this, name, ...rest);
+        if (name !== "admissionRounds") return collection;
+        return new Proxy(collection, {
+          get(target, key) {
+            if (key === "where") {
+              return (field, op, value) => {
+                const query = target.where(field, op, value);
+                if (field !== "formVersion" || value !== 3) return query;
+                return { get: async () => ((reads += 1) <= allowed ? query.get() : Promise.reject(new Error("the terms could not be read"))) };
+              };
+            }
+            const value = Reflect.get(target, key);
+            return typeof value === "function" ? value.bind(target) : value;
+          },
+        });
+      };
+    });
+    const logged = mock.method(console, "error", () => {});
+    try {
+      return await run();
+    } finally {
+      stores.forEach((store, index) => (store.collection = real[index]));
+      logged.mock.restore();
+    }
+  }
+
+  test("asked to accept the group: with every read of the terms after the page's own failing, the page's answers still say to accept it first", async () => {
+    world.db.poke(placePath("mo"), { groupReplyBy: "2027-02-12" });
+    const { intakePageData } = await loadTs(join("features", "courses", "fourChoices", "pageData.ts"));
+    const run = normalizeCourseRun(SPRING, world.db.read(`courseRuns/${SPRING}`));
+    const snap = await world.db.collection("courseEnrolments").doc(`${SPRING}__mo`).get();
+    const enrolment = normalizeCourseEnrolment(snap.id, snap.data());
+    const groups = [TUESDAYS, THURSDAYS].map((id) => normalizeCourseGroup(id, world.db.read(`courseGroups/${id}`)));
+    const access = { isEnrolled: true, user: w.sessionFor("mo"), run, enrolment, groups };
+    const page = await laterReadsFail(() => intakePageData(world.db, access));
+    assert.ok(page && typeof page === "object", String(page));
+    assert.equal(page.answers.acceptGroupFirst, ACCEPT_GROUP_FIRST, "the card's answers go by the page's one read");
+    assert.equal(page.answers.onIntake, true);
+    assert.equal(page.answers.fourChoices, null);
+  });
+
+  test("the pages hand the kind they read to the card's answers", () => {
+    const pageData = readFileSync(join(import.meta.dirname, "..", "src", "features", "courses", "fourChoices", "pageData.ts"), "utf8");
+    assert.match(pageData, /const intake = await readCourseKind\(db, access\.run\.id\);/);
+    assert.match(pageData, /kind: intake,/);
+    const another = readFileSync(join(import.meta.dirname, "..", "src", "app", "(app)", "learn", "[runId]", "another-session", "page.tsx"), "utf8");
+    assert.match(another, /nextSessionAnswersFor\(db, \{ \.\.\.asked, takesPart: access\.isEnrolled, kind: null \}\)/);
+  });
+
+  /** See it as's course home for a participant of `runId`'s first group, drawn locked as See it as draws it. */
+  async function seeAsParticipant(runId) {
+    const placeRun = await loadTs(join("lib", "courses", "seeItAs", "run.ts"));
+    const placeHome = await loadTs(join("lib", "courses", "seeItAs", "home.ts"));
+    const run = await placeRun.readSeeAsRun(world.courseDb, runId);
+    const home = await placeHome.seeAsHome(world.courseDb, run, "participant", run.groups[0], null, new Date());
+    assert.ok(home, "See it as drew no course home for a participant");
+    const html = renderToStaticMarkup(createElement(RunHomeView, { ...home.view, ticks: TICKS, readingCards: CARDS, sessionCardsLocked: true }));
+    return { view: home.view, html, text: textOf(html) };
+  }
+
+  test("See it as on an intake's course whose read of the terms failed: nothing to press, never the older requests", async () => {
+    const shown = await laterReadsFail(() => seeAsParticipant(SPRING), 0);
+    for (const key of ["cantMakeIt", "joiningOnline", "excused", "anotherSession", "changeGroup"]) assert.equal(shown.view[key], null, key);
+    assert.equal(shown.view.onIntake, undefined);
+    assert.doesNotMatch(shown.html, /data-testid="excuse-open"|data-four-choices/);
+    assert.doesNotMatch(shown.text, /Go to another session this week|Change group for good|Ask to be excused/);
+  });
+
+  test("See it as on a combined form's course with the terms unread: today's card, its request to be excused", async () => {
+    mock.timers.setTime(NOW.getTime());
+    const shown = await laterReadsFail(() => seeAsParticipant(RUN.agi), 0);
+    assert.notEqual(shown.view.excused, null);
+    assert.match(shown.html, /data-testid="excuse-open"/);
+  });
+});
