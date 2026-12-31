@@ -82,7 +82,7 @@ export const COMMITTEE_WORDS = {
   noSessions: "No sessions counted yet",
 } as const;
 
-/** "Thu 4 Mar, week 3", or "Week 3" when the session's day cannot be read. */
+/** "Wed 21 Apr, week 8", or "Week 8" when the session's day cannot be read. */
 export function suggestionWhenWords(weekNumber: number, startsAt: Date | null): string {
   return startsAt ? `${londonDayLabel(startsAt)}, week ${weekNumber}` : `Week ${weekNumber}`;
 }
