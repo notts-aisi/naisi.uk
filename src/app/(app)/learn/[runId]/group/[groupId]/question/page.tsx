@@ -1,8 +1,11 @@
 import { redirect } from "next/navigation";
 import QuestionView from "@/features/courses/coursework/QuestionView";
+import ByQuestionView from "@/features/courses/coursework/byQuestion/ByQuestionView";
 import { NoWeekToRead } from "@/features/courses/coursework/ReadingView";
 import { getRunAccess, getSessionUser } from "@/features/courses/runAccess";
 import { runProgrammeOf } from "@/lib/applications/handover/runProgramme";
+import { runNamedByIntake } from "@/lib/applications/intakes/placing/intakeRun";
+import { loadByQuestion } from "@/lib/courses/coursework/byQuestionLoad";
 import { leadFirstNamesOf, readRunLeads } from "@/lib/courses/programmeLead";
 import { isAddressableId } from "@/lib/addressableId";
 import { readFirstOfKind, readQuestionFilter } from "@/lib/courses/coursework/question";
@@ -40,12 +43,21 @@ import { normalizeCourseGroup } from "@/lib/firestore/courseGroups";
  *
  * Nothing here writes. Once in the browser, the page names the answers it
  * drew so the time each was first read is kept, through its own route.
+ *
+ * ON A RUN AN INTAKE OF A PER-COURSE TERM NAMES, the same gate opens reading
+ * by question instead (`loadByQuestion`, `ByQuestionView`): one question of
+ * the week across the group, read where it is read. A facilitator's column
+ * has no numbers and no ratings (the loader hands none): each piece is marked
+ * read, pointed out, or (a written answer) given feedback. `?show=` keeps To
+ * read (the default), Everybody, Late or Changed. No first-read beacon. A
+ * course of a combined form keeps this page exactly as it was.
  */
 
 export const dynamic = "force-dynamic";
 
 type Query = {
   week?: string | string[];
+  show?: string | string[];
   question?: string | string[];
   first?: string | string[];
   unread?: string | string[];
@@ -102,6 +114,29 @@ export default async function GroupQuestionPage({
   // The group's page admits its live facilitators and admins; the lead, who has no page for the group here, goes back to the run's home.
   const programmeName = programme?.shortName || access.run.courseTitle;
   const back = facilitatesThisGroup || facts.isAdmin ? { label: groupLabel, href: groupPath } : { label: programmeName, href: runHome };
+  if (await runNamedByIntake(db, runId)) {
+    // An intake's course: one question across the group, read where it is read.
+    const byQuestion = await loadByQuestion(db, access.user, {
+      door: "group",
+      run: access.run,
+      liveGroups,
+      groups: [group],
+      facts,
+      viewer: facts.isAdmin ? "admin" : facilitatesThisGroup ? "facilitator" : "lead",
+      query: { week: query.week, question: query.question, first: query.first, show: query.show },
+      programmeName,
+      base: `${groupPath}/question`,
+      personBase: `${groupPath}/coursework`,
+      back,
+      crumb: back,
+      leadFirstName: leadFirstNamesOf(leads),
+      otherLeadFirstNames: leadFirstNamesOf(leads.filter((lead) => lead.uid !== access.user.uid)),
+      // The page where lines are picked to read out admits the group's live facilitators and admins, never the lead.
+      readOutHref: facilitatesThisGroup || facts.isAdmin ? (weekNumber) => `${groupPath}/reflections?week=${weekNumber}` : null,
+    });
+    if (!byQuestion) return <NoWeekToRead name={ONE_QUESTION_TITLE} eyebrow={[programmeName, groupLabel].join(" · ")} marks={[]} crumb={back} />;
+    return <ByQuestionView view={byQuestion} />;
+  }
   const view = await loadGroupQuestion(db, access.user, {
     door: "group",
     run: access.run,

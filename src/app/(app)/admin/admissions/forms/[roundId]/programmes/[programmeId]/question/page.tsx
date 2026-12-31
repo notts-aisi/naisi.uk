@@ -4,8 +4,11 @@ import NotYours from "@/features/applications/groups/NotYours";
 import RunBlank from "@/features/applications/groups/RunBlank";
 import ApplicationsRoot from "@/features/applications/kit/ApplicationsRoot";
 import QuestionView from "@/features/courses/coursework/QuestionView";
+import ByQuestionView from "@/features/courses/coursework/byQuestion/ByQuestionView";
 import { NoWeekToRead } from "@/features/courses/coursework/ReadingView";
 import { runProgrammeOf } from "@/lib/applications/handover/runProgramme";
+import { runNamedByIntake } from "@/lib/applications/intakes/placing/intakeRun";
+import { loadByQuestion } from "@/lib/courses/coursework/byQuestionLoad";
 import { readFirstOfKind, readQuestionFilter } from "@/lib/courses/coursework/question";
 import { loadGroupQuestion } from "@/lib/courses/coursework/questionLoad";
 import { BACK_TO_COURSEWORK, ONE_QUESTION_TITLE } from "@/lib/courses/coursework/words";
@@ -47,12 +50,21 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  * week does, with its own way back to the Coursework tab. Nothing here
  * writes. Once in the browser, the page names the answers it drew so the time
  * each was first read is kept, through its own route.
+ *
+ * ON A RUN AN INTAKE OF A PER-COURSE TERM NAMES, the same door opens reading
+ * by question instead (`loadByQuestion`, `ByQuestionView`): one question of
+ * the week across every live group of the run (`?group=` narrows it to one),
+ * read and rated, or marked read, where it is read; `?show=` keeps To read
+ * (the default), Everybody, Late or Changed. It mounts no first-read beacon:
+ * work there is read when somebody says so. A course of a combined form keeps
+ * this page exactly as it was.
  */
 
 export const dynamic = "force-dynamic";
 
 type Query = {
   group?: string | string[];
+  show?: string | string[];
   week?: string | string[];
   question?: string | string[];
   first?: string | string[];
@@ -93,7 +105,7 @@ export default async function ProgrammeQuestionPage({
   }
 
   const { run, groups, group, viewer } = door;
-  const [facts, programme] = await Promise.all([reviewerFactsOf(db, user, run.id), runProgrammeOf(db, run.id)]);
+  const [facts, programme, intake] = await Promise.all([reviewerFactsOf(db, user, run.id), runProgrammeOf(db, run.id), runNamedByIntake(db, run.id)]);
   const programmeName = programme?.shortName || door.view.programmeName;
   // `runProgrammeOf` reads combined forms alone: an intake's lead is read from the run, so the
   // line under a facilitator's own work names the lead who reads it, as it does on a programme.
@@ -101,6 +113,36 @@ export default async function ProgrammeQuestionPage({
   const leads = programme ? null : await readRunLeads(db, run.id);
   const leadFirstName = leads ? leadFirstNamesOf(leads) : (programme?.leadFirstName ?? null);
   const otherLeadFirstNames = leads ? leadFirstNamesOf(leads.filter((lead) => lead.uid !== user.uid)) : [];
+  if (intake) {
+    // An intake's course: one question across every live group, read where it is read.
+    const byQuestion = await loadByQuestion(db, user, {
+      door: "programme",
+      run,
+      liveGroups: groups,
+      groups,
+      facts,
+      viewer,
+      query: { week: query.week, question: query.question, first: query.first, show: query.show, group: query.group },
+      programmeName,
+      base: `${programmePath}/question`,
+      personBase: `${programmePath}/coursework`,
+      back: tab,
+      crumb: tab,
+      leadFirstName,
+      otherLeadFirstNames,
+      // The page where lines are picked to read out is the group's facilitators' and admins', under /learn: not offered here.
+      readOutHref: null,
+    });
+    return (
+      <ApplicationsRoot className={shared.page}>
+        {byQuestion ? (
+          <ByQuestionView view={byQuestion} />
+        ) : (
+          <NoWeekToRead name={ONE_QUESTION_TITLE} eyebrow={[programmeName, group.name].join(" · ")} marks={[]} crumb={tab} />
+        )}
+      </ApplicationsRoot>
+    );
+  }
   const view = await loadGroupQuestion(db, user, {
     door: "programme",
     run,
