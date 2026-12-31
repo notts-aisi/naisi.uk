@@ -56,6 +56,7 @@ const pairs = await loadTs("lib/courses/pairs/model.ts");
 const edit = await loadTs("lib/courses/weekEdit/model.ts");
 const compare = await loadTs("lib/courses/weekEdit/compare.ts");
 const { runsText } = await loadTs("lib/courses/weekBlocks/prose.ts");
+const { missingOf } = await loadTs("lib/courses/weekEditor/missing.ts");
 
 const run = (text, marks = {}) => ({ text, ...marks });
 const p = (...runs) => ({ type: "p", runs });
@@ -1153,7 +1154,8 @@ describe("8. a section's time follows its minutes only where a save sets or chan
       assert.equal(keep(45, words), words, words);
       assert.equal(minutesLib.simpleTime(words), null, words);
     }
-    assert.equal(keep(0, "About 10 minutes"), "0 minutes");
+    // CHANGED ON PURPOSE: a section adding up to 0 says no time at all, never "0 minutes" (section 11).
+    assert.equal(keep(0, "About 10 minutes"), "");
     assert.equal(keep(null, "200 to 300 words"), "200 to 300 words");
   });
 
@@ -1373,5 +1375,80 @@ describe("12. with no time on a section's heading, a block's own line straight u
     assert.equal(model.partsOf(reflect.blocks)[0].blocks[0].minutes, 5);
     const due = paste(["# Week 5: A made-up week", "", "### Part 1: Write", "", "**Due:** by the end of the day before the session", "", "**Written answer**", "", "Why?", ""].join("\n"), null);
     assert.deepEqual([model.partsOf(due.blocks)[0].time, model.partsOf(due.blocks)[0].due], ["", "dayBefore"]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 11. A block given 0 minutes says no time at all, and still counts as minutes set
+// ---------------------------------------------------------------------------
+
+describe("11. a block given 0 minutes says no time anywhere a participant reads it, never “0 min”, and still has its minutes set", () => {
+  const ZERO = /\b0 ?min(?:ute)?s?\b/i;
+  /** Every word of the week a participant can be shown: each block's stored time, This week's rows and total, each section's line, the public week. */
+  const shownWords = (blocks) => {
+    const rows = rowsLib.thisWeekRows(blocks);
+    const sectioned = sections.weekSections(blocks);
+    return JSON.stringify([
+      model.allBlocks(blocks).map((block) => [block.time ?? "", ...(block.type === "chooseOne" ? block.packs.map((pack) => pack.time) : [])]),
+      rows.time,
+      sectioned.rows.map((row) => [sectionWords.sectionTimeWords(row), sectionWords.sectionLineWords(row)]),
+      publicBlockWeek(blocks),
+    ]);
+  };
+
+  test("a reading at 0: the save writes no time words for it, whatever it was written with; its 0 is still minutes set", () => {
+    const blocks = minutesWeek();
+    find(blocks, "src-m1").minutes = 0;
+    const out = settleLib.settleWeekBlocks(blocks, null);
+    assert.equal(find(out, "src-m1").time, "", "no time words, never “0 minutes”");
+    assert.equal(minutesLib.timeTextFor(0, "About 10 minutes"), "");
+    assert.equal(minutesLib.timeTextFor(0, "0 minutes"), "", "not even its own words saying none");
+    assert.equal(model.blockMinutes(find(out, "src-m1")), 0, "0 is a number of minutes");
+    assert.ok(!missingOf(out).some((thing) => thing.blockId === "src-m1"), "the ready check takes it as set");
+    assert.doesNotMatch(shownWords(out), ZERO);
+    // The Markdown keeps its mark, and reads back the same.
+    const markdown = weekToMarkdown({ weekNumber: 1, title: "A made-up week", blocks: out });
+    assert.match(markdown, /\{0 min\}/);
+    const back = readPastedWeek({ markdown, weekNumber: 1, stored: out, dayBeforeTime: null });
+    assert.deepEqual(back.problems, []);
+    assert.deepEqual([find(back.blocks, "src-m1").minutes, find(back.blocks, "src-m1").time], [0, ""]);
+  });
+
+  test("a pack at 0: the save writes no time words for it; its 0 is still minutes set", () => {
+    const blocks = minutesWeek();
+    find(blocks, "co-m1").packs[0].minutes = 0;
+    const out = settleLib.settleWeekBlocks(blocks, null);
+    assert.equal(find(out, "co-m1").packs[0].time, "");
+    assert.equal(find(out, "co-m1").packs[1].time, "25 minutes", "the other pack as it was");
+    assert.ok(!missingOf(out).some((thing) => thing.blockId === "co-m1"), "the ready check takes it as set");
+    assert.doesNotMatch(shownWords(out), ZERO);
+  });
+
+  test("a section whose blocks are all 0, and Before the session adding up to 0: no time in words, none on This week, the section's line or its button, and the week still lacks no minutes", () => {
+    const zero = (block) => {
+      if (block.type === "chooseOne") return { ...block, packs: block.packs.map((pack) => ({ ...pack, minutes: 0 })) };
+      return "minutes" in block || model.takesTime(block) ? { ...block, minutes: 0 } : block;
+    };
+    const blocks = minutesWeek().map((block) => (block.type === "part" ? { ...block, time: "About 45 minutes", blocks: block.blocks.map(zero) } : block));
+    const stored = minutesWeek();
+    const out = settleLib.settleWeekBlocks(blocks, stored);
+    for (const part of model.partsOf(out)) {
+      assert.equal(sections.minutesOf(part), 0, part.id);
+      assert.equal(part.time, "", `${part.id}: its time taken out, never “0 minutes”`);
+    }
+    assert.equal(find(out, "tx-m0").time, "", "Before the session says no time either");
+    const rows = rowsLib.thisWeekRows(out);
+    assert.equal(rows.time, "", "This week's total");
+    for (const row of sections.weekSections(out).rows) {
+      assert.equal(sectionWords.sectionTimeWords(row), "", row.id);
+      assert.doesNotMatch(sectionWords.sectionListLineWords(sectionWords.sectionTimeWords(row), "before your session"), ZERO, "the phone's section button");
+    }
+    assert.deepEqual(missingOf(out).filter((thing) => /minutes/i.test(thing.words)), [], "nothing lacks minutes");
+    assert.doesNotMatch(shownWords(out), ZERO);
+    // A word range beside the time is kept alone.
+    assert.equal(minutesLib.timeWordsKeeping(0, "200 to 300 words, about 45 minutes"), "200 to 300 words");
+    assert.equal(minutesLib.timeWordsKeeping(0, "About 45 minutes"), "");
+    assert.equal(sectionWords.shownMinutesWords(0), "");
+    assert.equal(sectionWords.shownMinutesWords(25), "25 min");
   });
 });
