@@ -341,6 +341,12 @@ describe("1. pure: the ids a replace keeps, the words, what the dialog decides",
     assert.equal(dialog.pressWords(2, stays, [1, 2], []), "Fill 2 weeks and replace 1");
     assert.equal(dialog.pressWrites(0, stays, [2], []), false, "nothing to write");
     assert.equal(dialog.pressWrites(0, stays, [2], ["startHere"]), true);
+    // The lines around the rows: both sentences under the weeks' rows whatever the course pages; course pages alone are said first.
+    const both = `${REPLACE_WORDS.inHistory} ${REPLACE_WORDS.pagesAskToo}`;
+    assert.deepEqual(dialog.rowLines(2, 0), { afterWeeks: both, beforePages: null });
+    assert.deepEqual(dialog.rowLines(1, 2), { afterWeeks: both, beforePages: null });
+    assert.deepEqual(dialog.rowLines(0, 1), { afterWeeks: null, beforePages: REPLACE_WORDS.pagesAskToo });
+    assert.deepEqual(dialog.rowLines(0, 0), { afterWeeks: null, beforePages: null });
     assert.deepEqual(
       dialog.afterFillLines({
         filled: [],

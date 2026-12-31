@@ -152,7 +152,7 @@ export const REPLACE_WORDS = {
   replace: "Replace",
   /** Under the weeks' rows: of weeks only. */
   inHistory: "What you replace stays in its History.",
-  /** Before the course pages' rows, when there are weeks' rows too. */
+  /** Under the weeks' rows after `inHistory`, whatever the course pages; before the course pages' rows when no week has a row. */
   pagesAskToo: "A course page that already has words asks the same: keep, or replace.",
   /** A course page's row. */
   pageRow: (page: CoursePage) => PAGE_ROW[page],

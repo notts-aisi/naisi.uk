@@ -84,6 +84,20 @@ export function replaceAsks(stays: readonly StayRead[], marked: readonly number[
   return out;
 }
 
+/**
+ * The lines around the rows: under the weeks' rows, both of their sentences
+ * ("What you replace stays in its History. A course page that already has
+ * words asks the same: keep, or replace."), whatever the course pages; and
+ * with course pages offered and no week's row, the second alone before the
+ * course pages' rows, so those never stand with nothing saying what they ask.
+ */
+export function rowLines(weekRows: number, pageRows: number): { afterWeeks: string | null; beforePages: string | null } {
+  return {
+    afterWeeks: weekRows > 0 ? `${R.inHistory} ${R.pagesAskToo}` : null,
+    beforePages: weekRows === 0 && pageRows > 0 ? R.pagesAskToo : null,
+  };
+}
+
 /** The press's words: "Fill {n} weeks", "Fill {n} weeks and replace {m}", "Replace {m} weeks", or the course pages alone. */
 export function pressWords(fills: number, stays: readonly StayRead[], marked: readonly number[], pages: readonly CoursePage[]): string {
   return R.press(fills, weeksToReplace(stays, marked).length, pages);

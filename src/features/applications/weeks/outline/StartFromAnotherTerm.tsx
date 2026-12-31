@@ -14,6 +14,7 @@ import {
   pressWords,
   pressWrites,
   replaceAsks,
+  rowLines,
   rowsOffered,
   sourceName,
   sourceNote,
@@ -188,6 +189,7 @@ export default function StartFromAnotherTerm({ runId }: { runId: string }) {
   const comes = read !== null && chosen !== null && (written.length > 0 || pagesChosen.length > 0);
   const lead = read ? [read.fills.length > 0 ? W.willFill(read.fills) : null, rows.length > 0 ? R.haveSomething(rows.length) : null].filter((line) => line !== null) : [];
   const canPress = read !== null && chosen !== null && pressWrites(read.fills.length, read.stays, marked, pagesChosen) && everyMarkRead(read.stays, marked);
+  const around = rowLines(rows.length, pageRows.length);
 
   return (
     <div className={own.wrap}>
@@ -276,7 +278,8 @@ export default function StartFromAnotherTerm({ runId }: { runId: string }) {
                     })}
                   </ul>
                 )}
-                {rows.length > 0 && <p className={styles.muted}>{pageRows.length > 0 ? `${R.inHistory} ${R.pagesAskToo}` : R.inHistory}</p>}
+                {around.afterWeeks && <p className={styles.muted}>{around.afterWeeks}</p>}
+                {around.beforePages && <p className={styles.muted}>{around.beforePages}</p>}
                 {pageRows.length > 0 && (
                   <ul className={own.rows}>
                     {pageRows.map((row) => {

@@ -196,6 +196,10 @@ this run has words and the source has its own, to the intake's lead as to
 an admin: the lead saves both, as the course pages' save route
 (`guide/[doc]/save`) admits them.
 Nothing is replaced unless it was marked Replace and the press sent it.
+Under the weeks' rows, whatever the course pages: "What you replace stays in
+its History. A course page that already has words asks the same: keep, or
+replace."; with course pages offered and no week's row, the second sentence
+alone before the course pages' rows (`rowLines`).
 
 ### A week replaced is the editor's Save of the source week
 
