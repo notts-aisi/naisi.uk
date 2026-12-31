@@ -984,3 +984,80 @@ describe("7. a register of the older combined form", () => {
     assert.equal(RUN.agi !== SPRING, true);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 12. An admin's Resend on a finished register of the new kind
+// ---------------------------------------------------------------------------
+
+describe("12. an admin's Resend of the week's email from a finished register of the new kind", () => {
+  const mailedUids = () => world.mail.map((message) => String(message.to).split("@")[0]);
+
+  test("after a hold: offered to an admin alone, once the email can go, with how many it emails; it sends once, to the people the hold kept back; then it is offered no more", async () => {
+    const s = seed();
+    s[`courseRuns/${SPRING}/weeks/w02`] = { ...s[`courseRuns/${RUN.agi}/weeks/w02`], published: true, ready: false };
+    w.reset(s);
+    at(DURING_TUESDAY);
+    assert.equal((await line("fern", { everyoneElse: true })).status, 200);
+    at(WEDNESDAY);
+    const held = await ask("fern", R.push.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1 } });
+    assert.equal(held.status, 200, JSON.stringify(held.body));
+    await settle();
+    assert.deepEqual([held.body.sent, world.mail.length], [0, 0], "week 2 is not marked ready: nobody is emailed");
+    // Held still: the admin is told why, and nobody is offered a Resend that would send nothing.
+    assert.deepEqual((await getRegister("zach")).body.ending.pushEmails.w01, { kind: "held", why: "not-ready", weekNumber: 2 });
+    world.db.poke(`courseRuns/${SPRING}/weeks/w02`, { ready: true });
+    const offered = await getRegister("zach");
+    const line2 = offered.body.ending.pushEmails.w01;
+    assert.equal(line2.kind, "sends", JSON.stringify(line2));
+    assert.ok(line2.emails > 0);
+    for (const who of ["fern", "tess"]) {
+      const got = await getRegister(who);
+      assert.equal(got.status, 200);
+      assert.equal(Object.hasOwn(got.body.ending.pushEmails, "w01"), false, `${who} is offered no Resend`);
+    }
+    const refused = await ask("fern", R.push.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1, force: true } });
+    assert.equal(refused.status, 403, "and the push refuses a facilitator's");
+    const resent = await ask("zach", R.push.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1, force: true } });
+    assert.equal(resent.status, 200, JSON.stringify(resent.body));
+    await settle();
+    assert.deepEqual([resent.body.sent, resent.body.forced], [line2.emails, false], "the number the page said, and the email's first send");
+    const once = mailedUids();
+    assert.equal(once.length, line2.emails);
+    assert.equal(new Set(once).size, once.length, "each person once");
+    for (const uid of ["mo", "gwen"]) assert.ok(once.includes(uid), `${uid}, whom the hold kept back`);
+    for (const uid of ["fern", "keira", "milo", "noor", "paula", "lena"]) assert.equal(once.includes(uid), false, uid);
+    world.mail.length = 0;
+    // Gone now: the page offers no second Resend, and a second ordinary push sends nothing.
+    assert.deepEqual((await getRegister("zach")).body.ending.pushEmails.w01, { kind: "held", why: "claimed", weekNumber: 2 });
+    const again = await ask("fern", R.push.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1 } });
+    assert.equal(again.body.alreadyPushed, true);
+    await settle();
+    assert.deepEqual(world.mail, []);
+  });
+
+  test("an email that went as Finish said is offered no Resend, and neither is a register still being taken", async () => {
+    const s = seed();
+    s[`courseRuns/${SPRING}/weeks/w02`] = { ...s[`courseRuns/${RUN.agi}/weeks/w02`], published: true, ready: true };
+    w.reset(s);
+    at(DURING_TUESDAY);
+    assert.equal((await line("fern", { everyoneElse: true })).status, 200);
+    const taking = await getRegister("zach");
+    assert.equal(taking.body.ending.pushEmails.w01.kind, "sends", "the unfinished register's Finish says what it emails, as before");
+    at(WEDNESDAY);
+    const finished = await ask("fern", R.push.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1 } });
+    assert.equal(finished.status, 200);
+    await settle();
+    assert.ok(world.mail.length > 0);
+    assert.deepEqual((await getRegister("zach")).body.ending.pushEmails.w01, { kind: "held", why: "claimed", weekNumber: 2 });
+  });
+
+  test("a register of the older combined form: an admin's answer about a finished register is as it was, with nothing about a Resend", async () => {
+    const path = `courseAttendance/${RUN.agi}__${B}__w01`;
+    world.db.seed(path, { pushedAt: new Date("2026-10-01T20:00:00Z"), pushedByUid: "zach", records: {} });
+    const got = await getRegister("zach", B);
+    assert.equal(got.status, 200);
+    const finished = got.body.sessions.filter((session) => session.pushedAt).map((session) => session.sessionKey);
+    assert.ok(finished.length > 0, "the finished register is a column");
+    for (const key of finished) assert.equal(Object.hasOwn(got.body.ending.pushEmails, key), false, key);
+  });
+});

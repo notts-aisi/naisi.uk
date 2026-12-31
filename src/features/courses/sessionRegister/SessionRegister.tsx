@@ -21,7 +21,7 @@ import type { LineAnswer, LineNow } from "@/lib/courses/registerLine/answers";
 import { withEmails } from "@/lib/words/emails";
 import { pushEmailSentence } from "../registerEndingWords";
 import ReportLink from "../report/ReportLink";
-import { finishRegister, readRegister, saveEveryoneElse, saveHeldOnline, saveLine } from "./api";
+import { finishRegister, readRegister, resendWeekEmail, saveEveryoneElse, saveHeldOnline, saveLine } from "./api";
 import CorrectionSheet from "./CorrectionSheet";
 import {
   answerOfSheet,
@@ -36,6 +36,7 @@ import {
   registerCounts,
   registerStored,
   registerView,
+  resendOffer,
   sessionEnded,
   sessionShown,
   sheetValueOf,
@@ -136,6 +137,13 @@ export default function SessionRegister(props: SessionRegisterProps) {
   const [finishProblem, setFinishProblem] = useState<string | null>(null);
   /** The session Finish has just said the push's answer on, so the way on to the report is drawn under it. */
   const [finishedHere, setFinishedHere] = useState<string | null>(null);
+  /** The session whose Finish just emailed fewer people than its dialog said, and that count: an admin's Resend sends it again. */
+  const [failedHere, setFailedHere] = useState<{ key: string; emails: number } | null>(null);
+  /** The session an admin's Resend has just sent the week's email for: never offered there again. */
+  const [resentFor, setResentFor] = useState<string | null>(null);
+  const [resendOpen, setResendOpen] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [resendProblem, setResendProblem] = useState<string | null>(null);
   const anchorRef = useRef<HTMLElement | null>(null);
   const headId = useId();
 
@@ -229,6 +237,9 @@ export default function SessionRegister(props: SessionRegisterProps) {
   const reports = data.caller?.sessions[view.key]?.reports === true;
   const corrects = data.caller?.corrects === true;
   const asks = !corrects && data.caller?.standing === "facilitator";
+  // An admin, as the grid asks it: the Resend is theirs, and so is every instruction in the push's reasons.
+  const admin = data.canEditPushed === true;
+  const offer = resendOffer(data, view, { failed: failedHere, resent: resentFor });
   // While a press is saving, the presses say so (aria-disabled) and ignore a
   // second press; none is disabled for it, so the one that has focus keeps it.
   const saving = busy !== null;
@@ -278,9 +289,14 @@ export default function SessionRegister(props: SessionRegisterProps) {
       return;
     }
     close();
+    const pushed = answered.body;
+    // The email the dialog promised was claimed and reached fewer people: an admin may send it again from here.
+    if (admin && emailCount > 0 && !pushed.alreadyPushed && !pushed.scheduled && pushed.reason === null && pushed.sent < emailCount) {
+      setFailedHere({ key: view.key, emails: emailCount });
+    }
     // What the push answered is said before the page leaves, whenever it is
     // not exactly what the dialog said: the reader goes on from the sentence.
-    const says = W.finishSaysWords(answered.body, !emailsNobody);
+    const says = W.finishSaysWords(pushed, !emailsNobody, admin);
     if (says !== null) {
       setSaid(says);
       setFinishedHere(view.key);
@@ -290,6 +306,25 @@ export default function SessionRegister(props: SessionRegisterProps) {
     if (props.checkInHref) router.push(props.checkInHref);
     else if (reports) router.push(`${props.reportHref}?session=${encodeURIComponent(view.key)}`);
     else reload();
+  };
+
+  // The admin's Resend: the push with `force`, as the grid's Resend sends it, answered in the grid's words.
+  const onResend = async (close: () => void) => {
+    if (!offer) return;
+    setResending(true);
+    setResendProblem(null);
+    const answered = await resendWeekEmail(groupId, session);
+    setResending(false);
+    if (!answered.ok) {
+      setResendProblem(answered.error);
+      return;
+    }
+    close();
+    if (answered.body.sent > 0 || answered.body.forced) setResentFor(view.key);
+    setFailedHere(null);
+    setProblem(null);
+    setSaid(W.resendAnswerWords(answered.body));
+    reload();
   };
 
   return (
@@ -438,7 +473,7 @@ export default function SessionRegister(props: SessionRegisterProps) {
         )}
 
         {/* The foot, last in the card: a refusal or a sentence has its own place here, under the lines, so no line moves under a finger. */}
-        {(problem || said || (!view.finished && writes)) && (
+        {(problem || said || offer || (!view.finished && writes)) && (
           <div className={styles.foot}>
             {problem && (
               <p className={styles.problem} role="alert">
@@ -451,6 +486,21 @@ export default function SessionRegister(props: SessionRegisterProps) {
               </p>
             )}
             {said && finishedHere === view.key && reports && <ReportLink href={props.reportHref} sessionKey={view.key} />}
+            {offer && (
+              <div className={styles.resend}>
+                <Button
+                  variant="secondary"
+                  disabled={!hydrated}
+                  onClick={() => {
+                    if (saving || resending) return;
+                    setResendProblem(null);
+                    setResendOpen(true);
+                  }}
+                >
+                  {withEmails(W.RESEND_THE_WEEKS_EMAIL, offer.emails)}
+                </Button>
+              </div>
+            )}
             {!view.finished && writes && (
             <div className={styles.bar}>
               {(sets > 0 || (!stored && counts.due > 0 && counts.toSet === 0)) && (
@@ -550,6 +600,23 @@ export default function SessionRegister(props: SessionRegisterProps) {
           setAsk(null);
           void savePress(ask.line, ask.answer, ask.lateBy, ask.note, true);
         }}
+      />
+
+      <ConfirmDialog
+        open={resendOpen && offer !== null}
+        onClose={() => setResendOpen(false)}
+        title={W.resendTitleWords(session.weekNumber, session.occurrence)}
+        body={
+          offer && (
+            <p>{offer.again || !offer.line ? W.resendFailedWords(groupName) : `${pushEmailSentence(groupName, offer.line)} ${W.RESEND_RECORDED}`}</p>
+          )
+        }
+        confirmLabel={withEmails(W.RESEND_CONFIRM, offer?.emails ?? 0)}
+        closeOnConfirm={false}
+        busy={resending}
+        busyLabel={W.RESEND_BUSY}
+        problem={resendProblem}
+        onConfirm={(_, close) => void onResend(close)}
       />
 
       <ConfirmDialog

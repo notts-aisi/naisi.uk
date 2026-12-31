@@ -123,6 +123,12 @@
   color: var(--color-text-muted);
 }
 
+/* An admin's Resend of the week's email, under the sentence about it. */
+.resend {
+  display: flex;
+  flex-wrap: wrap;
+}
+
 .lines {
   display: flex;
   flex-direction: column;

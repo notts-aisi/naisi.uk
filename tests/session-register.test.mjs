@@ -407,7 +407,8 @@ describe("3. guards", () => {
     assert.deepEqual(calling, ["features/courses/sessionRegister/api.ts"]);
     const api = read("features", "courses", "sessionRegister", "api.ts");
     const addresses = [...api.matchAll(/`\$\{base\(groupId\)\}([^`$]*)/g)].map((m) => m[1]).sort();
-    assert.deepEqual(addresses, ["", "/line", "/line", "/line", "/push"]);
+    // CHANGED ON PURPOSE: the push twice, Finish's and an admin's Resend's (the same push with `force`).
+    assert.deepEqual(addresses, ["", "/line", "/line", "/line", "/push", "/push"]);
     assert.match(api, /const base = \(groupId: string\) => `\/api\/courses\/groups\/\$\{encodeURIComponent\(groupId\)\}\/attendance`;/);
     assert.equal((api.match(/\bfetch\(/g) ?? []).length, 1);
     for (const { file, code } of files) {
@@ -515,7 +516,8 @@ describe("4. Finish says what the push answered", () => {
 
   test("the page asks it of the push's answer and the dialog's email line, and stays to say it, with the way on to the report", () => {
     const component = stripSource(read("features", "courses", "sessionRegister", "SessionRegister.tsx"), { keepStrings: true });
-    assert.match(component, /const says = W\.finishSaysWords\(answered\.body, !emailsNobody\);\s*if \(says !== null\) \{\s*setSaid\(says\);/);
+    // CHANGED ON PURPOSE: asked as the reader may act on the push's reason.
+    assert.match(component, /const says = W\.finishSaysWords\(pushed, !emailsNobody, admin\);\s*if \(says !== null\) \{\s*setSaid\(says\);/);
     assert.match(component, /<ReportLink href=\{props\.reportHref\} sessionKey=\{view\.key\} \/>/);
   });
 });
@@ -699,5 +701,104 @@ describe("8. what a press sends", () => {
     assert.match(code, /const emailCount = pushLine\?\.kind === "sends" \? pushLine\.emails : 0;/);
     assert.match(code, /confirmLabel=\{withEmails\(finishLabel, emailCount\)\}/);
     assert.match(code, /<p>\{pushLine && !emailsNobody \? pushEmailSentence\(groupName, pushLine\) : W\.NOBODY_IS_EMAILED\}<\/p>/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 9. The register can do what its sentences tell people to do
+// ---------------------------------------------------------------------------
+
+describe("9. an admin's Resend, and no instruction a reader cannot follow", () => {
+  const grid = read("features", "courses", "AttendanceGrid.tsx");
+  const pushRoute = readFileSync(join(SRC, "app", "api", "courses", "groups", "[groupId]", "attendance", "push", "route.ts"), "utf8");
+  const endingWords = read("features", "courses", "registerEndingWords.ts");
+  const component = () => stripSource(read("features", "courses", "sessionRegister", "SessionRegister.tsx"), { keepStrings: true });
+  const finished = { key: KEY, finished: true };
+  const sends = { kind: "sends", weekNumber: 6, day: "Tue 18 May", cancelled: false, emails: 4, people: 4 };
+  const withLine = (line, over = {}) => ({ canEditPushed: true, ending: { ...world().ending, pushEmails: line ? { [KEY]: line } : {} }, ...over });
+  const none = { failed: null, resent: null };
+
+  test("offered to an admin on a finished register whose week's email has not gone and would go now, with how many it emails", () => {
+    assert.deepEqual(M.resendOffer(withLine(sends), finished, none), { emails: 4, again: false, line: sends });
+  });
+
+  test("never to anybody else, never on a register still being taken, never while the email cannot go or once it has gone", () => {
+    assert.equal(M.resendOffer(withLine(sends, { canEditPushed: false }), finished, none), null, "a facilitator, the lead, somebody given the session");
+    assert.equal(M.resendOffer(withLine(sends), { key: KEY, finished: false }, none), null, "not finished: Finish says what it emails");
+    for (const why of ["not-ready", "unpublished", "claimed", "nobody", "had", "missing", "no-date", "refused"]) {
+      assert.equal(M.resendOffer(withLine({ kind: "held", why, weekNumber: 6 }), finished, none), null, why);
+    }
+    for (const kind of ["scheduled", "last", "not-held"]) assert.equal(M.resendOffer(withLine({ kind }), finished, none), null, kind);
+    assert.equal(M.resendOffer(withLine(null), finished, none), null, "the GET said nothing about it");
+    assert.equal(M.resendOffer(withLine(sends), finished, { failed: null, resent: KEY }), null, "once a Resend sent it, never a second time");
+  });
+
+  test("an email Finish just found went to fewer people than its dialog said: offered again, with the dialog's count, until a Resend sends it", () => {
+    const claimed = withLine({ kind: "held", why: "claimed", weekNumber: 6 });
+    assert.deepEqual(M.resendOffer(claimed, finished, { failed: { key: KEY, emails: 5 }, resent: null }), { emails: 5, again: true, line: null });
+    assert.equal(M.resendOffer(claimed, finished, { failed: { key: "w04", emails: 5 }, resent: null }), null, "another session's");
+    assert.equal(M.resendOffer(claimed, finished, { failed: { key: KEY, emails: 5 }, resent: KEY }), null);
+    assert.equal(M.resendOffer({ ...claimed, canEditPushed: false }, finished, { failed: { key: KEY, emails: 5 }, resent: null }), null);
+  });
+
+  test("its words are the grid's Resend's, and its answer the grid's or the push's own", () => {
+    assert.ok(grid.includes(`${W.RESEND_THE_WEEKS_EMAIL}\n`), "the grid's button");
+    assert.ok(grid.includes(`"${W.RESEND_CONFIRM}"`) && grid.includes(`"${W.RESEND_BUSY}"`), "the grid's confirm");
+    assert.equal(W.resendTitleWords(5, 1), "Re-send the week’s email after week 5?");
+    assert.equal(W.resendTitleWords(5, 2), "Re-send the week’s email after week 5, session 2?");
+    assert.ok(grid.includes("Re-send the week’s email after week{\" \"}") && grid.includes('`, session ${resendSession.occurrence}`'));
+    const flat = grid.replace(/\s+/g, " ");
+    assert.ok(flat.includes("This group has already been sent (or claimed) this email. Use it when the push locked the register but the email failed: "));
+    assert.ok(flat.includes("gets the message again, and nobody outside the group is emailed. The re-send is recorded against your name."));
+    assert.equal(
+      W.resendFailedWords("Group L"),
+      "This group has already been sent (or claimed) this email. Use it when the push locked the register but the email failed: everyone in Group L gets the message again, and nobody outside the group is emailed. The re-send is recorded against your name.",
+    );
+    assert.ok(flat.includes(W.RESEND_RECORDED));
+    const answered = (over) => ({ alreadyPushed: true, sent: 0, reason: null, scheduled: false, forced: false, ...over });
+    assert.equal(W.resendAnswerWords(answered({ sent: 4, forced: true })), "4 people emailed again about the next session.");
+    assert.ok(grid.includes("emailed again about the next session."));
+    assert.equal(W.resendAnswerWords(answered({ sent: 1 })), "1 person emailed about the next session.", "an email that had not gone is not sent again");
+    assert.equal(W.resendAnswerWords(answered({ reason: "Nobody in this group is set up to receive email, so none was sent." })), "Nobody in this group is set up to receive email, so none was sent.");
+    assert.equal(W.resendAnswerWords(answered()), "No email was sent.");
+  });
+
+  test("the page draws it in the foot, its button and its confirm saying how many it emails, and sends the push with force once a press", async () => {
+    const code = component();
+    assert.match(code, /const offer = resendOffer\(data, view, \{ failed: failedHere, resent: resentFor \}\);/);
+    assert.match(code, /\{withEmails\(W\.RESEND_THE_WEEKS_EMAIL, offer\.emails\)\}/);
+    assert.match(code, /confirmLabel=\{withEmails\(W\.RESEND_CONFIRM, offer\?\.emails \?\? 0\)\}/);
+    assert.match(code, /const answered = await resendWeekEmail\(groupId, session\);/);
+    assert.match(code, /if \(answered\.body\.sent > 0 \|\| answered\.body\.forced\) setResentFor\(view\.key\);/, "once it has sent, never offered again");
+    assert.match(code, /if \(admin && emailCount > 0 && !pushed\.alreadyPushed && !pushed\.scheduled && pushed\.reason === null && pushed\.sent < emailCount\) \{\s*setFailedHere\(\{ key: view\.key, emails: emailCount \}\);/);
+    const foot = code.indexOf("<div className={styles.foot}>");
+    assert.ok(code.indexOf("<div className={styles.resend}>") > foot, "in the foot");
+    const real = globalThis.fetch;
+    const calls = [];
+    globalThis.fetch = async (url, init) => {
+      calls.push({ url, body: JSON.parse(init.body) });
+      return { ok: true, status: 200, json: async () => ({ ok: true, sent: 4 }) };
+    };
+    try {
+      await api.resendWeekEmail("g1", { weekNumber: 5, occurrence: 1 });
+    } finally {
+      globalThis.fetch = real;
+    }
+    assert.deepEqual(calls, [{ url: "/api/courses/groups/g1/attendance/push", body: { weekNumber: 5, occurrence: 1, force: true } }]);
+  });
+
+  test("a reader who is not an admin reads the first sentence and then that an admin can send it; an admin reads the push's reason whole", () => {
+    const unread = "The course settings couldn't be read, so no reminder was sent. Try the push again in a moment.";
+    const notReady = "Week 6 isn’t marked ready yet, so nobody was emailed. Mark it ready, then use Resend on this register.";
+    assert.equal(W.reasonForReader(unread, false), "The course settings couldn't be read, so no reminder was sent. An admin can send it from this register.");
+    assert.equal(W.reasonForReader(notReady, false), "Week 6 isn’t marked ready yet, so nobody was emailed. An admin can send it from this register.");
+    assert.equal(W.reasonForReader(unread, true), unread);
+    const other = "Week 6 isn’t marked ready yet, so nobody was emailed. An admin marks it ready.";
+    assert.equal(W.reasonForReader(other, false), other, "a reason that asks nothing of the reader is theirs whole");
+    assert.equal(W.pushAnswerWords({ alreadyPushed: false, sent: 0, reason: unread, scheduled: false }, false), "Register locked. The course settings couldn't be read, so no reminder was sent. An admin can send it from this register.");
+    assert.equal(W.pushAnswerWords({ alreadyPushed: false, sent: 0, reason: unread, scheduled: false }), `Register locked. ${unread}`);
+    assert.ok(pushRoute.includes(W.ADMIN_ONLY_INSTRUCTIONS[1]), "the push's own instruction");
+    assert.ok(endingWords.includes(`"${W.ADMIN_ONLY_INSTRUCTIONS[0]}"`), "the push's words for an admin");
+    assert.match(component(), /const says = W\.finishSaysWords\(pushed, [^)]*, admin\);/, "the page says it as the reader may act on it");
   });
 });

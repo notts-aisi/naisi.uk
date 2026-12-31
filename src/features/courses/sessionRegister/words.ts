@@ -175,11 +175,37 @@ export const FINISHING_LOCKS_NOBODY_EMAILED = "Finishing locks the register. Nob
 export type PushAnswer = { alreadyPushed: boolean; sent: number; reason: string | null; scheduled: boolean };
 
 /**
+ * The two instructions in the push's reasons that only an admin can follow
+ * here: the register's Resend is an admin's (the push refuses `force` to
+ * anybody else), and a second ordinary push sends nothing. Word for word the
+ * push's (`marksReadyWords` in `registerEndingWords.ts`, and the push route's
+ * answer when the course settings could not be read).
+ */
+export const ADMIN_ONLY_INSTRUCTIONS = ["Mark it ready, then use Resend on this register.", "Try the push again in a moment."] as const;
+/** What a reader who is not an admin reads in place of either. */
+export const AN_ADMIN_CAN_SEND_IT = "An admin can send it from this register.";
+
+/**
+ * The push's reason as `admin` may act on it: an admin reads it whole;
+ * anybody else reads the sentence before an instruction only an admin can
+ * follow, then "An admin can send it from this register.", never an
+ * instruction they cannot follow.
+ */
+export function reasonForReader(reason: string, admin: boolean): string {
+  if (admin) return reason;
+  for (const instruction of ADMIN_ONLY_INSTRUCTIONS) {
+    if (reason.endsWith(instruction)) return `${reason.slice(0, -instruction.length).trimEnd()} ${AN_ADMIN_CAN_SEND_IT}`.trimStart();
+  }
+  return reason;
+}
+
+/**
  * What the push answered, in the grid's own sentences for the same case
  * (`AttendanceGrid`'s finish): already finished, finished on the schedule,
- * already pushed, emailed, or locked with the push's reason.
+ * already pushed, emailed, or locked with the push's reason, as `admin` may
+ * act on it (`reasonForReader`).
  */
-export function pushAnswerWords(answer: PushAnswer): string {
+export function pushAnswerWords(answer: PushAnswer, admin = true): string {
   if (answer.scheduled) {
     return answer.alreadyPushed
       ? "That register was already finished, so nothing changed."
@@ -187,7 +213,7 @@ export function pushAnswerWords(answer: PushAnswer): string {
   }
   if (answer.alreadyPushed) return "That register was already pushed, so nothing was sent again.";
   if (answer.sent > 0) return `Register locked. ${answer.sent} ${answer.sent === 1 ? "person" : "people"} emailed about the next session.`;
-  return `Register locked. ${answer.reason ?? "No email was sent."}`;
+  return `Register locked. ${answer.reason === null ? "No email was sent." : reasonForReader(answer.reason, admin)}`;
 }
 
 /**
@@ -197,9 +223,41 @@ export function pushAnswerWords(answer: PushAnswer): string {
  * or not sent, a reason, a register somebody else had finished) is said in
  * the grid's own words, never passed over.
  */
-export function finishSaysWords(answer: PushAnswer, dialogSaidItSends: boolean): string | null {
+export function finishSaysWords(answer: PushAnswer, dialogSaidItSends: boolean, admin = true): string | null {
   const asSaid = !answer.alreadyPushed && answer.reason === null && answer.sent > 0 === dialogSaidItSends;
-  return asSaid ? null : pushAnswerWords(answer);
+  return asSaid ? null : pushAnswerWords(answer, admin);
+}
+
+// ---------------------------------------------------------------------------
+// The admin's Resend, in the grid's words (`AttendanceGrid`'s resend)
+// ---------------------------------------------------------------------------
+
+export const RESEND_THE_WEEKS_EMAIL = "Resend the week’s email";
+export const RESEND_CONFIRM = "Re-send the email";
+export const RESEND_BUSY = "Re-sending...";
+
+/** "Re-send the week’s email after week 5?", ", session 2" for a second session that week. */
+export function resendTitleWords(weekNumber: number, occurrence: number): string {
+  return `Re-send the week’s email after week ${weekNumber}${occurrence > 1 ? `, session ${occurrence}` : ""}?`;
+}
+
+/** The grid's own line in its Resend's dialog, off the schedule: for an email that was claimed and failed. */
+export function resendFailedWords(groupName: string): string {
+  return `This group has already been sent (or claimed) this email. Use it when the push locked the register but the email failed: everyone in ${groupName.trim() || "this group"} gets the message again, and nobody outside the group is emailed. The re-send is recorded against your name.`;
+}
+
+/** The grid's last sentence of the same dialog, after the line saying who the email goes to. */
+export const RESEND_RECORDED = "The re-send is recorded against your name.";
+
+/**
+ * What the Resend answered, in the grid's words: "6 people emailed again
+ * about the next session." over an email that had gone; "6 people emailed
+ * about the next session." (the push's own) where it had not; else the
+ * push's reason.
+ */
+export function resendAnswerWords(answer: PushAnswer & { forced: boolean }): string {
+  if (answer.sent > 0) return `${answer.sent} ${answer.sent === 1 ? "person" : "people"} emailed ${answer.forced ? "again " : ""}about the next session.`;
+  return answer.reason ?? "No email was sent.";
 }
 
 /** The two buttons of the route's question before a line gives up a place at another session. */

@@ -285,6 +285,33 @@ export function registerStored(data: RegisterData, key: string): boolean {
   );
 }
 
+/** One register's line of the GET's `ending.pushEmails`. */
+export type PushLine = NonNullable<RegisterData["ending"]>["pushEmails"][string];
+
+/**
+ * THE ADMIN'S RESEND ON A FINISHED REGISTER, or null where it is not
+ * offered: the grid's own Resend (the push with `force`), offered to an admin
+ * (`canEditPushed`, the grid's own test) only where the week's email did not
+ * go. Two cases: the GET says the email for this finished register has not
+ * gone and would go now (`sends`, with how many it emails), which is a hold
+ * Finish met and has since been put right; or Finish has just answered that
+ * the email it promised went to fewer people than the dialog said
+ * (`failed`, this page's own memory of that answer, with the dialog's count),
+ * where the email was claimed and the Resend sends it again. Never where the
+ * email went as the dialog said, and never once a Resend has sent it
+ * (`resent`), so a second press never sends twice.
+ */
+export function resendOffer(
+  data: Pick<RegisterData, "canEditPushed" | "ending">,
+  view: Pick<RegisterView, "key" | "finished">,
+  memory: { failed: { key: string; emails: number } | null; resent: string | null },
+): { emails: number; again: boolean; line: PushLine | null } | null {
+  if (!view.finished || data.canEditPushed !== true || memory.resent === view.key) return null;
+  if (memory.failed?.key === view.key && memory.failed.emails > 0) return { emails: memory.failed.emails, again: true, line: null };
+  const line = data.ending?.pushEmails?.[view.key];
+  return line?.kind === "sends" && line.emails > 0 ? { emails: line.emails, again: false, line } : null;
+}
+
 /** Whether Finish can be pressed: every line due is set, on a stored register not finished. */
 export function finishReady(view: RegisterView, data: RegisterData): boolean {
   const counts = registerCounts(view.lines);

@@ -25,6 +25,8 @@ import {
 } from "@/lib/courses/registerCover/view";
 import { didNotHappenLine, leaversOfGroup, readRunRecords } from "@/lib/courses/programmeAttendance";
 import { readRegisterEnding, type RegisterEnding } from "@/lib/courses/registerEnding";
+import { readPushEmails } from "@/lib/courses/pushEmail";
+import { readCoursesConfig } from "@/lib/firestore/config";
 import {
   resolveSessions,
   sessionInstants,
@@ -1302,6 +1304,32 @@ export async function GET(
   // session that week and who runs the session. Absent for every other
   // register, whose answer is as it was (`src/lib/courses/registerLine/view.ts`).
   const lineExtras = await lineExtrasFor(db, { runId, run, group, columns, registerDocs, registerBySessionKey, members, awayHosts, dueHere, readsLineNotesAt: (sessionKey) => readsLineNotesAt(gated, sessionKey), viewerUid: actor.uid, now });
+
+  // AN ADMIN'S RESEND ON A FINISHED REGISTER OF THE NEW KIND: what the week's
+  // email would do now, for the session the page shows (the week asked for,
+  // else the foot's), in `ending.pushEmails` beside the unfinished ones and
+  // from the same decision (`readPushEmails`). It says "sends" only while the
+  // email has not gone, so the page offers the Resend only then, and never a
+  // second time once it has. Admins only (the push refuses `force` to anybody
+  // else), never on the schedule, never on any other register; a read that
+  // fails offers no Resend and fails nothing.
+  if (lineExtras && gated.isAdmin && !ending.scheduled) {
+    const shown = columns
+      .filter((column) => Boolean(stateByKey.get(column.sessionKey)?.pushedAt) && lineExtras.shape[column.sessionKey] === INTAKE_REGISTER_SHAPE)
+      .filter((column) => (requestedWeek !== null ? column.weekNumber === requestedWeek : ending.focus?.sessionKey === column.sessionKey))
+      .map((column) => column.sessionKey);
+    if (shown.length > 0) {
+      try {
+        const config = await readCoursesConfig(db);
+        Object.assign(
+          ending.pushEmails,
+          await readPushEmails(db, { run, group, sessions, sessionKeys: shown, scheduled: false, config, appUrl: process.env.NEXT_PUBLIC_APP_URL ?? "", staff: true }),
+        );
+      } catch (err) {
+        console.error("[attendance] could not read what a resend would email", groupId, err instanceof Error ? err.message : String(err));
+      }
+    }
+  }
 
   const payload: AttendancePayload = {
     group: { id: group.id, name: group.name },

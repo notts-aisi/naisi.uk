@@ -7,7 +7,8 @@ import type { RegisterData } from "./model";
  * THE REGISTER ON AN INTAKE'S COURSE, FROM THE BROWSER: the only three
  * addresses the folder's own files fetch (`tests/session-register.test.mjs`
  * walks them). It reads the register's GET, saves through the line route one
- * thing at a time, and finishes through the push. A line after Finish goes
+ * thing at a time, and finishes through the push (and an admin's Resend is
+ * the same push, as the grid's is). A line after Finish goes
  * through the correction sheet (`LineSheet`), which reaches the correction
  * and request routes as it does on every register. No Firestore is imported:
  * `courseAttendance` is closed to every client, and the routes decide who
@@ -81,4 +82,9 @@ export function saveEveryoneElse(groupId: string, sessionKey: string): Promise<A
 /** Finish the register: the push, which says itself whom it emails. */
 export function finishRegister(groupId: string, session: { weekNumber: number; occurrence: number }): Promise<Answer<AttendancePushResult>> {
   return send(`${base(groupId)}/push`, post({ weekNumber: session.weekNumber, occurrence: session.occurrence }));
+}
+
+/** An admin's Resend of a finished register's week's email: the same push, with `force`, as the grid's Resend sends it. */
+export function resendWeekEmail(groupId: string, session: { weekNumber: number; occurrence: number }): Promise<Answer<AttendancePushResult>> {
+  return send(`${base(groupId)}/push`, post({ weekNumber: session.weekNumber, occurrence: session.occurrence, force: true }));
 }
