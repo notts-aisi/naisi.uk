@@ -117,7 +117,7 @@ export default function WeekPageView({
       {!page.hasPage && <p className={styles.panelNote}>{noPageWords(week.weekNumber)}</p>}
       {editor ? (
         <WeekEditProvider view={editor} programme={programme} roundId={roundId} programmeId={programmeId}>
-          <EditWeekView historyHref={weekHistoryPath(roundId, programmeId, week.weekId)} />
+          <EditWeekView historyHref={weekHistoryPath(roundId, programmeId, week.weekId)} dayBeforeTime={page.dayBeforeTime} />
           <div id="paste-the-week" className={styles.pasteAnchor}>
             <WeekPaste runId={runId} weekId={week.weekId} weekNumber={week.weekNumber} blockWeek={page.blockWeek} saveLabel={SAVE_DRAFT} />
           </div>

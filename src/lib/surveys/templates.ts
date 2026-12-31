@@ -520,7 +520,7 @@ const I7 = many("q_i7", "What next, for the project and for you?", [
 // the editor until the survey is opened. The ids are fixed, so each
 // programme's leaving survey compares with every other's.
 
-const LEAVE_WHY = many("q_leave_why", "What made you leave?", [
+const LEAVE_WHY_OPTIONS = [
   option("o_time", "I didn’t have enough time"),
   option("o_times", "The session times stopped working for me"),
   option("o_expected", "It wasn’t what I expected"),
@@ -528,7 +528,9 @@ const LEAVE_WHY = many("q_leave_why", "What made you leave?", [
   option("o_group", "My group didn’t work for me"),
   option("o_outside", "Something outside the programme"),
   option("o_other", "Something else"),
-]);
+];
+
+const LEAVE_WHY = many("q_leave_why", "What made you leave?", LEAVE_WHY_OPTIONS);
 
 const LEAVE_STAY = text("q_leave_stay", "What would have helped you stay?", true, { hint: "Anything we could change, however small." });
 
@@ -537,6 +539,15 @@ const LEAVE_AGAIN = single("q_leave_again", "Would you take part in a NAISI prog
   option("o_maybe", "Maybe"),
   option("o_no", "No"),
 ]);
+
+// Leaving a course that takes its own applications, in the words the owner
+// approved for a course's own leaving survey (27 Dec 2026): the first two
+// questions reworded, the third and every option unchanged. The ids are the
+// programme's, so every leaving survey still compares with every other's.
+
+const COURSE_LEAVE_WHY = many("q_leave_why", "What got in the way?", LEAVE_WHY_OPTIONS);
+
+const COURSE_LEAVE_HELPED = text("q_leave_stay", "What would have helped?", true, { hint: "Anything we could change, however small." });
 
 // The follow-ups.
 
@@ -635,6 +646,20 @@ function stageItems(stage: SurveyTemplate, programmeKind: "fellowship" | "incuba
     { id: "s_since", heading: "Since the programme", items: copy<SurveyItem[]>([F4_APPLIED, F4_ACCEPTED, C1, C2]) },
     { id: "s_credit", heading: "Looking back", items: copy<SurveyItem[]>([A2, A4, F7]) },
   ]);
+}
+
+/**
+ * A COURSE'S OWN LEAVING SURVEY: the template of a course that takes its own
+ * applications, the same for every such course, in the approved words above
+ * and never in a question set's (a combined form's leaving survey keeps
+ * `templateItems("leaving", ...)` and its set's words). One page, as the
+ * programme's: what got in the way, what would have helped, and whether they
+ * would take part again.
+ */
+export function courseLeavingItems(): SurveyItem[] {
+  return markNotForEverybody(
+    paged([{ id: "s_leaving", heading: "About leaving", items: structuredClone<SurveyItem[]>([COURSE_LEAVE_WHY, COURSE_LEAVE_HELPED, LEAVE_AGAIN]) }]),
+  );
 }
 
 /** Whether a stage's template asks an incubator's skills question, whose first line depends on its strand. */

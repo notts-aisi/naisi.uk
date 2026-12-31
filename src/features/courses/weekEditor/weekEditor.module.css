@@ -4,7 +4,10 @@
    page; nothing scrolls sideways. */
 
 .editor {
+  /* The top bar's height: the page sets it to the bar's height as drawn (WeekEditor.tsx), this is before it does. */
   --editor-top: 3.5rem;
+  /* The top bar's where you are (the week's number, its state and title) keeps this much before the tools give way. */
+  --top-where-least: 15rem;
   display: grid;
   grid-template-columns: 17rem minmax(0, 1fr) 20.5rem;
   grid-template-rows: auto 1fr;
@@ -21,6 +24,7 @@
 /* ---- The top bar's words ------------------------------------------------- */
 .whereWords {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   min-width: 0;
 }
@@ -39,21 +43,49 @@
 }
 .weekN {
   flex: 0 0 auto;
+  white-space: nowrap;
   color: var(--color-text);
   font-size: var(--text-sm);
   font-weight: 600;
 }
+/* The title keeps a least width of its own beside the week's number and
+   state; past it, it ends in an ellipsis rather than being cut. */
 .weekTitle {
+  flex: 1 1 auto;
+  min-width: 4rem;
   overflow: hidden;
   color: var(--color-text-soft);
   font-size: var(--text-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* "Not saved yet" gives way first: its words wrap, never the title's room. */
 .savedLine {
+  flex: 0 1 auto;
+  max-width: 7rem;
   color: var(--color-text-muted);
   font-size: var(--text-xs);
-  white-space: nowrap;
+  line-height: 1.25;
+  text-align: right;
+}
+/* The tools' lines, under the top bar's row: "See it as"'s (the request on its
+   way, or why not) and Mark as ready's (why it is off, the email line, a
+   refusal), side by side at the right, wrapping under one another when they
+   do not fit. */
+.toolLines {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-1) var(--space-4);
+  min-width: 0;
+}
+.toolLine,
+.toolProblem {
+  max-width: 40rem;
+  color: var(--color-text-muted);
+}
+.toolProblem {
+  color: var(--color-danger-text);
 }
 
 /* ---- The rail ------------------------------------------------------------ */
@@ -170,6 +202,16 @@
 .lineSlot::placeholder {
   color: var(--color-text-faint);
 }
+/* A line that wraps (a line of the outcomes, a reflection's question): as
+   many lines as its words need, never cut mid-word, and no fixed height. */
+.lineSlotWraps {
+  overflow: hidden;
+  padding-block: var(--space-2);
+  resize: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  field-sizing: content;
+}
 
 /* ---- This week ----------------------------------------------------------- */
 .writesItself {
@@ -177,13 +219,33 @@
   color: var(--color-text-muted);
   font-size: var(--text-xs);
 }
-.thisWeekRow {
+/* A row of This week: its number, its title and line, then when it is due.
+   The title keeps room for its words (a least width), and where the due
+   does not fit beside it, the due goes on a line of its own under it, so
+   neither is squeezed to a word a line. */
+.editor .thisWeekRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  column-gap: var(--space-3);
+  row-gap: var(--space-1);
   cursor: default;
 }
+.editor .thisWeekRow > :first-child {
+  flex: 0 0 26px;
+}
+.editor .thisWeekRow > :nth-child(2) {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
 .thisWeekWhen {
+  flex: 0 1 auto;
+  max-width: 100%;
+  margin-left: auto;
   color: var(--color-text-muted);
   font-size: var(--text-xs);
   text-align: right;
+  overflow-wrap: anywhere;
 }
 .missing {
   color: var(--color-warning);

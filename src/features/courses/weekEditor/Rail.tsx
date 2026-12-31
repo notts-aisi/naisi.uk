@@ -15,9 +15,11 @@ import styles from "./weekEditor.module.css";
 
 /**
  * WHAT IS IN THE WEEK, down the left: the week's number and its minutes,
- * This week, Why this week, After this week you can, then each section with
- * its minutes or "No minutes yet", and under it each block's kind and its
- * title or first words (or what it still lacks). A row chooses its block (This
+ * then everything in the order the page draws it (`railOf`, from the page's
+ * own cards): This week worked out first, then each block of the week's top
+ * where it stands (Why this week and After this week you can named so), and
+ * each section with its minutes or "No minutes yet", and under it each
+ * block's kind and its title or first words (or what it still lacks). A row chooses its block (This
  * week's row chooses This week, or the author's own This week where a week
  * has one) and brings it into view; the chosen one is marked. Worked out
  * from the week as typed (`railOf`). Its foot is a file of its own.

@@ -24,10 +24,11 @@
  *    day that is over and one from today.
  *
  * WHICH OF THESE THE PRODUCT'S OWN WRITERS MAKE. None, and each is written as
- * its writer writes it: no survey can be made for an intake (`createSurvey`
- * reads the combined form), so neither can its rows or answers; no check-in
- * can be opened on an intake's run (the opener takes the programme's name from
- * the combined form); a reading is rated on the member's own week page, in the
+ * its writer writes it: a survey's rows and answers are made by its sends and
+ * its form, which this suite does not drive (an intake's surveys are made and
+ * sent in `tests/surveys-intake.test.mjs`); the check-in is written as the
+ * opener writes one, and section 4 opens one on the intake's run through the
+ * opener itself; a reading is rated on the member's own week page, in the
  * browser; a report is sent from the facilitator's own page once its session
  * has met; and the anonymous form is made when the survey at the end is first
  * sent, and its answers move to their day overnight. The four states of
@@ -46,9 +47,9 @@
  *     gate. The tab's own address sends an intake's lead and admins on to
  *     Before, the first view that opens for one, and the row of views draws
  *     only the four that open; Check-ins stays shut to an intake, an admin
- *     included: a week of check-ins shows only once the scheduler's job has
- *     fixed it, and that job reads the combined forms alone. A combined form's
- *     Overview and row are as before.
+ *     included: its view is not drawn for an intake yet, though the
+ *     scheduler's job fixes an intake's weeks as a programme's. A combined
+ *     form's Overview and row are as before.
  *  2. What the server hands the intake's lead, page by page: the intake's own
  *     surveys and nobody's name, address, account id or row; comments as an
  *     Autumn lead reads them; never a check-in's answer, another programme's
@@ -59,11 +60,14 @@
  *  3. Every route the opened views send (a rating, from Ratings), as every
  *     kind of reader: who it lets through, refusing everybody else before
  *     anything is written, a view-as session first; it emails nobody.
- *  4. The check-in's presses, from the Check-ins view left shut: opening one
- *     and reminding the group's facilitators, the two that email, email nobody
- *     for the intake's run, whoever presses, and write nothing; Close it now,
- *     which emails nobody on any run, closes the intake's check-in for the
- *     group's facilitator and an admin and nobody else.
+ *  4. The check-in's presses: opening one on the register, by the group's
+ *     facilitator or an admin, opens it on the intake's run as on a
+ *     programme's and emails the people marked there, and nobody else reaches
+ *     it; reminding the group's facilitators, from the Check-ins view left
+ *     shut, emails nobody for the intake's run, whoever presses, and writes
+ *     nothing; Close it now, which emails nobody on any run, closes the
+ *     intake's check-in for the group's facilitator and an admin and nobody
+ *     else.
  *  5. Four more states (a facilitator who also takes part, the facilitator of
  *     an archived group, somebody given a session to cover, a track lead):
  *     what the views hand the lead about each, and what each is handed.
@@ -617,7 +621,7 @@ describe("3. the route the opened views send, on the intake's run", () => {
 /** Who reaches Close it now on the intake's run: the register's gate (the group's facilitator and an admin, never the lead as such, as on an Autumn run). */
 const CLOSES_IT = ["zach", "fern"];
 
-describe("4. a check-in's presses on an intake's run: opened and reminded about by nobody; closed by its facilitator and an admin; nobody emailed", () => {
+describe("4. a check-in's presses on an intake's run: opened by its facilitator and an admin, reminded about by nobody, closed by its facilitator and an admin", () => {
   /** Spring Tuesdays' first register, taken: Mo and Gwen there. */
   const taken = () => {
     mock.timers.setTime(DURING_WEEK_ONE.getTime());
@@ -637,25 +641,41 @@ describe("4. a check-in's presses on an intake's run: opened and reminded about 
     });
   };
 
-  test("Open it for the 2 here, pressed on the register: refused for the intake's run, whoever presses, nothing written and nobody emailed", async () => {
-    taken();
-    // Only a check-in that is not there yet can be opened: the one in the store is cleared.
-    await world.db.collection("surveys").doc(CHECK_IN).delete();
-    const before = everything();
+  test("Open it for the 2 here, pressed on the register: the group's facilitator and an admin open it on the intake's run and email the two marked there; everybody else is refused at the register's gate, nothing written and nobody emailed", async () => {
     const statuses = {};
     for (const [who] of PERSONAS) {
+      w.reset(surveysSeed());
+      world.db.poke("users/nadia", { admissionsReviewer: true });
+      taken();
+      // Only a check-in that is not there yet can be opened: the one in the store is cleared.
+      await world.db.collection("surveys").doc(CHECK_IN).delete();
+      const before = everything();
       const answer = await ask(who, R.checkIn.POST, { groupId: TUESDAYS }, { body: { session: "w01", people: 2, late: false } });
       statuses[who ?? "signed out"] = answer.status;
-      if (answer.status === 409) assert.equal(answer.body.error, CHECK_IN_REFUSAL.noProgramme, who);
+      if (CLOSES_IT.includes(who)) {
+        assert.deepEqual(answer.body, { ok: true, people: 2, emailed: 2, failed: 0, noAddress: 0 }, who);
+        const opened = world.db.read(`surveys/${CHECK_IN}`);
+        // Keyed by the term and the intake, under the intake's own course name.
+        assert.deepEqual(opened.audience, { kind: "checkIn", roundId: TERM, programmeId: INTAKE, groupId: TUESDAYS, sessionKey: "w01", weekNumber: 1 }, who);
+        assert.equal(opened.programmeName, "AGI Strategy", who);
+        assert.equal(opened.runId, SPRING, who);
+        assert.deepEqual(world.mail.map((message) => [message.to, message.kind, message.surface]).sort(), [
+          ["gwen@example.com", "notice", "course-check-in"],
+          ["mo@example.com", "notice", "course-check-in"],
+        ], who);
+      } else {
+        assert.equal(everything(), before, `${who}: a refused press wrote something`);
+        assert.equal(world.mail.length, 0, `${who}: a refused press emailed somebody`);
+      }
     }
-    // The group's facilitator and an admin reach the press and are told the run is no programme's; everybody else is refused at the register's gate.
+    // The group's facilitator and an admin open it; everybody else is refused at the register's gate, as on an Autumn run.
     assert.deepEqual(statuses, {
-      zach: 409,
+      zach: 200,
       tess: 403,
       nadia: 403,
       claudia: 403,
       lloyd: 403,
-      fern: 409,
+      fern: 200,
       kai: 403,
       mo: 403,
       keira: 403,
@@ -668,8 +688,6 @@ describe("4. a check-in's presses on an intake's run: opened and reminded about 
       nobody: 403,
       "signed out": 401,
     });
-    assert.equal(everything(), before, "a press wrote something");
-    assert.equal(world.mail.length, 0, "a press emailed somebody");
   });
 
   test("Remind the facilitators, which emails them on a programme: through the combined form's own loader, no programme here for anybody, nobody emailed", async () => {
@@ -684,8 +702,8 @@ describe("4. a check-in's presses on an intake's run: opened and reminded about 
   });
 
   test("Close it now, which emails nobody on any run: the group's facilitator and an admin close the intake's check-in, everybody else is refused at the register's gate and changes nothing", async () => {
-    // The check-in in the store is written as the opener writes one: the
-    // opener refuses an intake's run, so none can be made here by it.
+    // The check-in in the store is written as the opener writes one (the
+    // press above opens one through the opener itself).
     for (const [who, what] of PERSONAS) {
       w.reset(surveysSeed());
       world.db.poke("users/nadia", { admissionsReviewer: true });

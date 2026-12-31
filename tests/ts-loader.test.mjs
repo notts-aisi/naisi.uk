@@ -1884,6 +1884,12 @@ const USERS = new Map([
       "words slot stood in by their names, and saves through the real Save route in the Weeks tab world",
   ],
   [
+    "week-editor-pairs-and-laptops.test.mjs",
+    "draws the week editor's panel for In the session (.tsx, every stylesheet stood in) with React's hooks drawn by hand " +
+      "over the page's store (.ts), the list's drag file and the words slot stood in by their names, to press its two " +
+      "switches, and saves through the real Save and pairs routes in the Weeks tab world",
+  ],
+  [
     "week-editor-dragging-and-copying.test.mjs",
     "runs the week editor's drag and copy rules (.ts) over every week fixture beside the moves they must agree with, and " +
       "draws the drag's handle and its lines (.tsx) with React's hooks drawn by hand, the kit's dialog, the menu's announcer " +

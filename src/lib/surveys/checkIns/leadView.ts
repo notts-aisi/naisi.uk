@@ -9,7 +9,10 @@ import { frozenWeeksOf, marksOf, ofProgramme, sessionsOf, weekNumbersOf } from "
 
 /**
  * A PROGRAMME'S CHECK-INS ON ITS SURVEYS TAB, read on the server for its lead
- * and admins: the Overview's figures and the Check-ins view.
+ * and admins: the Overview's figures and the Check-ins view. An intake of a
+ * per-course term is read by the same call with its own keys (the term's id
+ * as `roundId`, the intake's as `programmeId`): its weeks are fixed by the
+ * same job, and every floor below holds for it unchanged.
  *
  *  - THE LEAD READS WEEKS, NEVER GROUPS. A week's check-ins are fixed when it
  *    first shows: the scheduler's job records which check-ins a week has the

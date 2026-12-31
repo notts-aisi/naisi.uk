@@ -25,7 +25,11 @@ opening words on the page under its title, a reading's note in its panel.
 - **This week** (`panels/thisWeek.tsx`). It writes itself from the sections,
   so its panel's one choice is when each section is due, named by its
   number and title, then the week's minutes in all. Chosen from the rail's
-  This week row or by the This week box on the page.
+  This week row or by the This week box on the page. The box says when each
+  section is due in the participant's own words for it (`taskWhenWords`,
+  for staff), with the course's own time for the day before: "By noon the
+  day before the session" where the course's time is noon, "By the end of
+  the day before the session" where it has none.
 - **A reading** (`kinds/reading.tsx`, `panels/reading.tsx`). Drawn on the
   page as the member's card draws it for somebody with nothing ticked,
   inert. Every fact is set in the panel: its kind (seven, so the kit's

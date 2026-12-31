@@ -3,13 +3,15 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { getCurrentUser } from "@/lib/firebase/session";
 import { createSurvey, parseCreate } from "@/lib/surveys/create";
+import { intakePlacesFor } from "@/lib/surveys/intakePlaces";
 import { createEventSurvey, parseEventCreate } from "@/lib/surveys/events/create";
 import { canRunSurveys } from "@/lib/surveys/repo";
 import { REFUSAL } from "@/lib/surveys/words";
 
 /**
  * MAKE ONE OF A PROGRAMME'S SURVEYS from its stage's template: the
- * programme, the stage (before it, at its end, 6 or 12 months on), the day
+ * programme (or an intake of a per-course term, by the same two ids), the
+ * stage (before it, at its end, 6 or 12 months on), the day
  * it closes and, for an incubator, its research strand. Or, with
  * `template: "event"`, the survey after an event ("After a social"): the
  * event, who its email goes to (`audience`: "came" or "signups") and the day
@@ -49,7 +51,8 @@ export async function POST(req: Request) {
   const db = getAdminDb();
   if (!db) return NextResponse.json({ error: "Server not configured" }, { status: 500 });
 
-  const made = await createSurvey(db, actor.uid, parsed.input, now);
+  // An intake's places, read as this admin (the hub's one answer, a staff reader handed in).
+  const made = await createSurvey(db, actor.uid, parsed.input, now, intakePlacesFor(db, actor));
   if (!made.ok) return NextResponse.json({ error: made.error }, { status: made.status });
   return NextResponse.json({ ok: true, survey: { id: made.id } });
 }

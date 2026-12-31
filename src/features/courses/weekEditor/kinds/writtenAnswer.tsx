@@ -34,7 +34,9 @@ const READERS: { kind: "facilitators"; names: string[] } = { kind: "facilitators
  * and the range said once under them; then, drawn and inert, "Your answer"
  * (one box, or a box per label), the count against the range, when it is
  * due (its section's Due where its section has one, as its panel says, even
- * before a Save writes it onto the answer), "Send my answer" and who reads
+ * before a Save writes it onto the answer, in the participant's own words
+ * for it with the course's time for the day before, said of "the session":
+ * "Due by noon the day before the session."), "Send my answer" and who reads
  * it. How people answer, the boxes, the range, its Due and its minutes are
  * set in its panel (`panels/writtenAnswer.tsx`); nothing in the drawn boxes
  * can be typed, saved or sent.
@@ -88,7 +90,7 @@ export default function WrittenAnswerKind({ block, ctx }: KindProps<WrittenAnswe
           <p className={own.count}>{wordCountAgainstWords(0, block.words)}</p>
         </div>
         <p className={own.line}>
-          {dueLineWords(answerDueOf(ctx.blocks, block).due, null, { todayKey: "", dayBeforeTime: null, first: false })} {readersFeedbackWords(READERS)}
+          {dueLineWords(answerDueOf(ctx.blocks, block).due, null, { todayKey: "", dayBeforeTime: ctx.dayBeforeTime, first: false, staff: true })} {readersFeedbackWords(READERS)}
         </p>
         <div className={own.sendBlock}>
           <div className={own.sendRow}>

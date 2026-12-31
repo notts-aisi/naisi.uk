@@ -19,6 +19,7 @@ beside this one, `docs/week-editor-<part>.md`.
 - Start from another term, which fills the tab's empty weeks from another
   term of the course or a saved set:
   [week-editor-start-from.md](week-editor-start-from.md).
+- [In the session's two switches](week-editor-outcomes-session-further.md#in-the-sessions-two-switches), "People work in pairs this week" and "Bring a laptop".
 
 The Save it calls, and every rule a Save is held to, are in
 [course-weeks.md](course-weeks.md).
@@ -39,10 +40,10 @@ The Save it calls, and every rule a Save is held to, are in
 ## The page
 
 A top bar (the way back to Weeks, the course and term, the week with where
-it stands, the saved line, Save), a rail of what is in the week (This week,
-Why this week, After this week you can, each section with its minutes or
-"No minutes yet", each block by its kind and title), the week as a
-participant reads it, and a panel.
+it stands, the saved line, Save), a rail of what is in the week in the
+page's own order (This week, Why this week, After this week you can, each
+section with its minutes or "No minutes yet", each block by its kind and
+title), the week as a participant reads it, and a panel.
 
 - The cards a participant answers (a reading, a reflection, a task, a link
   box, the written answer) are the member's own, drawn for a participant
@@ -59,6 +60,12 @@ participant reads it, and a panel.
   typed (`src/lib/courses/weekEditor/publicMarks.ts`), so the marker follows
   a Text typed into Why this week, a section's title, a reading and a Choose
   one at once.
+- The top bar's tools keep their presses whole: no press is narrower than
+  its label. What "See it as" and Mark as ready have to say (a refusal, why
+  Mark as ready is off, its email line) is drawn on a line of its own under
+  the bar's row, and when the tools no longer fit beside the week's title
+  they take a row of their own at the right, so Save stays in the window.
+  The rail and the panel stick just under the bar, at its height as drawn.
 
 ## What can be typed, and Save
 

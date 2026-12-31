@@ -54,10 +54,22 @@
  * takes it back with the notice's Undo, adds it again, saves, and after a reload finds the new sections. Then, with week 2
  * emptied and an earlier term of the course made for it (week 2 put back as
  * it found it), the lead opens Start from another term on the Weeks tab,
- * chooses the earlier term, fills week 2, and opens it in the editor. Last, a step that stands alone (a week
+ * chooses the earlier term, fills week 2, and opens it in the editor. Then, on
+ * a week, a group and a page of its own (the week put back and the group
+ * taken away), the lead reads the group's pairs page say week 1 has no session
+ * in pairs, switches "People work in pairs this week" on in In the session's
+ * panel, saves, and reads the pairs page ask for pairs for week 1. Last, a step
+ * that stands alone (a week
  * and a page of its own, the week put back as it found it): Mark as ready off
  * while the week lacks minutes, then, with its minutes written on the stored
  * week and the page read again, the week marked ready, which publishes it.
+ * And after it a step of its own (a week and a page of its own, the week put
+ * back as it found it): at a window 1,050 px wide, with a long title typed,
+ * a reading's minutes taken out and then an empty line of the outcomes
+ * refused by See it as, the top bar's own boxes keep Save in the window, See
+ * it as no narrower than its label and clear of the week's menu, and the
+ * title at least its least width; and, scrolled, the rail and the panel start
+ * under the bar.
  *
  * The seeded lead leads the Policy Fellowship's intake, whose run the seed
  * makes with a plan of two weeks and no week written. This spec writes week 1
@@ -116,6 +128,10 @@ const LINE_ONE = "Sort the made-up cards by colour";
 const LINE_TWO = "Write one made-up rule of thumb";
 const PIECE = "A made-up piece to go further";
 const PIECE_LINK = "https://example.com/further";
+// The pairs switch step's own group on the course's run, written and taken away by the step.
+const PAIRS_GROUP = "policy-spring-2027__grppairs1";
+const PAIRS_GROUP_PATH = `courseGroups/${PAIRS_GROUP}`;
+const PAIRS_PAGE = `/learn/pairs/${PAIRS_GROUP}?week=1`;
 /** The drag and copy step's two readings: one dragged to another section, one copied to week 2. */
 const TO_MOVE = "A made-up piece to move";
 const TO_COPY = "A made-up piece to copy";
@@ -283,6 +299,18 @@ function furtherWeek() {
     ...weekOne(),
     title: "A made-up week to go further in",
     blocks: [{ id: "pt-gf1", type: "part", title: "One made-up section", time: "", framing: [], blocks: [{ ...source("src-gf1", "A made-up piece to read first", "https://example.com/first"), minutes: 13 }] }],
+  };
+}
+
+/** A week with In the session at its top, whose words say nothing of pairs, then one section: the pairs switch step's own week. */
+function pairsWeek() {
+  return {
+    ...weekOne(),
+    title: "A made-up week to work in pairs",
+    blocks: [
+      { id: "is-pr1", type: "inTheSession", body: [p("We sort made-up cards into piles.")], beforeYouCome: [p("Before you come, read the made-up page.")] },
+      { id: "pt-pr1", type: "part", title: "One made-up section", time: "", framing: [], blocks: [{ ...source("src-pr1", "A made-up piece to read", "https://example.com/cards"), minutes: 13 }] },
+    ],
   };
 }
 
@@ -459,6 +487,73 @@ const rowsAsDrawn = (view) =>
 
 /** Each row's name to a screen reader, from the browser's own tree of the list. */
 const rowNames = async (view) => [...(await view.locator(SECTIONS_NAV).ariaSnapshot()).matchAll(/button "((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]);
+
+/** The top bar step's own week: a long title, two lines of the outcomes, and a section whose one reading has minutes. */
+const BAR_TITLE = "A made-up week whose title runs on well past the room the top bar has for it";
+const BAR_READING = "A made-up piece for the top bar";
+function barWeek() {
+  return {
+    ...weekOne(),
+    title: BAR_TITLE,
+    blocks: [
+      { id: "oc-br1", type: "outcomes", heading: "", items: ["A made-up first outcome", "A made-up second outcome"] },
+      { id: "pt-br1", type: "part", title: "One made-up section", time: "", framing: [], blocks: [{ ...source("src-br1", BAR_READING, "https://example.com/bar"), minutes: 12 }] },
+    ],
+  };
+}
+
+/**
+ * The top bar's own boxes, read in the page: Save inside the window, See it as's press at least as wide as its
+ * label and clear of the week's menu ("…", which is also clear of Mark as ready), and the week's title at least its
+ * least width (4rem). Given `true`, whether all of those hold; given `false`, the boxes, to say what did not.
+ */
+function barFacts(check) {
+  const header = [...document.querySelectorAll("header")].find((el) => [...el.querySelectorAll("button")].some((b) => b.textContent.trim() === "Save"));
+  const press = (name) => (header ? [...header.querySelectorAll("button")].find((b) => b.textContent.trim() === name || b.getAttribute("aria-label") === name) : null);
+  const box = (el) => (el ? el.getBoundingClientRect().toJSON() : null);
+  const save = box(press("Save"));
+  const see = press("See it as");
+  const seeBox = box(see);
+  const menu = box(press("More for week 1"));
+  const ready = box(press("Mark as ready"));
+  const title = box(header ? [...header.querySelectorAll("span")].find((el) => String(el.className).includes("weekTitle")) : null);
+  let label = null;
+  if (see) {
+    const range = document.createRange();
+    range.selectNodeContents(see);
+    label = range.getBoundingClientRect().width;
+  }
+  const least = 4 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+  const apart = (a, b) => a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
+  const width = document.documentElement.clientWidth;
+  const ok = Boolean(
+    save &&
+      seeBox &&
+      menu &&
+      ready &&
+      title &&
+      label !== null &&
+      save.left >= 0 &&
+      save.right <= width &&
+      save.top >= 0 &&
+      save.bottom <= window.innerHeight &&
+      seeBox.width >= label &&
+      apart(seeBox, menu) &&
+      apart(menu, ready) &&
+      title.width >= least,
+  );
+  return check ? ok : { ok, width, save, see: seeBox, label, menu, ready, title, least };
+}
+
+/** Scrolled, the rail and the panel start under the top bar, however tall it is. Given `true`, whether they do; given `false`, the boxes. */
+function underBarFacts(check) {
+  const header = [...document.querySelectorAll("header")].find((el) => [...el.querySelectorAll("button")].some((b) => b.textContent.trim() === "Save"));
+  const bar = header?.getBoundingClientRect().toJSON() ?? null;
+  const rail = document.querySelector('nav[aria-label="What is in week 1"]')?.getBoundingClientRect().toJSON() ?? null;
+  const panel = document.querySelector('[aria-label="Settings"]')?.getBoundingClientRect().toJSON() ?? null;
+  const ok = Boolean(window.scrollY > 0 && bar && rail && panel && rail.top >= bar.bottom - 1 && panel.top >= bar.bottom - 1);
+  return check ? ok : { ok, scrolled: window.scrollY, bar, rail, panel };
+}
 
 test("editor: the intake's lead opens a week from Edit, retitles a section, saves, and finds it after a reload", async (t) => {
   await seedDb().doc(WEEK_PATH).set(weekOne());
@@ -1373,6 +1468,58 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
     });
 
     await step(STEPS.editor[17], async () => {
+      // STANDS ALONE, as the Ready step does: a week and a page of its own, and a group of its own on the course's run
+      // (no group is seeded there); the week put back and the group taken away at the end, whatever happened.
+      const found = (await seedDb().doc(WEEK_PATH).get()).data();
+      const own = await page.context().newPage();
+      try {
+        await seedDb().doc(WEEK_PATH).set(pairsWeek());
+        await seedDb()
+          .doc(PAIRS_GROUP_PATH)
+          .set({
+            runId: RUN.policy,
+            courseId: COURSE.policy,
+            name: "A made-up group for pairs",
+            facilitatorUids: [],
+            capacity: 8,
+            memberCount: 0,
+            archived: false,
+            session: { weekday: 2, startTimeLocal: "18:00", durationMinutes: 90, location: "A made-up room", meetingUrl: null, notes: "" },
+          });
+        // The group's pairs page before: the week's words say nothing of pairs, so it has no session in pairs.
+        await own.goto(`${origin}${PAIRS_PAGE}`, { waitUntil: "domcontentloaded" });
+        await own.getByText("Week 1 has no session in pairs.", { exact: true }).waitFor({ timeout: WAIT });
+        const opened = own.waitForResponse((res) => new URL(res.url()).pathname === LOCK && res.request().method() === "POST", { timeout: WAIT });
+        await own.goto(`${origin}${EDITOR}`, { waitUntil: "domcontentloaded" });
+        await opened;
+        const panel = own.getByRole("complementary", { name: "Settings" });
+        // In the session chosen from the rail, by its first words: its panel draws the switch off, and says the words decide it.
+        await own.getByRole("navigation", { name: "What is in week 1" }).getByRole("button", { name: /We sort made-up cards into piles/ }).click();
+        const pairsSwitch = (checked) => panel.getByRole("checkbox", { name: /^People work in pairs this week/, checked });
+        await pairsSwitch(false).waitFor({ timeout: WAIT });
+        await panel.getByText("Set by this week’s words until you change it.", { exact: true }).waitFor({ timeout: WAIT });
+        await pairsSwitch(false).click();
+        // On: the switch reads on, and Bring a laptop is offered under it.
+        await pairsSwitch(true).waitFor({ timeout: WAIT });
+        await panel.getByRole("checkbox", { name: /^Bring a laptop/, checked: false }).waitFor({ timeout: WAIT });
+        const before = (await seedDb().doc(WEEK_PATH).get()).data();
+        assert.equal("pairs" in before.blocks[0], false, "nothing is stored by the switch");
+        await own.getByRole("button", { name: "Save", exact: true }).click();
+        await own.getByText(/^Saved at \d{1,2}(:\d\d)?(am|pm)$/).waitFor({ timeout: WAIT });
+        const stored = (await seedDb().doc(WEEK_PATH).get()).data().blocks[0];
+        assert.deepEqual([stored.id, stored.type, stored.pairs, stored.laptop], ["is-pr1", "inTheSession", true, false], "both switches stored");
+        // The group's pairs page after: it asks for pairs for week 1, with no laptops.
+        await own.goto(`${origin}${PAIRS_PAGE}`, { waitUntil: "domcontentloaded" });
+        await own.getByRole("heading", { name: "Week 1 · Pairs", exact: true }).waitFor({ timeout: WAIT });
+        await own.getByText("Pair everybody up for the session. A pair is two people, or three.", { exact: true }).waitFor({ timeout: WAIT });
+      } finally {
+        await own.close();
+        await seedDb().doc(WEEK_PATH).set(found);
+        await seedDb().doc(PAIRS_GROUP_PATH).delete();
+      }
+    });
+
+    await step(STEPS.editor[18], async () => {
       // STANDS ALONE: it leans on nothing an earlier step left but the lead signed in. It keeps the week as it finds
       // it, writes a week of its own, opens it on a page of its own (whatever is typed on the journey's page is left
       // alone), and puts the week back as it found it at the end, whatever happened.
@@ -1399,6 +1546,54 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
         const after = (await seedDb().doc(WEEK_PATH).get()).data();
         assert.equal(after.ready, true);
         assert.equal(after.published, true, "and published with it");
+      } finally {
+        await own.close();
+        await seedDb().doc(WEEK_PATH).set(found);
+      }
+    });
+
+    await step(STEPS.editor[19], async () => {
+      // STANDS ALONE, as the Ready step does: a week and a page of its own, the week put back as it was found.
+      const found = (await seedDb().doc(WEEK_PATH).get()).data();
+      const own = await page.context().newPage();
+      /** Holds until the top bar's boxes are as they should be; says them when they never are. */
+      const barHolds = async (state) => {
+        try {
+          await own.waitForFunction(barFacts, true, { timeout: WAIT });
+        } catch {
+          assert.fail(`the top bar, ${state}: ${JSON.stringify(await own.evaluate(barFacts, false))}`);
+        }
+      };
+      try {
+        await own.setViewportSize({ width: 1050, height: 800 });
+        await seedDb().doc(WEEK_PATH).set(barWeek());
+        const opened = own.waitForResponse((res) => new URL(res.url()).pathname === LOCK && res.request().method() === "POST", { timeout: WAIT });
+        await own.goto(`${origin}${EDITOR}`, { waitUntil: "domcontentloaded" });
+        await opened;
+        await own.getByRole("button", { name: "Mark as ready", exact: true, disabled: false }).waitFor({ timeout: WAIT });
+        // The long title typed again ("Not saved yet"), and the reading's minutes taken out in its panel: Mark as
+        // ready's line says what is missing.
+        await own.getByRole("textbox", { name: "The week’s title", exact: true }).fill(`${BAR_TITLE}, typed`);
+        await own.getByText("Not saved yet", { exact: true }).waitFor({ timeout: WAIT });
+        await own.getByRole("navigation", { name: "What is in week 1" }).getByRole("button", { name: new RegExp(BAR_READING) }).click();
+        const minutes = own.getByRole("complementary", { name: "Settings" }).getByLabel("Minutes", { exact: true });
+        await minutes.waitFor({ timeout: WAIT });
+        await minutes.fill("");
+        await own.getByText("1 thing is missing: press Escape to see what.", { exact: true }).waitFor({ timeout: WAIT });
+        await barHolds("with what is missing said");
+        // An empty line of the outcomes, refused by See it as, said as well.
+        await own.getByRole("textbox", { name: "Line 2", exact: true }).fill("");
+        await own.getByRole("button", { name: "See it as", exact: true }).click();
+        await own.getByText("Line 2 of the outcomes is empty. Write it, or take it out.", { exact: true }).waitFor({ timeout: WAIT });
+        await barHolds("with the empty line's refusal said as well");
+        assert.equal(await own.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true, "nothing runs past the window's side");
+        // Scrolled, with the bar at its tallest here: the rail and the panel start under it, not behind it.
+        await own.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+        try {
+          await own.waitForFunction(underBarFacts, true, { timeout: WAIT });
+        } catch {
+          assert.fail(`scrolled, under the top bar: ${JSON.stringify(await own.evaluate(underBarFacts, false))}`);
+        }
       } finally {
         await own.close();
         await seedDb().doc(WEEK_PATH).set(found);

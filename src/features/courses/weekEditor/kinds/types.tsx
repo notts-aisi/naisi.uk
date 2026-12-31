@@ -46,6 +46,8 @@ export type KindContext = {
   firstSourceId: string | null;
   /** The most a section's title holds. */
   sectionTitleMax: number;
+  /** The course's time for work due the day before a session ("12:00"), or null for the end of that day (`dayBeforeDueTime`). */
+  dayBeforeTime: string | null;
   /** The most every field of a block holds, as the reader of weeks keeps them. */
   limits: WeekBlockLimits;
   /** A block inside a section, drawn with its frame (the page's own dispatch). */

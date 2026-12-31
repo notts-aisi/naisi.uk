@@ -52,6 +52,7 @@ export default function OutcomesKind({ block, ctx }: KindProps<OutcomesBlock>) {
               max={ctx.limits.outcome}
               readOnly={ctx.readOnly}
               placeholder={OUTCOMES_WORDS.linePlaceholder}
+              wraps
             />
           </li>
         ))}

@@ -40,6 +40,7 @@ const w = await makeWrittenAnswersWorld("__thisWeekInSections");
 const progress = await w.loadTs(join("lib", "courses", "weekBlocks", "progress.ts"));
 const sectionsLib = await w.loadTs(join("lib", "courses", "weekBlocks", "sections.ts"));
 const memberWords = await w.loadTs(join("lib", "courses", "memberPageWords.ts"));
+const { takesTime } = await w.loadTs(join("lib", "courses", "weekBlocks", "model.ts"));
 
 /** The progress page's module, loaded with only the browser's doors stood in, as its own suite loads it. */
 const css = "export default new Proxy({}, { get: (_, name) => String(name) });";
@@ -386,5 +387,35 @@ describe("4. the rail of sections says when each is due, in the words a table sa
     assert.doesNotMatch(rail, /Nov/);
     // Somebody who takes no part has no state in a row: the rail beside the sections reads the same.
     assert.equal(besideRailOf((await w.weekPage("zach", 2)).html), rail);
+  });
+});
+
+describe("5. This week's total on the week page, drawn", () => {
+  /** Week 2 with every block that takes time given `minutes`, and no time of its own written on any section. */
+  const timed = (minutes) => {
+    twin(2);
+    const doc = w.world.db.read(weekPath(2));
+    const give = (block) => (takesTime(block) ? { ...block, minutes } : block);
+    w.world.db.seed(weekPath(2), { ...doc, blocks: doc.blocks.map((block) => (block.type === "part" ? { ...block, time: "", blocks: block.blocks.map(give) } : give(block))) });
+  };
+  /** The head of This week, as drawn: its title, its count and its total. */
+  const headOf = (html) => {
+    const from = html.indexOf('class="twHead"');
+    assert.ok(from >= 0, "This week is drawn");
+    return html.slice(from, html.indexOf("</div>", from));
+  };
+
+  test("every section at 0 minutes: the total draws no time at all, never “0 min”", async () => {
+    timed(0);
+    assert.equal(sectionsLib.weekSections(storedBlocks(2)).totalMinutes, 0, "the week's minutes add up to 0");
+    const head = headOf((await w.weekPage("chloe", 2)).html);
+    assert.doesNotMatch(head, /twTotal/, head);
+    assert.doesNotMatch(head, /\b0 ?min/, head);
+  });
+
+  test("the same week with minutes: the total is drawn, so the draw above is the one that says it", async () => {
+    timed(5);
+    const head = headOf((await w.weekPage("chloe", 2)).html);
+    assert.match(head, /class="twTotal"[^>]*>\d+ min</, head);
   });
 });

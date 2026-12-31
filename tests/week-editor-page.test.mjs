@@ -934,6 +934,33 @@ describe("4c. what the stylesheets and the kinds' types hold", () => {
     assert.match(top, /padding: calc\(var\(--space-2\) \+ env\(safe-area-inset-top, 0px\)\) max\(var\(--space-4\), env\(safe-area-inset-right, 0px\)\)/);
   });
 
+  test("the layout at every width, where a stylesheet can hold it: words wrap, the tab clears the heading, the due goes under, the title keeps room, the plus keeps its line", () => {
+    const editorCss = source("features", "courses", "weekEditor", "weekEditor.module.css");
+    const kitCss = source("components", "ui", "EditorParts.module.css");
+    // Outcome lines and reflection questions: a box that wraps its words, never a one-line input, with no fixed height.
+    for (const kind of ["outcomes.tsx", "reflection.tsx"]) assert.match(source("features", "courses", "weekEditor", "kinds", kind), /<LineSlot(?:(?!\/>)[\s\S])*?\bwraps\b(?:(?!\/>)[\s\S])*?\/>/, kind);
+    assert.match(source("features", "courses", "weekEditor", "LineSlot.tsx"), /<textarea[\s\S]*?styles\.lineSlotWraps/);
+    const wraps = ruleOf(editorCss, ".lineSlotWraps");
+    assert.match(wraps, /white-space: pre-wrap;/);
+    assert.match(wraps, /field-sizing: content;/);
+    assert.doesNotMatch(wraps, /nowrap|(?:^|[^-])height:/);
+    // The kind's tab sits wholly above the frame, off its heading.
+    assert.match(ruleOf(kitCss, ".kindTab"), /transform: translateY\(-100%\);/);
+    // This week: a long due goes under a long title rather than squeezing it to a word a line.
+    assert.match(ruleOf(editorCss, ".editor .thisWeekRow"), /flex-wrap: wrap;/);
+    assert.match(ruleOf(editorCss, ".editor .thisWeekRow > :nth-child(2)"), /flex: 1 1 12rem;\s*min-width: 0;/);
+    assert.doesNotMatch(ruleOf(editorCss, ".thisWeekWhen"), /nowrap/);
+    // The top bar: where you are keeps a least width, the tools give way first, "Not saved yet" wraps.
+    assert.match(ruleOf(kitCss, ".where"), /min-width: var\(--top-where-least, 0\);/);
+    assert.match(ruleOf(kitCss, ".tools"), /flex: 0 3 auto;/);
+    assert.match(ruleOf(editorCss, ".editor"), /--top-where-least: 15rem;/);
+    assert.match(ruleOf(editorCss, ".weekTitle"), /min-width: 4rem;/);
+    assert.doesNotMatch(ruleOf(editorCss, ".savedLine"), /nowrap/);
+    // A picture inside a button's words is a block on a line of its own (globals.css): every plus is the button's own slot.
+    const files = [...walkSource(join(SRC, "features", "courses", "weekEditor")), ...walkSource(join(SRC, "components", "ui"))].filter((file) => file.endsWith(".tsx"));
+    for (const file of files) assert.doesNotMatch(readFileSync(file, "utf8"), /<(?:HydratedUiButton|Button)\b[^>]*>\s*<svg/, file);
+  });
+
   test("a kind's fields are declared against one type the kinds' file gives, every key with where it is set and why", () => {
     const types = source("features", "courses", "weekEditor", "kinds", "types.tsx");
     assert.match(types, /export type FieldPlace = "page" \| "panel" \| "worked out" \| "not settable yet";/);

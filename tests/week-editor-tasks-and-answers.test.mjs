@@ -999,6 +999,7 @@ describe("4. each kind drawn as the member's card draws it, with nothing done, o
     firstStopId: null,
     firstSourceId: null,
     sectionTitleMax: L.partTitle,
+    dayBeforeTime: null,
     limits: L,
     renderBlock: () => null,
     renderSectionBlocks: () => null,
@@ -1051,7 +1052,11 @@ describe("4. each kind drawn as the member's card draws it, with nothing done, o
       const drawn = wordsOf(renderToStaticMarkup(h(KINDS.writtenAnswer, { block, ctx })));
       const theirs = textOf(renderToStaticMarkup(answerCard(block)));
       assert.ok(drawn.includes(` ${SEND_MY_ANSWER} `), "the rulings' press, drawn");
-      assert.equal(drawn.replace(` ${SEND_MY_ANSWER} `, " "), theirs, JSON.stringify([block.words, block.boxes.length]));
+      // CHANGED ON PURPOSE: the editor says when it is due of "the session", in the participant's own words for it.
+      const participants = dueLineWords(block.due, null, { todayKey: "", dayBeforeTime: null, first: false });
+      const staffs = dueLineWords(block.due, null, { todayKey: "", dayBeforeTime: null, first: false, staff: true });
+      assert.ok(theirs.includes(participants) && drawn.includes(staffs) && !drawn.includes(participants), drawn);
+      assert.equal(drawn.replace(` ${SEND_MY_ANSWER} `, " "), theirs.replace(participants, staffs), JSON.stringify([block.words, block.boxes.length]));
     }
     const fewest = wordsOf(renderToStaticMarkup(h(KINDS.writtenAnswer, { block: { ...base, words: { min: 200, max: null } }, ctx })));
     assert.ok(fewest.includes("At least 200 words") && fewest.includes("0 of at least 200 words"), "a fewest alone draws the member's words for it");
@@ -1061,10 +1066,32 @@ describe("4. each kind drawn as the member's card draws it, with nothing done, o
     const week = blocks.map((block) => (block.id === "pt-s4" ? { ...block, due: "atSession" } : block));
     const answer = week.find((block) => block.id === "pt-s4").blocks[0];
     assert.equal(answer.due, "before", "its own, until a Save writes the section's onto it");
-    const options = { todayKey: "", dayBeforeTime: null, first: false };
+    const options = { todayKey: "", dayBeforeTime: null, first: false, staff: true };
     const drawn = wordsOf(renderToStaticMarkup(h(KINDS.writtenAnswer, { block: answer, ctx: { ...ctx, blocks: week } })));
     assert.ok(drawn.includes(dueLineWords("atSession", null, options)), drawn);
     assert.ok(!drawn.includes(dueLineWords("before", null, options)), drawn);
+  });
+
+  test("the written answer card in the editor says the course's own time for the day before, from the participant's own words for it, said of the session", async () => {
+    /** The editor's page, as its words. */
+    const pageText = async () => (await draw("tess", Page, AT)).text;
+    // The written answer due the day before, by its section's Due.
+    world.db.poke(W1, { blocks: withAnswer({}, "dayBefore") });
+    // A course with a time: noon, as the participant reads it ("Due by noon the day before your session.").
+    world.db.poke(`courses/${COURSE.agi}`, { dayBeforeDueTime: "12:00" });
+    let text = await pageText();
+    assert.ok(text.includes("Due by noon the day before the session."), text);
+    assert.ok(!text.includes("Due by the end of the day before"), "never the fixed sentence over the course's time");
+    assert.equal(dueLineWords("dayBefore", null, { todayKey: "", dayBeforeTime: "12:00", first: false }), "Due by noon the day before your session.", "the participant's words, the same time");
+    world.db.poke(`courses/${COURSE.agi}`, { dayBeforeDueTime: "17:30" });
+    assert.ok((await pageText()).includes("Due by 5:30pm the day before the session."));
+    // A course with none: the end of the day.
+    world.db.poke(`courses/${COURSE.agi}`, { dayBeforeDueTime: null });
+    text = await pageText();
+    assert.ok(text.includes("Due by the end of the day before the session."), text);
+    // The other rules, said of the session.
+    world.db.poke(W1, { blocks: withAnswer({}, "atSession") });
+    assert.ok((await pageText()).includes("Due at the session."));
   });
 });
 

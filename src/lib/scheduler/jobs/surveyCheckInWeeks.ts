@@ -1,5 +1,5 @@
 import { own } from "@/lib/applications/keys";
-import { listForms } from "@/lib/applications/handover/run";
+import { listTermsForHub } from "@/lib/applications/handover/run";
 import type { ApplicationForm } from "@/lib/applications/normalise";
 import { namingProgrammeIn } from "@/lib/courses/programmeLead";
 import { getAdminDb } from "@/lib/firebase/admin";
@@ -8,7 +8,8 @@ import type { JobContext, JobRegistration, JobResult } from "../registry";
 
 /**
  * EACH WEEK OF A PROGRAMME'S CHECK-INS IS FIXED THE FIRST TIME IT SHOWS
- * (docs/surveys.md, "Check-ins at the end of a session"). A programme's lead
+ * (docs/surveys.md, "Check-ins at the end of a session"), and an intake's
+ * the same way. A programme's lead
  * reads the check-ins at the end of its groups' sessions a week at a time,
  * every group's together, and only once the week is whole. On each tick this
  * job looks at every run a programme names and, for each week that is whole
@@ -19,12 +20,14 @@ import type { JobContext, JobRegistration, JobResult } from "../registry";
  * (a group's session dated or moved later) never joins it. A week shows to
  * the lead from the first tick after it is whole.
  *
- * Which runs: every run exactly one programme names, on any form in any
- * state (`namingProgrammeIn`, the rule the check-in itself is opened by), and
- * whatever the run's status, so a run settled before a tick reached its last
- * week still has that week fixed. A run being destroyed is left alone
- * (`readRunWeeks`). Once every week of a run is fixed, a look at it writes
- * nothing.
+ * Which runs: every run exactly one programme or intake names, on any term
+ * of either kind in any state (`listTermsForHub`, the combined forms and the
+ * per-course terms; `namingProgrammeIn`, the rule the check-in itself is
+ * opened by), and whatever the run's status, so a run settled before a tick
+ * reached its last week still has that week fixed. An intake's week is fixed
+ * exactly as a programme's, its check-ins being those keyed by the term's id
+ * and the intake's. A run being destroyed is left alone (`readRunWeeks`).
+ * Once every week of a run is fixed, a look at it writes nothing.
  *
  * IT EMAILS NOBODY, so it registers on, as `surveys-names-off` does: a job
  * that reaches no inbox needs no owner to arm it, and while it is off a
@@ -35,7 +38,7 @@ import type { JobContext, JobRegistration, JobResult } from "../registry";
  * skipped for being late.
  */
 
-/** Every run a programme on these forms names, once each, in id order. */
+/** Every run a programme or intake on these terms names, once each, in id order. */
 function namedRuns(forms: readonly ApplicationForm[]): string[] {
   const runIds = new Set<string>();
   for (const form of forms) {
@@ -50,7 +53,8 @@ function namedRuns(forms: readonly ApplicationForm[]): string[] {
 async function run(ctx: JobContext): Promise<JobResult> {
   const db = getAdminDb();
   if (!db) return { processed: 0, hasMore: false, note: "no database" };
-  const forms = await listForms(db);
+  // Both kinds of term: an intake's run has its weeks fixed as a programme's does.
+  const forms = await listTermsForHub(db);
   const runIds = namedRuns(forms);
   let processed = 0;
   let failed = 0;

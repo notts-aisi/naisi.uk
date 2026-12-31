@@ -7,6 +7,7 @@ import { testRefusal } from "@/lib/surveys/emails";
 import { pressAnswer, pressEventRemind } from "@/lib/surveys/events/sending";
 import { EVENT_REFUSAL } from "@/lib/surveys/events/words";
 import { canRunSurveys, isOpen, isSurveyId, readSurvey } from "@/lib/surveys/repo";
+import { intakePlacesFor } from "@/lib/surveys/intakePlaces";
 import { pressRemind, signerOf, testStateFor } from "@/lib/surveys/sending";
 import { REFUSAL } from "@/lib/surveys/words";
 
@@ -68,7 +69,7 @@ export async function POST(req: Request, ctx: Ctx) {
   const refusal = testRefusal(testStateFor(survey, "reminder", await signerOf(db, actor.uid)));
   if (refusal) return NextResponse.json({ error: refusal }, { status: 409 });
 
-  const outcome = await pressRemind(db, { survey, presserUid: actor.uid, emails, namesOffOn: survey.namesOffOn, now });
+  const outcome = await pressRemind(db, { survey, presserUid: actor.uid, placesOf: intakePlacesFor(db, actor), emails, namesOffOn: survey.namesOffOn, now });
   if (!outcome.ok) {
     const headers = outcome.retryAfterSeconds ? { "Retry-After": String(outcome.retryAfterSeconds) } : undefined;
     return NextResponse.json(

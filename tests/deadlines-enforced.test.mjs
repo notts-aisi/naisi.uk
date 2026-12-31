@@ -269,6 +269,10 @@ const DEADLINE_NAMES = new Map([
         "src/lib/surveys/events/setUp.ts",
         "src/lib/surveys/events/after.ts",
         "src/lib/surveys/words.ts",
+        // A course's own leaving survey (`courseLeaving.ts`), made by the site
+        // with its close null, as every leaving survey is: it has no closing
+        // day, and takes answers until an admin closes it by hand.
+        "src/lib/surveys/courseLeaving.ts",
         // The anonymous form's (src/lib/anonymousFeedback/): `model.ts` declares
         // its close and `forms.ts` stores it, copied from the survey at the
         // programme's end, which `sending.ts` hands over at its first send.
@@ -730,9 +734,11 @@ const DEADLINE_NAMES = new Map([
         "src/app/api/worksheets/circulations/route.ts",
         "src/lib/firestore/circulations.ts",
         // A survey's: `surveys.ts` declares it and `create.ts` writes it as null
-        // on a new survey.
+        // on a new survey, as `courseLeaving.ts` does on a course's own leaving
+        // survey, and reads it there to leave alone one an admin closed by hand.
         "src/lib/firestore/surveys.ts",
         "src/lib/surveys/create.ts",
+        "src/lib/surveys/courseLeaving.ts",
         // A survey after an event's, written as null when it is made, by an
         // admin or by publishing its event (`events/setUp.ts`, which also
         // reads it to know whether the job still has work for the survey).

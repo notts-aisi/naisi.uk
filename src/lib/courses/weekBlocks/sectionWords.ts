@@ -38,10 +38,16 @@ export function minutesWords(minutes: number): string {
  * the rule that decides when a section's time may be rewritten, `simpleTime`
  * and `minutesInTime`); else the author's words exactly as written ("20 to 30
  * minutes", "200 to 300 words, about 30 minutes", "A full day"); else "".
+ * A section adding up to 0 says no time at all: "", never "0 min".
  */
 export function sectionTimeWords(row: Pick<SectionRow, "minutes" | "time">): string {
   const minutes = row.minutes ?? writtenMinutes(row.time);
-  return minutes !== null ? minutesWords(minutes) : row.time;
+  return minutes !== null ? shownMinutesWords(minutes) : row.time;
+}
+
+/** A time a participant reads, short: `minutesWords`, and no words at all for 0 (a block or a section given none). */
+export function shownMinutesWords(minutes: number): string {
+  return minutes === 0 ? "" : minutesWords(minutes);
 }
 
 /** The minutes a section's written time says, when it is one simple time with no word range beside it; null otherwise. */

@@ -38,7 +38,14 @@ import styles from "./editWeek.module.css";
  * Change is off until they save or leave. A save to a live week opens "Saved.
  * Tell people about it?".
  */
-export default function EditWeekView({ historyHref }: { historyHref: string }) {
+export default function EditWeekView({
+  historyHref,
+  dayBeforeTime,
+}: {
+  historyHref: string;
+  /** The course's time for work due the day before a session ("12:00"), or null for the end of that day. */
+  dayBeforeTime: string | null;
+}) {
   const edit = useWeekEdit();
   const hydrated = useHydrated();
   /** The block as its panel opened it: what a save echoes, whatever the page reads meanwhile. */
@@ -193,7 +200,7 @@ export default function EditWeekView({ historyHref }: { historyHref: string }) {
                 </div>
               </div>
               <div className={styles.blockBody}>
-                <WeekBlockView block={block} runId={view.runId} weekId={view.weekId} weekNumber={weekNumber} />
+                <WeekBlockView block={block} runId={view.runId} weekId={view.weekId} weekNumber={weekNumber} dayBeforeTime={dayBeforeTime} />
               </div>
             </li>
           );
@@ -205,6 +212,7 @@ export default function EditWeekView({ historyHref }: { historyHref: string }) {
           opened ? (
             <BlockPanel
               key={panelKey}
+              dayBeforeTime={dayBeforeTime}
               item={opened}
               latest={latest}
               runId={view.runId}

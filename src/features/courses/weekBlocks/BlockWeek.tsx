@@ -66,13 +66,13 @@ import {
   SECTIONS_NAV,
   goToSectionWords,
   lookBackWords,
-  minutesWords,
   rangeSaidOnce,
   sectionCaptionWords,
   sectionClosesWords,
   sectionListBesideWords,
   sectionListLineWords,
   sectionTimeWords,
+  shownMinutesWords,
   sectionWords,
   sectionsDoneWords,
 } from "@/lib/courses/weekBlocks/sectionWords";
@@ -1446,7 +1446,7 @@ function SectionsThisWeek({
           {THIS_WEEK}
         </h2>
         {count && <p className={styles.twCount}>{count.words}</p>}
-        {totalMinutes !== null && <p className={styles.twTotal}>{minutesWords(totalMinutes)}</p>}
+        {totalMinutes !== null && shownMinutesWords(totalMinutes) && <p className={styles.twTotal}>{shownMinutesWords(totalMinutes)}</p>}
       </div>
       {count && <ProgressBar value={count.done} max={count.of} ariaLabel={count.words} />}
       <ul className={styles.tasks} role="list">

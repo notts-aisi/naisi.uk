@@ -138,6 +138,34 @@ function marks(id: string, minutes: number | null | undefined): string {
   return `${minutesMark(minutes)}${id ? idMark(id) : ""}`;
 }
 
+/**
+ * IN THE SESSION'S TWO SWITCHES AS MARKS, on its own line only ("## In the
+ * session" at the top, "**In the session**" in a section), beside its
+ * minutes and its id and in any order with them: "{in pairs}" or "{not in
+ * pairs}", "{laptops}" or "{no laptops}". Each is written only when the block
+ * stores that switch, so a week nobody has switched copies out exactly as
+ * before, and its words before you come still decide. The reader takes these
+ * words and no others (`markdownRead.ts`).
+ */
+export const SESSION_MARKS: Readonly<Record<string, { key: "pairs" | "laptop"; on: boolean }>> = {
+  "in pairs": { key: "pairs", on: true },
+  "not in pairs": { key: "pairs", on: false },
+  laptops: { key: "laptop", on: true },
+  "no laptops": { key: "laptop", on: false },
+};
+
+/** Braces on In the session's line plainly meant as a switch and not one ("{pairs}", "{In pairs}", "{laptop}"). */
+export function isSessionMarkAttempt(inner: string): boolean {
+  return /\bpair(?:s|ed)?\b|\blaptops?\b/i.test(inner);
+}
+
+/** In the session's stored switches as their marks, " {in pairs} {laptops}", before its minutes and id; nothing for a switch it does not store. */
+function sessionMarks(block: InTheSessionBlock): string {
+  const pairs = block.pairs === undefined ? "" : block.pairs ? " {in pairs}" : " {not in pairs}";
+  const laptop = block.laptop === undefined ? "" : block.laptop ? " {laptops}" : " {no laptops}";
+  return `${pairs}${laptop}`;
+}
+
 /** How a Choose one or a talk says who gives it out. */
 const GIVEN_WORDS: Record<GivenBy, string> = {
   fellow: "picked by each person",
@@ -162,7 +190,9 @@ export function isMarkAttempt(inner: string): boolean {
  * Text with every character Markdown would read as markup escaped, and every
  * brace a week's reader could take for a mark: one that opens a mark's shape
  * ("{#", "{25 min"), and a token at the end of the text plainly meant as one
- * ("{25}"). Each reads back as the brace it was; every other brace is
+ * ("{25}"), or as one of In the session's switches ("{in pairs}",
+ * "{laptop}"), which a line of words reading "In the session" would
+ * otherwise become. Each reads back as the brace it was; every other brace is
  * written as it is ("$x^{2}$", "{A, B}").
  */
 export function escapeMarkdownText(text: string, inTable = false): string {
@@ -170,7 +200,7 @@ export function escapeMarkdownText(text: string, inTable = false): string {
     .replace(/\\/g, "\\\\")
     .replace(/([*_`[\]<>~])/g, "\\$1")
     .replace(/\{(?=\s*(?:#|\d{1,4}\s*min))/gi, "\\{")
-    .replace(/(^|\s)\{([^{}\n]*)\}(\s*)$/, (whole, space: string, inner: string, end: string) => (isMarkAttempt(inner) ? `${space}\\{${inner}}${end}` : whole))
+    .replace(/(^|\s)\{([^{}\n]*)\}(\s*)$/, (whole, space: string, inner: string, end: string) => (isMarkAttempt(inner) || isSessionMarkAttempt(inner) ? `${space}\\{${inner}}${end}` : whole))
     .replace(/&(?=#?[A-Za-z0-9]+;)/g, "\\&");
   if (inTable) out = out.replace(/\|/g, "\\|");
   return out;
@@ -569,7 +599,7 @@ function goFurtherItem(item: GoFurtherItem): string {
  */
 function inTheSessionInPart(block: InTheSessionBlock): { lines: string[]; last: ListMark | null } {
   const turn = inTurn();
-  const lines = [`**In the session**${marks(block.id, block.minutes)}`, ...turn.prose(block.body), ...turn.prose(block.beforeYouCome)];
+  const lines = [`**In the session**${sessionMarks(block)}${marks(block.id, block.minutes)}`, ...turn.prose(block.body), ...turn.prose(block.beforeYouCome)];
   return { lines, last: turn.mark() };
 }
 
@@ -729,7 +759,7 @@ function topBlock(block: TopBlock, partNumber: number, underWhy: boolean, weekNu
       return cases(block, false);
     case "inTheSession": {
       const turn = inTurn();
-      return [`## In the session${marks(block.id, block.minutes)}`, ...turn.prose(block.body), ...turn.prose(block.beforeYouCome)];
+      return [`## In the session${sessionMarks(block)}${marks(block.id, block.minutes)}`, ...turn.prose(block.body), ...turn.prose(block.beforeYouCome)];
     }
     case "goFurther": {
       const turn = inTurn();

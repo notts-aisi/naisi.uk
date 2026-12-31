@@ -64,7 +64,11 @@ export async function loadNumbersProgramme(db: Firestore, roundId: string, progr
   return form ? numbersProgrammeOf(form, programmeId) : null;
 }
 
-/** Every programme on every form tied to a course, each form's in its own order. */
+/**
+ * Every programme on every form tied to a course, each form's in its own
+ * order. The combined forms alone (`listForms`): public numbers are not made
+ * for an intake of a per-course term, which nobody has asked for.
+ */
 export async function listNumbersProgrammes(db: Firestore): Promise<NumbersProgramme[]> {
   return (await listForms(db)).flatMap((form) =>
     form.programmeIds.flatMap((programmeId) => {

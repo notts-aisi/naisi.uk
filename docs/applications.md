@@ -2758,12 +2758,15 @@ and says there is no programme here for an intake. That includes Times,
 Publish and asking somebody to facilitate: they read who holds a place from
 the combined form's applications after decision day, and a per-course term has
 neither. It includes the Surveys tab's Check-ins (and its Overview draws
-nothing for an intake, sending it on to Before): a week of check-ins shows to
-the lead only once the `surveys-check-in-weeks` job has fixed it, and that job
-reads the combined forms alone; and no check-in can be opened on an intake's
-run (`src/lib/surveys/checkIns/open.ts` takes the programme's name from the
-combined form). No survey can be made for an intake either
-(`src/lib/surveys/create.ts`). The public pages read one through one reader
+nothing for an intake, sending it on to Before), though a check-in opens on
+an intake's run as on a programme's, the `surveys-check-in-weeks` job fixes
+its weeks, an admin makes and sends an intake's surveys from New survey
+(with no Kairos box: nothing of such a course goes to Kairos), and the
+course's own leaving survey is made by the site with the course and opened
+the first time it is needed: when somebody leaves by their own press, or when
+a member of staff opens the take-off dialog; while the course has no dated
+sessions it waits (docs/surveys.md, "Stages and pairs", "The Kairos choice", "The leaving
+survey" and "Check-ins at the end of a session"). The public pages read one through one reader
 (see "What the public sees" below), and `/apply/<termId>` is not found.
 
 **Which hub pages open for an intake, and the ways between them.** One list
@@ -2855,7 +2858,14 @@ read on the person's page by the intake's lead and admins alone, a History
 drawn for anybody else keeps the row without it, and deleting the account
 takes it off the rows. When the intake has a leaving survey open and whoever
 presses chooses to send it, the person's own row is made after the commit
-(`reachLeaver`) and their email gains one line with their link. An admin may
+(`reachLeaver`) and their email gains one line with their link. The question
+itself makes the course's own leaving survey if nothing made it before, and
+opens it once the course's sessions are dated (`ensureCourseLeavingSurvey`),
+just before it reads whether one is open, so the first person taken off is
+offered it (it starts on "Send the leaving survey" for "has left" and on
+"Don’t send it" for "We’re taking them off"): the one thing that question
+writes. After the commit the same call runs
+again, for whoever leaves next. An admin may
 set a flag in the same act (`memberConductFlags`), never on their own record;
 a flag from anybody else is refused before the person is read. The sheet,
 the person page's "Take off the course" and the Groups tab's card menu are

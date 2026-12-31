@@ -1,6 +1,7 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
-import { listForms } from "@/lib/applications/handover/run";
+import { listTermsForHub } from "@/lib/applications/handover/run";
+import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
 import { own } from "@/lib/applications/keys";
 import type { ApplicationForm } from "@/lib/applications/normalise";
 import { readRunEndById } from "@/lib/courses/finishing/record";
@@ -8,6 +9,7 @@ import type { SessionUser } from "@/lib/firebase/session";
 import { isEventAudience, isProgrammeAudience, type SurveyDoc, type SurveyPersonDoc } from "@/lib/firestore/surveys";
 import { readAudience, type AudienceRead } from "../audience";
 import { checkInListView } from "../checkIns/adminView";
+import { intakePlacesFor } from "../intakePlaces";
 import { eventPeopleOf } from "../events/store";
 import { questionSetRows } from "../questionSets";
 import { readQuestionSets } from "../questionSetsStore";
@@ -38,7 +40,9 @@ import type { HubTab } from "./tabs";
  *
  * BY PROGRAMME reads every survey but the check-ins (one `in` on `kind`,
  * `listSurveys`), each one's people rows, the check-ins (one equality on
- * `kind`), the application forms (one equality), and for each of the term's
+ * `kind`), the terms of both kinds (one equality each, so an intake's cards
+ * are named by its term; the term the tab opens on is a combined form's, as
+ * before), and for each of the term's
  * programmes whose survey at the end has not gone out, its run and groups,
  * for the day of its last session (`readRunEndById`, the finishing record's
  * one rule for it). Who a survey is for is read only where Remind is offered
@@ -73,14 +77,18 @@ function counted(survey: SurveyDoc, people: readonly Pick<SurveyPersonDoc, "sent
   };
 }
 
-/** Every survey of a programme counted, with Remind's reach for each the Send tab offers Remind on. */
-async function countProgrammeSurveys(db: Firestore, surveys: readonly SurveyDoc[], now: Date): Promise<CountedSurvey[]> {
+/**
+ * Every survey of a programme counted, with Remind's reach for each the Send
+ * tab offers Remind on; an intake's audience is read as `viewer`, as its Send
+ * tab reads it.
+ */
+async function countProgrammeSurveys(db: Firestore, surveys: readonly SurveyDoc[], now: Date, viewer: SessionUser): Promise<CountedSurvey[]> {
   const audiences = new Map<string, Promise<AudienceRead>>();
   const audienceOf = (survey: SurveyDoc): Promise<AudienceRead> => {
     const key = audienceKey(survey.audience);
     let read = audiences.get(key);
     if (!read) {
-      read = readAudience(db, survey.audience);
+      read = readAudience(db, survey.audience, intakePlacesFor(db, viewer));
       audiences.set(key, read);
     }
     return read;
@@ -156,12 +164,17 @@ export async function loadSurveyHub(db: Firestore, viewer: SessionUser, tab: Hub
     return { tab, rows: eventRows(rows, now) };
   }
   const programmes = surveys.filter((survey) => !isEventAudience(survey.audience));
-  const [countedSurveys, checkIns, forms] = await Promise.all([countProgrammeSurveys(db, programmes, now), readCheckIns(db, now), listForms(db)]);
-  const term = chooseTerm(forms, now);
+  const [countedSurveys, checkIns, terms] = await Promise.all([countProgrammeSurveys(db, programmes, now, viewer), readCheckIns(db, now), listTermsForHub(db)]);
+  // Every term names its cards (an intake's surveys and check-ins are listed under its term's name), and the term the
+  // tab opens on is chosen from the combined forms alone, as it always has been.
+  const term = chooseTerm(
+    terms.filter((form) => !isPerCourseReading(form)),
+    now,
+  );
   return {
     tab,
     cards: programmeCards({
-      forms: forms.map(formFactsOf),
+      forms: terms.map(formFactsOf),
       termRoundId: term?.round.id ?? null,
       lastDays: term ? await lastDaysOf(db, term, programmes, now) : new Map(),
       surveys: countedSurveys,

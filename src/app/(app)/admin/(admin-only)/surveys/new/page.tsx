@@ -9,6 +9,7 @@ import { requireAdminPage } from "@/lib/firebase/pageGates";
 import { listProgrammeChoices } from "@/lib/surveys/create";
 import { minutesFor } from "@/lib/surveys/events/after";
 import { listEventChoices } from "@/lib/surveys/events/create";
+import { intakePlacesFor } from "@/lib/surveys/intakePlaces";
 import { eventTemplateItems } from "@/lib/surveys/events/template";
 import { eventLine } from "@/lib/surveys/events/words";
 import { surveyQuestionsOf } from "@/lib/surveys/items";
@@ -28,7 +29,7 @@ function sizeOf(stage: SurveyTemplate): string {
 }
 
 /**
- * New survey: a programme's survey at each stage, made from the
+ * New survey: a programme's survey at each stage, an intake's beside it, made from the
  * programme impact questionnaire's templates, its leaving survey, and
  * the survey after an event ("After a social"), which `?event=<id>` starts on
  * that event. Admins only, by the `(admin-only)` group's layout. The board's
@@ -37,7 +38,7 @@ function sizeOf(stage: SurveyTemplate): string {
  */
 export default async function NewSurveyPage({ searchParams }: { searchParams?: Promise<Record<string, string | string[] | undefined>> }) {
   const query = (await searchParams) ?? {};
-  await requireAdminPage();
+  const admin = await requireAdminPage();
   const db = getAdminDb();
   const now = new Date();
   const surveys = db ? await listSurveys(db) : [];
@@ -46,7 +47,8 @@ export default async function NewSurveyPage({ searchParams }: { searchParams?: P
   const cards = await Promise.all(
     SURVEY_TEMPLATES.map(async (stage) => ({
       stage,
-      programmes: (db ? await listProgrammeChoices(db, surveys, stage) : []).map(
+      // An intake's places are read as the admin looking (`hubPlacesOn`), for whether its survey before it can be made.
+      programmes: (db ? await listProgrammeChoices(db, surveys, stage, intakePlacesFor(db, admin)) : []).map(
         (choice): ProgrammeOption => ({
           roundId: choice.roundId,
           programmeId: choice.programmeId,

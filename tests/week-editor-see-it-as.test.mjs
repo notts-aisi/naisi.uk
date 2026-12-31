@@ -85,7 +85,9 @@ const { READY_WORDS, OPENS_LINE } = await loadTs(join("lib", "courses", "weekEdi
 const { SEE_TYPED_WORDS, SEE_TYPED_REFUSAL } = await loadTs(join("lib", "courses", "weekEditor", "words", "seeItAs.ts"));
 const { EDITOR_WORDS } = await loadTs(join("lib", "courses", "weekEditor", "words", "page.ts"));
 const seeAsWords = await loadTs(join("lib", "courses", "seeItAs", "words.ts"));
-const { SAVE_WORDS } = await loadTs(join("lib", "courses", "weekEdit", "words.ts"));
+const { SAVE_WORDS, EDIT_REFUSAL } = await loadTs(join("lib", "courses", "weekEdit", "words.ts"));
+const { OUTCOMES_WORDS, OUTCOMES_HEADING } = await loadTs(join("lib", "courses", "weekEditor", "words", "outcomes.ts"));
+const { typedProblemNow } = await loadTs(join("lib", "courses", "weekEditor", "store.ts"));
 const { MAX_SAVE_CHARS } = await loadTs(join("lib", "courses", "weekEdit", "saveWeek.ts"));
 const { TITLE_EMPTY } = await loadTs(join("lib", "courses", "weekSettings", "words.ts"));
 const { NOT_READY } = await loadTs(join("lib", "courses", "weekReady.ts"));
@@ -315,6 +317,24 @@ describe("2. what it answers: the week as typed, drawn for the reader; refusals 
     assert.equal(world.db.read(W1).title, WEEK_TITLE, "nothing stored");
   });
 
+  test("an empty line of the outcomes is refused by both in one sentence naming the line, never the general one", async () => {
+    const data = await dataFor("tess");
+    const save = (blocks) => call("tess", R.save.PUT, AT, { body: { mark: data.stored.mark, title: TYPED, summary: data.stored.summary, blocks }, course: true });
+    const outcomes = (items) => [{ id: "oc-sa00001", type: "outcomes", heading: OUTCOMES_HEADING, items }, ...typedBlocks()];
+    for (const [items, line] of [
+      [["A made-up line to keep.", ""], 2],
+      [["", "A made-up line to keep."], 1],
+      [["  "], 1],
+    ]) {
+      const saved = await save(outcomes(items));
+      const seen = await seeAs("tess", typedBody({ blocks: outcomes(items) }));
+      assert.deepEqual([saved.status, saved.body.error], [400, EDIT_REFUSAL.emptyOutcome(line)], JSON.stringify(items));
+      assert.deepEqual([seen.status, seen.body.error], [400, EDIT_REFUSAL.emptyOutcome(line)], JSON.stringify(items));
+    }
+    assert.equal(EDIT_REFUSAL.emptyOutcome(2), "Line 2 of the outcomes is empty. Write it, or take it out.");
+    assert.equal(world.db.read(W1).title, WEEK_TITLE, "nothing stored");
+  });
+
   test("the route and its module write nothing by construction: no write to the database anywhere in them", () => {
     const SRC_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
     const WRITES = /\.(?:set|update|delete|create)\s*\(|\b(?:runTransaction|batch|bulkWriter|recursiveDelete)\s*\(|\bFieldValue\b/;
@@ -539,6 +559,8 @@ const hand = createLoader({
     // The drag package's file: a package with React of its own never runs under these hand-drawn hooks (the browser
     // journey drags through it). Here it draws what it wraps, and nothing starts a drag.
     ["./DragSurface", "export default function DragSurface(p) { return p.children; }\nexport function useDragSource() { return { setNodeRef() {}, handlers: {} }; }\nexport function useDropTarget() { return () => {}; }"],
+    // The panel's list drags through the same package: here it draws its rows, and nothing starts a drag.
+    ["./EditorListDrag", "export default function EditorListDrag(p) { return p.children; }\nexport function useListRow() { return { setNodeRef() {}, handleRef() {}, handleProps: {}, style: undefined, dragging: false }; }"],
     ...[...sheets].map((specifier) => [specifier, CLASS_NAMES]),
   ]),
 });
@@ -620,7 +642,7 @@ describe("4. the tool on the page: the press sends the typing, the view draws it
 
   const textOf = (children) => JSON.stringify(children ?? "");
   const buttonSaying = (renderer, words) => renderer.elements().find((el) => el.type === "button" && textOf(el.children).includes(`"${words}"`));
-  const inputNamed = (renderer, label) => renderer.elements().find((el) => el.type === "input" && el.props["aria-label"] === label);
+  const inputNamed = (renderer, label) => renderer.elements().find((el) => (el.type === "input" || el.type === "textarea") && el.props["aria-label"] === label);
   const press = async (renderer, element) => {
     assert.ok(element, "the press is drawn");
     await element.props.onClick({ stopPropagation() {}, preventDefault() {} });
@@ -1115,6 +1137,110 @@ describe("4. the tool on the page: the press sends the typing, the view draws it
         globalThis.fetch = real;
         globalThis.navigator.onLine = true;
       }
+    } finally {
+      stopTimers();
+    }
+  });
+
+  /** The element whose class is `name` (the stylesheets stood in by their class names), and every one inside it. */
+  const classed = (renderer, name) => renderer.elements().filter((el) => String(el.props?.className ?? "").split(" ").includes(name));
+  const alertsIn = (node) => within(node).filter((el) => el.props?.role === "alert");
+
+  test("an empty line of the outcomes: See it as names the line on a line of its own under the top bar's row, and the words go as soon as the line has words", async () => {
+    w.reset({ ...editorSeed(), [W1]: { ...editorSeed()[W1], blocks: [{ id: "oc-sa00001", type: "outcomes", heading: OUTCOMES_HEADING, items: ["A made-up line to keep.", "A second made-up line."] }, ...sectionedWeekBlocks()] } });
+    const { renderer } = await mount("tess");
+    try {
+      inputNamed(renderer, OUTCOMES_WORDS.line(2)).props.onChange({ target: { value: "" }, currentTarget: { value: "" } });
+      await renderer.settle();
+      // CHANGED ON PURPOSE: Mark as ready's line (the week lacks minutes, and is typed) is drawn under the row too, never
+      // among the tools, where it would squeeze a press; See it as has said nothing there yet.
+      const missingLine = READY_WORDS.missingLine(missingOf(world.db.read(W1).blocks).length);
+      const [under] = classed(renderer, "topLine");
+      assert.ok(under && textOf(under.children).includes(missingLine), "Mark as ready's line, under the row");
+      assert.deepEqual(alertsIn(under), [], "and no refusal before anything is pressed");
+      assert.ok(!textOf(classed(renderer, "tools")[0].children).includes(missingLine), "nothing of it among the tools");
+      await press(renderer, buttonSaying(renderer, seeAsWords.SEE_IT_AS));
+      await until(renderer, () => renderer.elements().some((el) => el.props?.role === "alert"));
+      assert.ok(!viewShown(renderer), "nothing opens");
+      const [bar] = renderer.elements().filter((el) => el.type === "header" && String(el.props.className).split(" ").includes("top"));
+      assert.ok(String(bar.props.className).split(" ").includes("topWithLine"), "the bar takes its line");
+      const [line] = classed(renderer, "topLine");
+      assert.deepEqual(alertsIn(line).map((el) => textOf(el.children)), [JSON.stringify([EDIT_REFUSAL.emptyOutcome(2)])], "the sentence, under the row");
+      const [tools] = classed(renderer, "tools");
+      assert.deepEqual(alertsIn(tools), [], "nothing said inside the row of tools, where it would push Save off");
+      // Words typed on the line again: the sentence goes at once, with no press.
+      inputNamed(renderer, OUTCOMES_WORDS.line(2)).props.onChange({ target: { value: "A second made-up line, again." }, currentTarget: { value: "A second made-up line, again." } });
+      await renderer.settle();
+      assert.ok(!renderer.text().includes(EDIT_REFUSAL.emptyOutcome(2)), "gone with its cause");
+      assert.deepEqual(alertsIn(classed(renderer, "topLine")[0]), [], "and nothing refused is left under the row");
+    } finally {
+      stopTimers();
+    }
+  });
+
+  test("an empty line of the outcomes: See it as's message stays while any line is empty, reads as the lines now stand, goes when none is, and is not said again until the next press", async () => {
+    const KEEP = "A made-up line to keep.";
+    w.reset({ ...editorSeed(), [W1]: { ...editorSeed()[W1], blocks: [{ id: "oc-sa00001", type: "outcomes", heading: OUTCOMES_HEADING, items: [KEEP, "A second made-up line.", "A third made-up line."] }, ...sectionedWeekBlocks()] } });
+    const { renderer } = await mount("tess");
+    const said = () => alertsIn(classed(renderer, "topLine")[0] ?? { children: [] }).map((el) => textOf(el.children));
+    const lineTo = async (n, value) => {
+      inputNamed(renderer, OUTCOMES_WORDS.line(n)).props.onChange({ target: { value }, currentTarget: { value } });
+      await renderer.settle();
+    };
+    try {
+      // Line 2 emptied and refused by See it as.
+      await lineTo(2, "");
+      await press(renderer, buttonSaying(renderer, seeAsWords.SEE_IT_AS));
+      await until(renderer, () => said().length > 0);
+      assert.deepEqual(said(), [JSON.stringify([EDIT_REFUSAL.emptyOutcome(2)])]);
+      // Line 1 taken out from the outcomes' list in the panel: the empty line is line 1 now, and the message says so.
+      await press(renderer, renderer.elements().find((el) => el.props?.id === chooseIdOf("oc-sa00001")));
+      await press(renderer, renderer.elements().find((el) => el.type === "button" && el.props["aria-label"] === OUTCOMES_WORDS.list.more(KEEP)));
+      await press(renderer, buttonSaying(renderer, OUTCOMES_WORDS.list.remove));
+      assert.equal(inputNamed(renderer, OUTCOMES_WORDS.line(1)).props.value, "", "the empty line is line 1 now");
+      assert.deepEqual(said(), [JSON.stringify([EDIT_REFUSAL.emptyOutcome(1)])], "the message follows the line's new number, with no press");
+      // Filled: gone.
+      await lineTo(1, "A line typed into the empty one.");
+      assert.deepEqual(said(), [], "gone with its cause");
+      assert.ok(!renderer.text().includes("of the outcomes is empty"));
+      // Another line emptied: nothing is said until the next press.
+      await lineTo(2, "");
+      assert.deepEqual(said(), [], "an old sentence never comes back by itself");
+      assert.ok(!renderer.text().includes("of the outcomes is empty"));
+      await press(renderer, buttonSaying(renderer, seeAsWords.SEE_IT_AS));
+      await until(renderer, () => said().length > 0);
+      assert.deepEqual(said(), [JSON.stringify([EDIT_REFUSAL.emptyOutcome(2)])], "said again at the next press");
+    } finally {
+      stopTimers();
+    }
+  });
+
+  test("typedProblemNow: an empty line of the outcomes as the lines now stand, while any is empty; any other refusal while it still holds", () => {
+    const outcomes = (items) => [{ id: "oc-sa00002", type: "outcomes", heading: OUTCOMES_HEADING, items }, ...sectionedWeekBlocks()];
+    assert.equal(typedProblemNow(EDIT_REFUSAL.emptyOutcome(2), outcomes(["", "A made-up line."])), EDIT_REFUSAL.emptyOutcome(1));
+    assert.equal(typedProblemNow(EDIT_REFUSAL.emptyOutcome(1), outcomes(["A made-up line.", "Another made-up line.", ""])), EDIT_REFUSAL.emptyOutcome(3));
+    assert.equal(typedProblemNow(EDIT_REFUSAL.emptyOutcome(2), outcomes(["A made-up line.", "Another made-up line."])), null);
+    assert.equal(typedProblemNow("A made-up sentence no check says.", outcomes(["A made-up line."])), null);
+  });
+
+  test("an outcomes with its only line empty: Save is refused in the same sentence, which goes as soon as the line has words", async () => {
+    w.reset({ ...editorSeed(), [W1]: { ...editorSeed()[W1], blocks: [{ id: "oc-sa00001", type: "outcomes", heading: OUTCOMES_HEADING, items: ["A made-up line to keep."] }, ...sectionedWeekBlocks()] } });
+    const { renderer } = await mount("tess");
+    try {
+      inputNamed(renderer, OUTCOMES_WORDS.line(1)).props.onChange({ target: { value: "" }, currentTarget: { value: "" } });
+      await renderer.settle();
+      const before = everything();
+      await press(renderer, buttonSaying(renderer, EDITOR_WORDS.save));
+      await until(renderer, () => renderer.text().includes(EDIT_REFUSAL.emptyOutcome(1)));
+      assert.ok(renderer.text().includes(EDIT_REFUSAL.emptyOutcome(1)), "the Save's answer, in the same sentence");
+      assert.equal(everything(), before, "nothing saved");
+      inputNamed(renderer, OUTCOMES_WORDS.line(1)).props.onChange({ target: { value: "A made-up line, typed again." }, currentTarget: { value: "A made-up line, typed again." } });
+      await renderer.settle();
+      assert.ok(!renderer.text().includes(EDIT_REFUSAL.emptyOutcome(1)), "gone with its cause, before any press");
+      // Emptied again: the Save's old answer is not said again until the next Save.
+      inputNamed(renderer, OUTCOMES_WORDS.line(1)).props.onChange({ target: { value: "" }, currentTarget: { value: "" } });
+      await renderer.settle();
+      assert.ok(!renderer.text().includes(EDIT_REFUSAL.emptyOutcome(1)), "an old answer never comes back by itself");
     } finally {
       stopTimers();
     }

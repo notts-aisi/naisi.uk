@@ -11,6 +11,11 @@ import { loadForm } from "@/lib/applications/repo";
  * no form names, no applicant who did not get a place.
  *
  * Admins only ask here; the page and the route decide that first.
+ *
+ * THE COMBINED FORMS ALONE (`loadForm`, `listForms`), never an intake of a
+ * per-course term: nothing goes to Kairos automatically for a course of a
+ * per-course term (the owner, 26 Dec 2026). An intake's id read here answers
+ * null, so the file and the report refuse it as a programme that is not here.
  */
 
 export type KairosProgramme = {

@@ -9,7 +9,7 @@ import {
 } from "./model";
 import { taskNeeds, type TaskNeeds } from "./progress";
 import { drawnInSections, weekSections, type SectionRow } from "./sections";
-import { minutesWords } from "./sectionWords";
+import { shownMinutesWords } from "./sectionWords";
 
 /**
  * THIS WEEK OF A WEEK WRITTEN AS BLOCKS: what each of its rows needs before
@@ -126,7 +126,7 @@ export function thisWeekRows(blocks: readonly WeekBlock[]): ThisWeekRows {
     return block ? [{ key: row.id, needs: row.needs, when: sectionWhen(block), from: { kind: "section", row } }] : [];
   });
   const before = blocks.find((block): block is TextBlock => block.type === "text" && block.role === "before");
-  const time = sections.totalMinutes !== null ? minutesWords(sections.totalMinutes) : (before?.time.trim() ?? "");
+  const time = sections.totalMinutes !== null ? shownMinutesWords(sections.totalMinutes) : (before?.time.trim() ?? "");
   return { shape, rows, time, table: null };
 }
 

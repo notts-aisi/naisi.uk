@@ -161,7 +161,8 @@ describe("0. a section's time in the list is short wherever it is one number of 
     assert.equal(sectionWords.sectionTimeWords(row("About 30 minutes", 25)), "25 min");
     assert.equal(sectionWords.sectionTimeWords(row("200 to 300 words, about 30 minutes", 45)), "45 min");
     assert.equal(sectionWords.sectionTimeWords(row("", 110)), "1 hour 50 min");
-    assert.equal(sectionWords.sectionTimeWords(row("A full day", 0)), "0 min");
+    // CHANGED ON PURPOSE: a section adding up to 0 says no time at all, never "0 min" (the minutes still come first).
+    assert.equal(sectionWords.sectionTimeWords(row("A full day", 0)), "");
   });
 
   test("the list, the phone's section button and the programme page's card say one short form; the laptop head keeps the words", async () => {

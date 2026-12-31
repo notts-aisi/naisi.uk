@@ -902,7 +902,7 @@ switching it on never mails the people of every recent event at once.
 "Check-in weeks for programme leads" on Site status. A programme's lead reads
 the check-ins at the end of its groups' sessions a week at a time, and a
 week's check-ins are fixed when it first shows: on every tick this job looks at
-every run exactly one programme names, and for each week that is whole (every
+every run exactly one programme or intake names, on a term of either kind, and for each week that is whole (every
 session of it that can have a check-in is past its check-in time, and none of
 its check-ins is open), has begun and is not fixed yet, it records which
 check-ins the week has. The lead's Check-ins view and the Overview read only
@@ -7674,12 +7674,15 @@ talk; the code is `src/lib/courses/packsAndCases/`.
 
 ## Pairs for a session in pairs
 
-A week asks for pairs when its In the session block's "Before you come"
-says people are paired (Technical AI Safety's week 5: hands-on, in pairs,
-with at least one laptop in each pair), and asks who is bringing a laptop
-when the same words name one. The week's own words decide (`pairsAskOf`);
-no week number is in code, and a group's own copy of the week decides for
-that group. The record is `coursePairs`, one per person per group per
+A week asks for pairs when its In the session block is switched to "People
+work in pairs this week" in the week editor, and asks who is bringing a
+laptop when "Bring a laptop" is on too. On a block nobody has switched, its
+"Before you come" decides as it always did: pairs when it says people are
+paired (Technical AI Safety's week 5: hands-on, in pairs, with at least one
+laptop in each pair), laptops when the same words name one. The week itself
+decides (`pairsAskOf`, see `docs/course-weeks.md`, "In the session"); no
+week number is in code, and a group's own copy of the week decides for that
+group. The record is `coursePairs`, one per person per group per
 session in pairs: which pair they are in, and whether they are bringing a
 laptop. The code is `src/lib/courses/pairs/`.
 

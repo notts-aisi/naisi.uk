@@ -103,6 +103,8 @@ export const STEPS = {
     "Start here opened from the Weeks tab takes a heading typed in place, is saved, and See it as shows the new section",
     "a Google Doc brought in from the week's menu shows what it made, is added, undone, added again and stored by Save",
     "the lead fills the empty week 2 from an earlier term with Start from another term, ids kept, and opens it in the editor",
+    "In the session switched to people working in pairs is saved, and the group's pairs page then asks for pairs for that week",
     "Mark as ready is off while the week lacks minutes, and once nothing is missing it marks the week ready through its route, which publishes it",
+    "at 1,050 px the top bar keeps Save in the window and See it as clear of the menu, and the rail and panel sit under it",
   ],
 };

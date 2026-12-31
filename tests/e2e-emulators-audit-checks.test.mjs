@@ -106,6 +106,7 @@ test("every step of every spec that runs is named by at least one row, so no ste
     "editor:Start here opened from the Weeks tab takes a heading typed in place, is saved, and See it as shows the new section",
     "editor:a Google Doc brought in from the week's menu shows what it made, is added, undone, added again and stored by Save",
     "editor:the lead fills the empty week 2 from an earlier term with Start from another term, ids kept, and opens it in the editor",
+    "editor:In the session switched to people working in pairs is saved, and the group's pairs page then asks for pairs for that week",
     "editor:Mark as ready is off while the week lacks minutes, and once nothing is missing it marks the week ready through its route, which publishes it",
     // Adding a facilitator by hand belongs to the course's facilitators, which no audit of the apply, review and decide
     // journey covers.
@@ -113,6 +114,8 @@ test("every step of every spec that runs is named by at least one row, so no ste
     // Applying to facilitate the course belongs to the course's facilitators too, which no audit of the apply, review
     // and decide journey covers.
     "lead:an approved member on nothing applies to facilitate: answers, confirms their week, sends, reloads, sees it sent, no email",
+    // The week editor's top bar measured in a real browser at one width: the course editor's own, which no audit covers.
+    "editor:at 1,050 px the top bar keeps Save in the window and See it as clear of the menu, and the rail and panel sit under it",
   ]);
   for (const [spec, list] of Object.entries(STEPS)) {
     for (const step of list) {

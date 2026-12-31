@@ -20,9 +20,9 @@ import styles from "./SurveysViews.module.css";
  * ratings of written work have no view until they exist.
  *
  * AN INTAKE of a term whose courses each take their own applications has four
- * of them (`perCourse`): its Overview and Check-ins are not drawn for one,
- * because a week of check-ins shows only once a scheduled job has fixed it
- * and that job reads the combined forms alone. So the row draws Before,
+ * of them (`perCourse`): its Overview and Check-ins are not drawn for one
+ * yet, though its check-ins open and a scheduled job fixes their weeks as a
+ * programme's. So the row draws Before,
  * Facilitators' reports, End and Follow-ups, and the tab's own address opens
  * on the first of them (`surveysLandingFor`). A combined form's row is all six.
  */

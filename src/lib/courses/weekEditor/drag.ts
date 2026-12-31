@@ -101,10 +101,11 @@ export function stopsFor(blocks: readonly WeekBlock[], id: string, sentOf: (id: 
 
 /**
  * One place in the rail a line can be drawn: before a row, or at the tree's
- * end. `places` are the week's gaps it stands for (the rail lists This week,
- * Why this week and After this week you can first, so the gaps round them
- * have no row of their own: they are drawn with the next row the rail lists
- * in the week's order). `indent` is a section's own gap, drawn under it.
+ * end. `places` are the week's gaps it stands for (the rows of This week,
+ * Why this week and After this week you can, listed where the page draws
+ * them, have no gap of their own: the gaps round them are drawn with the next
+ * row the rail lists in the week's order). `indent` is a section's own gap,
+ * drawn under it.
  */
 export type RailSpot = { places: Place[]; indent: boolean };
 

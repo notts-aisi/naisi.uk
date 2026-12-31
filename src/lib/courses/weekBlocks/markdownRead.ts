@@ -36,7 +36,8 @@ import {
   type WrittenAnswerBlock,
   wordRangeProblem,
 } from "./model";
-import { dueLineWhen, isMarkAttempt } from "./markdownWrite";
+import { SESSION_MARKS, dueLineWhen, isMarkAttempt, isSessionMarkAttempt } from "./markdownWrite";
+import { withSwitchesSet } from "../pairs/model";
 import { canonicalRuns, runsText, safeLinkUrl, safeSourceUrl, type CodeEnds, type Prose, type Run, type TableCell } from "./prose";
 import { choiceBlocks, type ChooserRule } from "./whoChooses";
 import { rangeIn } from "./wordRule";
@@ -230,13 +231,22 @@ const MINUTES_MARK = /^(\d{1,3}) min$/;
 /** A mark's shape inside a line's words: an id's "{#…}", a time's "{25 min…}". */
 const MARK_SHAPED = /\{\s*(?:#|\d{1,4}\s*min)[^{}\n]*\}?/i;
 
+/** In the session's switches, as its line's marks set them: a key only for a switch the line carries. */
+type SessionSwitchMarks = { pairs?: boolean; laptop?: boolean };
+
 type LineMarks = {
   id: string;
   minutes: number | null;
+  /** In the session's switches ("{in pairs}", "{no laptops}"), read only on In the session's own line (`lineMarks`). */
+  switches: SessionSwitchMarks;
   /** The line without its marks (and without braces that were plainly meant as one). */
   runs: RawRun[];
   /** The first braces on the line plainly meant as a mark that are not one, at its end or anywhere else; null when none. */
   slip: string | null;
+  /** The slip is braces meant as one of In the session's switches (only on its own line). */
+  slipIsSwitch: boolean;
+  /** The slip is one of In the session's switches said a second time: which, and whether the same way both times. */
+  twice: { key: "pairs" | "laptop"; same: boolean } | null;
 };
 
 /**
@@ -247,11 +257,14 @@ type LineMarks = {
  * of its own (after a space, or opening the run); an id may close up to the
  * words before it, as it always could.
  */
-function takeMarks(lineRuns: readonly RawRun[]): LineMarks {
+function takeMarks(lineRuns: readonly RawRun[], session = false): LineMarks {
   const runs = [...lineRuns];
   let id = "";
   let minutes: number | null = null;
+  const switches: SessionSwitchMarks = {};
   let slip: string | null = null;
+  let slipIsSwitch = false;
+  let twice: LineMarks["twice"] = null;
   for (;;) {
     const last = runs[runs.length - 1];
     if (!last || last.literal || last.href) break;
@@ -262,15 +275,41 @@ function takeMarks(lineRuns: readonly RawRun[]): LineMarks {
     const inner = found[1];
     const idMark = ID_MARK.exec(inner);
     const minutesMark = token ? MINUTES_MARK.exec(inner) : null;
+    // In the session's switches, on its own line only: each once, in the reader's exact words.
+    const switchMark = session && token && Object.hasOwn(SESSION_MARKS, inner) ? SESSION_MARKS[inner] : null;
+    const switchSlip = session && token && !switchMark && isSessionMarkAttempt(inner);
     if (idMark && !id) id = idMark[1];
     else if (minutesMark && minutes === null) minutes = Number(minutesMark[1]);
-    else if (idMark || minutesMark || /^\s*#/.test(inner) || (token && isMarkAttempt(inner))) slip ??= found[0].trim();
+    else if (switchMark && switches[switchMark.key] === undefined) switches[switchMark.key] = switchMark.on;
+    else if (switchMark || switchSlip) {
+      if (slip === null) {
+        slipIsSwitch = true;
+        // A switch the line already took, said again.
+        if (switchMark) twice = { key: switchMark.key, same: switches[switchMark.key] === switchMark.on };
+      }
+      slip ??= found[0].trim();
+    } else if (idMark || minutesMark || /^\s*#/.test(inner) || (token && isMarkAttempt(inner))) slip ??= found[0].trim();
     else break;
     runs[runs.length - 1] = { ...last, text: before.replace(/\s+$/, "") };
   }
   const inWords = runs.find((run) => !run.literal && !run.href && MARK_SHAPED.test(run.text));
   if (inWords) slip ??= (MARK_SHAPED.exec(inWords.text) as RegExpExecArray)[0];
-  return { id, minutes, runs, slip };
+  return { id, minutes, switches, runs, slip, slipIsSwitch, twice };
+}
+
+/**
+ * A LINE'S MARKS, In the session's switches among them on In the session's
+ * own line ("## In the session" at the top, "**In the session**" in a
+ * section): there "{in pairs}", "{not in pairs}", "{laptops}" and "{no
+ * laptops}" are marks, beside its minutes and its id in any order, and
+ * braces plainly meant as one of them and not one ("{pairs}", "{In pairs}")
+ * are a slip. On every other line those braces are words, as they always
+ * were, and a line with braces that are none of these is no In the session
+ * line, as it never was.
+ */
+function lineMarks(lineRuns: readonly RawRun[]): LineMarks {
+  const session = takeMarks(lineRuns, true);
+  return /^in the session$/i.test(lineText(session.runs).replace(/[:.]\s*$/, "").trim()) ? session : takeMarks(lineRuns);
 }
 
 /** The id written at the end of a line, if one is, and the line without its marks. */
@@ -552,8 +591,8 @@ function minutesKey(minutes: number | null): { minutes?: number } {
 }
 
 /** A heading's words: its marks taken off, and a time in brackets or after " · " apart. */
-function headingParts(token: Tokens.Heading, counts: InlineCounts): { id: string; minutes: number | null; text: string; after: string } {
-  const { id, minutes, runs } = takeMarks(tokensLine(token.tokens, counts));
+function headingParts(token: Tokens.Heading, counts: InlineCounts): { id: string; minutes: number | null; switches: SessionSwitchMarks; text: string; after: string } {
+  const { id, minutes, switches, runs } = lineMarks(tokensLine(token.tokens, counts));
   let text = lineText(runs);
   let after = "";
   const bracket = /\s*\(([^()]*)\)\s*$/.exec(text);
@@ -567,7 +606,7 @@ function headingParts(token: Tokens.Heading, counts: InlineCounts): { id: string
       text = text.slice(0, dot).trim();
     }
   }
-  return { id, minutes, text, after };
+  return { id, minutes, switches, text, after };
 }
 
 function allBold(runs: readonly Run[]): boolean {
@@ -792,19 +831,19 @@ function newKindLine(token: Token): { kind: "task" | "linkBox"; id: string; rest
  * section, so each is this bold line, told from a guide's own bold words by
  * its id mark, as a Task line is.
  */
-type PlacedLine = { kind: "inTheSession" | "goFurther"; id: string; minutes: number | null; heading: string; rest: RawRun[] };
+type PlacedLine = { kind: "inTheSession" | "goFurther"; id: string; minutes: number | null; switches: SessionSwitchMarks; heading: string; rest: RawRun[] };
 
 function placedLine(token: Token): PlacedLine | null {
   if (token.type !== "paragraph") return null;
-  const { id, minutes, runs } = takeMarks(splitLines(inlineRuns((token as Tokens.Paragraph).tokens, {}, { images: 0, refused: [] }))[0] ?? []);
+  const { id, minutes, switches, runs } = lineMarks(splitLines(inlineRuns((token as Tokens.Paragraph).tokens, {}, { images: 0, refused: [] }))[0] ?? []);
   if (!id) return null;
   let bold = 0;
   while (bold < runs.length && runs[bold].bold === true && !runs[bold].href) bold += 1;
   if (bold === 0) return null;
   const heading = lineText(runs.slice(0, bold)).trim();
   const rest = trimStart(runs.slice(bold));
-  if (/^in the session$/i.test(heading)) return { kind: "inTheSession", id, minutes, heading, rest };
-  if (/^go further\b/i.test(heading) && lineText(rest) === "") return { kind: "goFurther", id, minutes, heading, rest };
+  if (/^in the session$/i.test(heading)) return { kind: "inTheSession", id, minutes, switches, heading, rest };
+  if (/^go further\b/i.test(heading) && lineText(rest) === "") return { kind: "goFurther", id, minutes, switches, heading, rest };
   return null;
 }
 
@@ -1540,7 +1579,7 @@ class Reader {
           `${where}: the list of readings under its In the session line is read as part of In the session, not as the section’s readings. A reading of the section goes before that line, or carries its id mark.`,
         );
       }
-      return { block: { ...session, ...minutesKey(opened.minutes) }, used };
+      return { block: withSwitchesSet({ ...session, ...minutesKey(opened.minutes) }, opened.switches), used };
     }
     if (!taken.some((token) => token.type === "list" && isSourceList(token as Tokens.List))) {
       this.problems.push(`${where}: a Go further line needs its list of sources under it, each starting with its kind (“Read:”, “Watch:”).`);
@@ -2193,7 +2232,7 @@ export function readWeekMarkdown(markdown: string): ParsedWeek {
       reader.problems.push("The Markdown has more than one title line (a line starting “# ”): keep one, for the week.");
       continue;
     }
-    const { id, minutes, text, after } = headingParts(section.heading, reader.counts);
+    const { id, minutes, switches, text, after } = headingParts(section.heading, reader.counts);
     if (PART_HEADING.test(text)) {
       // A part written as a section: everything under it is the part's.
       partNumber += 1;
@@ -2239,8 +2278,9 @@ export function readWeekMarkdown(markdown: string): ParsedWeek {
         break;
       }
       case "inTheSession":
-        // Its minutes from its heading's mark ("## In the session {10 min} {#is-...}"), never from words.
-        blocks.push({ ...reader.inTheSession(id, lead), ...minutesKey(minutes) });
+        // Its minutes and its switches from its heading's marks ("## In the session {in pairs} {10 min} {#is-...}"); a switch
+        // its line does not mark is where its words put it, as the panel's first flip leaves it (`withSwitchesSet`).
+        blocks.push(withSwitchesSet({ ...reader.inTheSession(id, lead), ...minutesKey(minutes) }, switches));
         break;
       case "goFurther":
         blocks.push(reader.goFurther(id, text, lead));
@@ -2313,6 +2353,21 @@ export function readWeekMarkdown(markdown: string): ParsedWeek {
 }
 
 /**
+ * One of In the session's switches said twice on its line: "The line “In the
+ * session” has both “{in pairs}” and “{not in pairs}”: its line takes one of
+ * them, once.", or, the same mark again, "… has “{laptops}” twice: its line
+ * takes it once."
+ */
+function switchTwiceWords(start: string, slip: string, twice: { key: "pairs" | "laptop"; same: boolean }): string {
+  if (twice.same) return `The line “${start}” has “${slip}” twice: its line takes it once.`;
+  const [on, off] = Object.entries(SESSION_MARKS)
+    .filter(([, mark]) => mark.key === twice.key)
+    .sort(([, a], [, b]) => Number(b.on) - Number(a.on))
+    .map(([words]) => `{${words}}`);
+  return `The line “${start}” has both “${on}” and “${off}”: its line takes one of them, once.`;
+}
+
+/**
  * EVERY LINE OF THE MARKDOWN'S TEXT HELD TO THE MARKS THE READER KNOWS: each
  * line of every paragraph, heading, list item and table cell (code is never
  * text here, and an escaped brace or a link's words are never a mark). A
@@ -2328,13 +2383,17 @@ function marksOnEveryLine(tokens: readonly Token[]): { slips: string[]; minutes:
   let minutes = 0;
   const lines = (inline: readonly Token[] | undefined) => {
     for (const runs of splitLines(inlineRuns(inline, {}, { images: 0, refused: [] }))) {
-      const read = takeMarks(runs);
+      const read = lineMarks(runs);
       if (read.minutes !== null) minutes += 1;
       if (!read.slip) continue;
       const words = lineText(runs);
       const start = words.length > 60 ? `${words.slice(0, 60).trimEnd()}…` : words;
       slips.push(
-        `The line “${start}” has “${read.slip}”, which reads as a mark and isn’t one: a block’s line ends with its id (“{#…}”) and its minutes (“{25 min}”), in either order. To keep it as words, write “\\{”.`,
+        read.twice
+          ? switchTwiceWords(start, read.slip, read.twice)
+          : read.slipIsSwitch
+          ? `The line “${start}” has “${read.slip}”, which reads as one of In the session’s switches and isn’t one: its line takes “{in pairs}” or “{not in pairs}”, and “{laptops}” or “{no laptops}”, each once.`
+          : `The line “${start}” has “${read.slip}”, which reads as a mark and isn’t one: a block’s line ends with its id (“{#…}”) and its minutes (“{25 min}”), in either order. To keep it as words, write “\\{”.`,
       );
     }
   };

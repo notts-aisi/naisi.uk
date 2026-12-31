@@ -83,10 +83,13 @@ export function aboutMinutesWords(minutes: number): string {
 /**
  * The time a block's words say: `written` while it carries no minutes, or
  * while `written` already says that many (the author's "22 minutes" stays as
- * written); the house's words for its minutes otherwise.
+ * written); the house's words for its minutes otherwise. A block given 0
+ * minutes says no time at all ("", never "0 minutes"): its 0 still counts as
+ * minutes set for the week's check that every block has some.
  */
 export function timeTextFor(minutes: number | null | undefined, written: string): string {
   if (minutes === null || minutes === undefined) return written;
+  if (minutes === 0) return "";
   return minutesInTime(written) === minutes ? written : aboutMinutesWords(minutes);
 }
 
@@ -145,12 +148,15 @@ export function saysMinutes(written: string, minutes: number | null): boolean {
  * place of the time, a word range kept beside them ("200 to 300 words,
  * about 45 minutes", "250 to 350 words, about 45 minutes"). Words that are
  * anything else stay exactly as written: the section's minutes still add up
- * for every reader that asks for the number.
+ * for every reader that asks for the number. Adding up to 0, it says no time
+ * at all: the time is taken out and a word range beside it kept alone ("200
+ * to 300 words"), never "0 minutes".
  */
 export function timeWordsKeeping(minutes: number | null | undefined, written: string): string {
   if (minutes === null || minutes === undefined) return written;
   const shape = simpleTime(written);
   if (!shape) return written;
+  if (minutes === 0) return shape.range;
   if (shape.time && minutesInTime(shape.time) === minutes) return written;
   const house = aboutMinutesWords(minutes);
   if (!shape.range) return house;

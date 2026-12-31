@@ -295,6 +295,27 @@ with the earliest survey of the pair chain that asks it.
 | Before, at the end | everybody holding a place when it is sent (`programme`): at the start everybody starting, at the end everybody still on it, finished or not | once decisions are sent and the programme names its run |
 | The follow-ups | everybody whose row on the programme's before survey says yes to follow-ups now, and everybody whose row there says nothing who said yes at the end (`followUps`, `consentFrom`) | once the before survey has been sent |
 
+**An intake of a per-course term** has the same stages, made and sent the
+same way and keyed by the term's id and the intake's (`roundId`,
+`programmeId`). New survey lists every intake under its term beside the
+programmes (`listProgrammeChoices`, which reads both kinds of term), and a
+survey is made for one through the hub's door for either kind
+(`loadTermForHub`). An intake has no decision day, each place being its own,
+so who a survey before it or at its end goes to is everybody holding a place
+on the intake when it is sent, by the hub's one answer for an intake
+(`hubPlacesOn`, read as the admin pressing: a place sent and still held, or,
+with nothing sent, a learner's seat on its run or its accepted row; never
+somebody who left the run or was taken off it; somebody asked to accept their
+group who has not answered holds their place, so is reached and counted). The
+survey before it can be made once the intake names its run and somebody holds
+a place on it ("Nobody holds a place on this course yet." until then), the
+survey at the end once it names its run ("This course has no course record
+yet." while it names none), and the follow-ups as a programme's. Every other
+rule is a programme's. Not for an intake: Home's and My programmes' "A survey
+for you" card, which reads a place through the combined form's loader (the
+email's own link opens the survey), and Kairos (below), which reads the
+combined forms alone.
+
 The eyebrow beside the programme says "Week 1" before, the run's last week at
 the end, and nothing on a follow-up. Q3 at the end shows each person their own
 answer to P6, read for them alone ("At the start you said: ..."); a test link
@@ -349,6 +370,17 @@ and sponsors, and the person's profile has the same choice.
   box there, so a form left open never puts back a choice changed elsewhere;
   it is kept with the answers, in their transaction. A test link draws it
   unticked and keeps nothing.
+- **Not on a course's own survey.** A survey of a course that takes its own
+  applications (an intake of a per-course term) ends with no Kairos box:
+  nothing of such a course goes to Kairos (the owner, 26 Dec 2026), so the
+  box's sentence would be untrue there. The answer page and both answer
+  routes decide it from the survey's own term (`asksKairosHere` in
+  `src/lib/surveys/courseTerm.ts`), and an answer to such a survey that
+  sends a choice anyway is refused whole, with nothing kept, so no answer to
+  one ever sets or changes the person's Kairos choice. It fails closed: the
+  box is drawn, and a choice taken, only while the survey's own combined
+  form is found, so a survey still open after its term was destroyed, of
+  either kind, draws no box and refuses a choice.
 - **On the profile**: the same choice, changed by `POST /api/account/kairos`
   on the caller's own record. Refused during view-as.
 - **Saying no** stops only what goes to Kairos with the person's name (the
@@ -719,7 +751,12 @@ and week 1's page all ask it. A survey waits for a person while it is **open**
 (`isOpen`), it is **theirs** (they have a row on it that was sent to them,
 and for a programme's survey before it or at its end they still hold the
 place, by `holdsPlaceOn`, the test the reminder asks through
-`placeHoldersOn`), and they **have not answered it**.
+`placeHoldersOn`; for a course's own survey, an intake of a per-course term,
+by their own records alone, `holdsOwnIntakePlace` in
+`src/lib/applications/intakes/apply/ownPlace.ts`: their own application by
+the applicant's rule, `holdsAPlace`, or with nothing sent their own seat or
+row on the course's run, and never once they left, declined or were taken
+off; never the staff's reader of places), and they **have not answered it**.
 
 - **Home** draws "A survey for you" first under the greeting, above the cards
   for a place, in every form a member's Home takes; **My programmes** draws it
@@ -817,6 +854,50 @@ row, so each person answers once per programme. Then:
   them, and they get no leaving email. Nobody presses send, and nobody is
   reminded.
 
+**On an intake of a per-course term** (a course that takes its own
+applications) the leaving survey is a course's own, keyed by the term's id
+and the intake's, and the site makes it with the course and opens it the
+first time it is needed, so no admin has to remember (the owner, 27 Dec
+2026): when somebody leaves by their own press, or when a member of staff
+opens the take-off dialog. While the course has no dated sessions yet it is
+made and waits (the day names come off is fixed when it opens, and a course
+just added has no first day and no groups). One function,
+`ensureCourseLeavingSurvey` in `src/lib/surveys/courseLeaving.ts`, safe to
+call again, is called where the course record is made (adding a course to a
+term, once that has committed), where somebody's leaving is recorded on such
+a course (`leaveRun`, before the leaver's own link is made, and the run's
+remove route for taking somebody off or recording that they left, after the
+commit), and in that route's question, just before it reads whether one is
+open, so the first person staff take off is offered it as everybody after
+them is (the one thing that question writes; a combined form's question
+writes nothing). It makes the survey at an id worked out from the term and
+the intake, so two calls make one, with nobody named as its maker; opens it
+in the same write once the course's last session can be dated, and otherwise
+leaves it for the next call to open. It does nothing once the course has one
+open, or one an admin closed by hand, and nothing for a combined form's
+programme. New survey makes it at the same id, from the same words. Nobody is
+emailed by any of it.
+
+- **Its questions** are a course's own (`courseLeavingItems`), the same for
+  every such course and never a question set's: "What got in the way?" (tick
+  any, the programme's seven options), "What would have helped?" ("Anything
+  we could change, however small."), and "Would you take part in a NAISI
+  programme again?", under the programme's ids, so every leaving survey
+  compares with every other.
+- **Its box** opens with the line the owner approved, in place of the two
+  that say who reads a programme's: "NAISI’s admins read your answers with
+  your name. [Lead], who leads [course], reads them without it; on a small
+  course they may be able to tell whose they are." (`courseLeavingTopLine`;
+  with no lead who stands, its first sentence alone). The rest is the
+  programme's leaving box.
+- **It reaches** somebody who leaves the intake's run by their own hand as
+  above, and, on an intake alone, somebody staff take off when whoever takes
+  them off chooses to send it (the take-off's box starts ticked for "has
+  left" and unticked for "We’re taking them off"), by the same `reachLeaver`
+  (`src/lib/surveys/leaving.ts`). Who reads it stays as for a programme's:
+  admins with the name, each opening recorded, and the course's lead without
+  names.
+
 ## Check-ins at the end of a session
 
 A two-minute survey at the end of one session of one group (a fellowship's or
@@ -861,6 +942,17 @@ reminder the morning after).
   session), with nobody marked there, for a run no programme names, and when
   the number on the button is not the register's now (nothing is opened and
   the answer carries the new number).
+- **On an intake's run**, a check-in opens exactly as on a programme's: the
+  opener asks `checkInProgrammeOf` (`src/lib/surveys/checkIns/programme.ts`),
+  which reads the run's naming from both kinds of term and the term through
+  the hub's door for either kind (`loadTermForHub`), and the register's card
+  asks the same question. The check-in carries the intake's own course name,
+  its audience is keyed by the term's id and the intake's, the confidential
+  box names whoever leads the intake (`readRunLead`), and it reaches the
+  register's told rows as on any run, so somebody asked to accept their group
+  who has not answered, whom a facilitator's register does not show, is not
+  reached by it until they accept. Its email, its reminder the morning after
+  and its weeks are a programme's.
 - **Opened late, by an admin**: once the window has passed, an admin (and only
   an admin: facilitators keep the window) may open it from the programme's
   Check-ins view, up to 48 hours from the end of the session, saying so
@@ -937,7 +1029,9 @@ reminder the morning after).
   check-in in a sentence.
 - **What the programme's lead and admins read**, on the programme's Surveys
   tab (below): its Check-ins view and the Overview's figures, by
-  `readProgrammeCheckIns` (`src/lib/surveys/checkIns/leadView.ts`). A week,
+  `readProgrammeCheckIns` (`src/lib/surveys/checkIns/leadView.ts`), which an
+  intake's weeks are read by too, with the term's id and the intake's as its
+  keys and every rule below unchanged. A week,
   never a group: nothing of it until it is **whole** (`weekIsWhole`: none of
   the week's check-ins is open and none can still be opened: a session with a
   check-in can have no other, so the week waits for that one to close, and a
@@ -961,7 +1055,8 @@ reminder the morning after).
 - **A week's check-ins are fixed when it first shows.** On every tick the
   scheduler's `surveys-check-in-weeks` job
   (`src/lib/scheduler/jobs/surveyCheckInWeeks.ts`) looks at every run exactly
-  one programme names, the rule a check-in is opened by, and records, for
+  one programme or intake names, on a term of either kind (`listTermsForHub`),
+  the rule a check-in is opened by, and records, for
   each week that is whole, has begun (a session of it has started, or it has
   a check-in) and is not fixed yet, which check-ins the week has: a
   `checkInWeeks/{runId}__w03` document holding their survey ids
@@ -1213,9 +1308,9 @@ who the caller is before it reads anything: the Overview, Before, End,
 Follow-ups, one survey's results and the facilitators' reports through
 `loadHubProgrammeRun`, which reads a programme on a combined form and an intake
 of a per-course term alike; Check-ins through `loadProgrammeRun`, the combined
-form's alone. An intake has no Overview or Check-ins yet, because a week of
-check-ins shows only once the `surveys-check-in-weeks` job has fixed it and that
-job reads the combined forms alone: the tab's own address sends an intake's lead
+form's alone. An intake has no Overview or Check-ins view yet, though its
+check-ins open and the `surveys-check-in-weeks` job fixes its weeks as a
+programme's (`readProgrammeCheckIns` reads them with its keys): the tab's own address sends an intake's lead
 and admins on to Before, the row of views draws only Before, Facilitators'
 reports, End and Follow-ups for one (`surveysViewsFor`), and Check-ins says
 there is no programme here. The admin area is closed during a view-as session,
@@ -2017,6 +2112,11 @@ survey has who came to send to. What it can rely on:
   to be one of the confirmed sign-ups with no tick, and the lists say so.
 
 ## The guards
+
+`tests/surveys-intake.test.mjs` holds an intake's check-ins, its weeks, its
+surveys made and sent, Kairos leaving it out, and every call of `listForms`
+and `listTermsForHub` under the surveys, the scheduler's jobs and Kairos
+listed with which kind of term it reads and why, both ways.
 
 `tests/surveys-items.test.mjs` (the template word for word, the model, the box,
 both emails, totals), `tests/surveys-required.test.mjs` (required unless

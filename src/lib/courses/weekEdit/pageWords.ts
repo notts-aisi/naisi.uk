@@ -1,4 +1,4 @@
-import type { SourceKind, When } from "../weekBlocks/model";
+import type { SourceKind } from "../weekBlocks/model";
 
 /**
  * EVERY SENTENCE THE PAGES OF THE IN-PLACE EDITOR SAY, beside the server's
@@ -146,13 +146,6 @@ export function listWords(items: readonly string[]): string {
   if (items.length <= 1) return items[0] ?? "";
   return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 }
-
-/** The due rules, as the panel's choices name them. */
-export const DUE_CHOICE: Record<When, string> = {
-  before: "Before the session",
-  dayBefore: "By the end of the day before the session",
-  atSession: "At the session",
-};
 
 /** The kinds of source, in the order the panel offers them. */
 export const SOURCE_KIND_ORDER: readonly SourceKind[] = ["read", "watch", "listen", "watchOrListen", "watchOrRead", "explore", "notebook"];

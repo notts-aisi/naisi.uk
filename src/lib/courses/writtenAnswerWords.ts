@@ -153,13 +153,18 @@ function dueClock(hhmm: string | null | undefined): string {
  * day-before time: "Due by the end of today, Mon 16 Nov." (the board),
  * "Due by noon, Mon 2 Nov.", "Due before your session, Tue 17 Nov.". With
  * no date to give (no group yet), the rule alone.
+ *
+ * `staff`: the same words for the week editor's written answer card, which
+ * speaks of "the session" and of no reader's day ("Due by noon the day before
+ * the session.", "Due before the session."), so the editor says the course's
+ * own time exactly as a participant will read it.
  */
 export function dueLineWords(
   rule: When,
   due: { dateKey: string } | null,
-  options: { todayKey: string; dayBeforeTime: string | null; first: boolean },
+  options: { todayKey: string; dayBeforeTime: string | null; first: boolean; staff?: boolean },
 ): string {
-  const session = options.first ? "your first session" : "your session";
+  const session = options.staff ? "the session" : options.first ? "your first session" : "your session";
   const day = due ? dayWords(due.dateKey) : "";
   const today = Boolean(due && due.dateKey === options.todayKey);
   if (rule === "dayBefore") {

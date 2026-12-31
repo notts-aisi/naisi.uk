@@ -13,6 +13,9 @@ import { weekHasBegun, weekIsWhole, type WeekCheckIn, type WeekSession } from ".
  * A PROGRAMME'S WEEKS OF CHECK-INS: which check-ins are the programme's, the
  * sessions a week waits on, and the record of each week's check-ins, fixed
  * the first time the week is whole (`src/lib/firestore/checkInWeeks.ts`).
+ * An intake of a per-course term is read the same way: its keys are the
+ * term's id and the intake's (`roundId`, `programmeId`), which its check-ins'
+ * audience carries, and its weeks are stored by its run as a programme's are.
  *
  *  - ONE LIST. The Surveys tab (`readProgrammeCheckIns`) and the job that
  *    fixes the weeks read the same check-ins (`ofProgramme`: the run's, opened

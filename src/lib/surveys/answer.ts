@@ -4,7 +4,6 @@ import {
   SURVEY_ANSWERS_COLLECTION,
   SURVEY_PEOPLE_COLLECTION,
   SURVEYS_COLLECTION,
-  asksKairos,
   asksQuotes,
   normalizeSurvey,
   normalizeSurveyPerson,
@@ -16,6 +15,7 @@ import {
 import { writeKairosChoice } from "@/lib/kairos/choice";
 import { KAIROS_REFUSAL } from "@/lib/kairos/words";
 import { consentsAskedOf } from "./consent";
+import { asksKairosHere } from "./courseTerm";
 import { blankRefusal } from "./blank";
 import { readSurveyAnswers, readSurveyConsents, withoutLines, type SurveyConsentPurpose } from "./items";
 import { groupHasMet, hiddenLinesFor, toldGroupOf } from "./personFacts";
@@ -51,7 +51,9 @@ import { REFUSAL } from "./words";
  * to share and false not to), is kept on their own record through its one
  * writer, in the same transaction: the answers and the choice are kept
  * together, or neither is. The form sends it only when the box was changed,
- * so leaving it as it was writes nothing.
+ * so leaving it as it was writes nothing. A survey whose form draws no box
+ * (`asksKairosHere`: a survey after an event, or a course's own survey) refuses
+ * an answer that sends one, so nothing it is sent can change the choice.
  */
 
 /**
@@ -100,7 +102,9 @@ export async function recordAnswer(
   if (blank) return blank;
   const kairos = input.kairos;
   if (kairos !== undefined && typeof kairos !== "boolean") return { ok: false, status: 400, error: REFUSAL.body };
-  if (kairos !== undefined && !asksKairos(survey)) return { ok: false, status: 400, error: KAIROS_REFUSAL.notOnSurvey };
+  // Only where the form drew the box: never on a course's own survey, whose
+  // answers never set or change the person's Kairos choice, whatever is sent.
+  if (kairos !== undefined && !(await asksKairosHere(db, survey))) return { ok: false, status: 400, error: KAIROS_REFUSAL.notOnSurvey };
 
   // Whether their group had met: worked out now, kept with the answers.
   const afterFirstSession = groupHasMet(await toldGroupOf(db, survey.runId, person.respondent.uid), now);

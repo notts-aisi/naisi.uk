@@ -1,10 +1,11 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { placeHoldersOn, type PlaceHolder } from "@/lib/applications/handover/holders";
+import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
 import { own } from "@/lib/applications/keys";
 import type { ProgrammeSettings } from "@/lib/applications/model";
 import type { ApplicationForm } from "@/lib/applications/normalise";
-import { loadForm } from "@/lib/applications/repo";
+import { loadTermForHub } from "@/lib/applications/repo";
 import { listDecisions, listSentApplications } from "@/lib/applications/staffRepo";
 import { isEventAudience, isProgrammeAudience, type SurveyAudience } from "@/lib/firestore/surveys";
 import { readEventAudience, type EventAudienceRead } from "./events/audience";
@@ -23,6 +24,22 @@ import { listSurveys, peopleOf } from "./repo";
  *    Nobody is named before decisions are sent. Sent before a programme,
  *    that is everybody starting it; sent at its end, everybody still on it,
  *    finished or not.
+ *  - AN INTAKE'S AUDIENCE (`programme`, keyed by the term's id and the
+ *    intake's): everybody holding a place on the intake now, by the hub's one
+ *    answer for an intake, which the admin's route or page hands in
+ *    (`placesOf`, built by `intakePlacesFor` in `./intakePlaces.ts` for that
+ *    admin's session: this module is reached by public pages, so it never
+ *    imports the hub's staff reader). An intake has no decision day, each
+ *    place being its own: a place sent and still held, or, with nothing sent,
+ *    a learner's seat on its run or its accepted row; never somebody who left
+ *    the run or was taken off it. Somebody asked to accept their group who
+ *    has not answered holds their place, so they are reached and counted; a
+ *    survey's email names nobody but its reader. A reader the hub refuses (a
+ *    view-as session), or a `placesOf` handed in as null, reads as an
+ *    audience that is gone, so nothing is sent on a reading that did not
+ *    happen. Every reader of an audience takes `placesOf` as a required
+ *    argument, with no default, so the typecheck names a caller that leaves
+ *    it out.
  *  - THE FOLLOW-UPS' AUDIENCE (`followUps`): everybody whose row on the
  *    programme's before survey says yes to being contacted at 6 and 12
  *    months, as it says now, and everybody whose row there says nothing who
@@ -71,7 +88,19 @@ async function followUpHolders(db: Firestore, audience: Extract<SurveyAudience, 
     .sort((a, b) => a.name.localeCompare(b.name, "en") || a.uid.localeCompare(b.uid));
 }
 
-export async function readAudience(db: Firestore, audience: SurveyAudience): Promise<AudienceRead> {
+/**
+ * WHO HOLDS A PLACE ON AN INTAKE, as the admin reading is answered: the
+ * holders, or null when that reader is refused. Built for one admin's session
+ * by `intakePlacesFor` (`./intakePlaces.ts`, staff only) and handed in.
+ */
+export type IntakePlacesOf = (form: ApplicationForm, intakeId: string) => Promise<PlaceHolder[] | null>;
+
+/**
+ * Who `audience` is for now. `placesOf` answers who holds a place on an
+ * intake, for the admin the read is made for; a combined form's and every
+ * other audience never ask it.
+ */
+export async function readAudience(db: Firestore, audience: SurveyAudience, placesOf: IntakePlacesOf | null): Promise<AudienceRead> {
   if (isEventAudience(audience)) {
     const event = await readEventAudience(db, audience.eventId);
     return event ? { status: "event", event } : { status: "gone" };
@@ -79,7 +108,8 @@ export async function readAudience(db: Firestore, audience: SurveyAudience): Pro
   if (audience.kind === "followUps") {
     return { status: "ok", form: null, programme: null, holders: await followUpHolders(db, audience) };
   }
-  const form = await loadForm(db, audience.roundId);
+  // A term of either kind: a combined form reads exactly as its own loader reads it.
+  const form = await loadTermForHub(db, audience.roundId);
   if (!form) return { status: "gone" };
   const programme = own(form.programmes, audience.programmeId);
   if (!programme) return { status: "gone" };
@@ -87,6 +117,12 @@ export async function readAudience(db: Firestore, audience: SurveyAudience): Pro
   if (audience.kind === "leaving") return { status: "ok", form, programme, holders: [] };
   // Nor a check-in by a press: its rows are made from the register when it opens (`./checkIns/open.ts`).
   if (audience.kind === "checkIn") return { status: "ok", form, programme, holders: [] };
+  if (isPerCourseReading(form)) {
+    // An intake: the places held, by the hub's one answer, as the admin reading.
+    const holders = placesOf ? await placesOf(form, audience.programmeId) : null;
+    if (holders === null) return { status: "gone" };
+    return { status: "ok", form, programme, holders };
+  }
   if (form.decisionsSentAt === null) return { status: "ok", form, programme, holders: [] };
   const [applications, decisions] = await Promise.all([
     listSentApplications(db, form),

@@ -449,13 +449,18 @@ function dueClockWords(hhmm: string | null | undefined): string {
  * (`whenText`'s "if you can") follow the page's: "Before your first session,
  * if you can". The words for a time and for the guide's own words are not
  * drawn on the boards; they are listed for the boards' designers to confirm.
+ *
+ * `staff`: the same words for the week editor's This week, which speaks of
+ * "the session" and of no reader's day ("By noon the day before the
+ * session", "By the end of the day before the session"), so the editor says
+ * the course's own time exactly as a participant will read it.
  */
 export function taskWhenWords(
   when: "before" | "dayBefore" | "atSession",
   due: { dateKey: string } | null,
-  options: { first: boolean; todayKey: string; dayBeforeTime?: string | null; whenText?: string },
+  options: { first: boolean; todayKey: string; dayBeforeTime?: string | null; whenText?: string; staff?: boolean },
 ): string {
-  const session = options.first ? "your first session" : "your session";
+  const session = options.staff ? "the session" : options.first ? "your first session" : "your session";
   const day = due ? dayWords(due.dateKey) : "";
   const qualifier = whenQualifierOf(options.whenText ?? "");
   const withQualifier = (words: string) => (qualifier ? `${words}, ${qualifier}` : words);

@@ -4,11 +4,12 @@ import { own } from "@/lib/applications/keys";
 import { lastTaughtWeek } from "@/lib/courses/weekPlan";
 import { normalizeCourseRun } from "@/lib/firestore/courses";
 import { answerLimitOf, ratingScaleOf } from "@/lib/firestore/worksheets";
-import { asksKairos, asksQuotes, isCheckIn, type SurveyDoc, type SurveyPersonDoc } from "@/lib/firestore/surveys";
+import { asksQuotes, isCheckIn, type SurveyDoc, type SurveyPersonDoc } from "@/lib/firestore/surveys";
 import { kairosChoicesOf } from "@/lib/kairos/choice";
 import { sharesWithKairos } from "@/lib/kairos/model";
 import { checkInSurveyFor } from "./checkIns/answerView";
 import { consentSurveyIdFor, consentsAskedOf, followUpsHolderFor } from "./consent";
+import { asksKairosHere } from "./courseTerm";
 import {
   isLinesQuestion,
   isNumberQuestion,
@@ -396,11 +397,12 @@ async function consentPanelFor(
 
 /**
  * Where the Kairos choice starts for this person: their own record, read for
- * them alone through its one reader, on a programme survey. A test starts as
- * shared and reads nobody's.
+ * them alone through its one reader, on a programme survey of a combined
+ * form. A course's own survey draws no Kairos box (`asksKairosHere`). A test
+ * starts as shared and reads nobody's.
  */
 async function kairosFor(db: Firestore, survey: SurveyDoc, uid: string | null, submit: AnswerSubmit): Promise<AnswerKairos | null> {
-  if (!asksKairos(survey)) return null;
+  if (!(await asksKairosHere(db, survey))) return null;
   if (submit.kind === "test" || !uid) return { said: "shared" };
   const choice = (await kairosChoicesOf(db, [uid])).get(uid);
   return { said: sharesWithKairos(choice) ? "shared" : "no" };

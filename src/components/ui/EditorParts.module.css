@@ -7,6 +7,7 @@
   top: 0;
   z-index: 20;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-4);
   /* In the installed app the top of the window is the phone's status bar:
@@ -18,18 +19,44 @@
   border-bottom: 1px solid var(--color-border);
   background: var(--color-bg-elevated);
 }
+/* Where you are keeps a least width the page sets (`--top-where-least`, none
+   by default) and asks for no more on its row (a basis of 0), taking what is
+   left. The tools give way before it (a larger shrink), by their own words
+   wrapping, never by a button: a tool's press is never narrower than its
+   label. When they no longer fit beside where you are, the tools go to a row
+   of their own at the right, wrapping inside it on the narrowest windows, so
+   every one stays in the window, Save among them. */
 .where {
   display: flex;
-  flex: 1 1 auto;
+  flex: 1 1 0;
   align-items: center;
   gap: var(--space-3);
-  min-width: 0;
+  min-width: var(--top-where-least, 0);
 }
 .tools {
   display: flex;
-  flex: 0 0 auto;
+  flex: 0 3 auto;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--space-3);
+  margin-left: auto;
+}
+/* A tool's line under the row: the line takes a row of its own, so the first
+   row stays as it was. */
+.topWithLine {
+  row-gap: var(--space-1);
+}
+.topLine {
+  display: flex;
+  flex: 1 0 100%;
+  order: 10;
+  justify-content: flex-end;
+  min-width: 0;
+  font-size: var(--text-xs);
+  line-height: 1.35;
+  text-align: right;
+  overflow-wrap: anywhere;
 }
 .back {
   display: inline-flex;
@@ -168,10 +195,13 @@
 .block:has(.block:hover):hover:not(.blockOn) {
   border-color: transparent;
 }
+/* The kind's tab sits wholly above the frame's top edge, on the gap before
+   it, so it never covers the block's own heading. */
 .kindTab {
   position: absolute;
-  top: calc(var(--space-3) * -1);
+  top: 1px;
   left: var(--space-3);
+  transform: translateY(-100%);
   display: none;
   padding: 0 var(--space-2);
   border: 1px solid var(--color-border-strong);
@@ -410,9 +440,6 @@
   .where {
     order: 3;
     flex-basis: 100%;
-  }
-  .tools {
-    margin-left: auto;
   }
   .back,
   .nodeButton,

@@ -12,23 +12,24 @@ import blockStyles from "@/features/courses/weekBlocks/blockWeek.module.css";
 import { londonClockLabel } from "@/lib/courses/londonLabels";
 import { weekOfWords } from "@/lib/courses/memberPageWords";
 import { WEEK_BLOCK_LIMITS } from "@/lib/courses/weekBlocks/limits";
-import { allBlocks, type PartBlock, type WeekBlock } from "@/lib/courses/weekBlocks/model";
+import { allBlocks, type WeekBlock } from "@/lib/courses/weekBlocks/model";
 import type { ReadingChoice } from "@/lib/courses/weekEdit/model";
 import { LOCK_NOTICE, PANEL_WORDS } from "@/lib/courses/weekEdit/pageWords";
 import { countsFor, type WeekEditorData } from "@/lib/courses/weekEditor/pageData";
+import { cardsOf } from "@/lib/courses/weekEditor/outline";
 import { publicMarksOf } from "@/lib/courses/weekEditor/publicMarks";
-import { THIS_WEEK, editorReducer, openEditor, saveBodyOf, weekStateOf } from "@/lib/courses/weekEditor/store";
+import { THIS_WEEK, editorReducer, openEditor, saveBodyOf, stillTypedProblem, typedProblemNow, weekStateOf } from "@/lib/courses/weekEditor/store";
 import { EDITOR_WORDS } from "@/lib/courses/weekEditor/words/page";
 import { shownOwner } from "@/lib/courses/weeksTab/owners";
 import { STATE_WORDS } from "@/lib/courses/weeksTab/words";
 import AddLine from "./AddLine";
 import EditorBlock from "./EditorBlock";
 import LineSlot from "./LineSlot";
-import MarkAsReady from "./MarkAsReady";
+import MarkAsReady, { type ReadyLine } from "./MarkAsReady";
 import Panel from "./Panel";
 import Rail from "./Rail";
 import SaveNotice, { type Said } from "./SaveNotice";
-import SeeItAsTool from "./SeeItAsTool";
+import SeeItAsTool, { type SeeItAsLine } from "./SeeItAsTool";
 import ThisWeekBox from "./ThisWeekBox";
 import WeekDrag from "./WeekDrag";
 import WeekMenu from "./WeekMenu";
@@ -77,29 +78,6 @@ const RETAKE_MS = 10_000;
 
 type Asking = { error: string; question: string; takeOut: string; keep: string; confirm: string };
 
-/**
- * The page's cards: each run of blocks at the week's top shares one, each
- * with its blocks' places in the week's own list; each section is a card of
- * its own.
- */
-type Card = { kind: "top"; blocks: { block: WeekBlock; index: number }[] } | { kind: "section"; block: PartBlock; number: number };
-
-function cardsOf(blocks: readonly WeekBlock[]): Card[] {
-  const cards: Card[] = [];
-  let number = 0;
-  blocks.forEach((block, index) => {
-    if (block.type === "part") {
-      number += 1;
-      cards.push({ kind: "section", block, number });
-      return;
-    }
-    const last = cards[cards.length - 1];
-    if (last?.kind === "top") last.blocks.push({ block, index });
-    else cards.push({ kind: "top", blocks: [{ block, index }] });
-  });
-  return cards;
-}
-
 export default function WeekEditor({ data }: { data: WeekEditorData }) {
   const { runId, weekId, weekNumber } = data;
   const router = useRouter();
@@ -109,10 +87,27 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [said, setSaid] = useState<Said | null>(null);
+  // What "See it as" and Mark as ready have to say, drawn under the top bar's row so their words never squeeze a
+  // press or push Save off it.
+  const [toolLine, setToolLine] = useState<SeeItAsLine>(null);
+  const [readyLines, setReadyLines] = useState<readonly ReadyLine[]>([]);
   const [asking, setAsking] = useState<Asking | null>(null);
   const [leaving, setLeaving] = useState<{ go: () => void } | null>(null);
   // Leaving on purpose, after the page asked: the browser's own warning has nothing left to say.
   const onPurpose = useRef(false);
+  // The rail and the panel stick just under the top bar at its height as drawn (`--editor-top`), which grows with its
+  // line and with its tools wrapping, so neither starts under it when the page is scrolled.
+  const frame = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const editor = frame.current;
+    const bar = editor?.querySelector(":scope > header");
+    if (!editor || !bar || typeof ResizeObserver === "undefined") return;
+    const follow = () => editor.style.setProperty("--editor-top", `${bar.getBoundingClientRect().height}px`);
+    follow();
+    const watch = new ResizeObserver(follow);
+    watch.observe(bar);
+    return () => watch.disconnect();
+  }, []);
   const heldElsewhere = lock.heldBy !== null;
   // Nothing is typed while somebody else holds the week, or while a Save is on its way: the Save's answer
   // replaces the week as typed, and words typed in between would be lost under it.
@@ -188,6 +183,7 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
   const save = async (confirm: string | null = null) => {
     if (heldElsewhere || saving) return;
     const built = saveBodyOf(state, confirm);
+    const sentBlocks = state.blocks;
     if (!built.ok) {
       setSaid({ kind: "problems", problems: built.problems });
       return;
@@ -205,7 +201,8 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
       setSaid(null);
       return;
     }
-    setSaid({ kind: "outcome", outcome });
+    // A refusal of something typed (the route's sentence for an empty line of the outcomes) goes with its cause.
+    setSaid({ kind: "outcome", outcome, typed: outcome.kind === "refused" && stillTypedProblem(outcome.error, sentBlocks) });
   };
 
   /** Choose a block, or This week, and bring its frame into view with the focus on the press that chose it. */
@@ -264,6 +261,7 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
     firstStopId: everything.find((block) => block.type === "reflection")?.id ?? null,
     firstSourceId: everything.find((block) => block.type === "source")?.id ?? null,
     sectionTitleMax: data.limits.sectionTitle,
+    dayBeforeTime: data.dayBeforeTime,
     limits: WEEK_BLOCK_LIMITS,
     renderBlock: (child) => <EditorBlock block={child} ctx={ctx} inSection />,
     renderSectionBlocks: (section) => (
@@ -305,6 +303,22 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
   };
   const cards = cardsOf(blocks);
   const held = lock.heldBy;
+  // What the Save said of the typing (the page's own check, or the route's refusal of an empty line of the
+  // outcomes), each only while the typing still has it and as it now reads (`typedProblemNow`): gone as soon as its
+  // cause is, and then let go, so it never comes back by itself.
+  const saidNow = useMemo((): Said | null => {
+    if (said?.kind === "problems") {
+      const still = said.problems.map((problem) => typedProblemNow(problem, blocks)).filter((problem): problem is string => problem !== null);
+      return still.length > 0 ? { kind: "problems", problems: still } : null;
+    }
+    if (said?.kind === "outcome" && said.typed && said.outcome.kind === "refused") {
+      const now = typedProblemNow(said.outcome.error, blocks);
+      if (now === null) return null;
+      return now === said.outcome.error ? said : { ...said, outcome: { ...said.outcome, error: now } };
+    }
+    return said;
+  }, [said, blocks]);
+  if (said !== null && saidNow === null) setSaid(null);
 
   const card = (key: string, children: ReactNode) => (
     <section key={key} className={styles.card}>
@@ -321,6 +335,7 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
       copy={{ runId, weekId, weekNumber, weeks: data.weeks ?? [], unsaved, leave }}
     >
     <div
+      ref={frame}
       className={styles.editor}
       onKeyDown={(event) => {
         if (event.key === "Escape" && !asking && !leaving) dispatch({ type: "select", id: null });
@@ -348,13 +363,29 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
             <span className={styles.savedLine} role="status" aria-live="polite">
               {savedLine}
             </span>
-            <SeeItAsTool {...tools} />
+            <SeeItAsTool {...tools} onLine={setToolLine} />
             <WeekMenu {...tools} />
-            <MarkAsReady {...tools} />
+            <MarkAsReady {...tools} onLines={setReadyLines} />
             <HydratedUiButton size="md" onClick={() => void save()} disabled={!unsaved || heldElsewhere || saving}>
               {EDITOR_WORDS.save}
             </HydratedUiButton>
           </>
+        }
+        line={
+          (toolLine || readyLines.length > 0) && (
+            <span className={styles.toolLines}>
+              {toolLine && (
+                <span className={toolLine.alert ? styles.toolProblem : styles.toolLine} role={toolLine.alert ? "alert" : "status"}>
+                  {toolLine.words}
+                </span>
+              )}
+              {readyLines.map((line) => (
+                <span key={line.id} id={line.id} className={line.alert ? styles.toolProblem : styles.toolLine} role={line.alert ? "alert" : undefined}>
+                  {line.words}
+                </span>
+              ))}
+            </span>
+          )
         }
       />
 
@@ -379,9 +410,9 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
             {held && <CalmNotice words={LOCK_NOTICE.title(held.name, weekNumber)} lines={[LOCK_NOTICE.line(held.name, held.since)]} />}
             {notHolding && <CalmNotice tone="warn" words={EDITOR_WORDS.notHolding} />}
             {lock.lost && unsaved && <CalmNotice tone="warn" words={PANEL_WORDS.lost} />}
-            <SaveNotice data={data} said={said} unsaved={unsaved} facts={state.facts} reopen={reopen} />
+            <SaveNotice data={data} said={saidNow} unsaved={unsaved} facts={state.facts} reopen={reopen} />
           </div>
-          <ThisWeekBox blocks={blocks} selected={state.selected === THIS_WEEK} onSelect={() => dispatch({ type: "select", id: THIS_WEEK })} />
+          <ThisWeekBox blocks={blocks} dayBeforeTime={data.dayBeforeTime} selected={state.selected === THIS_WEEK} onSelect={() => dispatch({ type: "select", id: THIS_WEEK })} />
           {/* An empty sheet: the one place a first block can be added. */}
           {cards.length === 0 && addLine(null, 0, "gap")}
           {cards.map((each, at) => {

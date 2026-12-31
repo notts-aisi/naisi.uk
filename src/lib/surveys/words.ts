@@ -328,9 +328,27 @@ export type ConfidentialFacts = {
   /** "2028-12-09". */
   namesOffOn: string;
   programmeKind: SurveyProgrammeKind;
+  /**
+   * A course's own leaving survey only (a course that takes its own
+   * applications): the course's name, for the line at the top of its box.
+   * Absent on every other survey, whose box says what it always said.
+   */
+  courseLeaving?: { name: string };
 };
 
 export const CONFIDENTIAL_HEADING = "Confidential";
+
+/**
+ * The line at the top of a course's own leaving survey, in the words the
+ * owner approved (27 Dec 2026): who reads the answers, with the name and
+ * without it. With no lead who stands, nobody reads them without the name,
+ * so only its first sentence is said.
+ */
+export function courseLeavingTopLine(leadName: string | null, course: string): string {
+  const admins = "NAISI’s admins read your answers with your name.";
+  if (!leadName) return admins;
+  return `${admins} ${leadName}, who leads ${course.trim() || "this course"}, reads them without it; on a small course they may be able to tell whose they are.`;
+}
 
 /**
  * The box at the top of a programme survey, point by point, in the words
@@ -339,19 +357,36 @@ export const CONFIDENTIAL_HEADING = "Confidential";
  * told about yet is told about their facilitators without names.
  */
 export function confidentialPoints(facts: ConfidentialFacts): { points: string[]; note: string } {
+  const facilitators = facts.facilitatorNames;
+  const facilitatorsLine =
+    facilitators === null
+      ? "Your facilitators never see your answers."
+      : facilitators.length === 1
+        ? `${facilitators[0]} never sees your answers.`
+        : facilitators.length > 1
+          ? `${namesInWords(facilitators)} never see your answers.`
+          : null;
+  const names = `Your name comes off on ${dateKeyWords(facts.namesOffOn)}, two years after the ${facts.programmeKind} ends. The totals stay.`;
+  if (facts.stage === "leaving" && facts.courseLeaving) {
+    // A course's own leaving survey: the approved line at the top says who
+    // reads the answers, in place of the two lines below that say it for a
+    // programme's; the rest of the leaving box is the programme's.
+    return {
+      points: [
+        courseLeavingTopLine(facts.leadName, facts.courseLeaving.name),
+        ...(facilitatorsLine ? [facilitatorsLine] : []),
+        "Nothing you say changes your account or a future application.",
+        "Totals may go in reports to the committee and our funder, Kairos.",
+        names,
+      ],
+      note: "We ask who you are so each person answers once.",
+    };
+  }
   const who: string[] = [];
   if (facts.leadName) who.push(`${facts.leadName} sees totals and comments, never names.`);
-  const facilitators = facts.facilitatorNames;
-  if (facilitators === null) {
-    who.push("Your facilitators never see your answers.");
-  } else if (facilitators.length === 1) {
-    who.push(`${facilitators[0]} never sees your answers.`);
-  } else if (facilitators.length > 1) {
-    who.push(`${namesInWords(facilitators)} never see your answers.`);
-  }
+  if (facilitatorsLine) who.push(facilitatorsLine);
   const points = ["Only NAISI’s admins can see who said what."];
   if (who.length > 0) points.push(who.join(" "));
-  const names = `Your name comes off on ${dateKeyWords(facts.namesOffOn)}, two years after the ${facts.programmeKind} ends. The totals stay.`;
   if (facts.stage === "leaving") {
     // The leaving box as first designed, with the words that said it was
     // anonymous replaced by what confidential means here: listed in the

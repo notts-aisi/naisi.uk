@@ -511,16 +511,19 @@ describe("3. the list's drag, the package stood in by its name", () => {
       dnd.context.onDragStart({ active: { id: "r1" }, activatorEvent: new FakeEvent("keydown", { code: "Space" }) });
       const heard = [];
       document.addEventListener("keydown", (event) => heard.push(event));
+      // Listening on the window (where the kit's dialog, toast and popover listen) BEFORE the Escape is pressed, so
+      // what it hears includes the person's Escape and the made-up one handed to the document.
+      const onTheWindow = [];
+      window.addEventListener("keydown", (event) => onTheWindow.push(event));
       const pressed = escape();
       press(pressed);
       assert.equal(pressed.stopped, true, "taken before the page");
       assert.equal(pressed.defaultPrevented, true);
       assert.deepEqual(pageHeard, ["Escape"], "the page's Escape never runs while a row is dragged");
       assert.deepEqual(heard.map((event) => [event.key, event.code, event.isTrusted]), [["Escape", "Escape", false]], "the package hears one Escape, the made-up one, and puts the row back");
-      const onTheWindow = [];
-      window.addEventListener("keydown", (event) => onTheWindow.push(event));
+      assert.deepEqual(onTheWindow, [], "neither the person's Escape nor the made-up one reached anything on the window");
       press(new FakeEvent("keydown", { key: "ArrowUp", code: "ArrowUp", bubbles: true, isTrusted: true, target: "a row's handle" }));
-      assert.deepEqual(onTheWindow.map((event) => event.key), ["ArrowUp"], "any other key goes its own way; the made-up Escape reached nothing on the window");
+      assert.deepEqual(onTheWindow.map((event) => event.key), ["ArrowUp"], "any other key goes its own way");
       // Put back (the package says so): nothing listens any more, and the page hears Escape again.
       dnd.context.onDragCancel({ active: { id: "r1" } });
       assert.deepEqual(on.window.filter((each) => each.capture), [], "nothing of the drag listens once it is down");
@@ -540,6 +543,45 @@ describe("3. the list's drag, the package stood in by its name", () => {
     } finally {
       restore();
     }
+  });
+
+  /**
+   * The list's Escape guard is a second copy of the week's drag surface's (the
+   * kit must not import from a feature, and the surface is not changed here):
+   * the keys a handle's drag answers to, the put back by a made-up Escape
+   * stopped at the document, and the watch's Escape taken at the window. Held
+   * together word for word, so a mend to one that is not made to the other
+   * fails here. The surface also puts back on the window's blur and a second
+   * press; the list does not, and nothing here asks it to.
+   */
+  const guardOf = (source, file) => {
+    const keys = /\nconst KEYS = (\{[^\n]*\});\n/.exec(source);
+    const putBack = /\nfunction putBack\(\): void \{\n([\s\S]*?)\n\}\n/.exec(source);
+    const onKey = /const onKey = \(event: KeyboardEvent\) => \{\n([\s\S]*?)\n\s*\};\n/.exec(source);
+    assert.ok(keys && putBack && onKey, `${file}: its KEYS, putBack and the watch's onKey are found`);
+    const plain = (text) => text.replace(/\s+/g, " ").trim();
+    return { keys: plain(keys[1]), putBack: plain(putBack[1]), onKey: plain(onKey[1]) };
+  };
+  const LIST_DRAG = join("components", "ui", "EditorListDrag.tsx");
+  const SURFACE = join("features", "courses", "weekEditor", "DragSurface.tsx");
+
+  test("the list's Escape guard is the week's drag surface's, word for word: the keys, the put back, and the watch's Escape", () => {
+    const list = guardOf(readFileSync(join(SRC, LIST_DRAG), "utf8"), LIST_DRAG);
+    const surface = guardOf(readFileSync(join(SRC, SURFACE), "utf8"), SURFACE);
+    assert.deepEqual(list, surface);
+    assert.match(list.putBack, /event\.stopPropagation\(\)/, "the made-up Escape is stopped at the document");
+    assert.match(list.onKey, /^if \(!event\.isTrusted \|\| event\.key !== "Escape"\) return;/, "only a person's Escape is taken");
+  });
+
+  test("its own self-test: a put back changed in one copy alone, or the keys changed in one alone, are found", () => {
+    const real = readFileSync(join(SRC, LIST_DRAG), "utf8");
+    const surface = guardOf(readFileSync(join(SRC, SURFACE), "utf8"), SURFACE);
+    const changed = real.replace("const stop = (event: Event) => event.stopPropagation();", "const stop = (event: Event) => event.preventDefault();");
+    assert.notEqual(changed, real);
+    assert.notDeepEqual(guardOf(changed, LIST_DRAG), surface);
+    const keys = real.replace('cancel: ["Escape", "Tab"]', 'cancel: ["Escape"]');
+    assert.notEqual(keys, real);
+    assert.notDeepEqual(guardOf(keys, LIST_DRAG), surface);
   });
 
   test("a row's handle answers the package while on and nothing while off; a moving row is drawn where it is dragged to", async () => {

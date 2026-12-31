@@ -5,11 +5,12 @@
  */
 
 /* ---- Mark as ready ------------------------------------------------------- */
+/* Never narrower than its press. On the week editor's page its lines are drawn
+   under the top bar's row instead (`onLines`), where they wrap. */
 .ready {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  min-width: 0;
 }
 .why,
 .problem {

@@ -62,8 +62,10 @@ const { weekMinutesWords } = await loadTs(join("lib", "courses", "weekEditor", "
 const { EDIT_REFUSAL, SAVE_WORDS } = await loadTs(join("lib", "courses", "weekEdit", "words.ts"));
 const { WEEK_BLOCK_LIMITS } = await loadTs(join("lib", "courses", "weekBlocks", "limits.ts"));
 const { thisWeekRows } = await loadTs(join("lib", "courses", "weekBlocks", "thisWeekRows.ts"));
+const { taskWhenWords } = await loadTs(join("lib", "courses", "memberPageWords.ts"));
 const { kindHasForm } = await loadTs(join(EDITOR, "kindList.ts"));
 const { HAS_FORM: THIS_WEEK_HAS_FORM } = await loadTs(join(EDITOR, "panels", "thisWeek.tsx"));
+const ThisWeekBox = (await loadTs(join(EDITOR, "ThisWeekBox.tsx"))).default;
 const P = await loadTs(join(EDITOR, "kinds", "participant.ts"));
 const KINDS = {
   part: (await loadTs(join(EDITOR, "kinds", "section.tsx"))).default,
@@ -775,7 +777,8 @@ describe("3. a reflection", () => {
     assert.match(prompts[1].id, /^rp-[a-z0-9]{10}$/);
     assert.equal(prompts[1].text, "");
     // The second question, typed where a participant reads it.
-    const second = r.elements().find((el) => el.type === "input" && el.props["aria-label"] === REFLECTION_WORDS.questionLabel(2));
+    // CHANGED ON PURPOSE: a question is typed in a box that wraps its words (a textarea of one line of words).
+    const second = r.elements().find((el) => el.type === "textarea" && el.props["aria-label"] === REFLECTION_WORDS.questionLabel(2));
     assert.equal(second.props.placeholder, REFLECTION_WORDS.questionPlaceholder);
     await typeInto(r, second, "What would you check first?");
     await typeInto(r, fieldLabelled(r, REFLECTION_WORDS.minutes), "5");
@@ -829,7 +832,7 @@ describe("3. a reflection", () => {
     const words = REFLECTION_WORDS.upTo(WEEK_BLOCK_LIMITS.reflectionPrompt);
     assert.equal(words, "Each question up to 600 characters");
     assert.ok(!r.text().includes(words));
-    const first = r.elements().find((el) => el.type === "input" && el.props["aria-label"] === REFLECTION_WORDS.questionLabel(1));
+    const first = r.elements().find((el) => el.type === "textarea" && el.props["aria-label"] === REFLECTION_WORDS.questionLabel(1));
     assert.equal(first.props.maxLength, 600);
     await typeInto(r, first, "x".repeat(560));
     assert.ok(r.text().includes(words));
@@ -908,7 +911,8 @@ describe("4. each kind drawn as the member's card draws it, with nothing done", 
         }),
       );
       assert.equal(wordsOf(drawn), wordsOf(theirs), first ? "the first" : "another");
-      assert.match(drawn, /aria-label="Reflection question 2"[^>]*value="What would you check first\?"|value="What would you check first\?"[^>]*aria-label="Reflection question 2"/);
+      // CHANGED ON PURPOSE: the question is typed in a box that wraps its words, so its words are the box's own.
+      assert.match(drawn, /<textarea[^>]*aria-label="Reflection question 2"[^>]*>What would you check first\?<\/textarea>/);
     }
   });
 
@@ -918,6 +922,59 @@ describe("4. each kind drawn as the member's card draws it, with nothing done", 
     assert.match(html, /aria-label="Section 3’s title"[^>]*value="Try the tool"|value="Try the tool"[^>]*aria-label="Section 3’s title"/);
     assert.ok(textOf(html).includes("A made-up section's opening words."));
     assert.ok(textOf(html).includes("Section 3 · 35 min"), "its blocks carry 25, 5 and 5 minutes, the tick task none: 35 min, its sum");
+  });
+
+  test("This week in the editor says the course's own time for the day before, from the participant's own words for it", async () => {
+    /** The editor's This week card, as its words. */
+    const cardOf = async () => {
+      const page = await draw("tess", Page, AT);
+      const at = page.text.indexOf(EDITOR_WORDS.writesItselfFromSections);
+      assert.ok(at >= 0, "the card is drawn");
+      return page.text.slice(at);
+    };
+    // Section 1 due the day before (its own Due), the rest as the week has them.
+    world.db.poke(W1, { blocks: world.db.read(W1).blocks.map((block) => (block.id === "pt-s1" ? { ...block, due: "dayBefore" } : block)) });
+    assert.ok(thisWeekRows(world.db.read(W1).blocks).rows.some((row) => row.when === "dayBefore"), "the week has a section due the day before");
+    // A course with a time: noon, as the participant reads it ("By noon the day before your first session").
+    world.db.poke(`courses/${COURSE.agi}`, { dayBeforeDueTime: "12:00" });
+    let card = await cardOf();
+    assert.ok(card.includes("By noon the day before the session"), card);
+    assert.ok(!card.includes("By the end of the day before the session"), "never the rule's fixed name over the course's time");
+    assert.equal(taskWhenWords("dayBefore", null, { first: true, todayKey: "", dayBeforeTime: "12:00" }), "By noon the day before your first session", "the participant's words, the same time");
+    world.db.poke(`courses/${COURSE.agi}`, { dayBeforeDueTime: "17:30" });
+    assert.ok((await cardOf()).includes("By 5:30pm the day before the session"));
+    // A course with none: the end of the day, as before.
+    world.db.poke(`courses/${COURSE.agi}`, { dayBeforeDueTime: null });
+    card = await cardOf();
+    assert.ok(card.includes("By the end of the day before the session"), card);
+    assert.ok(card.includes("Before the session"), "the other rules as they were");
+  });
+
+  test("This week in the editor: a section whose blocks are all given 0 shows no time, as the participant's page; only one whose minutes are not known says “No minutes yet”", () => {
+    const week = sectionedWeekBlocks().map((block) => {
+      // Section 1: both readings given 0 and no time of its own written, so its minutes are 0.
+      if (block.id === "pt-s1") return { ...block, time: "", blocks: block.blocks.map((child) => ({ ...child, minutes: 0 })) };
+      // Section 2: its reflection carries no minutes and it was written with no time, so its minutes are not known.
+      if (block.id === "pt-s2") return { ...block, time: "" };
+      return block;
+    });
+    const sections = thisWeekRows(week).rows.filter((row) => row.from.kind === "section").map((row) => row.from.row);
+    assert.deepEqual(
+      sections.slice(0, 2).map((row) => [row.minutes, row.time]),
+      [
+        [0, ""],
+        [null, ""],
+      ],
+    );
+    const html = renderToStaticMarkup(h(ThisWeekBox, { blocks: week, dayBeforeTime: null, selected: false, onSelect() {} }));
+    const rows = html.split("<li ").slice(1).map((part) => textOf(`<li ${part}`));
+    assert.equal(rows.length, 4, html);
+    assert.ok(rows[0].includes("Read: two short pieces"), rows[0]);
+    assert.ok(!rows[0].includes(EDITOR_WORDS.noMinutesYet), `a section at 0 is not missing its minutes: ${rows[0]}`);
+    assert.ok(!/\b0 min/.test(rows[0]), `and draws no time: ${rows[0]}`);
+    assert.ok(rows[1].includes(EDITOR_WORDS.noMinutesYet), `a section whose minutes are not known says so: ${rows[1]}`);
+    assert.equal(html.split(EDITOR_WORDS.noMinutesYet).length - 1, 1, "said of that section alone");
+    assert.ok(rows[2].includes("35 min") && rows[3].includes("30 min"), "the others as before");
   });
 
   test("the page: This week writes itself from the sections, each section's title typed in place", async () => {

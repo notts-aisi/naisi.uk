@@ -1,3 +1,4 @@
+import { EDIT_REFUSAL } from "../weekEdit/words";
 import { WEEK_BLOCK_LIMITS as L } from "./limits";
 import { minutesKey, readMinutes } from "./minutes";
 import {
@@ -564,6 +565,16 @@ export type InTheSessionBlock = {
    * that says "Get ready" covers it.
    */
   beforeYouCome: Prose;
+  /**
+   * Whether people work in pairs in this session, as switched in the week
+   * editor; ABSENT on a block nobody has switched, whose words before you
+   * come decide as they always did. A block with either switch is decided by
+   * its switches alone, never its words. Read only through `sessionSwitches`
+   * (`src/lib/courses/pairs/model.ts`), with `laptop`.
+   */
+  pairs?: boolean;
+  /** Whether each pair needs a laptop, asked only of a session in pairs; absent as `pairs` is. */
+  laptop?: boolean;
 } & BlockMinutes;
 
 /**
@@ -1189,7 +1200,20 @@ function readChecklist(raw: Raw, id: string, seen: Seen): ChecklistBlock | null 
 function readInTheSession(raw: Raw, id: string): InTheSessionBlock | null {
   const body = sanitizeProse(raw.body);
   const beforeYouCome = sanitizeProse(raw.beforeYouCome);
-  return body.length > 0 || beforeYouCome.length > 0 ? { id, type: "inTheSession", body, beforeYouCome, ...minutesKey(raw.minutes) } : null;
+  if (body.length === 0 && beforeYouCome.length === 0) return null;
+  return { id, type: "inTheSession", body, beforeYouCome, ...minutesKey(raw.minutes), ...switchKeys(raw) };
+}
+
+/**
+ * In the session's two switches as stored: each kept only as a strict
+ * `true` or `false`, anything else as no key at all, so a block nobody has
+ * switched reads back exactly as it was.
+ */
+function switchKeys(raw: Raw): { pairs?: boolean; laptop?: boolean } {
+  return {
+    ...(typeof raw.pairs === "boolean" ? { pairs: raw.pairs } : {}),
+    ...(typeof raw.laptop === "boolean" ? { laptop: raw.laptop } : {}),
+  };
 }
 
 function readGoFurther(raw: Raw, id: string): GoFurtherBlock | null {
@@ -1849,6 +1873,33 @@ function minutesProblems(where: string, minutes: number | null, out: string[]): 
   if (minutes !== null && (!Number.isInteger(minutes) || minutes < 0 || minutes > L.maxBlockMinutes)) {
     out.push(`${where}: minutes are a whole number from 0 to ${L.maxBlockMinutes}.`);
   }
+}
+
+/**
+ * A LINE OF THE OUTCOMES WITH NO WORDS, in blocks as typed or as sent (read
+ * as anything, so a body nobody checked yet is asked safely): the sentence
+ * naming the first such line by its number, as the panel numbers them
+ * ("Line 2 of the outcomes is empty."), or null. The reader of weeks drops
+ * such a line, so where that leaves a block that no longer reads back as
+ * sent, "See it as" and the Save refuse it in this sentence, not a general
+ * one. Asked of the week as typed again, it says whether the cause is gone.
+ */
+export function emptyOutcomeProblem(blocks: readonly unknown[]): string | null {
+  const each = (list: readonly unknown[]): string | null => {
+    for (const value of list) {
+      const raw = asRaw(value);
+      if (!raw) continue;
+      if (raw.type === "part" && Array.isArray(raw.blocks)) {
+        const inside = each(raw.blocks);
+        if (inside) return inside;
+      }
+      if (raw.type !== "outcomes" || !Array.isArray(raw.items)) continue;
+      const empty = raw.items.findIndex((item) => typeof item !== "string" || item.trim() === "");
+      if (empty >= 0) return EDIT_REFUSAL.emptyOutcome(empty + 1);
+    }
+    return null;
+  };
+  return Array.isArray(blocks) ? each(blocks) : null;
 }
 
 /**
