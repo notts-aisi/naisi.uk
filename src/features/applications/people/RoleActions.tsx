@@ -11,7 +11,7 @@ import type { AddRoles } from "@/lib/applications/intakes/byHand/dialog";
 import * as R from "@/lib/applications/intakes/byHand/roleWords";
 import { CANCEL } from "@/lib/applications/intakes/byHand/words";
 import { rolePillsOf, type ListPill } from "@/lib/applications/people/intakeListView";
-import { leadChangeBody, roleActionsFor, type RoleAction } from "@/lib/applications/people/roleActions";
+import { leadChangeBody, leavesNoLead, roleActionsFor, roleActionsOffFor, type RoleAction } from "@/lib/applications/people/roleActions";
 import * as T from "@/lib/applications/people/roleActionWords";
 import { RoleSay } from "./AddSomebody";
 import styles from "./RoleActions.module.css";
@@ -23,7 +23,10 @@ import styles from "./RoleActions.module.css";
  * `roleActionsFor` does, and the server's writers ask again. Every one is
  * asked once. Making a lead says first what a lead can do on this intake, in
  * the words Add somebody says it (`RoleSay`); the other three say that nobody
- * is emailed, which is true of all four.
+ * is emailed, which is true of all four, and taking off the last lead says the
+ * intake will then have none. Somebody below the bar is shown the roles they
+ * would be offered, off, with the reason Add somebody's cards give. Each says
+ * what it did once it is done.
  */
 
 /** The person, with the pills their row draws: what making them a lead says they are now. */
@@ -37,17 +40,25 @@ const labelOf = (action: RoleAction, first: string): string =>
     "take-off-reviewer": T.takeOffAsReviewer(first),
   })[action];
 
-/** The lines of a More menu, inside its list: each opens its question through `onPick`. */
+/** Whether a person's menu or panel has a role line to draw: one to give or take, or one off with its reason. */
+export function hasRoleLines(roles: AddRoles, uid: string): boolean {
+  return roleActionsFor(roles, uid).length > 0 || roleActionsOffFor(roles, uid).length > 0;
+}
+
+/** The lines of a More menu, inside its list: each opens its question through `onPick`; one off says why. */
 export function RoleMenuItems({
   roles,
   person,
   onPick,
   itemClassName,
+  noteClassName,
 }: {
   roles: AddRoles;
   person: Person;
   onPick: (action: RoleAction) => void;
   itemClassName?: string;
+  /** The menu's own class for a line that cannot be pressed. */
+  noteClassName?: string;
 }) {
   return (
     <>
@@ -58,11 +69,19 @@ export function RoleMenuItems({
           </HydratedButton>
         </li>
       ))}
+      {roleActionsOffFor(roles, person.uid).map((action) => (
+        <li key={action} role="none">
+          <span role="menuitem" aria-disabled="true" className={noteClassName}>
+            {labelOf(action, person.firstName)}
+            <span className={styles.offWhy}>{R.NOT_ON_THE_LIST}</span>
+          </span>
+        </li>
+      ))}
     </>
   );
 }
 
-/** The kit's buttons in a row, each opening its question: the panel's. */
+/** The kit's buttons in a row, each opening its question, and what was done once it is: the panel's and More's. */
 export function RoleButtons({
   termId,
   intakeId,
@@ -77,8 +96,10 @@ export function RoleButtons({
   onSaid?: (line: string) => void;
 }) {
   const [action, setAction] = useState<RoleAction | null>(null);
+  const [said, setSaid] = useState<string | null>(null);
   const actions = roleActionsFor(roles, person.uid);
-  if (actions.length === 0) return null;
+  const off = roleActionsOffFor(roles, person.uid);
+  if (actions.length === 0 && off.length === 0 && !said) return null;
   return (
     <>
       {actions.map((each) => (
@@ -86,8 +107,30 @@ export function RoleButtons({
           {labelOf(each, person.firstName)}
         </HydratedUiButton>
       ))}
+      {off.map((each) => (
+        <HydratedUiButton key={each} type="button" variant="secondary" disabled>
+          {labelOf(each, person.firstName)}
+        </HydratedUiButton>
+      ))}
+      {off.length > 0 ? <span className={styles.offWhy}>{R.NOT_ON_THE_LIST}</span> : null}
+      {said && !onSaid ? (
+        <p className={styles.said} role="status">
+          {said}
+        </p>
+      ) : null}
       {action ? (
-        <RoleDialog termId={termId} intakeId={intakeId} roles={roles} person={person} action={action} onClose={() => setAction(null)} onSaid={onSaid} />
+        <RoleDialog
+          termId={termId}
+          intakeId={intakeId}
+          roles={roles}
+          person={person}
+          action={action}
+          onClose={() => setAction(null)}
+          onSaid={(line) => {
+            setSaid(line);
+            onSaid?.(line);
+          }}
+        />
       ) : null}
     </>
   );
@@ -177,7 +220,16 @@ export function RoleDialog({
       open
       onClose={onClose}
       title={title}
-      body={<p>{R.NOBODY_EMAILED}</p>}
+      body={
+        action === "take-off-lead" && leavesNoLead(roles, person.uid) ? (
+          <>
+            <p>{T.onlyLead(first)}</p>
+            <p>{R.NOBODY_EMAILED}</p>
+          </>
+        ) : (
+          <p>{R.NOBODY_EMAILED}</p>
+        )
+      }
       confirmLabel={action === "add-reviewer" ? R.addAsReviewer(first) : T.takeOff(first)}
       cancelLabel={action === "take-off-lead" ? T.KEEP_AS_LEAD : action === "take-off-reviewer" ? R.KEEP_AS_REVIEWER : CANCEL}
       closeOnConfirm={false}

@@ -15,6 +15,9 @@ export const takeOffReviewerTitle = (name: string) => `Take ${name} off as a rev
 export const takeOff = (first: string) => `Take ${first} off`;
 export const KEEP_AS_LEAD = "Keep as lead";
 
+/** Asked before the last lead who meets the bar is taken off. */
+export const onlyLead = (first: string) => `${first} is the only lead. This intake will have no lead until an admin makes one.`;
+
 /** After it is done. */
 export const noLongerALead = (first: string) => `${first} is no longer a lead of this intake.`;
 export const noLongerReviews = (first: string) => `${first} no longer reviews this intake.`;

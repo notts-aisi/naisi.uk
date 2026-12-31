@@ -12,7 +12,7 @@
  * Type-only and pure, so the list in the browser imports it.
  */
 
-/** The filters by role, in the board's order, each counted by the list of everybody. */
+/** The filters by role, in the list's order, each counted by the list of everybody. */
 export const ROLE_FILTER_KEYS = ["everybody", "participants", "facilitators", "reviewers", "leads", "admins"] as const;
 /**
  * The filters by where a place stands. At the limit and Past the rule come with

@@ -104,8 +104,9 @@ export function personPanelOf(input: {
     count: attendance.counts.filter((count) => count.key !== "visits" || count.value > 0).map((count) => `${count.label} ${count.value}`).join(" · "),
     lines: attendance.lines.map((line) => ({ key: line.weekNumber, when: line.when, said: line.said, chips: line.chips })),
   };
-  if (view.weeks) {
-    const open = view.weeks.filter((week) => week.open);
+  // Work, once a week has opened: before that there is nothing to draw under it.
+  const open = view.weeks?.filter((week) => week.open) ?? [];
+  if (open.length > 0) {
     const reached = [...open].reverse().find((week) => week.readHref)?.readHref ?? null;
     out.work = { lines: open.map((week) => ({ label: `${PANEL_WORDS.week} ${week.weekNumber}`, value: week.state })), read: reached };
   }

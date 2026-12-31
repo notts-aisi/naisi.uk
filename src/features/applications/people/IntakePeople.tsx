@@ -22,12 +22,11 @@ import {
   type ListRow,
 } from "@/lib/applications/people/intakeListView";
 import type { RoleAction } from "@/lib/applications/people/roleActions";
-import { roleActionsFor } from "@/lib/applications/people/roleActions";
 import { rowMenuOf, type RowMenuItem } from "@/lib/applications/people/rowMenu";
 import type { PeopleView } from "@/lib/applications/people/views";
 import { PAGE_SIZE, SHOW_MORE, moreForWords, showingWords } from "@/lib/applications/people/words";
 import { panelHeadingId } from "@/lib/courses/personPage/panel";
-import { RoleDialog, RoleMenuItems } from "./RoleActions";
+import { RoleDialog, RoleMenuItems, hasRoleLines } from "./RoleActions";
 import table from "./ProgrammePeople.module.css";
 import styles from "./IntakePeople.module.css";
 
@@ -298,7 +297,7 @@ export default function IntakePeople({
                 <th scope="col" className={`${styles.th} ${styles.colGroup}`}>
                   {LIST_WORDS.columns.group}
                 </th>
-                {/* Sessions, Work and the certificate are not on this list: see the notes on what each would cost. */}
+                {/* No Sessions, Work or certificate column: nothing reads them for a whole intake yet. */}
                 {flags ? (
                   <th scope="col" className={`${styles.th} ${styles.colFlag}`}>
                     <FlagColumnHeading words={forNextTime ? FOR_NEXT_TIME : FLAG_COLUMN} />
@@ -313,7 +312,7 @@ export default function IntakePeople({
               {drawn.map((row) => {
                 const tab = tabRow.get(row.uid) ?? null;
                 const links = tab ? rowMenuOf(tab) : [];
-                const hasRoles = roles !== null && roleActionsFor(roles, row.uid).length > 0;
+                const hasRoles = roles !== null && hasRoleLines(roles, row.uid);
                 const open = openUid === row.uid;
                 const menuId = `${menuIdBase}-${row.uid}`;
                 const panelHref = `${peoplePath}?person=${encodeURIComponent(row.uid)}`;
@@ -403,6 +402,7 @@ export default function IntakePeople({
                                 roles={roles}
                                 person={row}
                                 itemClassName={`${table.menuItem} ${styles.menuButton}`}
+                                noteClassName={`${table.menuItem} ${table.menuNote}`}
                                 onPick={(action) => {
                                   setAsking({ action, row });
                                   setOpenUid(null);

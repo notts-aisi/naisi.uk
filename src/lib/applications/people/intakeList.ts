@@ -1,5 +1,5 @@
 import "server-only";
-import { GROUP_PILL } from "@/lib/applications/intakes/decide/offerStands";
+import { GROUP_PILL, PLACE_PILL } from "@/lib/applications/intakes/decide/offerStands";
 import type { EverybodyView, HeldRole, PersonOnCourse, Place } from "@/lib/applications/intakes/everybody/model";
 import { firstWord } from "../review/people";
 import { statusWords } from "./words";
@@ -66,10 +66,13 @@ function placePills(place: Place): { pills: ListPill[]; under: string | null } {
         under: place.endedOn?.words ?? null,
       };
     case "gave-back":
-    case "declined":
-    case "withdrawn":
       // No pill: the list's own words for it, as today's tab says it, and the day.
       return { pills: [], under: [statusWords({ kind: "gave-back", reason: null, on: null }), place.endedOn?.words].filter(Boolean).join(", ") };
+    case "declined":
+    case "withdrawn":
+      // Nobody gave a place back: an invitation or an offer answered no, or an offer withdrawn, in the words the
+      // intake's Applications tab gives a place that ended so, and the day.
+      return { pills: [], under: [PLACE_PILL[place.status], place.endedOn?.words].filter(Boolean).join(", ") };
   }
 }
 
@@ -135,7 +138,7 @@ function rowOf(person: PersonOnCourse): ListRow {
     const pill = HELD_PILL[role.kind];
     if (pill && role.kind !== "participant" && role.standing === "holds") pills.push(pill);
   }
-  // The Admin pill sits after a lead's, before the rest, as the board draws it.
+  // The Admin pill sits after a lead's, before the rest.
   if (person.isAdmin) pills.splice(pills[0]?.label === PILL_WORDS.lead ? 1 : 0, 0, { label: PILL_WORDS.admin, tone: "accent" });
   const shown = place ? placePills(place) : { pills: [], under: null };
   const group = groupOf(place);
@@ -165,7 +168,7 @@ function rowOf(person: PersonOnCourse): ListRow {
 export function intakeListView(view: EverybodyView): IntakeListView {
   const rows = view.people.filter((person) => person.filters.length > 0).map(rowOf);
   const onCourse = new Set(view.people.map((person) => person.uid));
-  // A site admin with no role on the course comes after the leads, by name, as the board lists them.
+  // A site admin with no role on the course comes after the leads, by name.
   let at = rows.findIndex((row) => !row.named.lead);
   if (at < 0) at = rows.length;
   for (const admin of view.admins) {

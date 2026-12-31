@@ -1647,6 +1647,77 @@ describe("8. the list of everybody on an intake, the roles from People, and a pe
     assert.equal(panelSource.match(/pills: panel\.pills \}\}/g)?.length, 2, "the panel's buttons and More");
   });
 
+  test("the lows: a role off says why, the last lead says the intake will have none, pills in their order, a place that ended says how", async () => {
+    fresh();
+    const roles = (over = {}) => ({
+      reader: "admin",
+      eligible: [{ uid: "tess", admin: false }, { uid: "siteadmin", admin: true }],
+      leadUid: "tess",
+      coLeadUids: [],
+      reviewerUids: ["below"],
+      leadNames: ["Tess Okoro"],
+      roomForALead: true,
+      courseName: "Course name",
+      termLabel: "Term label",
+      reviewApi: "/api/x/review",
+      ...over,
+    });
+    // Below the bar: each role they would be offered, off; nothing for somebody who meets it.
+    assert.deepEqual(roleLib.roleActionsOffFor(roles(), "amara"), ["make-lead", "add-reviewer"]);
+    assert.deepEqual(roleLib.roleActionsOffFor(roles({ reader: "lead" }), "amara"), ["add-reviewer"]);
+    assert.deepEqual(roleLib.roleActionsOffFor(roles(), "below"), ["make-lead"], "already a reviewer");
+    assert.deepEqual(roleLib.roleActionsOffFor(roles({ roomForALead: false }), "amara"), ["add-reviewer"]);
+    assert.deepEqual(roleLib.roleActionsOffFor(roles(), "siteadmin"), []);
+    // Drawn on the panel, as an admin: the roles off, with Add somebody's card's reason.
+    const amara = await draw(pages.people, "zach", on(), { person: "amara" });
+    assert.match(amara.html, /<button[^>]*disabled=""[^>]*><span>Make Amara a lead<\/span><\/button>/);
+    assert.match(amara.html, /<button[^>]*disabled=""[^>]*><span>Add Amara as a reviewer<\/span><\/button>/);
+    assert.match(amara.html, /<span class="offWhy">Not on the SU’s committee list<\/span>/);
+    // The last lead who meets the bar: taking them off leaves the intake with none, and the question says so.
+    assert.equal(roleLib.leavesNoLead(roles(), "tess"), true);
+    assert.equal(roleLib.leavesNoLead(roles({ coLeadUids: ["siteadmin"] }), "tess"), false);
+    assert.equal(roleLib.leavesNoLead(roles({ coLeadUids: ["below"] }), "tess"), true, "a co-lead below the bar does not lead");
+    assert.equal(roleWordsLib.onlyLead("Tess"), "Tess is the only lead. This intake will have no lead until an admin makes one.");
+    const actions = readFileSync(fileURLToPath(new URL("../src/features/applications/people/RoleActions.tsx", import.meta.url)), "utf8");
+    assert.match(actions, /action === "take-off-lead" && leavesNoLead\(roles, person\.uid\) \?/);
+    // The panel's buttons and More say what was done, as the row's menu does.
+    assert.match(actions, /onSaid=\{\(line\) => \{\s*setSaid\(line\);\s*onSaid\?\.\(line\);/);
+    assert.match(actions, /\{said && !onSaid \? \(\s*<p className=\{styles\.said\} role="status">/);
+    // Pills: the Admin pill after a lead's; an invitation's pill; and a place that ended without anybody giving it back.
+    const day = (words) => ({ key: "a-day", words });
+    const base = { offeredOn: null, replyBy: null, saidYesOn: null, group: null, endedOn: day("Mon 1 Mar"), placeWithoutOffer: false, noApplication: false, applicationKeptBack: false, marks: { secondPlace: false, byInvitation: false, byHand: null } };
+    const view = {
+      termId: TERM, intakeId: INTAKE, termKind: "per-course", courseName: "x", reader: "admin", runId: null, admins: [],
+      counts: { everybody: 2, participants: 0, facilitators: 0, reviewers: 0, leads: 1, admins: 1, offered: 1, coming: 0, left: 0, "gave-back": 2 },
+      people: [
+        { uid: "q1", name: "Quin Example", email: null, isAdmin: true, roles: [{ kind: "lead", standing: "holds" }], filters: ["everybody", "leads", "admins"] },
+        { uid: "q2", name: "Ravi Example", email: null, isAdmin: false, roles: [{ kind: "participant", from: "application", place: { ...base, status: "invited", endedOn: null, replyBy: day("Fri 5 Mar") } }], filters: ["everybody", "offered"] },
+        { uid: "q3", name: "Sol Example", email: null, isAdmin: false, roles: [{ kind: "participant", from: "application", place: { ...base, status: "declined" } }], filters: ["gave-back"] },
+        { uid: "q4", name: "Tam Example", email: null, isAdmin: false, roles: [{ kind: "participant", from: "application", place: { ...base, status: "gave-back" } }], filters: ["gave-back"] },
+      ],
+    };
+    const rows = listLib.intakeListView(view).rows;
+    const by = (uid) => rows.find((each) => each.uid === uid);
+    assert.deepEqual(pillsOf(by("q1")), ["Lead:accent", "Admin:accent"]);
+    assert.deepEqual([pillsOf(by("q2")), by("q2").under], [["Invited:warning"], "Reply by Fri 5 Mar"]);
+    assert.deepEqual([pillsOf(by("q3")), by("q3").under], [[], "Declined, Mon 1 Mar"]);
+    assert.deepEqual([pillsOf(by("q4")), by("q4").under], [[], "Gave their place back, Mon 1 Mar"]);
+    const withdrawn = listLib.intakeListView({ ...view, people: [{ ...view.people[2], uid: "q5", roles: [{ kind: "participant", from: "application", place: { ...base, status: "withdrawn" } }] }] }).rows;
+    assert.equal(withdrawn[0].under, "Withdrawn, Mon 1 Mar");
+    // Drawn: Rahul's row draws both of his pills, in order.
+    const drawn = await draw(pages.people, "tess", on());
+    const rahul = drawn.html.slice(drawn.html.indexOf('data-person="rahul"'), drawn.html.indexOf("</tr>", drawn.html.indexOf('data-person="rahul"')));
+    assert.match(rahul, /<span class="label">Facilitator<\/span><\/span><span class="chip sm neutral"><span class="label">Participant<\/span>/);
+    // No Work part before any week has opened.
+    const panel = panelLib.personPanelOf({
+      row: by("q2"),
+      person: null,
+      view: { header: { name: "Ravi Example", group: null }, attendance: { counts: [], lines: [] }, weeks: [{ weekNumber: 1, open: false, state: "Not open", readHref: null }] },
+      page: "/p",
+    });
+    assert.equal("work" in panel, false);
+  });
+
   test("one function decides what giving a role needs: a person's page is handed what Add somebody is", async () => {
     fresh();
     const dialogLib = await w.lib("applications", "intakes", "byHand", "dialog.ts");

@@ -2,10 +2,9 @@ import Link from "next/link";
 import Chip from "@/components/ui/Chip";
 import InitialsChip from "@/components/ui/InitialsChip";
 import PersonNotes from "@/features/admin/memberNotes/PersonNotes";
-import { RoleButtons } from "@/features/applications/people/RoleActions";
+import { RoleButtons, hasRoleLines } from "@/features/applications/people/RoleActions";
 import TakeOffDoor from "@/features/courses/takeOff/TakeOffDoor";
 import type { AddRoles } from "@/lib/applications/intakes/byHand/dialog";
-import { roleActionsFor } from "@/lib/applications/people/roleActions";
 import { PANEL_WORDS, panelHeadingId, type PersonPanelView } from "@/lib/courses/personPage/panel";
 import { NO_REGISTERS } from "@/lib/courses/personPage/words";
 import PanelMore from "./PanelMore";
@@ -18,7 +17,7 @@ import styles from "./PersonPanel.module.css";
  * opens the actions that exist (`PanelActions`, the page's foot). A part the
  * view does not hold is not drawn.
  *
- * In the board's order: the name and pills; the group line; the actions
+ * In this order: the name and pills; the group line; the actions
  * (Swap a week, Move); Sessions; Work; How they joined; the team's notes (the
  * notes' own component, with its quiet line beside the field); then the roles
  * and Take off the course.
@@ -49,7 +48,7 @@ export default function PersonPanel({
 }) {
   const id = (part: string) => (part === "name" ? panelHeadingId(panel.uid) : `panel-${part}-${panel.uid}`);
   const quick = panel.visit || panel.move;
-  const roleButtons = roles && roleActionsFor(roles, panel.uid).length > 0 ? (
+  const roleButtons = roles && hasRoleLines(roles, panel.uid) ? (
     <RoleButtons termId={termId} intakeId={intakeId} roles={roles} person={{ uid: panel.uid, name: panel.name, firstName: panel.firstName, pills: panel.pills }} />
   ) : null;
   const takeOff = panel.takeOff ? (
@@ -223,7 +222,7 @@ export default function PersonPanel({
  * foot of their page. Nothing when there is none.
  */
 export function PanelActions({ panel, termId, intakeId, roles }: { panel: PersonPanelView; termId: string; intakeId: string; roles: AddRoles | null }) {
-  const roleButtons = roles && roleActionsFor(roles, panel.uid).length > 0 ? (
+  const roleButtons = roles && hasRoleLines(roles, panel.uid) ? (
     <RoleButtons termId={termId} intakeId={intakeId} roles={roles} person={{ uid: panel.uid, name: panel.name, firstName: panel.firstName, pills: panel.pills }} />
   ) : null;
   if (!panel.visit && !panel.move && !panel.takeOff && !roleButtons) return null;

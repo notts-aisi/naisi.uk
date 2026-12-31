@@ -16,8 +16,9 @@ import type { AddRoles } from "@/lib/applications/intakes/byHand/dialog";
  *  - Take off as a lead: an admin, for anybody named a lead here.
  *  - Take off as a reviewer: an admin or a lead, for anybody named a reviewer.
  *
- * Somebody below the bar is offered neither role here: Add somebody's cards
- * say why ("Not on the SU’s committee list").
+ * Somebody below the bar is shown each role they would otherwise be offered,
+ * off, with the reason Add somebody's cards give ("Not on the SU’s committee
+ * list", `roleActionsOffFor`).
  */
 
 export type RoleAction = "make-lead" | "add-reviewer" | "take-off-lead" | "take-off-reviewer";
@@ -37,6 +38,21 @@ export function roleActionsFor(roles: AddRoles, uid: string): RoleAction[] {
   if (admin && leads) out.push("take-off-lead");
   if (reviews) out.push("take-off-reviewer");
   return out;
+}
+
+/** The roles somebody below the bar would be offered if they met it: drawn off, with the reason. */
+export function roleActionsOffFor(roles: AddRoles, uid: string): RoleAction[] {
+  if (roles.eligible.some((each) => each.uid === uid)) return [];
+  const out: RoleAction[] = [];
+  if (roles.reader === "admin" && !leadsHere(roles, uid) && roles.roomForALead) out.push("make-lead");
+  if (!roles.reviewerUids.includes(uid)) out.push("add-reviewer");
+  return out;
+}
+
+/** Whether taking `uid` off as a lead leaves the intake with no lead: no other lead who meets the lead's bar. */
+export function leavesNoLead(roles: Pick<AddRoles, "leadUid" | "coLeadUids" | "eligible">, uid: string): boolean {
+  const others = [roles.leadUid, ...roles.coLeadUids].filter((each): each is string => each !== null && each !== uid);
+  return !others.some((each) => roles.eligible.some((one) => one.uid === each));
 }
 
 /**
