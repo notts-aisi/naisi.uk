@@ -140,6 +140,7 @@ const MUST_GUARD = [
   ["src/app/api/courses/[courseId]/testimonials/order/route.ts", "sets the order a course's testimonials drift past in on the public course page"],
   ["src/app/api/courses/[courseId]/testimonials/[testimonialId]/route.ts", "changes, publishes, hides or deletes a testimonial shown on the public course page"],
   ["src/app/api/courses/[courseId]/kind-and-colour/route.ts", "sets what kind of course a course is and its colour, which decide whether it can be added to a term"],
+  ["src/app/api/courses/[courseId]/details/route.ts", "saves a course's name, tagline, hours, crest, colour and certificate line, read in every term of it and on its public pages"],
   ["src/app/api/courses/[courseId]/destroy/route.ts", "destroys a course and everything under it"],
   ["src/app/api/courses/[courseId]/facilitator-guide/[slot]/route.ts", "loads a document into a course's facilitator guide, replacing what its facilitators read"],
   ["src/app/api/courses/[courseId]/page/route.ts", "rewrites the public marketing page a logged-out visitor reads"],

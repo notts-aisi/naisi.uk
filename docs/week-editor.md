@@ -15,6 +15,9 @@ beside this one, `docs/week-editor-<part>.md`.
   dates from the course, its Glossary, and the frame they share), which draw
   their own frame as well:
   [week-editor-course-pages.md](week-editor-course-pages.md).
+- The course's own pages (its details, changed by an admin or the lead of
+  an intake of the course, and the card that lists them):
+  [week-editor-course-details.md](week-editor-course-details.md).
 - Bringing a whole week in from a document:
   [week-editor-bringing-in.md](week-editor-bringing-in.md).
 - Start from another term, which fills the tab's empty weeks from another

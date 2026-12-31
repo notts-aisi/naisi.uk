@@ -2745,6 +2745,17 @@ export const ROUTES = {
         "the admin meets the validation (the battery sends neither a kind nor a colour).",
     },
   },
+  "/api/courses/[courseId]/details": {
+    PUT: {
+      expect: adminOnly(400),
+      why:
+        "View-as is refused first, then the session, then the course's own gate (courseOwnPagesGate: an admin, or the lead of an intake of this " +
+        "course that is not over, while they stand), decided before the body or the course is read: nobody but an admin leads an intake of a " +
+        "course that is not there, so every other session is forbidden, and the admin meets the body check (the battery sends no details). " +
+        "It writes nothing for anybody here. No persona gets a 2xx in either pass, so it carries no fields list: its answer on an intake's " +
+        "course, saved and mark and nothing else, is held by tests/course-details-editor.test.mjs.",
+    },
+  },
   "/api/courses/[courseId]/destroy": {
     POST: {
       expect: adminOnly(400),
@@ -7257,6 +7268,13 @@ export const PAGES = {
       "lead of the intake that names the run, intakeLedBy) and send everybody else to /learn; a run that is not there is named " +
       "by no intake and no form, so an admin, admitted, is sent to /learn too. Opening it writes nothing.",
   },
+  "/(app)/edit/[runId]/course/details": {
+    expect: everyone("learn", { anonymous: "login", pending: "pendingApproval", rejected: "home" }),
+    why:
+      "Course details in the editor: its layout and its page each ask requireCourseDetailsEditor (the run, then the course's own gate, " +
+      "courseOwnPagesGate: an admin, or the lead of an intake of the run's course that is not over) and send everybody else to /learn; " +
+      "a run that is not there has no course, so an admin, past the session, is sent to /learn too. Opening it writes nothing.",
+  },
   "/(app)/edit/[runId]/weeks/[weekId]": {
     expect: everyone("learn", { anonymous: "login", pending: "pendingApproval", rejected: "home" }),
     why:
@@ -8488,6 +8506,21 @@ export const REAL_ROUTES = {
       "A course's kind and colour",
       c(400, "An admin meets the body check: the battery sends neither a kind nor a colour."),
     ),
+  },
+  "/api/courses/[courseId]/details": {
+    PUT: {
+      another: {
+        anonymous: c(401, NO_SESSION),
+        "*": c(403, "Neither an admin nor the lead of an intake of this course that is not over: refused by the course's own gate before the body or the course is read."),
+        admin: c(400, "An admin passes the course's own gate and meets the body check: the battery sends no details, so nothing is written."),
+        lead: c(403, "Leads a programme on another form, which is no intake of this course: refused before the body is read."),
+      },
+      theirs: {
+        lead: c(403, "Leads the programme that names the run, on a combined form, which is no intake: the course's own gate admits only the lead of an intake of the course, so nothing is read or written."),
+        facilitator: c(403, "Facilitating one of the run's groups gives no say over the course's details."),
+        participant: c(403, "Holding a place on the run gives no say over the course's details."),
+      },
+    },
   },
   "/api/courses/[courseId]/destroy": {
     POST: adminAlone("Destroying a course", c(400, "An admin meets the body check: destroying needs the typed name.")),
@@ -10798,6 +10831,7 @@ export const REAL_PAGES = {
   "/(app)/see-as/[runId]/[role]/glossary": seeAsPage("seeAsGlossary", "its Glossary"),
 
   // ---- The week editor, on a real run ---------------------------------------------
+  "/(app)/edit/[runId]/course/details": courseDetailsPage(),
   "/(app)/edit/[runId]/pages/[page]": coursePageEditorPage(),
   "/(app)/edit/[runId]/weeks/[weekId]": weekEditorPage(),
 
@@ -10941,6 +10975,29 @@ function coursePageEditorPage() {
       lead: refused("Leads the programme that names the run, on a combined form, which is no intake"),
       facilitator: refused("Facilitating one of the run's groups is not leading it"),
       participant: refused("Holding a place on the run is not leading it"),
+    },
+  };
+}
+
+/**
+ * Course details in the editor, asked about a real run. Its gate (`requireCourseDetailsEditor`, in its layout and in
+ * the page) reads the run and asks the course's own gate (`courseOwnPagesGate`): an admin, or the lead of an intake of
+ * the run's course that is not over, while they stand. The battery's runs are named by programmes on combined forms,
+ * which are no intakes, so only the admin is admitted, and is forwarded to the Weeks tab of the programme naming the run.
+ */
+function courseDetailsPage() {
+  const refused = (who) => c("learn", `${who}: the course's own gate sends them to /learn, as it sends everybody but an admin and the lead of an intake of the run's course.`);
+  return {
+    another: {
+      ...PAGE_BASE,
+      "*": refused("Neither an admin nor the lead of an intake of the run's course"),
+      admin: c("weeksTab", "An admin, so the gate admits them; no intake names the run, so the page draws nothing and forwards them to the Weeks tab of the programme naming it, where its course is reached as today."),
+      lead: refused("Leads a programme on another form, which is no intake of this course"),
+    },
+    theirs: {
+      lead: refused("Leads the programme that names the run, on a combined form, which is no intake"),
+      facilitator: refused("Facilitating one of the run's groups is not leading an intake of its course"),
+      participant: refused("Holding a place on the run is not leading an intake of its course"),
     },
   };
 }

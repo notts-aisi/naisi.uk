@@ -1,0 +1,56 @@
+/**
+ * THE WORDS OF A COURSE'S OWN PAGES IN THE EDITOR: the Weeks tab's card "The
+ * course’s own pages", the Course details page, its Save and its refusals.
+ * Staff only (admins and the lead of an intake of the course): what a
+ * participant or an applicant reads of these is what staff type.
+ *
+ * Pure: words and nothing else.
+ */
+
+/** The Weeks tab's card, and the crumb in Course details' top bar. */
+export const COURSE_OWN_PAGES_WORDS = {
+  title: "The course’s own pages",
+  /** The card's first line. Nothing keeps a version yet, so an ended term reads the current values too. */
+  belongToCourse: "These belong to the course, so a change shows in every term of it.",
+  details: "Course details",
+  publicPage: "Public page",
+  rubric: "Rubric for written answers",
+  routes: "Routes and deadlines",
+  predictions: "Predictions",
+  edit: "Edit",
+  /** The way in, told apart from its neighbours. */
+  editLabel: (page: string) => `Edit ${page}`,
+  /** The public page's row, for the lead, until it is changed here. */
+  publicPageByAdmin: "An admin changes this for now.",
+  /** Under the rubric, routes and predictions, for the lead, until each has a form here. */
+  theseByAdmin: "Only an admin changes these for now.",
+} as const;
+
+/** Course details' own page: its fields, its hints, the line under Save, and the Save's refusals. */
+export const COURSE_DETAILS_WORDS = {
+  pageName: "Course details",
+  /** Under Save: the staff pages read the course as it is stored, the public ones within a minute. */
+  saveNote: "Saved changes show in every term of the course at once, and on its public pages within a minute.",
+  name: "Name",
+  nameHint: "Shown wherever the course is named, in every term.",
+  /** Under the name, for anybody but an admin, in place of the field. */
+  nameByAdmin: "Only an admin changes the name.",
+  tagline: "Tagline",
+  hours: "Hours a week",
+  crest: "Crest",
+  noCrest: "No crest",
+  colour: "Colour",
+  noColour: "No colour",
+  credit: "The line on certificates",
+  creditHint: "Printed on every certificate of this course, after its weeks. Certificates already sent keep the line they were sent with.",
+  /** The house's own sentence for a course mid-delete. */
+  beingDeleted: "This course is being deleted, so it can’t be changed.",
+  noCourse: "There is no course here.",
+  body: "Send the course’s details as JSON: all of them, and the mark of the details as you opened them.",
+  tooBig: (max: number) => `That’s more than a course’s details can hold: a save can be at most ${max} characters.`,
+  noName: "A course needs a name.",
+  nameTooLong: (max: number) => `The name can be at most ${max} characters.`,
+  taglineTooLong: (max: number) => `The tagline can be at most ${max} characters.`,
+  creditTooLong: (max: number) => `The line on certificates can be at most ${max} characters.`,
+  hoursNot: (min: number, max: number) => `Hours a week is a whole number from ${min} to ${max}, or empty if it varies.`,
+} as const;

@@ -1,12 +1,14 @@
 import { NoProgrammeHere } from "@/features/applications/editor/Refusals";
 import RunBlank from "@/features/applications/groups/RunBlank";
 import CourseDocuments from "@/features/applications/weeks/CourseDocuments";
+import CourseOwnPages from "@/features/applications/weeks/CourseOwnPages";
 import OutlineHead from "@/features/applications/weeks/outline/OutlineHead";
 import OutlineWeeks from "@/features/applications/weeks/outline/OutlineWeeks";
 import WeeksList from "@/features/applications/weeks/WeeksList";
 import styles from "@/features/applications/weeks/weeks.module.css";
 import WeeksNotYours from "@/features/applications/weeks/WeeksNotYours";
 import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
+import { loadCourseOwnPages } from "@/lib/courses/courseOwnPages/card";
 import { facilitatorGuideReader, facilitatorGuideWriter } from "@/lib/courses/facilitatorGuide/access";
 import { readCourseDocumentsLoaded, readGuideIndex } from "@/lib/courses/facilitatorGuide/store";
 import { loadCourseDocuments } from "@/lib/courses/weeksTab/documents";
@@ -45,8 +47,11 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  * admin, whether the course's guide holds each week's session plan, read
  * here behind the guide's own gates, as the course's two documents are, and
  * nothing said of any week when the guide could not be read; the lead is
- * read nothing of the guide. A programme on a combined form keeps its list
- * (`WeeksList`) as it is, under the course's documents.
+ * read nothing of the guide. Under the course pages, the course's own pages
+ * (`loadCourseOwnPages`: its details, its public page, its rubric, routes and
+ * predictions), for whoever the course's own gate admits. A programme on a
+ * combined form keeps its list (`WeeksList`) as it is, under the course's
+ * documents.
  */
 export default async function ProgrammeWeeksPage({
   params,
@@ -76,7 +81,10 @@ export default async function ProgrammeWeeksPage({
     perCourse ? loadOutline(db, tab, weekDocs, user, perCourse, now) : Promise.resolve(null),
     guideReader ? readGuideIndex(db, guideReader) : Promise.resolve(null),
   ]);
-  const documents = await loadCourseDocuments(db, user, { runId: tab.runId }, course);
+  const [documents, ownPages] = await Promise.all([
+    loadCourseDocuments(db, user, { runId: tab.runId }, course),
+    outline ? loadCourseOwnPages(db, user, { runId: tab.runId, courseId: tab.courseId }) : Promise.resolve(null),
+  ]);
   // Which weeks' session plans the course's guide holds, by title alone, for an admin; "not read" when the guide could not be read, so no week is said to have none.
   const planWeeks =
     view.viewer !== "admin" ? null : guide ? new Set(guide.weeks.filter((week) => week.plan !== null).map((week) => week.weekNumber)) : ("not read" as const);
@@ -96,6 +104,7 @@ export default async function ProgrammeWeeksPage({
             planWeeks={planWeeks}
           />
           {card}
+          {ownPages && <CourseOwnPages card={ownPages} />}
         </>
       ) : (
         <>
