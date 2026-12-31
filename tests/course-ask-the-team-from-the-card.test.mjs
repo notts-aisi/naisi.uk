@@ -42,8 +42,8 @@
  * again. Farah is in Chloe's group with no ask; Amara is in Group A; Tom
  * facilitates Group C; Tess leads another course; Nadia is SU-recognised
  * committee who leads nothing; Lloyd reviews; Yusuf is the run's track lead;
- * Zach and Ada are admins. Every word is made up for these tests, and every
- * address is on example.com.
+ * the shared world's admin and Ada, whom this suite adds, are admins. Every
+ * word is made up for these tests, and every address is on example.com.
  */
 import { beforeEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
@@ -123,7 +123,7 @@ function weekThree() {
   };
 }
 
-const SENT = new Date("2026-11-16T09:00:00Z");
+const SENT = new Date("2026-11-16T08:35:00Z");
 const row = (uid) => `courseExerciseResponses/${RUN.agi}__${uid}__w03__k3-wa`;
 
 /** A written answer as its routes store one, sent. */
@@ -169,7 +169,7 @@ function intakeSeed() {
       "k3-wa": [
         {
           id: "sofia-ask-1",
-          at: new Date("2026-11-17T09:00:00Z"),
+          at: new Date("2026-11-17T08:50:00Z"),
           byUid: "claudia",
           byRole: "lead",
           kind: "answer",
@@ -355,7 +355,7 @@ describe("1. sent from the card, it reaches each admin and the course's lead, an
       capacity: 8,
       memberCount: 1,
       archived: false,
-      session: { weekday: 4, startTimeLocal: "13:00", durationMinutes: 60 },
+      session: { weekday: 4, startTimeLocal: "13:10", durationMinutes: 50 },
     });
     world.db.seed(`courseEnrolments/${RUN.tais}__chloe`, { ...read(`courseEnrolments/${RUN.agi}__chloe`), runId: RUN.tais, groupId: "tais-group-one" });
     const fromCard = await sent();
@@ -410,11 +410,11 @@ describe("1. sent from the card, it reaches each admin and the course's lead, an
     // Even a lead whose account carries the switch by hand is not emailed: the email is an admin's.
     world.db.poke("users/claudia", { requestEmails: { team: true } });
     await sent();
-    const toZach = mailTo("zach");
-    assert.equal(toZach.length, 1);
-    assert.equal(toZach[0].subject, "Chloe Nguyen sent the team a message");
-    assert.match(JSON.stringify(toZach[0]), /Chloe Nguyen sent the team a message today at 12pm, about something else\./);
-    assert.doesNotMatch(JSON.stringify(toZach[0]), /estuary/);
+    const toAdmin = mailTo("zach");
+    assert.equal(toAdmin.length, 1);
+    assert.equal(toAdmin[0].subject, "Chloe Nguyen sent the team a message");
+    assert.match(JSON.stringify(toAdmin[0]), /Chloe Nguyen sent the team a message today at 12pm, about something else\./);
+    assert.doesNotMatch(JSON.stringify(toAdmin[0]), /estuary/);
     assert.equal(mailTo("ada").length, 0, "an admin who did not switch it on is emailed");
     assert.equal(mailTo("claudia").length, 0, "the lead is emailed about it");
     assert.equal(mailTo("chloe").length, 0);
@@ -476,7 +476,7 @@ describe("2. sent from anywhere else, it reaches whom it reached before", () => 
     assert.equal("aboutRunId" in read(`courseRequests/${await sent()}`), false, "somebody who left still reached the lead");
     world.db.poke(place, { status: "active", allocatedEmailAt: null, selfEnrolled: false });
     assert.equal("aboutRunId" in read(`courseRequests/${await sent()}`), false, "a place nobody has told them about reached the lead");
-    world.db.poke(place, { allocatedEmailAt: new Date("2026-10-28T18:00:00Z") });
+    world.db.poke(place, { allocatedEmailAt: new Date("2026-10-28T17:40:00Z") });
     assert.equal(read(`courseRequests/${await sent()}`).aboutRunId, CARD, "a told place again names the course");
 
     world.db.poke(`courseRuns/${RUN.agi}`, { destroying: true });
