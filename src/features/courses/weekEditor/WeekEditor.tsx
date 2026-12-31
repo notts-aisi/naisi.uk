@@ -12,10 +12,11 @@ import blockStyles from "@/features/courses/weekBlocks/blockWeek.module.css";
 import { londonClockLabel } from "@/lib/courses/londonLabels";
 import { weekOfWords } from "@/lib/courses/memberPageWords";
 import { WEEK_BLOCK_LIMITS } from "@/lib/courses/weekBlocks/limits";
-import { allBlocks, type PartBlock, type WeekBlock } from "@/lib/courses/weekBlocks/model";
+import { allBlocks, type WeekBlock } from "@/lib/courses/weekBlocks/model";
 import type { ReadingChoice } from "@/lib/courses/weekEdit/model";
 import { LOCK_NOTICE, PANEL_WORDS } from "@/lib/courses/weekEdit/pageWords";
 import { countsFor, type WeekEditorData } from "@/lib/courses/weekEditor/pageData";
+import { cardsOf } from "@/lib/courses/weekEditor/outline";
 import { publicMarksOf } from "@/lib/courses/weekEditor/publicMarks";
 import { THIS_WEEK, editorReducer, openEditor, saveBodyOf, stillTypedProblem, weekStateOf } from "@/lib/courses/weekEditor/store";
 import { EDITOR_WORDS } from "@/lib/courses/weekEditor/words/page";
@@ -76,29 +77,6 @@ const TONE: Record<"ready" | "draft" | "empty", ChipTone> = { ready: "success", 
 const RETAKE_MS = 10_000;
 
 type Asking = { error: string; question: string; takeOut: string; keep: string; confirm: string };
-
-/**
- * The page's cards: each run of blocks at the week's top shares one, each
- * with its blocks' places in the week's own list; each section is a card of
- * its own.
- */
-type Card = { kind: "top"; blocks: { block: WeekBlock; index: number }[] } | { kind: "section"; block: PartBlock; number: number };
-
-function cardsOf(blocks: readonly WeekBlock[]): Card[] {
-  const cards: Card[] = [];
-  let number = 0;
-  blocks.forEach((block, index) => {
-    if (block.type === "part") {
-      number += 1;
-      cards.push({ kind: "section", block, number });
-      return;
-    }
-    const last = cards[cards.length - 1];
-    if (last?.kind === "top") last.blocks.push({ block, index });
-    else cards.push({ kind: "top", blocks: [{ block, index }] });
-  });
-  return cards;
-}
 
 export default function WeekEditor({ data }: { data: WeekEditorData }) {
   const { runId, weekId, weekNumber } = data;

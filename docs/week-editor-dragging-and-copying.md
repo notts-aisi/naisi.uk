@@ -38,11 +38,12 @@ course's lead, the editor's own gate.
 - **Dropped**: one new list handed to the store (`replaceBlocks`), the moved
   block chosen. Every id is kept, so what people did with it moves with it.
   Nothing is stored until Save.
-- **In the rail**, the rail lists This week, Why this week and After this
-  week you can first, wherever they sit in the week. The gaps round them have
-  no row of their own, so they are drawn with the next row the rail lists in
-  the week's order (`railSpotsOf`); a drop there lands at the one nearest
-  that row. A section's own gaps are drawn under it.
+- **In the rail**, the rail lists everything in the order the page draws it
+  (`railOf`, from the page's own cards, `cardsOf`), This week worked out
+  first. The gaps round This week, Why this week and After this week you can
+  have no row of their own, so they are drawn with the next row the rail
+  lists in the week's order (`railSpotsOf`); a drop there lands at the one
+  nearest that row. A section's own gaps are drawn under it.
 
 ### Without a pointer
 

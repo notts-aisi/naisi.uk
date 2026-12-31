@@ -64,6 +64,7 @@ const R = { save: await courseRoute("runs", "[runId]", "weeks", "[weekId]", "sav
 const store = await loadTs(join("lib", "courses", "weekEditor", "store.ts"));
 const moves = await loadTs(join("lib", "courses", "weekEditor", "moves.ts"));
 const { publicMarksOf } = await loadTs(join("lib", "courses", "weekEditor", "publicMarks.ts"));
+const { cardsOf, railOf } = await loadTs(join("lib", "courses", "weekEditor", "outline.ts"));
 const { OUTCOMES_WORDS, OUTCOMES_HEADING } = await loadTs(join("lib", "courses", "weekEditor", "words", "outcomes.ts"));
 const { IN_THE_SESSION_WORDS } = await loadTs(join("lib", "courses", "weekEditor", "words", "inTheSession.ts"));
 const { GO_FURTHER_WORDS, GO_FURTHER_HEADING } = await loadTs(join("lib", "courses", "weekEditor", "words", "goFurther.ts"));
@@ -371,6 +372,31 @@ describe("1. adding them", () => {
     assert.match(further.id, /^gf-[a-z0-9]{10}$/);
     assert.deepEqual({ ...further, id: "x" }, { id: "x", type: "goFurther", heading: GO_FURTHER_HEADING, intro: [], items: [] }, "headed as the week's Markdown heads it");
     assert.notEqual(moves.startingBlock("goFurther", "top").id, further.id, "each its own id");
+  });
+
+  test("a block added above another at the week's top is listed by the rail where the page draws it: one order, the page's cards", () => {
+    /** The blocks in the order the page draws them, its cards flattened; and the rail's rows' blocks, This week worked out set aside. */
+    const pageOrder = (blocks) => cardsOf(blocks).flatMap((card) => (card.kind === "section" ? [card.block.id, ...card.block.blocks.map((b) => b.id)] : card.blocks.map(({ block }) => block.id)));
+    const railOrder = (blocks) => railOf(blocks).flatMap((row) => (row.blockId === null ? [] : [row.blockId]));
+    const outcomes = { id: "oc-rail00001", type: "outcomes", heading: OUTCOMES_HEADING, items: ["A made-up line."] };
+    const week = [outcomes, ...sectionedWeekBlocks()];
+    assert.deepEqual(railOrder(week), pageOrder(week));
+    // Go further added at the very top, above the outcomes, as the add line there does it.
+    const added = moves.addBlock(week, { sectionId: null, index: 0 }, "goFurther");
+    assert.ok(added, "Go further is offered at the top");
+    assert.equal(added.blocks[0].id, added.id, "the page draws it first");
+    assert.deepEqual(railOrder(added.blocks), pageOrder(added.blocks), "and the rail lists it first too");
+    assert.deepEqual(railOrder(added.blocks).slice(0, 2), [added.id, outcomes.id]);
+    // In the session above Why this week: the same.
+    const why = { id: "tx-rail00001", type: "text", role: "why", heading: "", time: "", body: [p("A made-up reason.")] };
+    const session = moves.addBlock([why, outcomes, ...sectionedWeekBlocks()], { sectionId: null, index: 0 }, "inTheSession");
+    assert.deepEqual(railOrder(session.blocks).slice(0, 3), [session.id, why.id, outcomes.id]);
+    // Every fixture week: the rail and the page agree.
+    for (const blocks of [syntheticWeekBlocks(), sectionedWeekBlocks(), [...sectionedWeekBlocks(), outcomes]]) assert.deepEqual(railOrder(blocks), pageOrder(blocks));
+    // One place: the page draws the cards the rail lists, and defines none of its own.
+    const editorSource = readFileSync(join(SRC, EDITOR, "WeekEditor.tsx"), "utf8");
+    assert.match(editorSource, /import \{ cardsOf \} from "@\/lib\/courses\/weekEditor\/outline";/);
+    assert.doesNotMatch(editorSource, /function cardsOf\b/);
   });
 
   test("the editor's gate is as it was: the lead of another intake and a member are sent away, by the layout and the page, nothing written", async () => {

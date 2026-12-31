@@ -78,9 +78,36 @@ export type RailRow =
   | { kind: "block"; blockId: string; kindName: string; title: string; missing: string | null; inSection: boolean };
 
 /**
- * The rail, top to bottom: This week (when the week has one, worked out or
- * its author's), Why this week, After this week you can, then each section
- * with its blocks, and any other block at the top where it stands.
+ * THE PAGE'S CARDS, IN THE PAGE'S ORDER: each run of blocks at the week's top
+ * shares one, each with its block's place in the week's own list; each
+ * section is a card of its own. The week's own order, as stored or typed,
+ * and nothing moved: the editor's page draws these, and the rail lists them
+ * (`railOf`), so the two can never disagree about what comes first.
+ */
+export type Card = { kind: "top"; blocks: { block: WeekBlock; index: number }[] } | { kind: "section"; block: PartBlock; number: number };
+
+export function cardsOf(blocks: readonly WeekBlock[]): Card[] {
+  const cards: Card[] = [];
+  let number = 0;
+  blocks.forEach((block, index) => {
+    if (block.type === "part") {
+      number += 1;
+      cards.push({ kind: "section", block, number });
+      return;
+    }
+    const last = cards[cards.length - 1];
+    if (last?.kind === "top") last.blocks.push({ block, index });
+    else cards.push({ kind: "top", blocks: [{ block, index }] });
+  });
+  return cards;
+}
+
+/**
+ * The rail, top to bottom: This week first where the page draws it first
+ * (worked out from the sections, `ThisWeekBox`), then every card of the page
+ * in the page's own order (`cardsOf`): a block of the week's top where it
+ * stands (the author's own This week, Why this week and After this week you
+ * can named as such), and each section with its blocks.
  */
 export function railOf(blocks: readonly WeekBlock[]): RailRow[] {
   const rows: RailRow[] = [];
@@ -88,21 +115,19 @@ export function railOf(blocks: readonly WeekBlock[]): RailRow[] {
   const read = thisWeekRows(blocks);
   const own = read.table;
   if (read.shape === "sections") rows.push({ kind: "summary", writesItself: true, blockId: null });
-  else if (own) rows.push({ kind: "summary", writesItself: false, blockId: own.id });
-  const why = blocks.find((block) => block.type === "text" && block.role === "why") ?? null;
-  if (why) rows.push({ kind: "top", blockId: why.id, title: EDITOR_WORDS.whyThisWeek });
-  const outcomes = blocks.find((block) => block.type === "outcomes") ?? null;
-  if (outcomes) rows.push({ kind: "top", blockId: outcomes.id, title: EDITOR_WORDS.afterThisWeek });
-  let number = 0;
-  for (const block of blocks) {
-    if (block === own || block === why || block === outcomes) continue;
-    if (block.type === "part") {
-      number += 1;
-      rows.push({ kind: "section", blockId: block.id, number, title: block.title.trim(), minutes: sectionMinutesWords(block) });
-      for (const child of block.blocks) rows.push(blockRow(child, true));
+  for (const card of cardsOf(blocks)) {
+    if (card.kind === "section") {
+      const part = card.block;
+      rows.push({ kind: "section", blockId: part.id, number: card.number, title: part.title.trim(), minutes: sectionMinutesWords(part) });
+      for (const child of part.blocks) rows.push(blockRow(child, true));
       continue;
     }
-    rows.push(blockRow(block, false));
+    for (const { block } of card.blocks) {
+      if (block === own) rows.push({ kind: "summary", writesItself: false, blockId: own.id });
+      else if (block.type === "text" && block.role === "why") rows.push({ kind: "top", blockId: block.id, title: EDITOR_WORDS.whyThisWeek });
+      else if (block.type === "outcomes") rows.push({ kind: "top", blockId: block.id, title: EDITOR_WORDS.afterThisWeek });
+      else rows.push(blockRow(block, false));
+    }
   }
   return rows;
 }

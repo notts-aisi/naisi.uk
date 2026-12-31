@@ -40,10 +40,10 @@ The Save it calls, and every rule a Save is held to, are in
 ## The page
 
 A top bar (the way back to Weeks, the course and term, the week with where
-it stands, the saved line, Save), a rail of what is in the week (This week,
-Why this week, After this week you can, each section with its minutes or
-"No minutes yet", each block by its kind and title), the week as a
-participant reads it, and a panel.
+it stands, the saved line, Save), a rail of what is in the week in the
+page's own order (This week, Why this week, After this week you can, each
+section with its minutes or "No minutes yet", each block by its kind and
+title), the week as a participant reads it, and a panel.
 
 - The cards a participant answers (a reading, a reflection, a task, a link
   box, the written answer) are the member's own, drawn for a participant
