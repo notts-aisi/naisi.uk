@@ -24,8 +24,10 @@ either case. That line is drawn under the top bar's row, inside the bar
 the row. A refusal of something typed (an empty line of the outcomes, said
 "Line 2 of the outcomes is empty. Write it, or take it out.", or another of
 the typing's own checks) goes as soon as the typing no longer has it
-(`stillTypedProblem`), not only at the next press; the Save's notice does the
-same.
+(`typedProblemNow`), not only at the next press, and is then let go, so the
+same cause typed again says nothing until the next press. An empty line of
+the outcomes is said while any line is empty, as the lines now stand: its
+number follows a line taken out or moved. The Save's notice does the same.
 
 ## The route
 
