@@ -89,7 +89,7 @@ function weekThree() {
         id: "k3-p4",
         type: "part",
         title: "Your lock",
-        time: "About 30 minutes",
+        time: "About 35 minutes",
         framing: [],
         blocks: [
           { id: "k3-wa", type: "writtenAnswer", prompt: [p(run("Which lock would you rebuild first, and why?"))], boxes: [], guidance: [], words: { min: 1, max: 200 }, due: "dayBefore" },
@@ -230,7 +230,7 @@ describe("1. the store and its words, pure", () => {
     assert.equal(words.wantedHeadingWords("Odile"), "What Odile would like to see");
     assert.equal(words.newVersionByWords("2026-11-29"), "New version by Sun 29 Nov");
     assert.equal(words.sentAndKeptWords(new Date("2026-11-13T10:05:00Z")), "Sent Fri 13 Nov, 10:05am. It’s kept.");
-    assert.equal(words.sentAtWords(new Date("2026-11-21T15:40:00Z")), "Sent Sat 21 Nov, 3:40pm.");
+    assert.equal(words.sentAtWords(new Date("2026-11-21T15:52:00Z")), "Sent Sat 21 Nov, 3:52pm.");
     assert.equal(words.whoCanSeeWords("Odile"), "Only you, your group’s facilitators, Odile and NAISI’s admins can see this.");
     // A facilitator's own work names only those who read it: the lead and the admins.
     assert.equal(words.whoCanSeeWords("Odile", { ownWork: true }), "Only you, Odile and NAISI’s admins can see this.");

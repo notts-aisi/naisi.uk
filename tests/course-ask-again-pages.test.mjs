@@ -90,7 +90,7 @@ function weekThree() {
   };
 }
 
-const SENT = new Date("2026-11-15T19:30:00Z");
+const SENT = new Date("2026-11-15T19:47:00Z");
 const row = (id) => `courseExerciseResponses/${RUN.agi}__chloe__w03__${id}`;
 const base = (id, kind, over) => ({ runId: RUN.agi, uid: "chloe", weekId: "w03", weekNumber: 3, exerciseId: id, kind, submittedAt: null, reviewStatus: "unreviewed", updatedAt: SENT, ...over });
 
