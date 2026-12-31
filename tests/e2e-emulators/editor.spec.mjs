@@ -258,9 +258,12 @@ function startHereSeed() {
   };
 }
 
-/** A Start here long enough that its page scrolls at any width: an opening, and one section of many paragraphs, the last named. */
+/**
+ * A Start here long enough that its page scrolls at any width: an opening, and one section of many paragraphs, the
+ * last named. Thirty and the last: a section's words hold at most forty paragraphs (`maxProseParagraphs`).
+ */
 function longStartHere() {
-  const body = Array.from({ length: 40 }, (_, n) => p(`Made-up words for paragraph ${n + 1} of a long page, enough to fill a line or two at any width.`));
+  const body = Array.from({ length: 30 }, (_, n) => p(`Made-up words for paragraph ${n + 1} of a long page, enough to fill a line or two at any width.`));
   return { title: "A made-up fellowship: fellow guide", lead: [p("A made-up opening for a long page.")], sections: [{ heading: "A long made-up section", level: 2, body: [...body, p(LONG_LAST)] }], credit: [] };
 }
 
