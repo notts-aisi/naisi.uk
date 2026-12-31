@@ -959,6 +959,22 @@ describe("6. the person's card, first on the week's page and the course home", (
     assert.equal((await cardsOf("chloe")).cards[0].asked.whoCanSee, `Only you, your group’s facilitators, ${leadFirst()}, ${firstOf("tess")} and NAISI’s admins can see this.`);
   });
 
+  test("a co-lead who facilitates, asked for their own work, reads you and not their own name, on the card and in the email", async () => {
+    // Two leads: Claudia, and Rahul, who facilitates this group and is named a co-lead with the lead's standing.
+    w.world.db.poke("users/rahul", { role: "committee", suRecognised: true });
+    coLeads("rahul");
+    w.world.mail.length = 0;
+    assert.equal((await askAs("claudia", askBody("rahul"))).status, 200);
+    const line = `Only you, ${leadFirst()} and NAISI’s admins can see this.`;
+    assert.equal((await cardsOf("rahul")).cards[0].asked.whoCanSee, line, "the card names the other lead after you, never the reader again");
+    assert.equal(w.world.mail.length, 1);
+    const html = renderToStaticMarkup(w.world.mail[0].react);
+    assert.ok(html.includes(`Your earlier version is kept. ${line}`), html);
+    // Somebody who is not one of the leads still reads both.
+    assert.equal((await askAs("claudia", askBody("tom"))).status, 200);
+    assert.equal((await cardsOf("tom")).cards[0].asked.whoCanSee, `Only you, ${leadFirst()}, ${firstOf("rahul")} and NAISI’s admins can see this.`);
+  });
+
   test("the reminder line is drawn only while the reminders' job runs, and a reminder is still to come", async () => {
     assert.equal((await askAs("rahul", askBody("chloe"))).status, 200);
     remindersRan();
