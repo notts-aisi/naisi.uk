@@ -588,7 +588,7 @@ export function trainingLine(training: { day: string; time: string; room: string
  * "You don’t need any experience. We’ll train you and give you everything you
  * need: a guide for every week, and Claudia, the programme’s lead, if you get
  * stuck." Handed every lead (`LeadNames`, `../leadNames.ts`), it names each
- * and the noun agrees: "and Claudia and Tess, the programme’s leads, if you
+ * and the noun agrees: "and Ines and Bram, the programme’s leads, if you
  * get stuck." One name reads as it always has. With no lead named, the lead's
  * part is left out.
  */

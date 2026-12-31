@@ -54,7 +54,7 @@ const guidesPage = (await loadTs(join("app", "(app)", "learn", "facilitator-guid
 /** The member who holds no role anywhere: the standing is all they have. */
 const WAITING = "nobody";
 /** Their name, should the world not hold their account already. */
-const WAITING_NAME = "Wren Halloway";
+const WAITING_NAME = "Ottoline Brack";
 const ADDED = new Date("2026-11-10T10:00:00Z");
 const standingPath = (uid, runId = RUN.agi) => `courseFacilitating/${runId}__standing__${uid}`;
 
