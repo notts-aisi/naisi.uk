@@ -3922,16 +3922,21 @@ offers are HELD on the live site and not on the staging site, where offers must 
   `apphosting.yaml` with `"true"` (a plain value, not a secret), and neither backend's console should
   carry a variable of that name.
 - **What is held.** Every send of an offer: Send on one application (and Offer and send now), Send on a
-  row of Ready to send, "Send n now", and sending a place's email again. Each refuses before anything is
+  row of Ready to send, "Send n now", and sending a place's email again. AN INVITATION IS HELD TOO,
+  because it is accepted on the person's own page and so offers a place: Invite on a course joined by
+  invitation (`inviteToIntake`, asked before its plan), the send of a suggestion of such a course (which
+  is an invitation), and sending that invitation's email again. Each refuses before anything is
   written, nobody is emailed, and the decider reads: "Offers for this course can’t go out yet. The offer
   carries the certificate’s rule, and that isn’t set for this course. Nothing was sent." Ready to send
   and the decide panel say the same sentence before the press, with Send off (`offersHeld` on Ready to
-  send's answer; the place's `blocked` sentence on both).
+  send's answer; the row's `blocked` sentence, a place's or an invitation's, and the panel's); a second
+  place's "Write the second-place message" is off, a place or an invitation alike.
 - **What is not held, on purpose.** Recording a decision without sending it; a reminder, more time or a
   withdrawal of an offer already sent (none can exist while held, and one sent on the staging site must
-  stay workable); an interview, a waiting list, a suggestion or an invitation; a place given by hand,
-  which is how people the society already knows are added and is not an offer; everything on a course of
-  the older combined form.
+  stay workable); an interview, a waiting list, and a suggestion of a course that takes applications by
+  its form (an Another course email, which offers nothing); a place given by hand, which is how people
+  the society already knows are added, asks for no answer and is not an offer; a test email to the
+  person pressing it; everything on a course of the older combined form.
 - **What lifts it.** The step that gives each course its certificate settings replaces the setting with
   the real check (a course's offers go once its settings are saved) and removes the variable from both
   files. Nothing needs doing by hand on either site.

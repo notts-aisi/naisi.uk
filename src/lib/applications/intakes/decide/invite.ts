@@ -21,6 +21,8 @@ import { alongsideOf, isSecondPlaceBeside } from "../heldAlongside";
 import type { SentDecision } from "./sendOne";
 import type { Done, Refusal } from "./store";
 import { OUTCOME_KIND_LABEL } from "./words";
+import { OFFERS_WAIT_FOR_CERTIFICATE_RULE } from "../certificateRuleWords";
+import { offersWaitForCertificateRule } from "../offerHold";
 
 /**
  * INVITING SOMEBODY TO AN INVITATION-ONLY INTAKE: a decider's act (an admin,
@@ -189,6 +191,9 @@ export async function inviteToIntake(
     const { stored } = facts;
     const closed = termRefusesWrites(stored);
     if (closed) return refuse(409, closed);
+    // AN INVITATION IS HELD while offers are (`../offerHold.ts`): it is accepted on the person's own page, so it offers
+    // a place. Asked of an intake that takes invitations, before the plan reads anything else or anything is written.
+    if (facts.entry.joinMode === "invitation" && offersWaitForCertificateRule()) return refuse(409, OFFERS_WAIT_FOR_CERTIFICATE_RULE);
     const planned = await planInvitation(db, tx, termId, intakeId, facts.entry, uid, { isAdmin: roleOnIntake(actor, facts.access) === "admin", message: input.message });
     if (!planned.ok) return planned;
     applyInvitation(tx, planned.plan, { termId, intakeId, uid, actorUid: actor.uid, now });

@@ -349,8 +349,9 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
             ) : null}
           </div>
           <span className={review.note}>{view.replyBy.label ? REPLY_BY_SETTING.hint : REPLY_BY_SETTING.none}</span>
-          {/* Said once at the top, and only while a row it holds back is listed (a row that names a group is not one). */}
-          {view.placesBlocked && view.ready.some((row) => row.outcome === "accept" && row.blocked === view.placesBlocked) ? (
+          {/* Said once at the top, and only while a row it holds back is listed (a row that names a group is not one, unless
+              offers are held; an invitation is one only then). */}
+          {view.placesBlocked && view.ready.some((row) => row.blocked === view.placesBlocked) ? (
             <p className={review.error}>{view.placesBlocked}</p>
           ) : null}
           {view.ready.length === 0 ? <p className={review.note}>Nothing is waiting. Decide an application and it waits here until you send it.</p> : null}
@@ -416,8 +417,9 @@ export default function ReadyToSendScreen({ paths, initial }: { paths: { api: st
                     <HydratedButton
                       type="button"
                       className={styles.outcome}
-                      // While offers are held a second place cannot go either: off, with the sentence said once at the top.
-                      disabled={view.offersHeld && row.outcome === "accept"}
+                      // While offers are held a second place cannot go either, a place or an invitation alike: off, with
+                      // the sentence said once at the top.
+                      disabled={view.offersHeld && (row.outcome === "accept" || row.secondPlaceInvitation)}
                       aria-label={`Write the second-place message to ${row.name}`}
                       onClick={() => setSecond({ uid: row.uid, message: secondPlaceBoxTemplate({ firstName: row.firstName, course: row.secondPlaceCourse, term: view.term, invitation: row.secondPlaceInvitation }) })}
                     >

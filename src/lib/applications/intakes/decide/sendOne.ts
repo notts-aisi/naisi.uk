@@ -230,8 +230,12 @@ export async function sendDecision(
     const { app, decision, entry, settings } = facts;
     if (!app || !isReviewable(app)) return refuse(409, NOT_SENT_APPLICATION);
     // AN OFFER OF A PLACE IS HELD while the hosting config says so (`../offerHold.ts`): a place decided and waiting, or
-    // "Offer and send now", a second place included. Asked before anything is written, the admin's marker included.
-    const offers = input.offerNow === true || (decision !== null && !decision.unreadable && pendingOutcome(decision) === "accept");
+    // "Offer and send now", a second place included; and a suggestion of a course joined by invitation, which IS an
+    // invitation and is accepted on the person's own page. Asked before anything is written, the admin's marker included.
+    const waitingNow = decision !== null && !decision.unreadable ? pendingOutcome(decision) : null;
+    const suggestedNow = waitingNow === "suggest" ? (decision?.suggestedIntake ?? null) : null;
+    const invitesNow = suggestedNow !== null && suggestedNow.termId === termId && own(facts.term.programmes, suggestedNow.intakeId)?.joinMode === "invitation";
+    const offers = input.offerNow === true || waitingNow === "accept" || invitesNow;
     if (offers && offersWaitForCertificateRule()) return refuse(409, OFFERS_WAIT_FOR_CERTIFICATE_RULE);
     // Only now, on a sent application of this intake the caller may decide: whether an admin decides this one
     // (`./adminFirst.ts`), for a send and "Offer and send now" alike. Nothing is written.

@@ -320,7 +320,7 @@ export async function readReadyToSend(db: Firestore, user: SessionUser, termId: 
               ? ENDED_NO_RESEND
               : lastOutcome === "accept" && (app.reply !== null || app.replyWasGiven)
                 ? ANSWERED_NO_RESEND
-                : offersHeld && lastOutcome === "accept"
+                : offersHeld && (lastOutcome === "accept" || invited !== null)
                   ? OFFERS_WAIT_FOR_CERTIFICATE_RULE
                   : null;
         emailNotSent.push({ uid: app.uid, name: app.displayName, kindLabel: OUTCOME_KIND_LABEL[sentKind], notTheirs });
@@ -361,7 +361,8 @@ export async function readReadyToSend(db: Firestore, user: SessionUser, termId: 
       secondPlaceInvitation: target !== null,
       mayPress: (!second || role === "admin") && theirs,
       notTheirs: theirs ? null : ONLY_THE_INVITED_COURSES_DECIDERS,
-      blocked: outcome !== "accept" ? null : groupId ? groupBlocked : named ? notMeeting(null) : placesBlocked,
+      // A suggestion of a course joined by invitation is an invitation, held as a place is while offers are held.
+      blocked: outcome !== "accept" ? (target !== null && offersHeld ? OFFERS_WAIT_FOR_CERTIFICATE_RULE : null) : groupId ? groupBlocked : named ? notMeeting(null) : placesBlocked,
       groupId,
       afterInterview: lastSentOutcome(decision) === "interview",
       pill: PILL[outcome](suggestedName),

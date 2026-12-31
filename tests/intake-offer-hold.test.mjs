@@ -33,7 +33,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { GROUPS_OUT, INTAKE, OWN_A, TERM, appPath, applySeed, settingsPath } from "./lib/intakeApplyWorld.mjs";
+import { GROUPS_OUT, INTAKE, INTAKE_TWO, OWN_A, TERM, appPath, applySeed, settingsPath } from "./lib/intakeApplyWorld.mjs";
 import { CAST, RUN, makeWorld, runDoc } from "./lib/handoverWorld.mjs";
 import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
 
@@ -270,8 +270,8 @@ const ASKS = /(?<!function )\boffersWaitForCertificateRule\(/;
 
 /** Each caller, and whether it asks the hold itself; a reason either way. */
 const CALLERS = new Map([
-  ["src/lib/applications/intakes/decide/sendOne.ts", { asks: true, why: "sendDecision: every send of a decided place, Offer and send now and a second place, asked inside its transaction before anything is written" }],
-  ["src/lib/applications/intakes/decide/resend.ts", { asks: true, why: "sending a place's email again, as at first; any other kind goes again as before" }],
+  ["src/lib/applications/intakes/decide/sendOne.ts", { asks: true, why: "sendDecision: every send of a decided place, Offer and send now, a second place, and a suggestion of a course joined by invitation (an invitation), asked inside its transaction before anything is written" }],
+  ["src/lib/applications/intakes/decide/resend.ts", { asks: true, why: "sending a place's email again, or an invitation's a suggestion made, as at first; any other kind goes again as before" }],
   ["src/lib/applications/intakes/decide/sendAll.ts", { asks: false, why: "Send n now: each row is its own sendDecision, which asks, and a place's row is left as Ready to send says (placesBlocked)" }],
   ["src/lib/applications/intakes/decide/withdraw.ts", { asks: false, why: "a withdrawal of an offer already sent: not held, so one sent on the staging site stays workable" }],
   ["src/lib/applications/intakes/decide/remind.ts", { asks: false, why: "a reminder of an offer already sent: not held" }],
@@ -280,14 +280,15 @@ const CALLERS = new Map([
   ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/send-all/route.ts", { asks: false, why: "Send n now: through sendAllReady, whose every send is sendDecision" }],
   ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/resend/route.ts", { asks: false, why: "sending an email again: through resendDecisionEmail, which asks of a place" }],
   ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/interview/route.ts", { asks: false, why: "an interview's email: no offer of a place" }],
-  ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/invite/route.ts", { asks: false, why: "an invitation to a course joined by invitation: not the Accepted email" }],
+  ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/invite/route.ts", { asks: false, why: "an invitation to a course joined by invitation: through inviteToIntake, which asks before its plan" }],
   ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/reverse/route.ts", { asks: false, why: "a reversal's message: no offer of a place" }],
 ]);
 
 /** Who asks the hold, and why. */
 const ASKERS = new Map([
   ["src/lib/applications/intakes/decide/sendOne.ts", "the send of a place"],
-  ["src/lib/applications/intakes/decide/resend.ts", "a place's email sent again"],
+  ["src/lib/applications/intakes/decide/resend.ts", "a place's email sent again, and an invitation's a suggestion made"],
+  ["src/lib/applications/intakes/decide/invite.ts", "an invitation to a course joined by invitation (the invite route), accepted on the person's own page, so an offer of a place"],
   ["src/lib/applications/intakes/decide/read.ts", "Ready to send and the decide panel, which say the sentence beside a Send that is off"],
 ]);
 
@@ -455,10 +456,98 @@ describe("4. with the variable \"true\", every send of an offer refuses, and the
 
   test("the screen: a second place's button is off while held, and the decide panel's Send now goes by the blocked sentence", () => {
     const screen = read("src/features/applications/intakeReview/ReadyToSendScreen.tsx");
-    assert.match(screen, /disabled=\{view\.offersHeld && row\.outcome === "accept"\}\s+aria-label=\{`Write the second-place message to \$\{row\.name\}`\}/);
+    assert.match(screen, /disabled=\{view\.offersHeld && \(row\.outcome === "accept" \|\| row\.secondPlaceInvitation\)\}\s+aria-label=\{`Write the second-place message to \$\{row\.name\}`\}/);
+    // The sentence at the top is said for any row it holds back, an invitation's included.
+    assert.match(screen, /\{view\.placesBlocked && view\.ready\.some\(\(row\) => row\.blocked === view\.placesBlocked\) \? \(/);
     const panel = read("src/features/applications/intakeReview/DecidePanel.tsx");
     assert.match(panel, /disabled=\{busy \|\| offerBlocked !== null \|\| panel\.offer\.untested !== null\}/);
     assert.match(panel, /offerBlocked \? \(\s*<p className=\{review\.error\}>\{offerBlocked\}<\/p>/);
+  });
+});
+
+// An invitation is accepted on the person's own page, so it is an offer of a place: held too.
+const inviteRoute = await formRoute("programmes", "[programmeId]", "decide", "invite");
+CAST.nadia ??= session("nadia", "committee", true, "Nadia Hassan");
+/** The other intake takes people by invitation only, its Invitation tested, and nobody holds a place anywhere. */
+const invitationSeed = () => {
+  const base = seed();
+  base[`admissionRounds/${TERM}`].programmes[INTAKE_TWO].joinMode = "invitation";
+  base[settingsPath(INTAKE_TWO)] = {
+    termId: TERM, intakeId: INTAKE_TWO, reviewMode: "everyone", reviewsNeeded: 1, batches: [], questionsLockedAt: null, outcomeWording: {},
+    emailTests: { invitation: { byUid: "nadia", at: new Date(), wording: testLib.outcomeWordingFingerprint("invitation", { outcomeWording: {} }) } },
+  };
+  return base;
+};
+const suggestTwo = { kind: "decide", outcome: "suggest", suggestedIntakeId: INTAKE_TWO };
+const inviteOn = (who, intakeId, uid) => call(who, inviteRoute.POST, { roundId: TERM, programmeId: intakeId }, { body: { uid } });
+
+describe("4b. with the variable \"true\", an invitation is held as a place is", () => {
+  for (const who of ["nadia", "zach"]) {
+    test(`${who}: Invite on a course joined by invitation refuses with nothing written and nobody emailed`, async () => {
+      reset(invitationSeed());
+      hold("true");
+      const before = everything();
+      const refused = await inviteOn(who, INTAKE_TWO, "cora");
+      assert.deepEqual([refused.status, refused.body.error], [409, HELD]);
+      assert.equal(everything(), before, "nothing written");
+      assert.equal(world.db.read(appPath("cora", INTAKE_TWO)), undefined);
+      assert.equal(world.mail.length, 0);
+    });
+  }
+
+  test("Invite on a course that takes applications by its form is still told there is nobody to invite", async () => {
+    reset(invitationSeed());
+    hold("true");
+    const refused = await inviteOn("tess", INTAKE, "cora");
+    assert.equal(refused.status, 409);
+    assert.notEqual(refused.body.error, HELD);
+  });
+
+  test("a suggestion of a course joined by invitation: Ready to send holds its row, Send refuses, and Send n now leaves it", async () => {
+    reset(invitationSeed());
+    await decide("zach", "bea", suggestTwo);
+    await decide("zach", "ines", { kind: "decide", outcome: "not-this-time" });
+    hold("true");
+    const view = await ready("zach");
+    assert.equal(view.status, 200);
+    const row = view.body.ready.find((each) => each.uid === "bea");
+    assert.deepEqual([row.kind, row.blocked], ["invitation", HELD]);
+    assert.equal(view.body.placesBlocked, HELD, "the sentence said once at the top");
+    assert.equal(view.body.sendable, 1, "only the row that is not an offer");
+    const before = everything();
+    const refused = await call("zach", sendRoute.POST, P(), { body: { uid: "bea" } });
+    assert.deepEqual([refused.status, refused.body.error], [409, HELD]);
+    assert.equal(everything(), before, "nothing written");
+    assert.equal(world.db.read(appPath("bea", INTAKE_TWO)), undefined, "no invitation made");
+    const all = await call("zach", sendAllRoute.POST, P(), { body: { uids: ["bea", "ines"] } });
+    assert.deepEqual([all.body.sent, all.body.skipped, all.body.firstRefusal], [1, 1, HELD]);
+    assert.equal(world.db.read(appPath("bea", INTAKE_TWO)), undefined);
+    assert.deepEqual(world.mail.map((mail) => mail.to), ["ines-hold@example.com"]);
+  });
+
+  test("an invitation a suggestion made, whose email did not go, is not sent again: the sentence instead", async () => {
+    reset(invitationSeed());
+    await decide("zach", "bea", suggestTwo);
+    world.mailFate = () => "suppressed";
+    assert.equal((await call("zach", sendRoute.POST, P(), { body: { uid: "bea" } })).status, 200, "sent on a site that does not hold");
+    world.mailFate = null;
+    world.mail.length = 0;
+    hold("true");
+    const view = await ready("zach");
+    assert.deepEqual(view.body.emailNotSent.map((each) => [each.uid, each.notTheirs]), [["bea", HELD]]);
+    const before = everything();
+    const again = await call("zach", resendRoute.POST, P(), { body: { uid: "bea" } });
+    assert.deepEqual([again.status, again.body.error], [409, HELD]);
+    assert.equal(everything(), before, "nothing written");
+    assert.equal(world.mail.length, 0);
+  });
+
+  test("with the variable \"false\", the same invitation goes", async () => {
+    reset(invitationSeed());
+    hold("false");
+    const done = await inviteOn("nadia", INTAKE_TWO, "cora");
+    assert.deepEqual([done.status, done.body.emailed], [200, true]);
+    assert.equal(world.db.read(appPath("cora", INTAKE_TWO)).result.outcome, "invitation");
   });
 });
 
