@@ -424,12 +424,13 @@ describe("4. the Course pages card, under the weeks on an intake's Weeks tab", (
     }
   });
 
-  test("a page last saved by an account that is gone says somebody saved it, in the sentence's own case", async () => {
+  // CHANGED ON PURPOSE: the card said "somebody" for an account that is gone; it says the names rule's own word now.
+  test("a page last saved by an account that is gone names it by the names rule's word for one", async () => {
     assert.equal((await save("tess", { mark: markNow(), page: typed() })).status, 200);
     const { startHere, ...rest } = world.db.read(RUN_PATH);
     world.db.seed(RUN_PATH, { ...rest, startHere: { ...startHere, changedByUid: "an-account-that-is-gone" } });
     const page = await draw("zach", TabPage, TAB);
-    assert.match(page.text, /Start here Changed \w{3} \d{1,2} \w{3} by somebody Edit/);
+    assert.match(page.text, /Start here Changed \w{3} \d{1,2} \w{3} by NAISI member Edit/);
   });
 
   // CHANGED ON PURPOSE: the Glossary's row had the loader's Load for an admin; it has Edit now, its loader folded with Start here's.

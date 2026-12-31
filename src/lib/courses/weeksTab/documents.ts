@@ -36,7 +36,7 @@ import type { CourseDocumentKey as GuideDocumentKey } from "@/lib/courses/facili
  * pages): "These belong to {term}.", then for participants Start here and the
  * Glossary, each with when and by whom it was last saved from the editor
  * (`readGuideChange`: "Changed Thu 7 Jan by Robin Vale", the name by the
- * names rule for the reader, "somebody" for an account that is gone;
+ * names rule for the reader, "NAISI member" for an account that is gone;
  * "Written" for a page stored before, as a load from Markdown stores one;
  * "Not written yet"),
  * each with Edit into the editor (an admin keeps both Markdown loaders,
@@ -83,12 +83,12 @@ export type CourseDocumentsRead = Array<{ key: GuideDocumentKey; title: string |
 /**
  * Who last saved a page, named for the reader by the names rule (the card's
  * readers are an admin and the intake's lead, who are shown the full name);
- * "somebody" for an account that is gone or holds no name, as the refusal of
- * a stale Save says it.
+ * "NAISI member" for an account that is gone or holds no name, the names
+ * rule's own word for one.
  */
 async function changedByName(db: Firestore, uid: string, viewer: NameViewer): Promise<string> {
   const snap = await db.collection("users").doc(uid).get();
-  return snap.exists ? nameForViewer(viewer, accountNamesOf(snap.data() ?? {}), COURSE_PAGES_WORDS.somebody) : COURSE_PAGES_WORDS.somebody;
+  return snap.exists ? nameForViewer(viewer, accountNamesOf(snap.data() ?? {}), COURSE_PAGES_WORDS.accountGone) : COURSE_PAGES_WORDS.accountGone;
 }
 
 /** A page's line on the card: when and by whom it was last saved from the editor, "Written", or "Not written yet". */

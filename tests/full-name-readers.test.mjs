@@ -635,8 +635,8 @@ const READERS = new Map([
   }],
   ["src/lib/courses/weeksTab/documents.ts", {
     who: "rule",
-    proof: ["return snap.exists ? nameForViewer(viewer, accountNamesOf(snap.data() ?? {}), COURSE_PAGES_WORDS.somebody) : COURSE_PAGES_WORDS.somebody;"],
-    why: "who last saved each of an intake's course pages, on the Weeks tab's Course pages card, named for the admin or the intake's lead reading it",
+    proof: ["return snap.exists ? nameForViewer(viewer, accountNamesOf(snap.data() ?? {}), COURSE_PAGES_WORDS.accountGone) : COURSE_PAGES_WORDS.accountGone;"],
+    why: "who last saved each of an intake's course pages (Start here and the Glossary), on the Weeks tab's Course pages card, named for the admin or the intake's lead reading it, and an account that is gone by the names rule's own word",
   }],
   ["src/lib/courses/weeksTab/load.ts", {
     who: "rule",
