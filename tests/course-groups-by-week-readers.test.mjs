@@ -616,6 +616,10 @@ const READERS = {
     kinds: ["week"],
     why: "Your sessions, one row a week: each week's line on the register of the session the person was due at (dueSessionsOf, then linesOf, a swap's host included), its group and room the due session's",
   },
+  "lib/courses/coursework/byQuestionLoad.ts": {
+    kinds: ["week", "own", "now"],
+    why: "reading by question lists the people whose place names a group it reads now (who reads whose work is the group they are in now), reads each one's piece on the copy of the week they worked in (copyGroupIdFor), and dates it by the session they were due at that week (the session's group)",
+  },
 };
 
 describe("the tree: every reader of a week's group says which group it means", () => {

@@ -261,6 +261,10 @@ const READERS = {
     treats: "by-id",
     why: "the person's own card for a piece asked for again: reads by id their own rows of the pieces asked for again, written answers, tasks and link boxes alone (never a reflection's prompt or a fill-in box), for them alone",
   },
+  "lib/courses/coursework/byQuestionLoad.ts": {
+    treats: "every-row",
+    why: "reading by question on an intake reads every row on the run on purpose: each is taken by the id of a piece its owner's copy of the week asks for and handed with that piece's kind to pieceFactsOf; a card's words are read from the row of the one piece open, of the people the one gate lets the reader act on, the boxes behind their own gate",
+  },
 };
 
 const KINDS = new Set(["tells", "every-row", "by-id"]);

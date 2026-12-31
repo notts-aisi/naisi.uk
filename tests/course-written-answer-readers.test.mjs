@@ -174,6 +174,10 @@ const READERS = {
     proof: "exerciseResponseId(run.id, user.uid, weekId, piece.id)",
     why: "the person's own card for a piece asked for again: their own row of the piece read by its id, by their own uid, for the version asked about and the new one, shown to them alone",
   },
+  "lib/courses/coursework/byQuestionLoad.ts": {
+    treats: "no-words",
+    why: "reading by question on an intake: every row on the run handed to pieceFactsOf, which asks readableAnswer for a written answer, for each card's state; its own read never takes a written answer's words, which come from readRunCoursework as its readers may read them",
+  },
 };
 
 const KINDS = new Set(["others", "own", "no-words"]);
@@ -301,6 +305,8 @@ const PIECE_HOLDERS = {
     "server-only: a person's page and a facilitator's cut of it, through `readRunCoursework` with words for nobody (each answer's facts, never its words); it reads no `.piece`",
   "lib/courses/coursework/questionLoad.ts":
     "server-only: the loader of one question across a group; words for the people the one gate lets the reader read, through `readRunCoursework`, `.piece` read for the version each feedback card was about and the ratings' changes; hands the page each answer's named fields, never the stored one (tests/course-question-view.test.mjs runs it with a change not sent)",
+  "lib/courses/coursework/byQuestionLoad.ts":
+    "server-only: reading by question on an intake; words for the people the one gate lets the reader act on, through `readRunCoursework`, `.piece` read for the version each feedback card was about and the ratings' changes; hands the page each card's named fields, never the stored one",
 };
 
 test("the stored answer behind a person's Coursework page (PersonAnswerWrite.piece) is held only by the files listed, both ways", () => {

@@ -944,6 +944,10 @@ const ADDRESSES_BUILT_AT_RUN_TIME = new Map([
     "src/lib/firebase/client.ts :: `http://${emulators.host}:${emulators.authPort}`",
     "The local sign-in emulator a test run points the browser at, only when the emulator settings are on: nothing outside the machine.",
   ],
+  [
+    "src/features/courses/coursework/byQuestion/ByQuestionColumn.tsx :: \"https://\"+url.host",
+    "A link a person handed in for a task or a link box, built again from its parsed parts to be drawn for the staff reading it: an address a reader follows, never one the site calls.",
+  ],
 ]);
 
 const HOSTS = outsideHostsUnder(REPO_ROOT);

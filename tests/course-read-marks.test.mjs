@@ -575,6 +575,10 @@ const DOORS = {
     "the reading view of one person's week on an intake, for its lead and admins behind the Coursework tab's own gate: the marks of people whose work the reader acts on, for each week's one word and who is left, and the reader's own point-out; never anybody else's point-out, never who marked what",
   "app/(app)/learn/[runId]/group/[groupId]/coursework/[uid]/page.tsx":
     "the reading view of one person's week on an intake from the group's side, behind the group's reading gate and then the one gate on whose work: the same marks for the group's people, and the reader's own point-out; never anybody else's point-out, never who marked what",
+  "app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/question/page.tsx":
+    "reading by question on an intake, for its lead and admins behind the lead's door: the marks of people whose work the reader acts on, handed to pieceFactsOf for each card's state, and the reader's own point-out on the piece; never who marked what",
+  "app/(app)/learn/[runId]/group/[groupId]/question/page.tsx":
+    "reading by question on an intake, behind the group page's gate (its live facilitators, the lead, admins): the marks of the group's people whose work the reader acts on, handed to pieceFactsOf, and the reader's own point-out; never anybody else's point-out, never who marked what",
 };
 
 /** Why a door is not one for the person's own pages, or null when it may be. */
