@@ -14,7 +14,16 @@
   min-width: 0;
 }
 
+/* Beside the list, the panel stays in view while the list scrolls under it,
+   so a name pressed far down the list opens a panel that can be read without
+   the page moving. It starts below the top-right controls the shell draws
+   when its sidebar is folded away, and scrolls inside itself when longer than
+   the window. */
 .panel {
+  position: sticky;
+  top: calc(4.5rem + var(--site-notice-height, 0px));
+  max-height: calc(100dvh - 4.5rem - var(--site-notice-height, 0px) - var(--space-4));
+  overflow-y: auto;
   min-width: 0;
 }
 
@@ -22,5 +31,11 @@
   .withPanel {
     display: flex;
     flex-direction: column-reverse;
+  }
+
+  .panel {
+    position: static;
+    max-height: none;
+    overflow-y: visible;
   }
 }

@@ -65,7 +65,9 @@
  */
 import { describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
@@ -1471,6 +1473,7 @@ describe("7. the page where somebody leaves the intake's course says who reads t
 // ---------------------------------------------------------------------------
 
 const listLib = await w.lib("applications", "people", "intakeList.ts");
+const listViewLib = await w.lib("applications", "people", "intakeListView.ts");
 const roleLib = await w.lib("applications", "people", "roleActions.ts");
 const roleWordsLib = await w.lib("applications", "people", "roleActionWords.ts");
 const panelLib = await w.lib("courses", "personPage", "panel.ts");
@@ -1683,6 +1686,51 @@ describe("8. the list of everybody on an intake, the roles from People, and a pe
       assert.match(drawn.html, new RegExp(`<a(?=[^>]*href="${INTAKE_PATH}/people")(?=[^>]*aria-label="Close: Amara Okafor")[^>]*>`), `${who}: the close`);
       holdsNothingApart(drawn, who);
     }
+  });
+
+  test("pressing a name keeps the list as it was: drawn once, the panel opened beside it, focus to the panel and back", async () => {
+    fresh();
+    const PAGE = 12;
+    /** The rows the list draws, in order, by the name each draws. */
+    const drawnUids = (drawn) => [...drawn.html.matchAll(/data-person="([^"]+)"/g)].map((match) => match[1]);
+    /** The list's element: the first child of what the page draws. */
+    const listElement = (drawn) => [drawn.element.props.children].flat()[0];
+    for (const who of ["tess", "zach"]) {
+      const alone = await draw(pages.people, who, on());
+      const all = listOf(alone).rows.filter((row) => row.filters.includes("everybody")).map((row) => row.uid);
+      assert.deepEqual(drawnUids(alone), all.slice(0, PAGE), `${who}: the first page of Everybody`);
+      for (const uid of ["amara", "lloyd"]) {
+        const open = await draw(pages.people, who, on(), { person: uid });
+        assert.ok(panelOf(open), `${who} about ${uid}: the panel`);
+        // A press changes only the address. The list is the same component in the same place, with no key, so it
+        // stays mounted: its filter, search, rows shown and scroll are what they were before the press.
+        const [before, after] = [listElement(alone), listElement(open)];
+        assert.ok(before.props.list && after.props.list, `${who} about ${uid}`);
+        assert.equal(after.type, before.type);
+        assert.deepEqual([before.key, after.key], [null, null], `${who} about ${uid}: a key would remount the list on every press`);
+        // An address that arrives with `?person=` (a reload, Back): the whole of Everybody, never the one name.
+        assert.deepEqual(drawnUids(open), all.slice(0, PAGE), `${who} about ${uid}: the rows of the list before the press`);
+        assert.doesNotMatch(open.html, /<input(?=[^>]*type="search")[^>]*value="/, `${who} about ${uid}: the search box empty`);
+        // The panel's heading is where focus goes, and each name says whose it is for focus to come back to.
+        assert.match(open.html, new RegExp(`<h2(?=[^>]*id="${panelLib.panelHeadingId(uid)}")(?=[^>]*tabindex="-1")`), `${who} about ${uid}`);
+      }
+      // Somebody past the first page: the first load shows the pages that reach their row, under Everybody.
+      const at = all.indexOf("tariq");
+      assert.ok(at >= PAGE, "Tariq is past the first page");
+      const tariq = await draw(pages.people, who, on(), { person: "tariq" });
+      assert.deepEqual(drawnUids(tariq), all.slice(0, Math.ceil((at + 1) / PAGE) * PAGE), who);
+      assert.match(tariq.html, /<button(?=[^>]*aria-pressed="true")[^>]*>Everybody/, who);
+      assert.ok(tariq.text.includes("Tariq"), `${who}: the row is drawn`);
+    }
+    // The list reads `?person=` once, for its first load, and moves focus when it changes after that.
+    const source = readFileSync(fileURLToPath(new URL("../src/features/applications/people/IntakePeople.tsx", import.meta.url)), "utf8");
+    assert.equal(source.match(/listOpenedOn\(/g)?.length, 1);
+    assert.match(source, /useState\(\(\) => listOpenedOn\(list\.rows, person, PAGE_SIZE\)\)/);
+    assert.match(source, /const \[search, setSearch\] = useState\(""\)/);
+    assert.match(source, /if \(person\) focusInPlace\(document\.getElementById\(panelHeadingId\(person\)\)\)/);
+    assert.match(source, /data-person=\{row\.uid\}/);
+    const opened = listViewLib.listOpenedOn(listOf(await draw(pages.people, "tess", on())).rows, "tariq", PAGE);
+    assert.deepEqual(Object.keys(opened).sort(), ["filter", "shown"], "never a search");
   });
 
   test("somebody who left, a reviewer with no place and an admin with no place: each panel draws what is theirs and nothing else", async () => {

@@ -6,7 +6,7 @@ import { RoleButtons } from "@/features/applications/people/RoleActions";
 import TakeOffDoor from "@/features/courses/takeOff/TakeOffDoor";
 import type { AddRoles } from "@/lib/applications/intakes/byHand/dialog";
 import { roleActionsFor } from "@/lib/applications/people/roleActions";
-import { PANEL_WORDS, type PersonPanelView } from "@/lib/courses/personPage/panel";
+import { PANEL_WORDS, panelHeadingId, type PersonPanelView } from "@/lib/courses/personPage/panel";
 import { NO_REGISTERS } from "@/lib/courses/personPage/words";
 import PanelMore from "./PanelMore";
 import styles from "./PersonPanel.module.css";
@@ -47,7 +47,7 @@ export default function PersonPanel({
   /** Where the panel's close goes: the list without `?person=`. */
   closeHref?: string;
 }) {
-  const id = (part: string) => `panel-${part}-${panel.uid}`;
+  const id = (part: string) => (part === "name" ? panelHeadingId(panel.uid) : `panel-${part}-${panel.uid}`);
   const quick = panel.visit || panel.move;
   const roleButtons = roles && roleActionsFor(roles, panel.uid).length > 0 ? (
     <RoleButtons termId={termId} intakeId={intakeId} roles={roles} person={{ uid: panel.uid, name: panel.name, firstName: panel.firstName }} />
@@ -76,7 +76,7 @@ export default function PersonPanel({
         {as === "panel" ? <InitialsChip name={panel.name} uid={panel.uid} size="lg" /> : null}
         <div className={styles.headText}>
           {as === "panel" ? (
-            <h2 id={id("name")} className={styles.name}>
+            <h2 id={id("name")} className={styles.name} tabIndex={-1}>
               {panel.name}
             </h2>
           ) : (

@@ -117,20 +117,20 @@ export function listRowMatches(row: Pick<ListRow, "name">, search: string): bool
 }
 
 /**
- * THE LIST OPENED ON ONE ROW (`?person=`, where search sends a lead): the first
- * filter, in the list's order, that holds the row; the search set to its own
- * name; and enough pages to reach it. Null for a uid that is no row.
+ * THE LIST OPENED ON ONE ROW, on the first load of an address that carries
+ * `?person=` (a reload, a link from search, Back to an open panel): the first
+ * filter, in the list's order, that holds the row, and enough pages to reach
+ * it. The search box stays empty, so the list is the whole filter and the row
+ * is drawn in its place among the rest. Null for a uid that is no row. Read
+ * once, when the list is first drawn: a name pressed after that opens the
+ * panel and leaves the list as it was.
  */
-export function listOpenedOn(
-  rows: readonly ListRow[],
-  uid: string | null,
-  pageSize: number,
-): { filter: ListFilter; search: string; shown: number } | null {
+export function listOpenedOn(rows: readonly ListRow[], uid: string | null, pageSize: number): { filter: ListFilter; shown: number } | null {
   if (!uid) return null;
   const row = rows.find((each) => each.uid === uid);
   if (!row) return null;
   const filter = [...ROLE_FILTER_KEYS, ...STATUS_FILTER_KEYS].find((each) => row.filters.includes(each)) ?? "everybody";
-  const matching = rows.filter((each) => each.filters.includes(filter) && listRowMatches(each, row.name));
+  const matching = rows.filter((each) => each.filters.includes(filter));
   const at = Math.max(0, matching.findIndex((each) => each.uid === uid));
-  return { filter, search: row.name, shown: Math.max(pageSize, Math.ceil((at + 1) / pageSize) * pageSize) };
+  return { filter, shown: Math.max(pageSize, Math.ceil((at + 1) / pageSize) * pageSize) };
 }

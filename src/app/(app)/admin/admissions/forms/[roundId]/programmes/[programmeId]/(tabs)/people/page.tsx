@@ -46,12 +46,14 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  * both readers may already read), and who leads and reviews now.
  *
  * `?person=<uid>` opens the tab on one person's row, drawn: the filter that
- * holds it, the search set to the name it already carries, and enough pages
- * (`openedOn`, `listOpenedOn`). Where search sends a lead
- * (`src/lib/search/load.ts`). On an intake it also opens that person's panel
- * beside the list (`loadPersonPanel`, through their page's own loader and
- * gate), which a name in the list opens on a laptop. A uid that is no row
- * here opens the tab as usual, saying nothing about it.
+ * holds it and enough pages, with the search set to the name it already
+ * carries on a combined form (`openedOn`) and left empty on an intake
+ * (`listOpenedOn`). Where search sends a lead (`src/lib/search/load.ts`). On an
+ * intake it also opens that person's panel beside the list
+ * (`loadPersonPanel`, through their page's own loader and gate), which a name
+ * in the list opens on a laptop: the list is read for its first load alone and
+ * stays as it was while the panel opens, changes and closes. A uid that is no
+ * row here opens the tab as usual, saying nothing about it.
  */
 export default async function ProgrammePeoplePage({
   params,
@@ -100,8 +102,8 @@ export default async function ProgrammePeoplePage({
   const peoplePath = `/admin/admissions/forms/${encodeURIComponent(roundId)}/programmes/${encodeURIComponent(programmeId)}/people`;
   return (
     <div className={panel ? layout.withPanel : layout.alone}>
+      {/* No key: the list stays mounted while `?person=` changes, so its filter, search, rows shown and scroll stay. */}
       <IntakePeople
-        key={person ?? ""}
         view={view}
         list={list}
         person={person}

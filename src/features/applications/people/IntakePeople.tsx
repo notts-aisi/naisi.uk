@@ -26,6 +26,7 @@ import { roleActionsFor } from "@/lib/applications/people/roleActions";
 import { rowMenuOf, type RowMenuItem } from "@/lib/applications/people/rowMenu";
 import type { PeopleView } from "@/lib/applications/people/views";
 import { PAGE_SIZE, SHOW_MORE, moreForWords, showingWords } from "@/lib/applications/people/words";
+import { panelHeadingId } from "@/lib/courses/personPage/panel";
 import { RoleDialog, RoleMenuItems } from "./RoleActions";
 import table from "./ProgrammePeople.module.css";
 import styles from "./IntakePeople.module.css";
@@ -40,9 +41,13 @@ import styles from "./IntakePeople.module.css";
  *
  * A NAME opens the person's panel beside the list on a laptop (`?person=`,
  * read on the server), and their page on a phone, where the panel is a page:
- * the link is to their page, and a press on a wider screen goes to the panel
- * instead. Somebody with no place on the course has no page, so their name
- * opens the panel on either. A row's More menu offers what the viewer may already open
+ * the link is to their page, and a press where the panel sits beside the list
+ * goes to the panel instead. Somebody with no place on the course has no page,
+ * so their name opens the panel on either. The list is drawn once and stays:
+ * an address with `?person=` seeds its first load (`listOpenedOn`), and a
+ * press, a close, Back and a role changed leave its filter, its search, the
+ * rows shown and the scroll as they were. Focus goes to the panel's heading
+ * when a name opens it, and back to that name when it closes. A row's More menu offers what the viewer may already open
  * (`rowMenuOf`, from the tab's own rows: their application, People in groups,
  * Move and a one-week swap) and the roles given and taken from People
  * (`RoleMenuItems`), whose question the list holds (`RoleDialog`), so it
@@ -110,8 +115,15 @@ function Pills({ row }: { row: ListRow }) {
   );
 }
 
-/** Wider than a phone (the list's own phone width is 48rem): a name opens the panel there. */
-const WIDE = "(min-width: 48.01rem)";
+/** Where the panel sits beside the list (`PeopleWithPanel.module.css`, two columns above 60rem): a name opens it there. */
+const WIDE = "(min-width: 60.01rem)";
+
+/** Focus an element without the page jumping, scrolling only when it is out of sight. */
+function focusInPlace(element: HTMLElement | null | undefined) {
+  if (!element) return;
+  element.focus({ preventScroll: true });
+  element.scrollIntoView({ block: "nearest" });
+}
 
 export default function IntakePeople({
   view,
@@ -140,9 +152,10 @@ export default function IntakePeople({
   const [chosen, setChosen] = useState<string[]>([]);
   const [flagged, setFlagged] = useState<string | null>(null);
   const [said, setSaid] = useState<string | null>(null);
+  // The first load alone: an address that arrives with `?person=` reaches that row. Never read again.
   const [opened] = useState(() => listOpenedOn(list.rows, person, PAGE_SIZE));
   const [filter, setFilter] = useState<ListFilter>(opened?.filter ?? "everybody");
-  const [search, setSearch] = useState(opened?.search ?? "");
+  const [search, setSearch] = useState("");
   const [shown, setShown] = useState(opened?.shown ?? PAGE_SIZE);
   const [openUid, setOpenUid] = useState<string | null>(null);
   /** The role question open, and about whom: held here so it outlives the menu that opened it. */
@@ -150,6 +163,8 @@ export default function IntakePeople({
   const opener = useRef<HTMLButtonElement | null>(null);
   const menuRow = useRef<HTMLTableRowElement>(null);
   const searchBox = useRef<HTMLInputElement>(null);
+  const listRoot = useRef<HTMLDivElement>(null);
+  const shownPerson = useRef(person);
   const menuIdBase = useId();
 
   const tabRow = new Map(view.rows.map((row) => [row.uid, row] as const));
@@ -162,6 +177,16 @@ export default function IntakePeople({
     const typed = searchBox.current?.value ?? "";
     if (typed) setSearch(typed);
   }, []);
+
+  // The panel opened, changed or closed (a press, a close, Back): focus to its heading, or back to the name that
+  // opened it. Not on the first load, which has no press to answer.
+  useEffect(() => {
+    const was = shownPerson.current;
+    shownPerson.current = person;
+    if (was === person) return;
+    if (person) focusInPlace(document.getElementById(panelHeadingId(person)));
+    else if (was) focusInPlace(listRoot.current?.querySelector<HTMLElement>(`[data-person="${CSS.escape(was)}"]`));
+  }, [person]);
 
   // An open menu closes on Escape, giving focus back to its button, and on a press outside it and its button.
   useEffect(() => {
@@ -212,7 +237,7 @@ export default function IntakePeople({
   };
 
   return (
-    <div className={`${table.page} ${styles.page}`}>
+    <div ref={listRoot} className={`${table.page} ${styles.page}`}>
       <div className={styles.head}>
         <h2 className={styles.title}>
           {LIST_WORDS.title} <span className={styles.total}>{list.counts.everybody}</span>
@@ -225,7 +250,6 @@ export default function IntakePeople({
             type="search"
             className={table.searchInput}
             placeholder={LIST_WORDS.find}
-            defaultValue={opened?.search ?? ""}
             onInput={(event) => {
               setSearch(event.currentTarget.value);
               setShown(PAGE_SIZE);
@@ -318,6 +342,7 @@ export default function IntakePeople({
                             href={tab ? tab.personHref : panelHref}
                             scroll={false}
                             className={styles.nameLink}
+                            data-person={row.uid}
                             onClick={(event) => {
                               if (!tab || event.metaKey || event.ctrlKey || event.shiftKey || !window.matchMedia(WIDE).matches) return;
                               event.preventDefault();

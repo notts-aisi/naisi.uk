@@ -37,6 +37,9 @@ export type PersonPanelView = {
   takeOff?: NonNullable<TeamPersonView["takeOff"]>;
 };
 
+/** The id of the panel's heading: focus goes to it when a name opens the panel. */
+export const panelHeadingId = (uid: string) => `panel-name-${uid}`;
+
 export const PANEL_WORDS = {
   close: "Close",
   sessions: "Sessions",
