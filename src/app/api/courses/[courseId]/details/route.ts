@@ -17,10 +17,12 @@ import { normalizeCourse } from "@/lib/firestore/courses";
  *            the six as Course details holds them, and the mark of the six as
  *            the page opened on them (`detailsMark`).
  *
- * Six fields the course document already has, and nothing new: live at once
- * wherever they are read (the public pages keep a read for at most a minute),
- * in every term of the course. No draft, no earlier version, no lock: two
- * people saving meet the mark's refusal. Nobody is emailed.
+ * Six fields the course document already has, and nothing new, stored on the
+ * course and read wherever the course is (the public pages keep a read for at
+ * most a minute; a term's own pitch or crest, and the public page's own
+ * headline, are drawn in their place where set). No draft, no earlier
+ * version, no lock: two people saving meet the mark's refusal. Nobody is
+ * emailed.
  *
  * WHO: an admin, or the lead of an intake of this course that is not over,
  * while they stand (`courseOwnPagesGate`); never a facilitator, a reviewer,

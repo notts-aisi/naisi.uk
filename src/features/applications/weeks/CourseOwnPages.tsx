@@ -7,9 +7,9 @@ import own from "./weekSettings.module.css";
 /**
  * "THE COURSE’S OWN PAGES", on an intake's Weeks tab under its Course pages
  * card, for an admin and the lead of an intake of the course that is not over
- * (`loadCourseOwnPages`): "These belong to the course, so a change shows in
- * every term of it.", then Course details with Edit into the editor; the
- * public page, the rubric for written answers, the routes and deadlines and
+ * (`loadCourseOwnPages`): its first line (`belongToCourse`: these five
+ * belong to the course, not to one term), then Course details with Edit into
+ * the editor; the public page, the rubric for written answers, the routes and deadlines and
  * the predictions, each an admin's link to where it is changed today, and for
  * the lead the line that says an admin changes them for now. Nothing here
  * writes.
