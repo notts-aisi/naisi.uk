@@ -21,7 +21,11 @@ import { COURSE_FIELD_LIMITS, type CourseDoc, type ProgrammeColour } from "@/lib
  *    caps and checks today's writers hold it to (the name and tagline and the
  *    line's limits in `COURSE_FIELD_LIMITS`; the crest's and the colour's own
  *    checks, shared with their routes, never copied). The name may be left
- *    out, which leaves it as it is.
+ *    out, which leaves it as it is. Its own checks (not empty, not over its
+ *    limit) are an admin's alone: from anybody else a name is passed on as
+ *    sent, trimmed, for the route to hold to the stored one, so a blank or
+ *    over-long name from them meets the name's rule ("Only an admin changes
+ *    the name.") and not a sentence about a name they cannot change.
  *
  * Pure: the page checks what is typed with it before a request, and the
  * route checks what is sent with it again.
@@ -80,9 +84,11 @@ function lineOf(raw: unknown, max: number, tooLong: string): { ok: true; value: 
 /**
  * The six as a request sends them, and the mark they were opened on, or the
  * first sentence that refuses them. Every field but the name must be sent; a
- * name sent must be a name.
+ * name sent must be words, and from an admin (`admin`, decided by the caller
+ * from the session, never from the request) a name: not empty, within its
+ * limit.
  */
-export function readSentDetails(raw: unknown): SentDetails | { error: string } {
+export function readSentDetails(raw: unknown, admin: boolean): SentDetails | { error: string } {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { error: W.body };
   const body = raw as Record<string, unknown>;
   if (typeof body.mark !== "string" || !body.mark) return { error: W.body };
@@ -93,8 +99,8 @@ export function readSentDetails(raw: unknown): SentDetails | { error: string } {
   if (body.title !== undefined) {
     if (typeof body.title !== "string") return { error: W.body };
     title = body.title.trim();
-    if (!title) return { error: W.noName };
-    if (title.length > COURSE_FIELD_LIMITS.title) return { error: W.nameTooLong(COURSE_FIELD_LIMITS.title) };
+    if (admin && !title) return { error: W.noName };
+    if (admin && title.length > COURSE_FIELD_LIMITS.title) return { error: W.nameTooLong(COURSE_FIELD_LIMITS.title) };
   }
   const tagline = lineOf(body.tagline, COURSE_FIELD_LIMITS.tagline, W.taglineTooLong(COURSE_FIELD_LIMITS.tagline));
   if (!tagline.ok) return { error: tagline.error };

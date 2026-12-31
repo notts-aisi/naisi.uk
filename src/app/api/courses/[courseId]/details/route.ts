@@ -30,9 +30,11 @@ import { normalizeCourse } from "@/lib/firestore/courses";
  *
  * THE NAME IS AN ADMIN'S: a request from anybody who is not an admin (decided
  * from the session, never from what was sent) that carries a name other than
- * the stored one is refused whole (403, in its own words), and none of the
- * other five is saved either. One that carries the stored name, or none,
- * saves the other five and leaves the name.
+ * the stored one, a blank one or one over the name's limit among them, is
+ * refused whole (403, in its own words) before the name's own checks, and
+ * none of the other five is saved either. One that carries the stored name,
+ * or none, saves the other five and leaves the name. An admin's blank or
+ * over-long name is refused by the name's own checks (400).
  *
  * REFUSED, and nothing written:
  *  - a field over its cap, or not a crest or a colour the site knows (400, the
@@ -86,7 +88,7 @@ export async function PUT(req: Request, ctx: Params) {
   } catch {
     return NextResponse.json({ error: W.body }, { status: 400 });
   }
-  const sent = readSentDetails(raw);
+  const sent = readSentDetails(raw, admin);
   if ("error" in sent) return NextResponse.json({ error: sent.error }, { status: 400 });
 
   // The course, and its details as stored.

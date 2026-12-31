@@ -290,6 +290,27 @@ describe("2. the Save: the gate first, the name an admin's, the five the lead's"
     assert.equal(everything(), before);
   });
 
+  test("the lead's blank or over-long name is refused whole by the name's rule (403), before the name's own checks; an admin's keeps the name's own sentences (400)", async () => {
+    const before = everything();
+    const stored = structuredClone(world.db.read(COURSE_PATH));
+    for (const [what, title, adminSaid] of [
+      ["blank", "   ", W.noName],
+      ["over the name's limit", "x".repeat(121), W.nameTooLong(120)],
+    ]) {
+      const lead = await save("tess", await body({ title, tagline: "A made-up tagline that must not land" }));
+      assert.deepEqual([lead.status, lead.body], [403, { error: W.nameByAdmin }], `the lead, ${what}`);
+      const admin = await save("zach", await body({ title, tagline: "A made-up tagline that must not land" }));
+      assert.deepEqual([admin.status, admin.body], [400, { error: adminSaid }], `an admin, ${what}`);
+    }
+    assert.deepEqual(world.db.read(COURSE_PATH), stored, "every field of the course as it was");
+    assert.equal(everything(), before);
+    // The check itself: the name's own checks are an admin's; anybody else's name is passed on, trimmed, for the route to hold to the stored one.
+    const sent = { ...(await body()), title: "   " };
+    assert.deepEqual(D.readSentDetails(sent, true), { error: W.noName });
+    assert.equal(D.readSentDetails(sent, false).details?.title, "");
+    assert.deepEqual(D.readSentDetails({ ...sent, title: 7 }, false), { error: W.body }, "a name that is not words is the body's refusal for anybody");
+  });
+
   for (const [how, title] of [
     ["with no name", undefined],
     ["with the stored name unchanged", DETAILS.title],

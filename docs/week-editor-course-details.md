@@ -96,9 +96,10 @@ route). In this order:
 4. the course: not there (404), being deleted (409, "This course is being
    deleted, so it can’t be changed.": the destroy confirms by the name);
 5. a request from anybody who is not an admin, decided from the session,
-   naming the course anything but its stored name: refused whole (403, "Only
-   an admin changes the name."), none of the other five saved either. One
-   with the stored name, or none, saves the other five;
+   naming the course anything but its stored name (a blank or over-long name
+   among them: the name's own checks in step 3 are an admin's alone): refused
+   whole (403, "Only an admin changes the name."), none of the other five
+   saved either. One with the stored name, or none, saves the other five;
 6. details changed since the page opened them (409, the editor's own
    "Nothing was saved: … has changed since you opened it." sentence; the
    course keeps no record of who changed its details, so it names nobody),

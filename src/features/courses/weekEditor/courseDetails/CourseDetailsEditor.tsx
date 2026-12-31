@@ -114,7 +114,7 @@ export default function CourseDetailsEditor({ data }: { data: CourseDetailsEdito
       credit: typed.credit,
     };
     // The route's own check, first: details it would refuse say so without a request.
-    const checked = readSentDetails(body);
+    const checked = readSentDetails(body, data.admin);
     if ("error" in checked) {
       setSaid(checked.error);
       return;
