@@ -17,7 +17,10 @@ import styles from "./facilitatorDecide.module.css";
  * "Their answers", and "Your decision" for a decider (a reviewer reads
  * everything else). Once decided, the line saying what, by whom and when,
  * and no panel; under it, while its email has not gone, the line saying so
- * to every reader, and for a decider "Send the email again".
+ * to every reader, and for a decider "Send the email again". For a decider,
+ * an undecided one whose person already facilitates the course reads
+ * "Already a facilitator" and says so where the panel would be, with no
+ * choices.
  *
  * Every fact was chosen on the server for the caller's role
  * (`readFacilitatorApplicationForStaff`); nothing here reads anything. A
@@ -37,7 +40,7 @@ export default function FacilitatorApplicationScreen({ view }: { view: Facilitat
       <div className={styles.head}>
         <div className={styles.who}>
           <h2 className={styles.name}>{view.name}</h2>
-          {view.decided ? null : <Chip tone="warning">{D.TO_DECIDE}</Chip>}
+          {view.decided ? null : view.already ? <Chip tone="neutral">{D.ALREADY_A_FACILITATOR}</Chip> : <Chip tone="warning">{D.TO_DECIDE}</Chip>}
           <span className={styles.quiet}>{view.appliedOn}</span>
         </div>
         {view.walk.line || view.walk.nextUid ? (
@@ -100,6 +103,11 @@ export default function FacilitatorApplicationScreen({ view }: { view: Facilitat
                   ) : null}
                 </>
               ) : null}
+            </Card>
+          ) : view.already ? (
+            <Card padding="lg" as="section" className={styles.card}>
+              <h2 className={styles.cardTitle}>{D.YOUR_DECISION}</h2>
+              <p className={styles.decided}>{view.already}</p>
             </Card>
           ) : view.decide ? (
             <Card padding="lg" className={styles.card}>

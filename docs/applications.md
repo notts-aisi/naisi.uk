@@ -4266,7 +4266,15 @@ SAME email for the decision on the record, with the note on the record, to the a
 read it. Both sends go under one claim on the record, `sending: { byUid, since }`, taken inside a transaction before
 anything is sent (the decision takes it in its own write) and cleared when the email went or did not, so two presses,
 two tabs and a retry after a lost answer send one email. While a claim stands the page says "That email is being sent
-now." and offers no press; one older than ten minutes was left by a send that never finished and is taken again. The person reads the decision only in the email: their own page stops saying "we'll
+now." and offers no press; one older than ten minutes was left by a send that never finished and is taken again.
+
+**Somebody who already facilitates the course** (a standing on the run that has not ended, added by hand before or
+after they applied) has an application that is not to decide, worked out at each read from the standing with nothing
+written: to an admin and the lead its row says "Already a facilitator" in place of "To decide", it is left out of
+"{n} of {m} to decide" and Next never walks to it, and its page says "{Name} is already a facilitator on this course."
+where the panel would be, with no choices; the decision's route refuses both choices. Their own page stops promising
+an email. A reviewer, who is shown no standing anywhere, reads it as before. Nothing ends a standing today; were one
+ended, the same rule would make the application to decide again. The person reads the decision only in the email: their own page stops saying "we'll
 email you when it's decided" once it is decided, or once nobody can decide it (the course taken off its term, a term
 that takes no writes).
 

@@ -44,6 +44,9 @@
  *     one email, once, under a claim on the record taken in a transaction
  *     (by the decision's own send too); a claim older than ten minutes taken
  *     again.
+ * 13. Somebody who already facilitates the course, added by hand before or
+ *     after they applied: not to decide, in each of the five places, worked
+ *     out from the standing at each read; to decide again were it ended.
  */
 import { describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
@@ -92,9 +95,11 @@ const R = {
   decide: await formRoute("programmes", "[programmeId]", "facilitators", "applications", "[uid]", "decide"),
   test: await formRoute("programmes", "[programmeId]", "facilitators", "applications", "test"),
   again: await formRoute("programmes", "[programmeId]", "facilitators", "applications", "[uid]", "resend"),
+  add: await formRoute("programmes", "[programmeId]", "facilitators", "add"),
 };
 const D = await loadTs(join("lib", "courses", "facilitating", "decideWords.ts"));
 const AW = await loadTs(join("lib", "courses", "facilitating", "applyWords.ts"));
+const W = await loadTs(join("lib", "courses", "facilitating", "words.ts"));
 const readLib = await loadTs(join("lib", "courses", "facilitating", "applicationRead.ts"));
 const applyPage = await loadTs(join("lib", "courses", "facilitating", "applyPage.ts"));
 const testLib = await loadTs(join("lib", "applications", "intakes", "decide", "facilitatorDecisionTest.ts"));
@@ -802,5 +807,67 @@ describe("12. the email that did not go, and Send the email again", () => {
     const writer = codeOf("src/lib/courses/facilitating/applicationDecide.ts");
     assert.equal(writer.match(/\bsendFacilitatorDecisionEmail\s*\(/g)?.length, 1, "one send, under the claim, for the decision and its send again");
     assert.match(writer, /tx\.update\(ref, \{ decision: input\.decision, byUid: actor\.uid, decidedAt: now, toldAt: null, message: input\.note, sending: claim \}\)/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 13. Somebody who already facilitates the course
+// ---------------------------------------------------------------------------
+
+describe("13. an applicant who already holds a facilitator's standing on the run is not to decide", () => {
+  const rows = async (who = "tess") =>
+    Object.fromEntries((await readLib.listFacilitatorApplications(world.db, CAST[who], TERM, INTAKE)).map((row) => [row.uid, [row.state, row.toDecide]]));
+  const page = async (uid) => (await applyPage.loadFacilitatePage(world.db, CAST[uid], TERM, INTAKE, new Date())).waiting;
+
+  /** The five places, as a decider and the applicant read them, for an applicant who holds a standing. */
+  async function holdsInEveryPlace(uid, first) {
+    const list = await rows();
+    assert.deepEqual(list[uid], [D.ALREADY_A_FACILITATOR, false], "the row's chip");
+    const others = Object.keys(list).filter((each) => each !== uid);
+    for (const other of others) {
+      const { walk } = (await look("tess", other)).body.application;
+      assert.match(walk.line, new RegExp(` of ${others.length} to decide$`), "left out of the count");
+      assert.notEqual(walk.nextUid, uid, "Next never walks to it");
+    }
+    const own = (await look("tess", uid)).body.application;
+    assert.deepEqual([own.already, own.decide, own.decided, own.walk.line], [W.alreadyAFacilitator(first), null, null, null], "where the panel would be: the sentence, no choices");
+    assert.equal(await page(uid), false, "the applicant's page promises no email");
+    for (const decision of ["facilitator", "no"]) {
+      const res = await decide("tess", uid, { decision });
+      assert.deepEqual([res.status, res.body.error], [409, W.alreadyAFacilitator(first)], `the route still refuses ${decision}`);
+    }
+  }
+
+  test("applied, then added by hand: in every place at once, worked out from the standing, nothing written to the application", async () => {
+    fresh();
+    const before = read(appPath("orla"));
+    const added = await call("tess", R.add.POST, P, { body: { uid: "orla", email: false } });
+    assert.equal(added.status, 200, JSON.stringify(added.body));
+    await holdsInEveryPlace("orla", "Orla");
+    assert.deepEqual(read(appPath("orla")), before, "the application is not written");
+    assert.equal(await page("pia"), true, "somebody else's still promises one");
+    // A reviewer is shown no standing anywhere, and reads it as before.
+    const asReviewer = (await look("lloyd", "orla")).body.application;
+    assert.deepEqual([asReviewer.already, asReviewer.walk.line], [null, "3 of 3 to decide"]);
+    assert.equal(world.mail.length, 0);
+  });
+
+  test("added by hand, then applied: the same, since it is read from the standing whenever it was made", async () => {
+    fresh();
+    world.db.seed(standingPath("pia"), {
+      kind: "standing", runId: SPRING, termId: TERM, intakeId: INTAKE, uid: "pia", role: "facilitator", how: "by-hand", byUid: "tess",
+      at: new Date(NOW.getTime() - 3 * 24 * 60 * 60 * 1000), availabilityAskedAt: null, availabilityAsks: 0, endedAt: null, endedByUid: "",
+    });
+    assert.ok(read(standingPath("pia")).at < read(appPath("pia")).sentAt, "the standing is older than the application");
+    await holdsInEveryPlace("pia", "Pia");
+  });
+
+  test("were the standing ended, it would be to decide again by the same rule (nothing ends one today)", async () => {
+    fresh();
+    assert.equal((await call("tess", R.add.POST, P, { body: { uid: "orla", email: false } })).status, 200);
+    world.db.poke(standingPath("orla"), { endedAt: NOW, endedByUid: "tess" });
+    assert.deepEqual((await rows()).orla, [D.TO_DECIDE, true]);
+    assert.equal((await look("tess", "orla")).body.application.already, null);
+    assert.equal(await page("orla"), true);
   });
 });

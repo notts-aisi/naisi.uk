@@ -19,6 +19,8 @@ import type { FacilitatorDecision } from "./application";
 
 export const BACK_TO_FACILITATORS = "Back to facilitators";
 export const TO_DECIDE = "To decide";
+/** In place of "To decide", to a decider, for an undecided application whose person holds a standing on the run. */
+export const ALREADY_A_FACILITATOR = "Already a facilitator";
 export const appliedToFacilitateOn = (day: string) => `Applied to facilitate, ${day}`;
 /** Where this application stands among those still to decide, oldest sent first. */
 export const toDecideCount = (n: number, of: number) => `${n} of ${of} to decide`;

@@ -1197,6 +1197,22 @@ describe("7. the page a person applies on", () => {
     assert.match(W.sentLine("A course", page.leadFirstName), new RegExp(`^We’ve got your application to facilitate A course\\. ${page.leadFirstName}, the course’s reviewers and NAISI’s admins read it, and we’ll email you when it’s decided\\.$`));
     assert.equal(W.sentLine("A course", null), "We’ve got your application to facilitate A course. The course’s reviewers and NAISI’s admins read it, and we’ll email you when it’s decided.");
   });
+
+  test("ADDED BY HAND, THEN APPLIED: nothing stops somebody who already facilitates the run applying, and their sent page promises no email", async () => {
+    fresh({ form: openForm() });
+    world.db.seed(`courseFacilitating/${SPRING}__standing__bea`, {
+      kind: "standing", runId: SPRING, termId: TERM, intakeId: INTAKE, uid: "bea", role: "facilitator", how: "by-hand", byUid: "tess",
+      at: new Date(Date.now() - DAY), availabilityAskedAt: null, availabilityAsks: 0, endedAt: null, endedByUid: "",
+    });
+    const started = new Date(Date.now() - 60_000);
+    await appStore.saveFacilitatorDraft(world.db, as("bea"), TERM, INTAKE, { kind: "answers", answers: { "why-you": "Sent words.", before: "Yes" } }, started);
+    world.db.seed("availability/bea", savedWeek(new Date(started.getTime() + 1000)));
+    await appStore.sendFacilitatorApplication(world.db, as("bea"), TERM, INTAKE, new Date());
+    const page = await load("bea");
+    assert.deepEqual([page.state, page.waiting], ["sent", false], "the received line alone, as once decided");
+    world.db.poke(`courseFacilitating/${SPRING}__standing__bea`, { endedAt: new Date() });
+    assert.equal((await load("bea")).waiting, true, "a standing that has ended promises it again");
+  });
 });
 
 // ---------------------------------------------------------------------------

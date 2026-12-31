@@ -22,9 +22,12 @@ import type { ShownCrest } from "@/lib/crests/resolve";
 import type { SessionUser } from "@/lib/firebase/session";
 import { firstWord } from "@/lib/firestore/applicationEmails";
 import { goByNameOf } from "@/lib/names/staffName";
+import { isNamedWithStanding } from "@/lib/firebase/eligibility";
 import { isCollaboratorSession, readFacilitatorApplication, mayApplyToFacilitate } from "./applicationStore";
 import { facilitatorFormIsOpen } from "./form";
 import { readFacilitatorForm } from "./formStore";
+import { standingHolds } from "./standing";
+import { readStanding } from "./standingStore";
 
 /**
  * THE PAGE A PERSON APPLIES TO FACILITATE ON (`/applications/<term>/<course>/facilitate`),
@@ -55,7 +58,8 @@ export type FacilitatePage =
   /**
    * `waiting`: a decision is still to come and can be made, so the page says
    * the email will come; false once it is decided, or once nobody can decide
-   * it (the course taken off its term, or a term that takes no writes).
+   * it (the course taken off its term, a term that takes no writes, or a
+   * standing of theirs on the run that holds: they already facilitate it).
    */
   | ({ state: "sent"; leadFirstName: LeadNames; waiting: boolean; answers: ReadOnlyQuestion[] } & Course)
   | ({
@@ -125,6 +129,9 @@ export async function loadFacilitatePage(db: Firestore, user: SessionUser, termI
   const takesNone = ctx.entry.closed || termRefusesWrites(ctx.stored) !== null;
 
   if (application?.sentAt) {
+    // Already a facilitator of the run (added by hand, before or after applying): no decision can be made, so none is promised.
+    const standing = application.decision === null && !takesNone ? await readStanding(db, runId, user.uid) : null;
+    const facilitates = standing !== null && standingHolds(standing) && isNamedWithStanding(user, "courseFacilitating.uid", standing.uid);
     // Every lead of the intake (the lead first, then each co-lead) who still meets the bar a lead is held to, by the
     // first word of the name each goes by: one lead's name alone as before, every lead's when more than one stands.
     const leadSnaps = await Promise.all(leadsOf(ctx.entry).filter(isIdPart).map((uid) => db.collection("users").doc(uid).get()));
@@ -138,7 +145,7 @@ export async function loadFacilitatePage(db: Firestore, user: SessionUser, termI
       state: "sent",
       ...course,
       leadFirstName,
-      waiting: application.decision === null && !takesNone,
+      waiting: application.decision === null && !takesNone && !facilitates,
       answers: application.questions.map((question) => ({
         id: question.id,
         segments: questionSegments(question.text),

@@ -37,7 +37,9 @@ import { decisionEmailState, type FacilitatorApplication, type FacilitatorDecisi
 import { readFacilitatorApplication, readFacilitatorApplicationsOfRun } from "./applicationStore";
 import * as W from "./applyWords";
 import * as D from "./decideWords";
-import { NO_GROUP_YET } from "./words";
+import { standingHolds } from "./standing";
+import { readStandingsOfRun } from "./standingStore";
+import { NO_GROUP_YET, alreadyAFacilitator } from "./words";
 
 /**
  * THE ONE READER, FOR STAFF, OF A SENT APPLICATION TO FACILITATE: the page an
@@ -88,6 +90,18 @@ import { NO_GROUP_YET } from "./words";
  * "Email didn’t go" on its row), or, while a claim on it stands, "That email
  * is being sent now." (`decisionEmailState`). Only a decider is given the
  * press that sends it again, and never while a claim stands.
+ *
+ * ## Somebody who already facilitates the course
+ *
+ * An UNDECIDED application whose person holds a standing on the run that has
+ * not ended (added by hand, before or after they applied) is not to decide:
+ * worked out at each read from the standing, with nothing written, for a
+ * decider (`holdingStanding`). Its row says "Already a facilitator" in place
+ * of "To decide", it is left out of "{n} of {m} to decide" and Next never
+ * walks to it, and its page says "{Name} is already a facilitator on this
+ * course." where the panel would be, with no choices. Were the standing ever
+ * ended (nothing ends one today), the same rule makes it to decide again. A
+ * reviewer, who is shown no standing anywhere, reads it as before.
  */
 
 /** The intake as its access is asked: THE ONE PLACE this reader and the decision's writer say who leads it. */
@@ -146,6 +160,12 @@ async function accountsOf(db: Firestore, uids: readonly string[]): Promise<Map<s
 const nameOf = (actor: SessionUser, account: DocumentSnapshot | undefined, fallback: string) =>
   nameForViewer(actor, accountNamesOf(account?.exists ? account.data() : {}), fallback);
 
+/** For a decider, who holds a standing on the run that has not ended; nobody, for a reviewer. */
+async function holdingStanding(db: Firestore, gate: FacilitatorGate): Promise<ReadonlySet<string>> {
+  if (!decides(gate.role)) return new Set();
+  return new Set((await readStandingsOfRun(db, gate.runId)).filter(standingHolds).map((each) => each.uid));
+}
+
 /** The sent applications staff read, the caller's own left out, oldest sent first. */
 async function sentApplications(db: Firestore, actor: SessionUser, gate: FacilitatorGate): Promise<FacilitatorApplication[]> {
   const all = await readFacilitatorApplicationsOfRun(db, gate.runId);
@@ -178,16 +198,19 @@ export async function listFacilitatorApplications(
 ): Promise<ApplicationRow[] | null> {
   const gate = await readFacilitatorGate(db, actor, termId, intakeId);
   if (!gate) return null;
-  const applications = await sentApplications(db, actor, gate);
+  const [applications, holding] = await Promise.all([sentApplications(db, actor, gate), holdingStanding(db, gate)]);
   const accounts = await accountsOf(db, applications.map((each) => each.uid));
-  return applications.map((each) => ({
-    uid: each.uid,
-    name: nameOf(actor, accounts.get(each.uid), "No name"),
-    appliedOn: each.sentAt ? D.appliedOn(londonDayLabel(each.sentAt)) : "",
-    state: each.decision ? D.DECISION_WORD[each.decision] : D.TO_DECIDE,
-    toDecide: each.decision === null,
-    emailDidntGo: decisionEmailState(each, now) === "not-gone",
-  }));
+  return applications.map((each) => {
+    const already = each.decision === null && holding.has(each.uid);
+    return {
+      uid: each.uid,
+      name: nameOf(actor, accounts.get(each.uid), "No name"),
+      appliedOn: each.sentAt ? D.appliedOn(londonDayLabel(each.sentAt)) : "",
+      state: each.decision ? D.DECISION_WORD[each.decision] : already ? D.ALREADY_A_FACILITATOR : D.TO_DECIDE,
+      toDecide: each.decision === null && !already,
+      emailDidntGo: decisionEmailState(each, now) === "not-gone",
+    };
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -205,6 +228,8 @@ export type FacilitatorApplicationView = {
   appliedOn: string;
   /** "Decided: Facilitator, by {name}, {day}.", or null while it is to decide. */
   decided: string | null;
+  /** For a decider, undecided and its person holds a standing on the run: "{Name} is already a facilitator on this course.", in place of the panel. */
+  already: string | null;
   about: { studying: string; done: boolean; mainCampus: string; free: string[]; canMake: string | null };
   answers: ReadOnlyQuestion[];
   /** "{n} of {m} to decide" while this one is, and the next to decide (oldest sent first, round again), or null. */
@@ -282,13 +307,17 @@ export async function readFacilitatorApplicationForStaff(
   if (!application || !application.sentAt || application.termId !== termId || application.intakeId !== intakeId) return notFound();
 
   const emailState = decisionEmailState(application, now);
+  const holding = await holdingStanding(db, gate);
+  const alreadyFacilitates = application.decision === null && holding.has(uid);
   const [accounts, weekSnap, runSnap, groupSnap, sent, tested] = await Promise.all([
     accountsOf(db, application.byUid ? [uid, application.byUid] : [uid]),
     db.collection(AVAILABILITY_COLLECTION).doc(availabilityId(uid)).get(),
     db.collection("courseRuns").doc(gate.runId).get(),
     db.collection("courseGroups").where("runId", "==", gate.runId).get(),
     sentApplications(db, actor, gate),
-    decides(gate.role) && (application.decision === null || emailState === "not-gone") ? facilitatorDecisionsTested(db, termId, intakeId) : Promise.resolve(null),
+    decides(gate.role) && ((application.decision === null && !alreadyFacilitates) || emailState === "not-gone")
+      ? facilitatorDecisionsTested(db, termId, intakeId)
+      : Promise.resolve(null),
   ]);
   if (!runSnap.exists) return notFound();
   const run = normalizeCourseRun(runSnap.id, runSnap.data() ?? {});
@@ -300,7 +329,7 @@ export async function readFacilitatorApplicationForStaff(
   const main = mainCampusOf(record?.mainCampus ?? null);
   const free = record ? availabilityViewFor(record.usualWeek).lines : [];
 
-  const toDecide = sent.filter((each) => each.decision === null);
+  const toDecide = sent.filter((each) => each.decision === null && !holding.has(each.uid));
   const at = toDecide.findIndex((each) => each.uid === uid);
   const nextUid =
     at >= 0 ? (toDecide.length > 1 ? toDecide[(at + 1) % toDecide.length].uid : null) : (toDecide[0]?.uid ?? null);
@@ -332,6 +361,7 @@ export async function readFacilitatorApplicationForStaff(
       first,
       appliedOn: D.appliedToFacilitateOn(londonDayLabel(application.sentAt)),
       decided,
+      already: alreadyFacilitates ? alreadyAFacilitator(first) : null,
       about: {
         studying: [about.subject, studyLine(about)].filter((part) => part.trim()).join(" · ") || D.NOTHING_SAID,
         done: await finishedTheCourseBefore(db, uid, run, now),
