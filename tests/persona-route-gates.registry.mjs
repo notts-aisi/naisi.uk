@@ -5159,12 +5159,15 @@ export const ROUTES = {
   "/api/messages": {
     GET: {
       expect: approvedOnly(200),
-      fields: ["facilitating", "writes"],
+      // `noGroupYet` is answered only to somebody holding a standing as a facilitator on a live run with no
+      // group of its course: that caller's own courses, each its id and title alone, nobody else's.
+      fields: ["facilitating", "noGroupYet", "writes"],
       why:
         "What the menu draws for the caller, from their own records: every approved account is answered " +
         "whether it draws Messages (true for an admin, a programme's lead and a group's facilitator, false for " +
         "anybody else) and the live groups the caller facilitates, each as named fields (no meeting link, no " +
-        "address, nobody's name), empty for anybody who facilitates nothing. A pending or rejected account is " +
+        "address, nobody's name), empty for anybody who facilitates nothing; and, only for somebody who " +
+        "facilitates a course with no group of it yet, that course's id and title. A pending or rejected account is " +
         "refused before anything is read. It writes nothing.",
     },
     POST: {

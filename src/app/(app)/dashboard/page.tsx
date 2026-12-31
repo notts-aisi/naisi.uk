@@ -5,6 +5,8 @@ import type { Firestore } from "firebase-admin/firestore";
 import { getImpersonator, markerIsLive } from "@/lib/firebase/impersonation";
 import { getCurrentUser, type SessionUser } from "@/lib/firebase/session";
 import { beforeGroupsCardsFor, type BeforeGroupsCard } from "@/lib/courses/weekOne/cards";
+import type { NoGroupYetCard } from "@/lib/courses/facilitating/noGroupCard";
+import { noGroupYetCardsFor } from "@/lib/courses/facilitating/noGroupCards";
 import { surveysWaitingFor, type SurveyCard } from "@/lib/surveys/waiting";
 import { loadStatusRows } from "@/lib/admissions/statusHubData";
 import { listOwnIntakeApplicationsOrNone } from "@/lib/applications/intakes/apply/mine";
@@ -26,6 +28,7 @@ import FullNameCard from "./FullNameCard";
 import { FinishProfile, NoApplicationsYet } from "./HomeAside";
 import HomeAdmin from "./HomeAdmin";
 import HomeMember from "./HomeMember";
+import HomeNoGroupYet from "./HomeNoGroupYet";
 import PolicyUpdate from "./PolicyUpdate";
 import ProgrammesHome from "./ProgrammesHome";
 import RequestsWaiting from "./RequestsWaiting";
@@ -139,6 +142,25 @@ async function onItsWayCards(user: SessionUser, now: Date): Promise<BeforeGroups
 
 const NO_SURVEYS: SurveyCard[] = [];
 
+const NO_GROUP_CARDS: NoGroupYetCard[] = [];
+
+/**
+ * A CARD FOR EACH COURSE THEY FACILITATE WITH NO GROUP YET (a standing), for
+ * anybody but an admin, whose Home is another and who reads every guide
+ * already. Who gets one and every word on it is `noGroupYetCardsFor`'s. A
+ * read that fails draws no card.
+ */
+async function noGroupCards(user: SessionUser): Promise<NoGroupYetCard[]> {
+  const db = getAdminDb();
+  if (!db || user.role === "admin") return NO_GROUP_CARDS;
+  try {
+    return await noGroupYetCardsFor(db, user);
+  } catch (err) {
+    console.warn("[dashboard] could not read the courses this member facilitates with no group yet", err);
+    return NO_GROUP_CARDS;
+  }
+}
+
 const NO_FOR_YOU: ForYouEvent[] = [];
 
 /**
@@ -197,7 +219,7 @@ export default async function DashboardPage() {
   // does, so Home never waits on it, and an admin's Applications to read
   // takes its figure from the same answer when it comes.
   const programmes = user && db && !viewingAs && readsProgrammesFor(user) ? programmesOf(db, user, now) : null;
-  const [term, events, steps, held, cards, surveys, askFullName, forYou, requestsWaiting] = await Promise.all([
+  const [term, events, steps, held, cards, surveys, askFullName, forYou, requestsWaiting, noGroupYet] = await Promise.all([
     fetchPublicTerm(now),
     homeEvents(now),
     user ? profileSteps(user.uid) : null,
@@ -218,6 +240,9 @@ export default async function DashboardPage() {
     // asks for a register to be corrected, decided on the Requests page. Not
     // in a view-as session, whose admin area is closed.
     user && db && !viewingAs ? requestsWaitingFor(db, user, now) : NO_REQUESTS_WAITING,
+    // A card for each course they facilitate with no group yet. Their own
+    // standings, so not read in a view-as session, as their surveys are not.
+    user && !viewingAs ? noGroupCards(user) : NO_GROUP_CARDS,
   ]);
   const given = firstName(user?.displayName);
 
@@ -247,7 +272,9 @@ export default async function DashboardPage() {
   // this); an event for chosen people they were
   // invited to ("For you"), the question about a full name while it is
   // unanswered, then the quiet install invitation (phones only, dismissible
-  // once, hidden when already installed; see src/features/pwa/InstallCard.tsx).
+  // once, hidden when already installed; see src/features/pwa/InstallCard.tsx),
+  // then a card for each course they facilitate with no group yet
+  // (`HomeNoGroupYet`; never an admin's, whose Home is another).
   const invite = (
     <>
       <PolicyUpdate line={policyUpdateLine(now)} />
@@ -255,6 +282,7 @@ export default async function DashboardPage() {
       <ForYou events={forYou} />
       {user && askFullName && <FullNameCard uid={user.uid} suggestion={askFullName.suggestion} />}
       <InstallCard />
+      <HomeNoGroupYet cards={noGroupYet} />
       {user?.role !== "admin" && (
         <RequestsWaiting count={requestsWaiting.count} corrections={requestsWaiting.corrections} moves={requestsWaiting.moves} messages={requestsWaiting.messages} />
       )}

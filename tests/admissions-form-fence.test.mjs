@@ -8091,6 +8091,15 @@ const PER_COURSE_READERS = new Map([
     },
   ],
   [
+    "src/lib/courses/facilitating/noGroupCards.ts",
+    {
+      doors: [],
+      why:
+        "readRunLead for the lead named in the training's line on a Home card for a course somebody facilitates with no group yet, " +
+        "as the page that asks somebody to facilitate names them; the term and intake are taken from the person's own standing, never read",
+    },
+  ],
+  [
     "src/lib/courses/facilitating/formStore.ts",
     {
       doors: ["mayEditFacilitatorForm", "loadFacilitatorFormCard", "saveFacilitatorForm", "startFacilitatorFormFrom"],

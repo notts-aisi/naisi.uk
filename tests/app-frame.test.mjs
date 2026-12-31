@@ -617,7 +617,8 @@ describe("the programmes under Programmes", () => {
   test("the shell draws a term's heading, the nested row and Review, and asks only for somebody Programmes is drawn for", () => {
     const shell = read("layout", "AppShell.tsx");
     assert.match(shell, /useProgrammesMenu\(role === "admin" \|\| admissionsReviewer\)/);
-    assert.match(shell, /menuFor\(facilitating, programmeTerms, learningCourses\)/);
+    // CHANGED ON PURPOSE (December 2026): the courses facilitated with no group yet are handed in too.
+    assert.match(shell, /menuFor\(facilitating, programmeTerms, learningCourses, noGroupYet\)/);
     assert.match(shell, /\{entry\.heading && \(\s*<div className=\{`meta \$\{styles\.navTermLabel\}`\}>\{entry\.heading\}<\/div>/);
     assert.match(shell, /entry\.nested \? styles\.navNested : ""/);
     assert.match(shell, /<span className=\{styles\.navReview\}>\{reviewWords\(entry\.review\)\}<\/span>/);
@@ -1019,7 +1020,7 @@ const ENTRY_RULES = {
   ],
   [FACILITATING_ADDRESSES.guide]: [
     "facilitating",
-    "The guide's gate admits a facilitator of a live group on a run of the course, which every group listed is.",
+    "The guide's gate admits a facilitator of a live group on a run of the course, which every group listed is, and somebody with a standing on a live run of it, which every course listed with no group is.",
   ],
   [FACILITATING_ADDRESSES.guides]: [
     "facilitating",
@@ -1084,7 +1085,9 @@ const RULE_BODIES = {
   messages: ["MESSAGES_ACCESS", '(v: Viewer) => v.role === "admin" || v.writesMessages'],
   // Added with the Facilitating part (November 2026): who facilitates a live
   // group is in the records, so the shell asks once, in the same request.
-  facilitating: ["FACILITATING_ACCESS", "(v: Viewer) => v.facilitatesGroups > 0"],
+  // CHANGED ON PURPOSE (December 2026): and who facilitates a course with no
+  // group yet (a standing), whose part holds the guide alone.
+  facilitating: ["FACILITATING_ACCESS", "(v: Viewer) => v.facilitatesGroups > 0 || v.facilitatesWithNoGroup > 0"],
   // Added with the menu in sections (December 2026): the courses somebody is
   // on now are in their own rows, so the shell asks once (`useLearningMenu`).
   learning: ["LEARNING_ACCESS", "(v: Viewer) => v.learnsCourses > 0"],

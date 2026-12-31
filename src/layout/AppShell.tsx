@@ -73,6 +73,9 @@ type Viewer = {
   /** How many live groups the records name this person to facilitate
    *  (`useMenuAnswer`). Draws the Facilitating part only. */
   facilitatesGroups: number;
+  /** How many courses the records say this person facilitates with no group
+   *  yet (a standing, `useMenuAnswer`). Draws the Facilitating part's guide only. */
+  facilitatesWithNoGroup: number;
   /** How many courses this person is on now as a participant, as their own
    *  rows say (`useLearningMenu`). Draws a section for each, only. */
   learnsCourses: number;
@@ -141,8 +144,10 @@ const MESSAGES_ACCESS = (v: Viewer) => v.role === "admin" || v.writesMessages;
 // as the records say and the session does not, so the shell asks once
 // (`useMenuAnswer`, the same request as Messages). From the day somebody is
 // made a facilitator, before groups are published: the group page and the
-// guide are theirs from then. Each page and route asks the records again.
-const FACILITATING_ACCESS = (v: Viewer) => v.facilitatesGroups > 0;
+// guide are theirs from then. Somebody who facilitates a course with no group
+// yet is drawn the part too, which then holds the guide alone. Each page and
+// route asks the records again.
+const FACILITATING_ACCESS = (v: Viewer) => v.facilitatesGroups > 0 || v.facilitatesWithNoGroup > 0;
 
 // A course somebody is on now, as a participant: their own rows say so, read
 // once (`useLearningMenu`, the answer `/learn` draws from). Each course's
@@ -250,7 +255,7 @@ export default function AppShell({
   const pathname = usePathname();
   const { user, role, permissions, suRecognised, admissionsReviewer, loading } = useAuth();
   const pendingCount = usePendingCount();
-  const { writes: writesMessages, facilitating } = useMenuAnswer();
+  const { writes: writesMessages, facilitating, noGroupYet } = useMenuAnswer();
   // The programmes under Programmes, term by term: asked once, and only for
   // somebody the Programmes entry is drawn for (see ADMISSIONS_ACCESS), so
   // nobody else costs the database anything. Until it answers, none.
@@ -393,6 +398,7 @@ export default function AppShell({
           admissionsReviewer,
           writesMessages,
           facilitatesGroups: facilitating.length,
+          facilitatesWithNoGroup: noGroupYet.length,
           learnsCourses: learningCourses.length,
         }
       : null;
@@ -400,7 +406,7 @@ export default function AppShell({
   // now, the Facilitating part when the records name them on a live group,
   // and the courses under Courses when the server lists some for them, each
   // entry filtered by its rule and each section left with none dropped.
-  const visibleGroups = viewer ? shownMenu(menuFor(facilitating, programmeTerms, learningCourses), (rule) => RULES[rule](viewer)) : [];
+  const visibleGroups = viewer ? shownMenu(menuFor(facilitating, programmeTerms, learningCourses, noGroupYet), (rule) => RULES[rule](viewer)) : [];
   const visibleEntries = visibleGroups.flatMap((g) => g.entries);
   // The one entry marked as the current page, in the sidebar, the drawer and
   // the bottom bar alike. See `currentEntry` for how an admin page finds the

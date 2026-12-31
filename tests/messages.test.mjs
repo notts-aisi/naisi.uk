@@ -466,23 +466,29 @@ describe("the menu's Facilitating part: who is listed, what is said, and what it
         if (!mayLead && !mayFacilitate) return;
         await writers.messageWriterOf(w.world.db, user, AFTER);
       });
+    // CHANGED ON PURPOSE (December 2026): every approved account costs one
+    // query more, the one equality on its own uid that finds a standing as a
+    // facilitator with no group yet (`coursesWithNoGroupYet`); with none
+    // found, nothing else is read.
+    const STANDINGS = "courseFacilitating";
     for (const who of ["tom", "sofia", "rahul", "amara"]) {
-      assert.deepEqual(await readsOf(() => call(who, route.GET)), await before(who), `${who} costs a read more`);
+      const was = await before(who);
+      assert.deepEqual(await readsOf(() => call(who, route.GET)), { collections: [...was.collections, STANDINGS].sort(), fetched: was.fetched }, `${who} costs a read more`);
     }
     // A lead: the one query on their own groups more.
     for (const who of ["claudia", "tess"]) {
       const was = await before(who);
       const now = await readsOf(() => call(who, route.GET));
-      assert.deepEqual(now, { collections: [...was.collections, "courseGroups"].sort(), fetched: was.fetched }, who);
+      assert.deepEqual(now, { collections: [...was.collections, "courseGroups", STANDINGS].sort(), fetched: was.fetched }, who);
     }
     // An admin: the query, and one run document per run they facilitate.
-    assert.deepEqual(await readsOf(() => call("zach", route.GET)), { collections: ["courseGroups"], fetched: 0 });
+    assert.deepEqual(await readsOf(() => call("zach", route.GET)), { collections: [STANDINGS, "courseGroups"], fetched: 0 });
     termAgain({
       [`courseGroups/${C}`]: doc(`courseGroups/${C}`, { facilitatorUids: ["tom", "zach"] }),
       [`courseGroups/${TAIS_GROUP}`]: doc(`courseGroups/${TAIS_GROUP}`, { facilitatorUids: ["tess", "zach"] }),
     });
     const zach = await readsOf(() => call("zach", route.GET));
-    assert.deepEqual(zach.collections.filter((name) => name !== "courseRuns"), ["courseGroups"]);
+    assert.deepEqual(zach.collections.filter((name) => name !== "courseRuns"), [STANDINGS, "courseGroups"]);
     assert.equal(zach.fetched, 2, "an admin's two runs are not one document each");
     assert.deepEqual(await groupIdsOf("zach"), [C, TAIS_GROUP]);
     // The counter sees a read made from the root or across a collection group.
@@ -1309,9 +1315,10 @@ describe("the page, the composer and the menu", () => {
     const hook = read("src", "features", "messages", "useWritesMessages.ts");
     assert.match(hook, /fetch\("\/api\/messages", \{ cache: "no-store" \}\)/);
     // An admin: drawn without waiting. Anybody else: the answer, and only an answer given for them.
-    assert.match(hook, /if \(role === "admin"\) return \{ writes: true, facilitating \};/);
+    // CHANGED ON PURPOSE (December 2026): both answers carry the courses facilitated with no group yet too.
+    assert.match(hook, /if \(role === "admin"\) return \{ writes: true, facilitating, noGroupYet \};/);
     assert.match(hook, /const ours = asks && answer\?\.uid === uid \? answer : null;/);
-    assert.match(hook, /return \{ writes: ours !== null && ours\.writes, facilitating \};/);
+    assert.match(hook, /return \{ writes: ours !== null && ours\.writes, facilitating, noGroupYet \};/);
     // Asked of every approved account, admins now among them (for the groups they facilitate).
     assert.match(hook, /const asks = uid !== null && \(role === "member" \|\| role === "committee" \|\| role === "admin"\);/);
     // A failed request draws what somebody who writes nothing and facilitates nothing is drawn.

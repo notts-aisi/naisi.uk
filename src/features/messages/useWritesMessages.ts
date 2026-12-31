@@ -2,21 +2,28 @@
 
 import { useEffect, useState } from "react";
 import { useAuth } from "@/auth/AuthProvider";
-import { parseFacilitating, type FacilitatingGroup } from "@/lib/courses/facilitatingMenu";
+import { parseFacilitating, parseNoGroupYet, type FacilitatingCourse, type FacilitatingGroup } from "@/lib/courses/facilitatingMenu";
 
 /** What the menu draws from the records, rather than from the session. */
 export type MenuAnswer = {
   /** Whether the menu draws Messages. */
   writes: boolean;
-  /** The groups the menu's Facilitating part lists, in the order they meet. Empty: no Facilitating part. */
+  /** The groups the menu's Facilitating part lists, in the order they meet. */
   facilitating: FacilitatingGroup[];
+  /**
+   * The courses they facilitate with no group yet: the Facilitating part's
+   * guide alone. With no groups and none of these, no Facilitating part.
+   */
+  noGroupYet: FacilitatingCourse[];
 };
 
 const NONE: FacilitatingGroup[] = [];
+const NO_COURSES: FacilitatingCourse[] = [];
 
 /**
  * What the menu draws for the person signed in that the session cannot say:
- * whether it draws Messages, and the groups its Facilitating part lists.
+ * whether it draws Messages, the groups its Facilitating part lists, and
+ * the courses it lists the facilitator guide for with no group yet.
  *
  * Who leads a programme and who facilitates a group is in the records, not on
  * the session the shell holds, so for an approved account the shell asks
@@ -40,17 +47,23 @@ export function useMenuAnswer(): MenuAnswer {
   const { user, role } = useAuth();
   const uid = user?.uid ?? null;
   const asks = uid !== null && (role === "member" || role === "committee" || role === "admin");
-  const [answer, setAnswer] = useState<{ uid: string; writes: boolean; facilitating: FacilitatingGroup[] } | null>(null);
+  const [answer, setAnswer] = useState<{ uid: string; writes: boolean; facilitating: FacilitatingGroup[]; noGroupYet?: FacilitatingCourse[] } | null>(null);
 
   useEffect(() => {
     if (!asks || uid === null) return;
     let cancelled = false;
     fetch("/api/messages", { cache: "no-store" })
       .then(async (res) => {
-        const json = (await res.json().catch(() => null)) as { writes?: unknown; facilitating?: unknown } | null;
+        const json = (await res.json().catch(() => null)) as { writes?: unknown; facilitating?: unknown; noGroupYet?: unknown } | null;
         if (cancelled) return;
         const facilitating = res.ok ? parseFacilitating(json?.facilitating) : NONE;
-        setAnswer({ uid, writes: res.ok && json?.writes === true, facilitating: facilitating.length > 0 ? facilitating : NONE });
+        const noGroupYet = res.ok ? parseNoGroupYet(json?.noGroupYet) : NO_COURSES;
+        setAnswer({
+          uid,
+          writes: res.ok && json?.writes === true,
+          facilitating: facilitating.length > 0 ? facilitating : NONE,
+          noGroupYet: noGroupYet.length > 0 ? noGroupYet : NO_COURSES,
+        });
       })
       .catch(() => {
         if (!cancelled) setAnswer({ uid, writes: false, facilitating: NONE });
@@ -63,6 +76,7 @@ export function useMenuAnswer(): MenuAnswer {
   // An answer given for somebody else (signed out, then in as another) is no answer.
   const ours = asks && answer?.uid === uid ? answer : null;
   const facilitating = ours ? ours.facilitating : NONE;
-  if (role === "admin") return { writes: true, facilitating };
-  return { writes: ours !== null && ours.writes, facilitating };
+  const noGroupYet = ours?.noGroupYet ?? NO_COURSES;
+  if (role === "admin") return { writes: true, facilitating, noGroupYet };
+  return { writes: ours !== null && ours.writes, facilitating, noGroupYet };
 }

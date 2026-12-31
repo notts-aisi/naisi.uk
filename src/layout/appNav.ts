@@ -44,7 +44,7 @@
 import { programmeAddressOf, type MenuTerm } from "@/lib/applications/programmes/menu";
 import { PROGRAMMES_PATH } from "@/lib/applications/programmes/path";
 import { FACILITATOR_GUIDE } from "@/lib/courses/facilitatorGuide/words";
-import { UNNAMED_GROUP_WORDS, facilitatingCourses, type FacilitatingGroup } from "@/lib/courses/facilitatingMenu";
+import { UNNAMED_GROUP_WORDS, facilitatingCourses, type FacilitatingCourse, type FacilitatingGroup } from "@/lib/courses/facilitatingMenu";
 import type { LearningCourse } from "@/lib/courses/learningMenu";
 
 // ---------------------------------------------------------------------------
@@ -327,10 +327,16 @@ export function titlesWords(titles: readonly string[]): string {
  * its name, in the order the answer lists them (the order they meet), then
  * the facilitator guide. With one course the guide's entry opens that
  * course's guide; with two or more, the short list of each one's.
+ *
+ * `noGroupYet`: the courses the person facilitates with no group yet (a
+ * standing). Each is counted by the guide's entry, after the groups'
+ * courses, and draws no entry of its own: somebody with only these is drawn
+ * the guide alone.
  */
-export function facilitatingPartOf(groups: readonly FacilitatingGroup[]): NavGroup | null {
-  if (groups.length === 0) return null;
-  const courses = facilitatingCourses(groups);
+export function facilitatingPartOf(groups: readonly FacilitatingGroup[], noGroupYet: readonly FacilitatingCourse[] = []): NavGroup | null {
+  if (groups.length === 0 && noGroupYet.length === 0) return null;
+  const grouped = facilitatingCourses(groups);
+  const courses = [...grouped, ...noGroupYet.filter((course) => !grouped.some((each) => each.courseId === course.courseId))];
   const labelOf = (group: FacilitatingGroup) => group.name.trim() || UNNAMED_GROUP_WORDS;
   const shared = (group: FacilitatingGroup) => groups.filter((other) => labelOf(other) === labelOf(group));
   // Two groups by one name are told apart by when and where they meet, and,
@@ -437,8 +443,9 @@ export function menuFor(
   groups: readonly FacilitatingGroup[],
   terms: readonly MenuTerm[] = [],
   courses: readonly LearningCourse[] = [],
+  noGroupYet: readonly FacilitatingCourse[] = [],
 ): NavGroup[] {
-  const part = facilitatingPartOf(groups);
+  const part = facilitatingPartOf(groups, noGroupYet);
   const learning = learningSectionsOf(courses);
   const listed = programmeEntriesOf(terms);
   const withCourses =
@@ -643,7 +650,8 @@ export type BarWord = { label: string; href: string; lights: string[] };
  * (`facilitating`, the menu's Facilitating part) has two words more: Group,
  * to their group's page, lit there and on its draw and pairs pages (with two
  * groups or more, Groups, to My courses, which lists them, lit on any of
- * their groups), then Guide, to the guide's entry.
+ * their groups), then Guide, to the guide's entry. A facilitator with no
+ * group yet has Guide alone.
  */
 export function bottomBarFor(
   entries: readonly NavEntry[],
@@ -658,11 +666,14 @@ export function bottomBarFor(
   if (!facilitating) return kept;
   const guide = facilitating.entries[facilitating.entries.length - 1];
   const groups = facilitating.entries.slice(0, -1);
+  const guideWord: BarWord = { label: BAR_GUIDE_LABEL, href: guide.href, lights: [guide.href] };
+  // A facilitator with no group yet: the guide alone.
+  if (groups.length === 0) return [...kept, guideWord];
   const group: BarWord =
     groups.length === 1
       ? { label: BAR_GROUP_LABEL, href: groups[0].href, lights: [groups[0].href] }
       : { label: BAR_GROUPS_LABEL, href: "/learn", lights: groups.map((entry) => entry.href) };
-  return [...kept, group, { label: BAR_GUIDE_LABEL, href: guide.href, lights: [guide.href] }];
+  return [...kept, group, guideWord];
 }
 
 // ---------------------------------------------------------------------------
