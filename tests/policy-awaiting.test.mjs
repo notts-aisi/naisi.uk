@@ -38,12 +38,15 @@ import { fileURLToPath } from "node:url";
 import { AWAITING } from "./policy-awaiting.registry.mjs";
 import { collectionNamesUnder, namesOf } from "./lib/collectionNames.mjs";
 import {
-  BOTH_WAYS_OUT,
+  DEAD_ENTRY,
   ONE_OR_THE_OTHER,
-  awaitingFilesOf,
+  bothWaysOut,
   filesOnBoth,
   filesOnNoList,
+  heldFor,
+  heldNotFound,
 } from "./lib/policyAwaiting.mjs";
+import { repeatedDescriptions, walkCallsOf } from "./lib/policyWalks.mjs";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const POLICY_TEST = "tests/privacy-policy.test.mjs";
@@ -67,51 +70,118 @@ function inMadeUpTree(files, fn) {
 // 1. The policy test's walks
 // ---------------------------------------------------------------------------
 
+/** The walks of the policy test, read from its source: each helper call and the description it passes. */
+const POLICY_SOURCE = read(POLICY_TEST);
+const POLICY_WALKS = walkCallsOf(POLICY_SOURCE);
+const WALK_NAMES = new Set(POLICY_WALKS.calls.map((call) => call.what));
+
+/** Each held file whose walk is no walk of the policy test. */
+function heldForNoWalk(awaiting, walkNames) {
+  return awaiting.flatMap((entry) =>
+    entry.files.filter((held) => !walkNames.has(held.walk)).map((held) => `${entry.id}: ${held.file} (${held.walk})`),
+  );
+}
+
+/** Each file held twice for one walk, by one entry or two. */
+function heldTwice(awaiting) {
+  const seen = new Map();
+  for (const entry of awaiting) {
+    for (const held of entry.files) {
+      const key = `${held.file} (${held.walk})`;
+      seen.set(key, [...(seen.get(key) ?? []), entry.id]);
+    }
+  }
+  return [...seen].filter(([, ids]) => ids.length > 1).map(([key, ids]) => `${key}: ${ids.join(", ")}`).sort();
+}
+
 describe("1. a walk of the policy test reads the registry", () => {
   const listed = new Map([["src/lib/listed.ts", "a reason that is true of the policy as it stands"]]);
+  const made = (files) => [{ id: ["PL", "901"].join("-"), files, collections: [], labels: [] }];
 
-  test("a file found on no list fails, and passes once an entry holds it", () => {
+  test("a file found on no list fails, and passes once an entry holds it for that walk", () => {
     const found = ["src/lib/listed.ts", "src/lib/new.ts"];
     assert.deepEqual(filesOnNoList(found, listed, new Set()), ["src/lib/new.ts"]);
-    assert.deepEqual(filesOnNoList(found, listed, new Set(["src/lib/new.ts"])), []);
+    const held = heldFor(made([{ file: "src/lib/new.ts", walk: "walk a" }]), "walk a");
+    assert.deepEqual(filesOnNoList(found, listed, held), []);
     assert.deepEqual(filesOnNoList(found, listed, new Set(["src/lib/other.ts"])), ["src/lib/new.ts"]);
   });
 
-  test("a file on the list that an entry also holds fails: one or the other", () => {
-    assert.deepEqual(filesOnBoth(listed, new Set(["src/lib/listed.ts"])), ["src/lib/listed.ts"]);
+  test("red: a file held for one walk does not satisfy another", () => {
+    const registry = made([{ file: "src/lib/new.ts", walk: "walk a" }]);
+    assert.deepEqual(filesOnNoList(["src/lib/new.ts"], new Map(), heldFor(registry, "walk b")), ["src/lib/new.ts"]);
+    assert.deepEqual([...heldFor(registry, "walk b")], []);
+  });
+
+  test("a file on one walk's list can be held for a second walk that newly finds it", () => {
+    const registry = made([{ file: "src/lib/listed.ts", walk: "walk b" }]);
+    // Walk a lists it: nothing is held for walk a, so walk a is as it was.
+    assert.deepEqual(filesOnBoth(listed, heldFor(registry, "walk a")), []);
+    assert.deepEqual(filesOnNoList(["src/lib/listed.ts"], listed, heldFor(registry, "walk a")), []);
+    // Walk b does not list it, and the entry holds it for walk b.
+    assert.deepEqual(filesOnNoList(["src/lib/listed.ts"], new Map(), heldFor(registry, "walk b")), []);
+    assert.deepEqual(heldNotFound(["src/lib/listed.ts"], heldFor(registry, "walk b")), []);
+  });
+
+  test("red: a file on a walk's list and held for the same walk fails: one or the other", () => {
+    const held = heldFor(made([{ file: "src/lib/listed.ts", walk: "walk a" }]), "walk a");
+    assert.deepEqual(filesOnBoth(listed, held), ["src/lib/listed.ts"]);
     assert.deepEqual(filesOnBoth(listed, new Set(["src/lib/new.ts"])), []);
   });
 
-  test("the files the walks accept are every entry's, and nothing else", () => {
-    const files = awaitingFilesOf([
-      { files: ["src/lib/one.ts"] },
-      { files: ["src/lib/two.ts", "src/lib/one.ts"] },
-      { files: [] },
-    ]);
-    assert.deepEqual([...files].sort(), ["src/lib/one.ts", "src/lib/two.ts"]);
-    assert.deepEqual([...awaitingFilesOf([])], []);
+  test("red: a held file its walk does not find fails (a dead entry)", () => {
+    const held = heldFor(made([{ file: "src/lib/gone.ts", walk: "walk a" }]), "walk a");
+    assert.deepEqual(heldNotFound(["src/lib/listed.ts"], held), ["src/lib/gone.ts"]);
+    assert.deepEqual(heldNotFound(["src/lib/gone.ts"], held), []);
   });
 
-  test("the failures say both ways out", () => {
-    assert.match(BOTH_WAYS_OUT, /put it on this list, with a reason that is true of the policy as it stands/);
-    assert.match(BOTH_WAYS_OUT, /when the policy does not say it yet, put it in the `files` of the entry of tests\/policy-awaiting\.registry\.mjs/);
+  test("red: a held file whose walk names no walk of the policy test fails, and so does a file held twice for one walk", () => {
+    const names = new Set(["walk a"]);
+    const id = ["PL", "901"].join("-");
+    assert.deepEqual(heldForNoWalk(made([{ file: "src/lib/new.ts", walk: "walk c" }]), names), [`${id}: src/lib/new.ts (walk c)`]);
+    assert.deepEqual(heldForNoWalk(made([{ file: "src/lib/new.ts", walk: "walk a" }]), names), []);
+    const twice = [...made([{ file: "src/lib/new.ts", walk: "walk a" }]), ...made([{ file: "src/lib/new.ts", walk: "walk a" }])];
+    assert.deepEqual(heldTwice(twice), [`src/lib/new.ts (walk a): ${id}, ${id}`]);
+    assert.deepEqual(heldTwice(made([{ file: "src/lib/new.ts", walk: "walk a" }, { file: "src/lib/new.ts", walk: "walk b" }])), []);
+  });
+
+  test("the failures say both ways out, with the walk to name", () => {
+    assert.match(bothWaysOut("walk a"), /put it on this list, with a reason that is true of the policy as it stands/);
+    assert.match(bothWaysOut("walk a"), /put `\{ file, walk \}` in the `files` of the entry of tests\/policy-awaiting\.registry\.mjs/);
+    assert.match(bothWaysOut("walk a"), /with walk: "walk a"\.$/);
     assert.match(ONE_OR_THE_OTHER, /one or the other/);
+    assert.match(DEAD_ENTRY, /the walk does not find them/);
   });
 
-  test("the policy test's one walk helper asks both, with the registry, and no walk goes round it", () => {
-    const source = read(POLICY_TEST);
-    assert.match(source, /^import \{ AWAITING \} from "\.\/policy-awaiting\.registry\.mjs";$/m);
-    assert.match(source, /^const AWAITING_FILES = awaitingFilesOf\(AWAITING\);$/m);
-    const at = source.indexOf("function assertExactlyTheseFiles(found, expected, what, ifNew) {");
+  test("every walk of the policy test passes a description that is its own, so an entry can name it", () => {
+    assert.ok(POLICY_WALKS.calls.length > 60, `read ${POLICY_WALKS.calls.length} walks`);
+    assert.deepEqual(POLICY_WALKS.unreadable, [], "these walks pass a description this guard cannot read, so no entry could name them");
+    assert.deepEqual(repeatedDescriptions(POLICY_WALKS.calls), [], "these descriptions are passed by more than one walk");
+    assert.deepEqual(repeatedDescriptions([{ what: "a" }, { what: "b" }, { what: "a" }]), ["a"]);
+    const { calls, unreadable } = walkCallsOf(
+      ['assertExactlyTheseFiles(found, listed, "reading a");', "assertExactlyTheseFiles(found, listed, `reading ${what}`);", "other(found, listed, \"no\");"].join("\n"),
+    );
+    assert.deepEqual(calls.map((call) => call.what), ["reading a"]);
+    assert.deepEqual(unreadable.map((call) => call.text), ["`reading ${what}`"]);
+  });
+
+  test("every file an entry holds is held for a walk of the policy test, once", () => {
+    assert.deepEqual(heldForNoWalk(AWAITING, WALK_NAMES), [], "these files are held for a walk the policy test has no description of");
+    assert.deepEqual(heldTwice(AWAITING), [], "these files are held twice for one walk");
+  });
+
+  test("the policy test's walk helper asks all three, with the files held for its own walk", () => {
+    assert.match(POLICY_SOURCE, /^import \{ AWAITING \} from "\.\/policy-awaiting\.registry\.mjs";$/m);
+    assert.match(POLICY_SOURCE, /^const heldForWalk = \(what\) => heldFor\(AWAITING, what\);$/m);
+    const at = POLICY_SOURCE.indexOf("function assertExactlyTheseFiles(found, expected, what, ifNew) {");
     assert.ok(at > 0, `${POLICY_TEST} no longer has assertExactlyTheseFiles as this guard reads it`);
-    const body = source.slice(at, source.indexOf("\n}\n", at));
-    assert.match(body, /filesOnBoth\(expected, AWAITING_FILES\),\s*\[\],/);
-    assert.match(body, /filesOnNoList\(found, expected, AWAITING_FILES\),\s*\[\],/);
-    assert.match(body, /\$\{ifNew\} \$\{BOTH_WAYS_OUT\}/);
+    const body = POLICY_SOURCE.slice(at, POLICY_SOURCE.indexOf("\n}\n", at));
+    assert.match(body, /const held = heldForWalk\(what\);/);
+    assert.match(body, /filesOnBoth\(expected, held\),\s*\[\],/);
+    assert.match(body, /filesOnNoList\(found, expected, held\),\s*\[\],/);
+    assert.match(body, /\$\{ifNew\} \$\{bothWaysOut\(what\)\}/);
+    assert.match(body, /assert\.deepEqual\(heldNotFound\(found, held\), \[\], `these files are held for \$\{what\}\. \$\{DEAD_ENTRY\}`\);/);
     // The helper is declared above every top-level await, so no walk can run before it is set.
-    assert.ok(source.indexOf("const AWAITING_FILES") < source.indexOf("await loadTs("));
-    // Every walk goes through the helper: no other line decides a found file on its own.
-    assert.doesNotMatch(source.replace(body, ""), /!expected\.has\(/);
+    assert.ok(POLICY_SOURCE.indexOf("const heldForWalk") < POLICY_SOURCE.indexOf("await loadTs("));
   });
 });
 
@@ -605,7 +675,41 @@ describe("3. nothing that waits is promoted", () => {
 // ---------------------------------------------------------------------------
 
 const REGISTRY = "tests/policy-awaiting.registry.mjs";
-const ENTRY_KEYS = ["collections", "files", "id", "labels"];
+/** Each key of an entry, and what each item of it is: words, or an object with exactly these keys, each words. */
+const ENTRY_SHAPE = {
+  files: ["file", "walk"],
+  collections: "words",
+  labels: "words",
+};
+const ENTRY_KEYS = ["id", ...Object.keys(ENTRY_SHAPE)].sort();
+
+const isWords = (value) => typeof value === "string" && value.trim() === value && value !== "";
+
+/** What is wrong with an entry's shape, as sentences; none when it is whole. */
+function entryShapeProblems(entry) {
+  const name = typeof entry?.id === "string" ? entry.id : "an entry";
+  if (entry === null || typeof entry !== "object") return [`${name} is not an object`];
+  const problems = [];
+  if (JSON.stringify(Object.keys(entry).sort()) !== JSON.stringify(ENTRY_KEYS)) problems.push(`${name} has keys other than ${ENTRY_KEYS.join(", ")}`);
+  if (typeof entry.id !== "string") problems.push(`${name}'s id is not words`);
+  for (const [key, shape] of Object.entries(ENTRY_SHAPE)) {
+    const items = entry[key];
+    if (!Array.isArray(items)) {
+      problems.push(`${name}'s ${key} is not a list`);
+      continue;
+    }
+    for (const item of items) {
+      const whole =
+        shape === "words"
+          ? isWords(item)
+          : item !== null && typeof item === "object" && JSON.stringify(Object.keys(item).sort()) === JSON.stringify([...shape].sort()) && shape.every((part) => isWords(item[part]));
+      if (!whole) problems.push(`${name}'s ${key} holds ${JSON.stringify(item)}, which is not ${shape === "words" ? "words" : `{ ${shape.join(", ")} }`}`);
+    }
+    const keys = items.map((item) => JSON.stringify(item));
+    if (new Set(keys).size !== keys.length) problems.push(`${name} holds one of its ${key} twice`);
+  }
+  return problems;
+}
 
 /** An id: `PL-` and three digits, and nothing else (the step an entry came from is said only in the list outside the repository). */
 const ID = /^PL-\d{3}$/;
@@ -664,16 +768,20 @@ function policyLabels(source) {
 describe("4. every id is held", () => {
   const ids = AWAITING.map((entry) => entry.id);
 
-  test("every entry is an id, its files, its collections and its labels, and nothing else", () => {
-    for (const entry of AWAITING) {
-      assert.deepEqual(Object.keys(entry).sort(), ENTRY_KEYS, `${entry.id ?? "an entry"} has other keys`);
-      assert.equal(typeof entry.id, "string");
-      for (const key of ["files", "collections", "labels"]) {
-        assert.ok(Array.isArray(entry[key]), `${entry.id}'s ${key} is a list`);
-        assert.ok(entry[key].every((item) => typeof item === "string" && item.trim() === item && item !== ""), `${entry.id}'s ${key} are words`);
-        assert.equal(new Set(entry[key]).size, entry[key].length, `${entry.id} holds one of its ${key} twice`);
-      }
-    }
+  test("every entry is an id and its lists, each item whole, and nothing else", () => {
+    assert.deepEqual(AWAITING.flatMap(entryShapeProblems), []);
+  });
+
+  test("red: an entry with a key of its own, a file held for no walk, or an item twice is refused", () => {
+    const id = ["PL", "902"].join("-");
+    const whole = { id, files: [{ file: "src/lib/a.ts", walk: "walk a" }], collections: [], labels: [] };
+    assert.deepEqual(entryShapeProblems(whole), []);
+    assert.equal(entryShapeProblems({ ...whole, notes: [] }).length, 1);
+    assert.equal(entryShapeProblems({ ...whole, files: ["src/lib/a.ts"] }).length, 1, "a file held for no walk");
+    assert.equal(entryShapeProblems({ ...whole, files: [{ file: "src/lib/a.ts" }] }).length, 1);
+    assert.equal(entryShapeProblems({ ...whole, files: [{ file: "src/lib/a.ts", walk: " walk a" }] }).length, 1);
+    assert.equal(entryShapeProblems({ ...whole, files: [...whole.files, ...whole.files] }).length, 1);
+    assert.equal(entryShapeProblems({ ...whole, labels: ["x", "x"] }).length, 1);
   });
 
   test("every id is well formed, unique, and written as the file outside the repository reads it", () => {
@@ -704,7 +812,7 @@ describe("4. every id is held", () => {
   test("every file an entry holds is a file under src", () => {
     const under = new Set(textFilesUnder("src"));
     for (const entry of AWAITING) {
-      for (const file of entry.files) assert.ok(file.startsWith("src/") && under.has(file), `${entry.id} holds ${file}, which is no file under src`);
+      for (const { file } of entry.files) assert.ok(file.startsWith("src/") && under.has(file), `${entry.id} holds ${file}, which is no file under src`);
     }
   });
 

@@ -191,25 +191,27 @@ import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { AWAITING } from "./policy-awaiting.registry.mjs";
 import {
-  BOTH_WAYS_OUT,
+  DEAD_ENTRY,
   ONE_OR_THE_OTHER,
-  awaitingFilesOf,
+  bothWaysOut,
   filesOnBoth,
   filesOnNoList,
+  heldFor,
+  heldNotFound,
 } from "./lib/policyAwaiting.mjs";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SRC = join(REPO_ROOT, "src");
 
 /**
- * The files an entry of tests/policy-awaiting.registry.mjs holds: each found
- * by a walk below (`assertExactlyTheseFiles`), on none of its lists, and
- * waiting for the next version of the policy to say what it does
- * (tests/policy-awaiting.test.mjs holds the registry, and refuses a pull
+ * The files an entry of tests/policy-awaiting.registry.mjs holds for one walk
+ * below, by the walk's own description: each found by that walk, on none of
+ * its lists, and waiting for the next version of the policy to say what it
+ * does (tests/policy-awaiting.test.mjs holds the registry, and refuses a pull
  * request into main while it holds anything). Up here, above every await, so
  * no walk can run before it is set.
  */
-const AWAITING_FILES = awaitingFilesOf(AWAITING);
+const heldForWalk = (what) => heldFor(AWAITING, what);
 
 const SPECIFIER = /(\bfrom\s*|\bimport\s*\(?\s*)(["'])([^"']+)\2/g;
 const STUBS = new Map([["server-only", "export {};"]]);
@@ -2033,8 +2035,9 @@ function sourceFilesNaming(pattern) {
  * matches and is not listed fails, and so does an entry that no longer
  * matches. Every entry carries a reason a reader can weigh. A file the walk
  * finds that is on no list passes when an entry of the registry of what waits
- * for the next version holds it, and a file on the list that an entry also
- * holds fails: it is one or the other.
+ * for the next version holds it for this walk (by `what`); a file on the list
+ * that an entry also holds for it fails (it is one or the other), and so does
+ * a file held for it that the walk does not find.
  */
 function assertExactlyTheseFiles(found, expected, what, ifNew) {
   for (const [file, reason] of expected) {
@@ -2044,16 +2047,18 @@ function assertExactlyTheseFiles(found, expected, what, ifNew) {
     );
   }
   const listed = [...expected.keys()].sort();
+  const held = heldForWalk(what);
   assert.deepEqual(
-    filesOnBoth(expected, AWAITING_FILES),
+    filesOnBoth(expected, held),
     [],
-    `these files are listed as ${what} and an entry of the registry holds them too. ${ONE_OR_THE_OTHER}`,
+    `these files are listed as ${what} and an entry of the registry holds them for it too. ${ONE_OR_THE_OTHER}`,
   );
   assert.deepEqual(
-    filesOnNoList(found, expected, AWAITING_FILES),
+    filesOnNoList(found, expected, held),
     [],
-    `these files are ${what} and are not on the list. ${ifNew} ${BOTH_WAYS_OUT}`,
+    `these files are ${what} and are not on the list. ${ifNew} ${bothWaysOut(what)}`,
   );
+  assert.deepEqual(heldNotFound(found, held), [], `these files are held for ${what}. ${DEAD_ENTRY}`);
   assert.deepEqual(
     listed.filter((file) => !found.includes(file)),
     [],
