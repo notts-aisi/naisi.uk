@@ -106,7 +106,7 @@ export const AWAITING = [
   },
   {
     id: "PL-012",
-    files: [],
+    files: [{ file: "src/lib/courses/facilitatorNotes/leadLines.ts", walk: "addressing session reports" }],
     collections: [],
     emails: [],
     services: [],

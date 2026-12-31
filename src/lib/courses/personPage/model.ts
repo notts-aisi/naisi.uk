@@ -783,6 +783,25 @@ export type ClaudeReadLines = { lines: string[]; pangram: string; flagged: boole
  * time today), `claude`, `account`, `events` and `activity` (an admin's
  * alone).
  */
+/**
+ * THE CARD "FROM FACILITATORS", in words ready to draw: how many notes; while
+ * the lead is still to talk to them after a second "Hadn’t done the reading",
+ * the prompt, else who spoke to them and when (with that press's time, for
+ * Undo) and that another such note asks again; each note, newest first; and
+ * who reads them. `action` is the route "Mark as spoken to" and "Undo" send
+ * to, built from ids.
+ */
+export type FromFacilitatorsView = {
+  title: string;
+  count: string;
+  prompt: string | null;
+  spoken: { line: string; at: string | null; again: string } | null;
+  action: string;
+  press: { mark: string; undo: string; saving: string; failed: string };
+  notes: Array<{ key: string; when: string; kinds: string; note: string; by: string }>;
+  foot: string;
+};
+
 export type TeamPersonView = {
   reader: "admin" | "lead";
   uid: string;
@@ -850,6 +869,13 @@ export type TeamPersonView = {
    * set to) and the route that sets it (`src/lib/courses/joinedWeek.ts`).
    */
   joinedWeek?: { weekNumber: number; reached: number; action: string };
+  /**
+   * "FROM FACILITATORS": the notes facilitators wrote about them after the
+   * sessions of an intake's course, for an admin and the course's leads
+   * (`fromFacilitatorsOf`). Absent everywhere else, about the reader
+   * themselves, and while no note stands.
+   */
+  fromFacilitators?: FromFacilitatorsView;
   events?: PersonEventsView;
   /** "Signed up to 3 this term. Came to 1 of the 2 that are over ...": an admin's alone, beside the events. */
   signedUp?: string;

@@ -1032,6 +1032,15 @@ const MUST_GUARD = [
     "writes a one-week visit to another group's session on the caller's own place, at once and in their name, and emails both groups' facilitators",
   ],
   ["src/app/api/courses/runs/[runId]/asked-again/route.ts", "asks somebody for a piece of their work again and emails them, signed as whoever the session says asked: an admin looking as a facilitator would send the person an ask in the facilitator's name"],
+  // ── The course's leads' lines on session reports, on an intake's course ────
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/spoken-to/route.ts",
+    "marks, or undoes, a lead's talk with somebody after a second note that they had not done the reading: stamped on the course's reports in the caller's name",
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/reports/[reportId]/follow-up/route.ts",
+    "records that a hand a facilitator asked for in a session report was followed up: stamped on the report in the caller's name",
+  ],
   // ── Suggested for the committee, the Flags page's second view ──────────────
   [
     "src/app/api/admin/committee-suggestions/[uid]/route.ts",

@@ -15,6 +15,7 @@ import { OPEN_WEEK_ONE, WEEK_ONE_NOT_READY, weekOneLine } from "@/lib/courses/we
 import { courseNudgeSessionWhere } from "@/lib/email/courseNudgeEmail";
 import { namesInWords, weeklySlotWords } from "@/lib/courses/facilitatingEmail";
 import { offerLinesOf } from "./offerLines";
+import { noteLinesOf } from "./noteLines";
 import type { SessionUser } from "@/lib/firebase/session";
 import { campusForWeek, sessionModeForWeek } from "@/lib/firestore/courseGroups";
 import { weekDocId } from "@/lib/firestore/courses";
@@ -83,8 +84,12 @@ import {
  *
  * Only what the lead can already open on the intake's pages: the registers'
  * state and how many lines are set, the weeks' readiness, which groups have
- * a report in (never what one says), the requests waiting that the Requests
- * page shows them, and the list of everybody with their roles. A check-in's
+ * a report in, the requests waiting that the Requests page shows them, and
+ * the list of everybody with their roles. Of what a report says, only two
+ * lines of Needs you (`./noteLines.ts`, through the notes' own reader and
+ * gate): somebody noted twice as not having done the reading, by name, who
+ * noted them and in which weeks; and a hand a facilitator asked for, with
+ * what would help, as the reports page shows it to the same readers. A check-in's
  * count of answers is an admin's alone, group by group, as the Check-ins
  * view's table is (a lead reads check-ins a whole week at a time, never a
  * group's); a lead's This week has no check-in column and the answer to a
@@ -99,7 +104,10 @@ import {
  * (`loadEverybodyOnIntake`); once a run is under way, the run's records
  * (`readRunRecords`: its groups, seats, registers and the accounts they
  * name), the week docs the weeks' readiness asks, the run's reports
- * (counted, never read out) and the requests on the run; for an admin, the
+ * (counted) and the requests on the run; once a run exists, its sent reports
+ * again through the notes' reader, with the registers of the sessions a
+ * "Hadn’t done the reading" note is about, and the accounts the two lines
+ * name; for an admin, the
  * check-ins of the week's sessions; while applications are taken, two
  * counts of the intake's applications, which read no application; once
  * applications are closed with nothing sent, how many still wait for a
@@ -118,7 +126,17 @@ export type NeedLine = {
   title: string;
   detail: string | null;
   action: { href: string; label: string };
+  /**
+   * A press drawn beside the link, where the line is done from Home itself:
+   * the site's own route (built from ids) and how it is sent. Every route a
+   * press sends to refuses a view-as session first
+   * (`tests/impersonation-guard.test.mjs`).
+   */
+  press?: NeedPress;
 };
+
+/** A press on a line of Needs you: its words, and the route it sends to. */
+export type NeedPress = { label: string; busy: string; failed: string; action: string; method: "POST" | "DELETE" };
 
 /** One group's session this week. */
 export type ThisWeekRow = {
@@ -690,6 +708,8 @@ export async function loadIntakeHome(
   }
   // Offers nobody has answered, from the list already read: each goes to the Offers view.
   needsYou.push(...offerLinesOf(view.people, user.uid, londonDateKey(now), `${base}/offers`));
+  // After a second "Hadn’t done the reading" note, and a hand a facilitator asked for: the notes' own reader and gate.
+  if (run) needsYou.push(...(await noteLinesOf(db, user, { runId: run.id, termId, intakeId, base })));
   const placing = placingOf(view);
   const toPlace = placing.coming - placing.placed;
   if (run && toPlace > 0 && stage !== "finished" && stage !== "over" && stage !== "cancelled") {

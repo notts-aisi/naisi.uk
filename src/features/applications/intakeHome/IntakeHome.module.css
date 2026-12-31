@@ -293,6 +293,14 @@
 .needAction {
   white-space: nowrap;
 }
+/* A line done from Home itself: its link and its press, side by side. */
+.needActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
 
 /* ── Tables: This week, the groups, People ─────────────────────────── */
 
@@ -372,6 +380,10 @@
   /* A row of the button under its words, the button full height to press. */
   .need {
     grid-template-columns: auto minmax(0, 1fr);
+  }
+  .needActions {
+    grid-column: 2;
+    justify-content: flex-start;
   }
   .needAction {
     grid-column: 2;

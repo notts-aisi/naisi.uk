@@ -1708,8 +1708,9 @@ const BUILT = new Map([
       built: ["card.href", "card.href", "line.action.href", "row.groupHref", "row.groupHref", "row.href", "week.allHref"],
       from:
         "addresses `loadIntakeHome` built on the server from the intake's ids in the address and stored ids (a group's, a person's, the run's), " +
-        "each encoded, and fixed tab names: its People, Groups, All groups and Weeks tabs, a group's or a person's page, and the Requests page. " +
-        "Nothing anybody typed",
+        "each encoded, and fixed tab names: its People, Groups, All groups and Weeks tabs, a group's or a person's page, and the Requests page; " +
+        "and, from its lines of the facilitators' reports (`noteLines.ts`), the People tab opened on one person's panel (their uid, encoded) " +
+        "and the reports page at one report's anchor (`reportAnchorId`, from the report's stored id). Nothing anybody typed",
     },
   ],
   [
@@ -1856,6 +1857,17 @@ const BUILT = new Map([
     {
       built: ["offersHref", "offersHref", "offersHref"],
       from: "the intake's own Offers view, handed in by the home's loader as the intake's own path (the term's and the intake's ids in the address) and `/offers`. Nothing anybody typed",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/home/noteLines.ts",
+    // ADDED: the home's lines from its facilitators' reports, after a second note and for a hand asked for.
+    {
+      built: ["`${base}/people?person=${encodeURIComponent(second.uid)}`", "`${base}/surveys/reports#${reportAnchorId(hand.reportId)}`"],
+      from:
+        "the intake's own path, handed in by the home's loader (the term's and the intake's ids in the address), with the People tab " +
+        "opened on one person's panel (a stored uid, encoded) and the reports page at one report's anchor (`reportAnchorId`, from " +
+        "the report's stored id, anything outside letters, digits, `_` and `-` made `-`). Nothing anybody typed",
     },
   ],
   [

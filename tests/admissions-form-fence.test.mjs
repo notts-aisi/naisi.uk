@@ -1347,6 +1347,28 @@ const ROUND_SURFACES = {
       "reads a combined form as the form's own loader does and answers 'none' (a 404) for a round of the older kind, " +
       "before the seat is read",
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/spoken-to": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "marks or undoes a lead's talk with somebody after a second note on an intake's course, through loadHubProgrammeRun " +
+      "and then the notes' own gate (forLeadOrAdmin) on the run the intake names; such notes are kept only there",
+    why:
+      "the course's leads' and admins' press after a second note, through loadHubProgrammeRun, which reads a combined form " +
+      "as the form's own loader does and answers 'none' (a 404) for a round of the older kind; a combined form's programme " +
+      "keeps no such notes and is refused (a 404) before anything about the person is read",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/reports/[reportId]/follow-up": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "records a hand asked for in a session report as followed up on an intake's course, through loadHubProgrammeRun " +
+      "and then the notes' own gate (forLeadOrAdmin) on the run the intake names; such a report is kept only there",
+    why:
+      "the course's leads' and admins' Done on a hand asked for, through loadHubProgrammeRun, which reads a combined form " +
+      "as the form's own loader does and answers 'none' (a 404) for a round of the older kind; a combined form's programme " +
+      "is refused (a 404) before the report is read",
+  },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/notes": {
     kind: "form",
     perCourse: "serves",
@@ -7579,6 +7601,18 @@ const PER_COURSE_READERS = new Map([
   [
     "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/joined-week/route.ts",
     { doors: [], why: "the week somebody joined their group, an admin's: on an intake only somebody holding a place there, then the run's seat" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/spoken-to/route.ts",
+    { doors: [], why: "Mark as spoken to and Undo on an intake: loadHubProgrammeRun, then the notes' own gate on the run it names; refuses a combined form's programme" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/reports/[reportId]/follow-up/route.ts",
+    { doors: [], why: "Done on a hand asked for on an intake: loadHubProgrammeRun, then the notes' own gate on the run it names; refuses a combined form's programme" },
+  ],
+  [
+    "src/lib/courses/personPage/fromFacilitators.ts",
+    { doors: [], why: "the card From facilitators on an intake person's page: programmeLedBy, through forLeadOrAdmin, on the run the page already read; nothing of the term is read or handed on" },
   ],
   [
     "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/notes/route.ts",

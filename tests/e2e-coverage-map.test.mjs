@@ -684,6 +684,18 @@ const NOT_COVERED = {
     coverWhen:
       "With a spec of the person's page on a run under way: set the week, then correct an earlier register for them.",
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/spoken-to": {
+    reason:
+      "Mark as spoken to and Undo, from an intake's Home and a person's panel, for an admin and the course's leads after a second note that somebody had not done the reading: who may, every refusal, the line's rule (shown, gone, back after another note or an undo) and that nobody is emailed are executed by tests/from-facilitators.test.mjs, from reports sent through the real report route.",
+    coverWhen:
+      "With the emulator journey of an intake's session, once it exists: a second such note, then the lead's Home asks, Mark as spoken to takes the line away and the panel says who spoke to them.",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/reports/[reportId]/follow-up": {
+    reason:
+      "Done on a hand a facilitator asked for in a session report, from an intake's Home, for an admin and the course's leads: who may, every refusal and that the line goes are executed by tests/from-facilitators.test.mjs, from a report sent through the real report route.",
+    coverWhen:
+      "With the emulator journey of an intake's session, once it exists: a facilitator asks for a hand, then the lead's Home shows it and Done takes it away.",
+  },
   "/api/admissions/forms/[roundId]/intake/fill": {
     reason:
       "The one-button fill: that it places only people nobody has placed and never overrides are executed by tests/applications-intake-plan.test.mjs.",

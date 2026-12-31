@@ -1732,6 +1732,33 @@ export const ROUTES = {
         "everybody signed in.",
     },
   },
+  // ADDED: the course's leads' lines on an intake's session reports.
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/spoken-to": {
+    POST: {
+      expect: signedIn(404),
+      why:
+        "Mark as spoken to, after a second note that somebody had not done the reading: a view-as session refused first, " +
+        "then the session, then the programme's own gate from the term before anything about the person is read, so a " +
+        "term the address does not name is the same 404 for everybody signed in. A real press answers ok alone, held in " +
+        "tests/from-facilitators.test.mjs.",
+    },
+    DELETE: {
+      expect: signedIn(404),
+      why:
+        "Undo of a talk marked: a view-as session refused first, then the session, then the programme's own gate from the " +
+        "term before the body or anything about the person is read, so a term the address does not name is the same 404 " +
+        "for everybody signed in.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/reports/[reportId]/follow-up": {
+    POST: {
+      expect: signedIn(404),
+      why:
+        "Done on a hand a facilitator asked for in a session report: a view-as session refused first, then the session, " +
+        "then the programme's own gate from the term before the report is read, so a term the address does not name is " +
+        "the same 404 for everybody signed in. A real press answers ok alone, held in tests/from-facilitators.test.mjs.",
+    },
+  },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/circles": {
     GET: {
       expect: adminOnly(404),
@@ -7669,6 +7696,25 @@ function bodyFirst(gate, extra = {}) {
   };
 }
 
+/**
+ * The course's leads' lines on an intake's session reports, asked about the world's programmes, which are sections of
+ * a combined form and keep no notes from facilitators: anybody with no role on the programme is told it is not there by
+ * the programme's own gate, and an admin and the programme's lead, whom the gate admits, are told the same 404 before
+ * anything about a person or a report is read.
+ */
+function noNotesKeptHere(what) {
+  const gate = `${what}: no role on this programme, so answered as a programme that is not there before anything is read.`;
+  const kept = `${what}: let through the programme's own gate, then told the course keeps no notes from facilitators (a combined form's programme), before anything about a person or a report is read; the real answers are executed by tests/from-facilitators.test.mjs.`;
+  return {
+    another: { anonymous: c(401, NO_SESSION), "*": c(404, gate), admin: c(404, kept) },
+    theirs: {
+      lead: c(404, kept),
+      facilitator: c(404, `${what}: facilitating a group is no role on the form, so answered as a programme that is not there.`),
+      participant: c(404, `${what}: holding a place is no role on the form, so answered as a programme that is not there.`),
+    },
+  };
+}
+
 /** An intake's review route asked about the world's programmes, which are sections of a combined form: no per-course term is there, so nobody is told anything. */
 function noIntakeHere(what) {
   const why = `${what}: the world's programmes are sections of a combined form, which hold no per-course intake, so every signed-in persona gets the one "Not found" and the real answers are executed by tests/intake-review.test.mjs.`;
@@ -8209,6 +8255,14 @@ export const REAL_ROUTES = {
       c(404, "An admin is let through on any programme and told the note the address names is not here: the world writes no note."),
       c(404, "The programme's own lead is let through to the participant and told the note the address names is not here: the world writes no note."),
     ),
+  },
+  // ADDED: the course's leads' lines on an intake's session reports.
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/spoken-to": {
+    POST: noNotesKeptHere("Mark as spoken to about the set's participant"),
+    DELETE: noNotesKeptHere("Undo of a talk marked about the set's participant"),
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/reports/[reportId]/follow-up": {
+    POST: noNotesKeptHere("Done on a hand asked for in a report the address names"),
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/circles": {
     GET: adminAlone("Reading Circles", c(200, "An admin reads the run's groups as they are. Nothing is written and Claude is not asked.")),

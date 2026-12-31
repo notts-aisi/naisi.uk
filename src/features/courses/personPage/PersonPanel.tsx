@@ -8,6 +8,7 @@ import type { AddRoles } from "@/lib/applications/intakes/byHand/dialog";
 import { hasRoleLines } from "@/lib/applications/people/roleActions";
 import { PANEL_WORDS, panelHeadingId, type PersonPanelView } from "@/lib/courses/personPage/panel";
 import { NO_REGISTERS } from "@/lib/courses/personPage/words";
+import FromFacilitators from "./FromFacilitators";
 import PanelMore from "./PanelMore";
 import styles from "./PersonPanel.module.css";
 
@@ -19,16 +20,17 @@ import styles from "./PersonPanel.module.css";
  * view does not hold is not drawn.
  *
  * In this order: the name and pills; the group line; the actions
- * (Swap a week, Move); Sessions; Work; How they joined; the team's notes (the
- * notes' own component, with its quiet line beside the field); then the roles
- * and Take off the course.
+ * (Swap a week, Move); From facilitators (the notes facilitators left after
+ * the course's sessions, for an admin and the course's leads, where any
+ * stands); Sessions; Work; How they joined; the team's notes (the notes' own
+ * component, with its quiet line beside the field); then the roles and Take
+ * off the course.
  *
  * NOT DRAWN, each for a later piece of work, and nothing stands in its place:
  * where they stand on the certificate (a notice under the group line); "When
  * {first} is free" (no staff reader of an intake's week yet); "Write to
  * {first}" and "Messages" (Messages for an intake); "Make facilitator"; earlier
- * terms; flags. FROM FACILITATORS, the notes a facilitator leaves after a
- * session, goes after the team's notes (marked below).
+ * terms; flags.
  */
 export default function PersonPanel({
   as,
@@ -107,6 +109,13 @@ export default function PersonPanel({
       {/* Where they stand on the certificate goes here, once the certificate rule is built. */}
 
       {as === "panel" && quick ? <div className={styles.actions}>{quickLinks}</div> : null}
+
+      {/* FROM FACILITATORS: the notes facilitators left after the course's sessions, for an admin and its leads. */}
+      {panel.fromFacilitators ? (
+        <div className={styles.part}>
+          <FromFacilitators card={panel.fromFacilitators} id={id("from-facilitators")} heading="h3" />
+        </div>
+      ) : null}
 
       {panel.sessions ? (
         <div className={styles.part} aria-labelledby={id("sessions")} role="group">
@@ -198,7 +207,6 @@ export default function PersonPanel({
         </div>
       ) : null}
 
-      {/* FROM FACILITATORS (the notes a facilitator leaves after a session) goes here, after the team's notes. */}
       {/* "Messages" and "Write to {first}" go here, once an intake's people can be written to. */}
 
       {as === "panel" && (roleButtons || takeOff || panel.page) ? (

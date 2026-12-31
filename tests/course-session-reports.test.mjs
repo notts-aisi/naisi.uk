@@ -1119,6 +1119,9 @@ const ADDRESSERS = {
   // ADDED: how an admin settles a suggestion for the committee (tests/committee-suggestions.test.mjs holds who may).
   "lib/courses/facilitatorNotes/committee.ts":
     "an admin's list of suggestions for the committee, read through the one reader, and the one writer of how an admin settled one: each report found through that reader, read again by id in one transaction, and stamped through the store's committeeSettledPatch",
+  // ADDED: the course's leads' lines (tests/from-facilitators.test.mjs holds who may).
+  "lib/courses/facilitatorNotes/leadLines.ts":
+    "the one writer of the lead's talk after a second note and of a hand followed up, behind a reader forLeadOrAdmin minted for one course: the course's sent reports by one equality on the run, each read again by id in one transaction and stamped through spokenToPatch or followUpPatch; and the hands asked for, read the same way",
 };
 const READER_CALLERS = {
   "lib/courses/sessionReports/page.ts": "the facilitator's page's loader, after the writer's own gate: only the caller's own report",
@@ -1202,7 +1205,14 @@ describe("6. every file that addresses reports, every caller of their readers, a
       const writes = /\b(?:tx|batch)\.(?:set|update|create)\(|\.collection\(COURSE_SESSION_REPORTS_COLLECTION\)[^;]*\.(?:set|update|add|create)\(/.test(code) &&
         /COURSE_SESSION_REPORTS_COLLECTION/.test(code);
       // ADDED: the admins' settling of a suggestion for the committee, which writes only that line, through the store's patch.
-      const may = ["app/api/courses/groups/[groupId]/session-report/route.ts", "lib/firestore/accountDeletion.ts", "lib/firestore/courseDeletion.ts", "lib/courses/facilitatorNotes/committee.ts"];
+      // ADDED: the course's leads' talk after a second note and a hand followed up, each only that line, through its patch.
+      const may = [
+        "app/api/courses/groups/[groupId]/session-report/route.ts",
+        "lib/firestore/accountDeletion.ts",
+        "lib/firestore/courseDeletion.ts",
+        "lib/courses/facilitatorNotes/committee.ts",
+        "lib/courses/facilitatorNotes/leadLines.ts",
+      ];
       if (!may.includes(file)) assert.equal(writes, false, `${file} writes a report`);
     }
     const route = readFileSync(join(SRC, "app", "api", "courses", "groups", "[groupId]", "session-report", "route.ts"), "utf8");

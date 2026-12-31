@@ -7,13 +7,15 @@ import type { GroupsCard, IntakeHomeView, NeedLine, PeopleCard, ThisWeekView } f
 import SetUpChecklist from "@/features/applications/intakeSetUp/SetUpChecklist";
 import type { LineSentence, Milestone } from "@/lib/applications/intakes/stands";
 import styles from "./IntakeHome.module.css";
+import LinePress from "./LinePress";
 import WorkToRead from "./WorkToRead";
 
 /**
  * AN INTAKE'S HOME, drawn from what the server worked out
  * (`loadIntakeHome`): the milestone line, Needs you, This week or the groups,
- * and People. A server component: nothing here runs in the browser, and
- * nothing is handed to one but the drawing.
+ * and People. A server component: only a line's press runs in the browser
+ * (`LinePress`, handed the route the server named and its words), and
+ * nothing else is handed to one but the drawing.
  */
 export default function IntakeHome({ home }: { home: IntakeHomeView }) {
   return (
@@ -138,18 +140,38 @@ function NeedsYou({ lines }: { lines: NeedLine[] }) {
         <EmptyState size="line" title="Nothing needs you." body="Registers left unfinished, weeks not ready and requests to decide show here." />
       ) : (
         <ul className={styles.needs}>
-          {lines.map((line) => (
-            <li key={line.key} className={styles.need}>
-              <span className={`${styles.needDot} ${styles[`dot-${line.tone}`]}`} aria-hidden="true" />
-              <div className={styles.needText}>
-                <p className={styles.needTitle}>{line.title}</p>
-                {line.detail && <p className={styles.needDetail}>{line.detail}</p>}
-              </div>
+          {lines.map((line) => {
+            const link = (
               <Link href={line.action.href} className={`${shared.btn} ${styles.needAction}`}>
                 {line.action.label}
               </Link>
-            </li>
-          ))}
+            );
+            return (
+              <li key={line.key} className={styles.need}>
+                <span className={`${styles.needDot} ${styles[`dot-${line.tone}`]}`} aria-hidden="true" />
+                <div className={styles.needText}>
+                  <p className={styles.needTitle}>{line.title}</p>
+                  {line.detail && <p className={styles.needDetail}>{line.detail}</p>}
+                </div>
+                {line.press ? (
+                  // A line done from Home itself: its way to where it is, and its press, side by side.
+                  <div className={styles.needActions}>
+                    {link}
+                    <LinePress
+                      label={line.press.label}
+                      busyLabel={line.press.busy}
+                      failed={line.press.failed}
+                      action={line.press.action}
+                      method={line.press.method}
+                      className={`${shared.btn} ${styles.needAction}`}
+                    />
+                  </div>
+                ) : (
+                  link
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
     </Card>

@@ -9343,10 +9343,12 @@ page's own gate, through `twoPartViewOf` in
 lead and admins) and the writer's own closed page (their own report). And the
 writer's own form, their own report so far. The reader's gates:
 
-- `forLeadOrAdmin(db, user, runId)` (an admin, or the lead of the programme
-  or intake that names the run): `notesAbout(reader, runId, uid)` and
-  `secondNotesOn(reader, runId)`. How a suggestion was settled is shown to an
-  admin alone.
+- `forLeadOrAdmin(db, user, runId)` (an admin, or a lead of the programme
+  or intake that names the run, every co-lead who stands included):
+  `notesAbout(reader, runId, uid)` and `secondNotesOn(reader, runId)`, never
+  about the reader themselves, and only notes the session's register still
+  supports (the rule the committee's list and part two keep). How a
+  suggestion was settled is shown to an admin alone.
 - `forAdmin(user)`: `suggestedForCommittee(reader)`, the open suggestions
   across every course, never the reader's own.
 - `forReportWriter(db, user, groupId, sessionKey)`: the signed-in writer,
@@ -9375,6 +9377,51 @@ when it is read.
 **Not sent out**: the admins' week review sends no note and no `handNote` to
 the outside model, and the lines beside written work read the eight
 questions' picks only.
+
+### From facilitators, and the lead's two lines on Home
+
+On an intake's course, an admin and the course's leads (every co-lead who
+stands) read every note about a person on that course on the person's panel
+beside the People list and at the top of their page on a phone, and on the
+laptop's person page after the team's notes: the card "From facilitators",
+newest first, each note's week and day, its choices and its note, and who
+wrote it ("{writer}, {group}’s facilitator"; "covering {group}’s session" for
+whoever took the register in a facilitator's place; "A former facilitator of
+{group}" once the account is gone). Its foot says who reads them: "Only you
+and the admins read these." to a lead (every other lead named after "you"),
+"Only the course’s lead and the admins read these." to an admin. Read through
+`src/lib/courses/personPage/fromFacilitators.ts` (`notesAbout`, behind
+`forLeadOrAdmin`), from the person page's loader after its own gate; nothing
+is drawn about the reader, or while no note stands.
+
+After a second note the card asks "Noted as not prepared twice. Talk to
+them." ("{n} times" beyond two) with "Mark as spoken to", and the course's
+Home says under Needs you, in amber, "{name} has been noted as not prepared
+twice. Talk to them." with who wrote the notes and in which weeks, the way to
+the panel, and the same press (`src/lib/applications/intakes/home/noteLines.ts`,
+one line in the home's loader). `POST .../programmes/[programmeId]/people/[uid]/spoken-to`
+stamps `spokenTo.{uid}` (who pressed, when) on every report holding such a
+note about the person with no stamp, through `spokenToPatch`
+(`src/lib/courses/facilitatorNotes/leadLines.ts`). The card then says "{first
+name} spoke to them on {day}." (who pressed; the day alone once that account
+is gone) with "Undo", and "If {first name} is noted again after this, Home
+asks again.": a note on a report not yet stamped opens it again. `DELETE` with
+the press's time takes off exactly that press's stamps. The notes stay.
+
+A hand a facilitator asked for in a sent report ("Yes, please" to "Do you
+want a hand with anything?") is a line under Needs you too: "{first name}
+asked for a hand in the week {n} report", what would help quoted, "Read it"
+(that report on the reports page, by its anchor) and "Done", which stamps
+`followUp` (who, when) through `followUpPatch`
+(`POST .../programmes/[programmeId]/reports/[reportId]/follow-up`). Never a
+report the reader wrote.
+
+Both routes refuse a view-as session first, then decide from the term
+(`loadHubProgrammeRun`) and the notes' own gate; a course of a combined form
+keeps no such notes and is refused. Nobody is emailed and nobody is told:
+not the person, not their group, not the facilitator who wrote the note.
+`tests/from-facilitators.test.mjs` asks both, and draws the card and Home, as
+every kind of reader.
 
 ### Suggested for the committee (admins)
 
