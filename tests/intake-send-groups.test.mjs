@@ -1847,3 +1847,48 @@ describe("14d. an admin saves the week a seat already starts at, though it is ah
     }
   });
 });
+
+// ---------------------------------------------------------------------------
+// 14e. The facilitator's row the board turns into a place, and a place given
+// by hand, after a session of that week met
+// ---------------------------------------------------------------------------
+
+describe("14e. a facilitator's row the board turns into a place, and a place given by hand, after the group's session met: week 2", () => {
+  /** Tue 16 Feb 2027, noon: Group Mon's week 1 session met last night; Group Wed's is tomorrow. */
+  const TUESDAY = new Date("2027-02-16T12:00:00Z");
+  CAST.vic ??= session("vic", "member", false, "Vic Moss");
+  const seatOf = (uid) => world.db.read(`courseEnrolments/${SPRING}__${uid}`);
+
+  test("the board places a facilitator who holds a place, from their facilitator's row, into the group they facilitate", async () => {
+    try {
+      const seeded = seed();
+      seeded[`courseGroups/${G.mon}`].facilitatorUids = ["claudia", "remy"];
+      seeded[`courseEnrolments/${SPRING}__remy`] = { runId: SPRING, uid: "remy", courseId: "c", groupId: null, status: "active", role: "facilitator", applicationId: null, joinedWeekNumber: 1 };
+      reset(seeded, { now: () => new Date() });
+      mock.timers.setTime(TUESDAY.getTime());
+      const placed = await call("tess", R.allocate.POST, RUN_PARAMS, { body: { placements: [{ uid: "remy", groupId: G.mon }] }, course: true });
+      assert.equal(placed.status, 200, JSON.stringify(placed.body));
+      assert.deepEqual([seatOf("remy").role, seatOf("remy").groupId, seatOf("remy").joinedWeekNumber], ["learner", G.mon, 2]);
+    } finally {
+      mock.timers.setTime(NOW.getTime());
+    }
+  });
+
+  test("a place given by hand with a group: week 2 in the group that met this week, week 1 in one still to meet", async () => {
+    for (const [groupId, week] of [[G.mon, 2], [G.wed, 1]]) {
+      try {
+        const seeded = seed();
+        seeded["users/vic"] = userDoc(CAST.vic);
+        seeded["availability/vic"] = saved(EVENINGS, "jubilee");
+        await ready(seeded);
+        assert.equal((await pressOf("tess", (await summaryOf("tess")).emails)).status, 200, "the groups go out");
+        mock.timers.setTime(TUESDAY.getTime());
+        const added = await call("zach", R.add.POST, PARAMS, { body: { uid: "vic", groupId, email: false, warningsSeen: ["places", "size", "two-groups"] } });
+        assert.equal(added.status, 200, JSON.stringify(added.body));
+        assert.deepEqual([seatOf("vic").groupId, seatOf("vic").joinedWeekNumber], [groupId, week], groupId);
+      } finally {
+        mock.timers.setTime(NOW.getTime());
+      }
+    }
+  });
+});
