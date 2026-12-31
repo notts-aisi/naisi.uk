@@ -443,3 +443,32 @@ describe("8. the card after an absence, in the course's last week too", () => {
     }
   });
 });
+
+describe("9. Your sessions keeps the weeks spent in a group archived since", () => {
+  // A group of the suite's own that met on Wednesdays, closed into Spring Tuesdays after week 1.
+  const CLOSED = "agi-spring-2027-wednesdays__grp00012";
+  function movedFromAClosedGroup() {
+    const tuesdays = world.db.read(`courseGroups/${TUESDAYS}`);
+    world.db.seed(`courseGroups/${CLOSED}`, { ...tuesdays, name: "Spring Wednesdays", archived: true, session: { ...tuesdays.session, weekday: 3 } });
+    world.db.poke(placePath("mo"), { groupId: TUESDAYS, groupsByWeek: [{ groupId: CLOSED, fromWeek: 1 }, { groupId: TUESDAYS, fromWeek: 2 }] });
+  }
+
+  test("a finished register of the closed group: its week is drawn with how it counted", async () => {
+    movedFromAClosedGroup();
+    world.db.seed(`courseAttendance/${SPRING}__${CLOSED}__w01`, { runId: SPRING, groupId: CLOSED, weekNumber: 1, occurrence: 1, records: { mo: "present" }, held: true, markedByUid: "fern", pushedAt: new Date("2027-02-10T20:40:00Z"), pushedByUid: "fern" });
+    at("2027-02-15T12:00:00Z");
+    const page = await draw("mo", pages.sessions);
+    assert.equal(page.to, null, page.to);
+    assert.match(page.text, /1 Wed 10 Feb Spring Wednesdays, Room S1 In person/);
+    assert.match(page.text, /2 Tue 16 Feb Spring Tuesdays/);
+  });
+
+  test("a register of the closed group never finished says nothing yet, and the week is still drawn", async () => {
+    movedFromAClosedGroup();
+    world.db.seed(`courseAttendance/${SPRING}__${CLOSED}__w01`, { runId: SPRING, groupId: CLOSED, weekNumber: 1, occurrence: 1, records: { mo: "present" }, held: true, markedByUid: "fern" });
+    at("2027-02-15T12:00:00Z");
+    const page = await draw("mo", pages.sessions);
+    assert.match(page.text, /1 Wed 10 Feb Spring Wednesdays, Room S1/);
+    assert.doesNotMatch(page.text, /Spring Wednesdays, Room S1 In person/);
+  });
+});

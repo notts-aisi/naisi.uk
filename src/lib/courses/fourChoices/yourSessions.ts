@@ -1,5 +1,6 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
+import { countsFromArchivedGroup } from "@/lib/courses/archivedWeeks";
 import { dueSessionsOf } from "@/lib/courses/dueAt/rule";
 import { linesOf, type LineReads } from "@/lib/courses/dueAt/line";
 import { resolveSessions, sessionInstants, type ResolvedSession } from "@/lib/courses/sessions";
@@ -7,7 +8,7 @@ import { dayWords } from "@/lib/courses/sessionChange/words";
 import { tonightWord } from "@/lib/courses/memberPageWords";
 import { attendanceDocId, normalizeCourseAttendance } from "@/lib/firestore/courseAttendance";
 import type { CourseEnrolmentDoc } from "@/lib/firestore/courseEnrolments";
-import type { CourseGroupDoc } from "@/lib/firestore/courseGroups";
+import { normalizeCourseGroup, type CourseGroupDoc } from "@/lib/firestore/courseGroups";
 import type { CourseRunDoc } from "@/lib/firestore/courses";
 import { roomOf } from "./model";
 import { londonKeyOf, nextDayKey, type WeekState, type YourWeek } from "./pageWords";
@@ -25,6 +26,12 @@ import { londonKeyOf, nextDayKey, type WeekState, type YourWeek } from "./pageWo
  * Never a count, and nothing against what a certificate needs: that is said
  * at its own step. Only the person's own place and the registers of the
  * sessions they were due at are read, by their ids.
+ *
+ * A WEEK SPENT IN A GROUP ARCHIVED SINCE (a group their own record, or a
+ * visit, gives that week) keeps its row, read as their course home reads it:
+ * the group is read by its id, and its register counts only once finished,
+ * of a session held and not called off (`countsFromArchivedGroup`); any other
+ * register of it says nothing yet. With no such week, no group is read.
  */
 
 export type { YourWeek };
@@ -36,6 +43,24 @@ export async function yourSessionsFor(
   const { run, enrolment: place, now } = input;
   const live = input.groups.filter((group) => group.runId === run.id && !group.archived);
   const byId = new Map(live.map((group) => [group.id, group]));
+  // The groups the place gives any of its weeks, as the one rule asks them; those not live are read by id, and kept
+  // only when archived since and of this run.
+  const asked = new Set<string>();
+  dueSessionsOf(place, (groupId) => {
+    asked.add(groupId);
+    return null;
+  });
+  const archivedIds = [...asked].filter((id) => id && !id.includes("/") && !byId.has(id));
+  const archived = new Set<string>();
+  if (archivedIds.length > 0) {
+    for (const snap of await db.getAll(...archivedIds.map((id) => db.collection("courseGroups").doc(id)))) {
+      if (!snap.exists) continue;
+      const group = normalizeCourseGroup(snap.id, snap.data() ?? {});
+      if (!group.archived || group.runId !== run.id) continue;
+      byId.set(group.id, group);
+      archived.add(group.id);
+    }
+  }
   const sessionsOf = (groupId: string): readonly ResolvedSession[] | null => {
     const group = byId.get(groupId);
     return group ? resolveSessions(run, group) : null;
@@ -55,6 +80,8 @@ export async function yourSessionsFor(
       const data = registers.get(id);
       if (!data) return null;
       const register = normalizeCourseAttendance(id, data);
+      // A week in a group archived since: its register only once finished, of a session held.
+      if (archived.has(groupId) && !countsFromArchivedGroup(session, register)) return null;
       // A session called off through Change a session did not happen, whatever its register says (the line asks it too).
       return { held: !session.cancelled && register.held, pushedAt: register.pushedAt, status: register.records[place.uid] ?? null, online: register.online[place.uid] === true };
     },
