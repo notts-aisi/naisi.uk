@@ -202,18 +202,18 @@ describe("1. the store and its words, pure", () => {
   });
 
   test("the person's sentences, exactly", () => {
-    const ask = { askerName: "Maya", askerFirstName: "Maya", part: "lead", at: new Date("2026-11-18T10:00:00Z"), why: "readings" };
-    assert.equal(words.askedLineWords(ask), "Maya, who leads the course, asked you on Wed 18 Nov to write this again, because it doesn’t show you’ve done the readings.");
-    assert.equal(words.askedLineWords({ ...ask, part: "facilitator", why: "question" }), "Maya, your group’s facilitator, asked you on Wed 18 Nov to write this again, because it doesn’t answer the question.");
-    assert.equal(words.askedLineWords({ ...ask, part: "admin", why: "own-work" }), "Maya, from NAISI’s team, asked you on Wed 18 Nov to write this again, because it doesn’t read as your own work.");
-    assert.equal(words.askedLineWords({ ...ask, why: "other" }), "Maya, who leads the course, asked you on Wed 18 Nov to write this again.");
+    const ask = { askerName: "Odile", askerFirstName: "Odile", part: "lead", at: new Date("2026-11-18T10:00:00Z"), why: "readings" };
+    assert.equal(words.askedLineWords(ask), "Odile, who leads the course, asked you on Wed 18 Nov to write this again, because it doesn’t show you’ve done the readings.");
+    assert.equal(words.askedLineWords({ ...ask, part: "facilitator", why: "question" }), "Odile, your group’s facilitator, asked you on Wed 18 Nov to write this again, because it doesn’t answer the question.");
+    assert.equal(words.askedLineWords({ ...ask, part: "admin", why: "own-work" }), "Odile, from NAISI’s team, asked you on Wed 18 Nov to write this again, because it doesn’t read as your own work.");
+    assert.equal(words.askedLineWords({ ...ask, why: "other" }), "Odile, who leads the course, asked you on Wed 18 Nov to write this again.");
     assert.equal(words.askedLineWords({ ...ask, askerName: null }), "Somebody on the team asked you on Wed 18 Nov to write this again, because it doesn’t show you’ve done the readings.");
-    assert.equal(words.wantedHeadingWords("Maya"), "What Maya would like to see");
+    assert.equal(words.wantedHeadingWords("Odile"), "What Odile would like to see");
     assert.equal(words.newVersionByWords("2026-11-29"), "New version by Sun 29 Nov");
     assert.equal(words.sentAndKeptWords(new Date("2026-11-13T11:20:00Z")), "Sent Fri 13 Nov, 11:20am. It’s kept.");
     assert.equal(words.sentAtWords(new Date("2026-11-21T16:15:00Z")), "Sent Sat 21 Nov, 4:15pm.");
-    assert.equal(words.whoCanSeeWords("Maya"), "Only you, your group’s facilitators, Maya and NAISI’s admins can see this.");
-    assert.equal(words.readByWords("Maya", "Mon 23 Nov"), "Maya read your new version on Mon 23 Nov, and there’s nothing more to do.");
+    assert.equal(words.whoCanSeeWords("Odile"), "Only you, your group’s facilitators, Odile and NAISI’s admins can see this.");
+    assert.equal(words.readByWords("Odile", "Mon 23 Nov"), "Odile read your new version on Mon 23 Nov, and there’s nothing more to do.");
     assert.equal(words.readByWords(null, "Mon 23 Nov"), "Somebody on the team read your new version on Mon 23 Nov, and there’s nothing more to do.");
     assert.deepEqual(
       [words.pieceTitleWords("answer", ""), words.pieceTitleWords("task", "Find a lock keeper"), words.pieceTitleWords("linkBox", "Your sketch")],
@@ -236,12 +236,12 @@ describe("1. the store and its words, pure", () => {
   test("the two emails, exactly", () => {
     const ask = person.askForThePerson(
       { id: "a1", at: new Date("2026-11-18T10:00:00Z"), byUid: "claudia", byRole: "lead", kind: "answer", why: "readings", wanted: "One idea, in your own words.", wantedBy: "2026-11-22", aboutSavedAt: SENT, version: SENT, copy: null, remindedAt: null },
-      { name: "Maya Rao", firstName: "Maya" },
+      { name: "Odile Brandt", firstName: "Odile" },
     );
     assert.deepEqual(words.askEmailWords(ask, { title: "", weekNumber: 3 }), {
       subject: "Week 3: please write your written answer again",
-      lead: "Maya Rao, who leads the course, has asked you to write your written answer for week 3 again, because it doesn’t show you’ve done the readings.",
-      wantedHeading: "What Maya would like to see:",
+      lead: "Odile Brandt, who leads the course, has asked you to write your written answer for week 3 again, because it doesn’t show you’ve done the readings.",
+      wantedHeading: "What Odile would like to see:",
       wanted: "One idea, in your own words.",
       byDay: "Please send a new version by Sun 22 Nov.",
       buttonLabel: "Open week 3",
@@ -249,7 +249,7 @@ describe("1. the store and its words, pure", () => {
     });
     assert.deepEqual(words.reminderEmailWords(ask, { title: "", weekNumber: 3 }), {
       subject: "Tomorrow: your new version of week 3’s written answer",
-      lead: "Maya Rao asked you on Wed 18 Nov to write your written answer for week 3 again, and would like the new version by tomorrow, Sun 22 Nov.",
+      lead: "Odile Brandt asked you on Wed 18 Nov to write your written answer for week 3 again, and would like the new version by tomorrow, Sun 22 Nov.",
       buttonLabel: "Open week 3",
     });
     assert.equal(words.askEmailWords({ ...ask, kind: "task" }, { title: "Find a lock keeper", weekNumber: 3 }).subject, "Week 3: please write your task “Find a lock keeper” again");
@@ -258,7 +258,7 @@ describe("1. the store and its words, pure", () => {
   test("never a word the person must not read, and never a tool finding anything", () => {
     const ask = person.askForThePerson(
       { id: "a1", at: NOW, byUid: "claudia", byRole: "facilitator", kind: "task", why: "own-work", wanted: "w", wantedBy: "2026-11-22", aboutSavedAt: null, version: null, copy: { text: "", linkUrl: "", handedInAt: SENT }, remindedAt: null },
-      { name: "Maya", firstName: "Maya" },
+      { name: "Odile", firstName: "Odile" },
     );
     const built = [
       ...Object.values(words).filter((value) => typeof value === "string"),
@@ -277,7 +277,7 @@ describe("1. the store and its words, pure", () => {
 
   test("the one whitelist: what the person may be told of an ask, and nothing else", () => {
     const stored = { id: "a1", at: NOW, byUid: "claudia", byRole: "lead", kind: "answer", why: "other", wanted: "w", wantedBy: "2026-11-22", aboutSavedAt: SENT, version: SENT, copy: null, remindedAt: null };
-    const told = person.askForThePerson(stored, { name: "Maya", firstName: "Maya" });
+    const told = person.askForThePerson(stored, { name: "Odile", firstName: "Odile" });
     assert.deepEqual(Object.keys(told), [...person.PERSON_ASK_FIELDS]);
     for (const field of person.PERSON_ASK_FIELDS) assert.ok(!/uid|version|rating|note|read|point|claude|pangram|score/i.test(field), `${field} may not reach the person`);
     assert.ok(!JSON.stringify(told).includes("claudia"), "the asker's uid reached the person");

@@ -13,7 +13,7 @@ import type { PersonAsk } from "./person";
  * Never "flag", "returned" or "rejected", never "mark", "grade" or "score",
  * and never a word saying a tool found anything in somebody's writing: a
  * person read the work and decided, and the reason is said as theirs. Days
- * as "Sun 28 Feb", times as "4:15pm", in London. Pure.
+ * as "Thu 3 Dec", times as "2:40pm", in London. Pure.
  */
 
 // ---------------------------------------------------------------------------
@@ -44,27 +44,27 @@ const PART_WORDS: Record<AskerRole, string> = {
   admin: "from NAISI’s team",
 };
 
-/** "Maya, who leads the course," or, with no name on record, "Somebody on the team". */
+/** "Odile, who leads the course," or, with no name on record, "Somebody on the team". */
 export function askerWords(ask: Pick<PersonAsk, "askerName" | "part">): string {
   return ask.askerName ? `${ask.askerName}, ${PART_WORDS[ask.part]},` : SOMEBODY_ON_THE_TEAM;
 }
 
-/** "Maya, who leads the course, asked you on Wed 2 Dec to write this again, because it doesn’t answer the question." */
+/** "Odile, who leads the course, asked you on Wed 2 Dec to write this again, because it doesn’t answer the question." */
 export function askedLineWords(ask: Pick<PersonAsk, "askerName" | "part" | "at" | "why">): string {
   return `${askerWords(ask)} asked you on ${londonDayLabel(ask.at)} to write this again${reasonClauseWords(ask.why)}.`;
 }
 
-/** "What Maya would like to see". */
+/** "What Odile would like to see". */
 export function wantedHeadingWords(firstName: string | null): string {
   return firstName ? `What ${firstName} would like to see` : "What the team would like to see";
 }
 
-/** A London day key as the house says it: "Sun 28 Feb". */
+/** A London day key as the house says it: "Thu 3 Dec". */
 export function wantedDayWords(wantedBy: string): string {
   return londonDayLabel(dayKeyInstant(wantedBy));
 }
 
-/** "New version by Sun 28 Feb". */
+/** "New version by Thu 3 Dec". */
 export function newVersionByWords(wantedBy: string): string {
   return `New version by ${wantedDayWords(wantedBy)}`;
 }
@@ -91,12 +91,12 @@ export function earlierHeadingWords(kind: HandedInKind): string {
   return kind === "linkBox" ? "Your earlier link" : "Your earlier answer";
 }
 
-/** "Sent Fri 19 Feb, 11:20am. It’s kept.", or "It’s kept." with no time on record. */
+/** "Sent Tue 1 Dec, 3:05pm. It’s kept.", or "It’s kept." with no time on record. */
 export function sentAndKeptWords(at: Date | null): string {
   return at ? `Sent ${londonDayLabel(at)}, ${londonClockLabel(at)}. It’s kept.` : "It’s kept.";
 }
 
-/** "Only you, your group’s facilitators, Maya and NAISI’s admins can see this." */
+/** "Only you, your group’s facilitators, Odile and NAISI’s admins can see this." */
 export function whoCanSeeWords(leadName: string | null): string {
   return leadName
     ? `Only you, your group’s facilitators, ${leadName} and NAISI’s admins can see this.`
@@ -108,7 +108,7 @@ export const ASK_THE_TEAM = "Ask the team";
 
 export const NEW_VERSION_SENT = "New version sent, waiting to be read";
 
-/** "Sent Sat 27 Feb, 4:15pm." */
+/** "Sent Wed 2 Dec, 2:40pm." */
 export function sentAtWords(at: Date): string {
   return `Sent ${londonDayLabel(at)}, ${londonClockLabel(at)}.`;
 }
@@ -117,7 +117,7 @@ export const CHANGE_UNTIL_READ = "You can change it until somebody reads it.";
 export const OPEN_YOUR_NEW_VERSION = "Open your new version";
 export const READ_THANK_YOU = "Read: thank you";
 
-/** "Maya read your new version on Mon 1 Mar, and there’s nothing more to do." */
+/** "Odile read your new version on Fri 4 Dec, and there’s nothing more to do." */
 export function readByWords(name: string | null, day: string): string {
   return `${name ?? SOMEBODY_ON_THE_TEAM} read your new version on ${day}, and there’s nothing more to do.`;
 }
@@ -132,7 +132,7 @@ export const READ_SINCE_LOCKED = "This has been read since you sent your new ver
 // The staff's refusals
 // ---------------------------------------------------------------------------
 
-/** "This has been asked for again three times. Talk to Chloe instead." */
+/** "This has been asked for again three times. Talk to Odile instead." */
 export function askedThreeTimesWords(firstName: string): string {
   return `This has been asked for again three times. Talk to ${firstName || "them"} instead.`;
 }
