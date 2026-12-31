@@ -30,15 +30,24 @@
  * week, sends, and reads the sent page after a reload; nobody is emailed. The
  * step puts back everything it changed: the intake's settings, the member's
  * week, and the application.
+ *
+ * Then the lead invites that same member to facilitate, with a line of the
+ * lead's own: the first press is refused until the invitation's test has gone
+ * to the lead, then one email goes to the member alone and the list shows them
+ * invited. The member, signed in, opens the page the email links to, confirms
+ * their week, says why and says yes; the lead's list then shows no invitation
+ * and lists them as a facilitator with no group, and nobody else is emailed.
+ * The step puts back what it changed: the invitation, the standing the yes
+ * wrote, the intake's settings (the test's record) and the member's week.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { getMessage, messagesTo, settleMessagesTo, waitForMessagesTo } from "../../scripts/e2e/lib/mailpit.mjs";
+import { getMessage, hrefUrls, messagesTo, settleMessagesTo, waitForMessagesTo } from "../../scripts/e2e/lib/mailpit.mjs";
 import { INTAKE, PEOPLE, RUN, TERM } from "../../scripts/e2e/emulators/people.mjs";
 import { addDays, londonDay, seedDb, userDocument } from "../../scripts/e2e/emulators/seed.mjs";
 import { sendAsSeededLate } from "../../scripts/e2e/emulators/seedApplications.mjs";
 import { STEPS } from "../../scripts/e2e/emulators/steps.mjs";
-import { applyWords, decideModel, facilitateApplyWords, facilitatingWords, freeConfirmWords, offerDaysWords, reviewModel } from "../../scripts/e2e/emulators/words.mjs";
+import { applyWords, decideModel, facilitateApplyWords, facilitatingWords, freeConfirmWords, invitationDays, invitationWords, offerDaysWords, reviewModel } from "../../scripts/e2e/emulators/words.mjs";
 import { openSiteBrowser, recorderFor, requestAs, signInAs, stubRecaptchaOnLoopback, target, newSitePage } from "../../scripts/e2e/emulators/support.mjs";
 
 const { origin } = target();
@@ -49,6 +58,8 @@ const R = await reviewModel();
 const F = await facilitatingWords();
 const FA = await facilitateApplyWords();
 const FREE = await freeConfirmWords();
+const IW = await invitationWords();
+const { dayLabel } = await invitationDays();
 const WAIT = 30_000;
 const BASE = `/admin/admissions/forms/${TERM}/programmes/${INTAKE.foundations}`;
 const applicationPage = (who) => `${BASE}/review/applications/${who.uid}`;
@@ -114,6 +125,24 @@ const FACILITATE_QUESTION = {
   scored: false,
 };
 const FACILITATE_ANSWER = "The second reading, because its argument rewards a slow read in company.";
+/** Invite somebody to facilitate: its press and its test, on the Foundations intake. */
+const INVITE_FACILITATOR = `/api/admissions/forms/${TERM}/programmes/${INTAKE.foundations}/facilitators/invite`;
+const INVITE_TEST = `/api/admissions/forms/${TERM}/programmes/${INTAKE.foundations}/facilitators/invite/test`;
+/** The page an invitation opens, and the route its answer posts to. */
+const INVITED_PAGE = (inviteId) => `/learn/facilitate/invited/${inviteId}`;
+const ANSWER_INVITATION = (inviteId) => `/api/courses/facilitating/invitations/${inviteId}`;
+/** Who is invited: the seed's member on nothing again, once the step before has put back what it changed. */
+const INVITEE = PEOPLE.nobody;
+/** The lead's own line in the invitation, and the member's reason for saying yes. */
+const INVITATION_LINE = "Your questions in the reading group kept the room talking.";
+const INVITEE_WHY = "I would like to help a small group get through the harder readings.";
+/** A sentence or a label with every character taken as itself, for a pattern. */
+const asWritten = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** A sentence or a label as a pattern that matches the whole text and nothing more. */
+const exactly = (text) => new RegExp(`^${asWritten(text)}$`);
+/** Holds until a field that was pressed has the keyboard, so nothing typed lands before it or anywhere else. */
+const keyboardIn = async (page, field) =>
+  page.waitForFunction((el) => document.activeElement === el, await field.elementHandle(), { timeout: WAIT });
 
 test("lead: decisions, the test before a send, the send, and the person on hold", async (t) => {
   const { browser, page } = await openSiteBrowser();
@@ -525,12 +554,13 @@ test("lead: decisions, the test before a send, the send, and the person on hold"
           assert.deepEqual([started?.kind, started?.sentAt ?? null, started?.answers?.[FACILITATE_QUESTION.id]], ["application", null, FACILITATE_ANSWER]);
 
           // Their week: the main campus, an evening typed in, then Yes, this is right.
+          // Held first on a control that is live only once the page has hydrated, so the campus press is never dropped.
+          const typing = applier.locator("button:not([disabled])").filter({ hasText: "Add times by typing instead" });
+          await typing.waitFor({ timeout: WAIT });
           const mainCampus = applier.getByRole("group", { name: "Your main campus" });
           await mainCampus.getByText("Jubilee", { exact: true }).waitFor({ timeout: WAIT });
           await mainCampus.getByText("Jubilee", { exact: true }).click();
           assert.ok(await applier.getByRole("radio", { name: "Jubilee" }).isChecked(), "the main campus is not chosen");
-          const typing = applier.locator("button:not([disabled])").filter({ hasText: "Add times by typing instead" });
-          await typing.waitFor({ timeout: WAIT });
           await typing.click();
           const from = applier.getByLabel("From", { exact: true });
           await from.waitFor({ timeout: WAIT });
@@ -576,6 +606,195 @@ test("lead: decisions, the test before a send, the send, and the person on hold"
       } finally {
         // Put back what the step changed: the application, the intake's settings and the member's week.
         await record.delete();
+        await settings.set(settingsBefore.data());
+        if (weekBefore.exists) await week.set(weekBefore.data());
+        else await week.delete();
+      }
+    });
+
+    // The lead invites a member on nothing to facilitate; the member says yes on their own page; nothing else is made.
+    await step(STEPS.lead[14], async () => {
+      const first = INVITEE.displayName.split(" ")[0];
+      const course = "Foundations Fellowship";
+      const today = londonDay(new Date());
+      const replyBy = addDays(today, 7);
+      const settings = seedDb().doc(`intakeSettings/${TERM}__${INTAKE.foundations}`);
+      const standing = seedDb().doc(`courseFacilitating/${RUN.foundations}__standing__${INVITEE.uid}`);
+      const week = seedDb().doc(`availability/${INVITEE.uid}`);
+      const theirInvitations = async () =>
+        (await seedDb().collection("courseFacilitating").where("uid", "==", INVITEE.uid).get()).docs.filter(
+          (doc) => doc.data().kind === "invitation" && doc.data().runId === RUN.foundations,
+        );
+      const settingsBefore = await settings.get();
+      const weekBefore = await week.get();
+      assert.ok(settingsBefore.exists, "the intake has no settings to record the test on");
+      assert.equal(settingsBefore.data()?.emailTests?.["facilitator-invitation"], undefined, "the invitation's test was sent before this step");
+      assert.equal((await standing.get()).exists, false, "the member is a facilitator here already");
+      assert.deepEqual(await theirInvitations(), [], "the member has an invitation here already");
+      const leadMailBefore = (await messagesTo(PEOPLE.lead.email)).length;
+      const mailBefore = (await messagesTo(INVITEE.email)).length;
+      try {
+        await page.goto(`${origin}${FACILITATORS}`, { waitUntil: "domcontentloaded" });
+        await page.getByRole("heading", { name: F.WITH_NO_GROUP_YET }).waitFor({ timeout: WAIT });
+        // Live first: the button is enabled only once the page is.
+        const opens = page.locator("button:not([disabled])").filter({ hasText: exactly(IW.INVITE_TO_FACILITATE) });
+        await opens.waitFor({ timeout: WAIT });
+        await opens.click();
+        const dialog = page.getByRole("dialog", { name: IW.INVITE_SOMEBODY });
+        const search = dialog.getByRole("searchbox", { name: F.NAME_OR_EMAIL });
+        await search.waitFor({ timeout: WAIT });
+        await search.click();
+        await keyboardIn(page, search);
+
+        // Found by their exact address, so nobody else's card can be the one pressed.
+        const found = page.waitForResponse((res) => new URL(res.url()).pathname === FIND_FACILITATOR && res.request().method() === "GET", { timeout: WAIT });
+        await search.fill(INVITEE.email);
+        assert.equal((await found).status(), 200, "the finder did not answer");
+        const card = dialog.getByRole("button", { name: new RegExp(INVITEE.displayName) });
+        await card.getByText(F.FOUND_FREE).waitFor({ timeout: WAIT });
+        await dialog.locator("button:not([disabled])").filter({ hasText: INVITEE.displayName }).waitFor({ timeout: WAIT });
+        await card.click();
+        await dialog.getByText(IW.answersComeTo(first)).waitFor({ timeout: WAIT });
+
+        // A line of the lead's own; a week to answer, filled in by the page, never before tomorrow; the three questions.
+        const line = dialog.getByRole("textbox", { name: new RegExp(`^${asWritten(IW.lineTo(first))}`) });
+        await line.waitFor({ timeout: WAIT });
+        await line.click();
+        await keyboardIn(page, line);
+        await line.fill(INVITATION_LINE);
+        const answerBy = dialog.getByLabel(IW.ANSWER_BY, { exact: true });
+        assert.equal(await answerBy.inputValue(), replyBy, "the day to answer by is not a week ahead");
+        assert.equal(await answerBy.getAttribute("min"), addDays(today, 1), "the day to answer by may be before tomorrow");
+        for (const question of IW.THE_THREE_QUESTIONS) await dialog.getByText(question, { exact: true }).waitFor({ timeout: WAIT });
+
+        // The first press is refused until the invitation's test has gone to the lead.
+        const press = dialog.locator("button:not([disabled])").filter({ hasText: exactly(IW.inviteButton(first)) });
+        await press.waitFor({ timeout: WAIT });
+        const refused = page.waitForResponse((res) => new URL(res.url()).pathname === INVITE_FACILITATOR && res.request().method() === "POST", { timeout: WAIT });
+        await press.click();
+        const before = await refused;
+        assert.equal(before.status(), 409, `an invitation before its test answered ${before.status()}`);
+        assert.equal((await before.json()).error, IW.TEST_FIRST);
+        await dialog.getByText(IW.TEST_FIRST).waitFor({ timeout: WAIT });
+        assert.deepEqual(await theirInvitations(), [], "an invitation was made before its test");
+        const testButton = dialog.locator("button:not([disabled])").filter({ hasText: exactly(IW.SEND_ME_THE_TEST) });
+        await testButton.waitFor({ timeout: WAIT });
+        const testSent = page.waitForResponse((res) => new URL(res.url()).pathname === INVITE_TEST && res.request().method() === "POST", { timeout: WAIT });
+        await testButton.click();
+        assert.equal((await testSent).status(), 200, "the invitation's test was not sent");
+        await dialog.getByText(/test went to/).waitFor({ timeout: WAIT });
+        const leadMail = await waitForMessagesTo(PEOPLE.lead.email, { count: leadMailBefore + 1, timeoutMs: WAIT });
+        assert.ok(leadMail[0].Subject.startsWith("[Test]") && leadMail[0].Subject.includes(IW.invitationSubject(course)), "the lead's newest message is not the invitation's test");
+
+        // Then the invitation: one email to that one person, its button opening their own page.
+        await press.waitFor({ timeout: WAIT });
+        const invited = page.waitForResponse((res) => new URL(res.url()).pathname === INVITE_FACILITATOR && res.request().method() === "POST", { timeout: WAIT });
+        await press.click();
+        const made = await invited;
+        assert.equal(made.status(), 200, "the invitation was refused");
+        const body = await made.json();
+        const inviteId = body.inviteId;
+        assert.deepEqual(body, { ok: true, inviteId, emailed: true, said: IW.invitedWords(first) });
+        await page.getByText(IW.invitedWords(first)).waitFor({ timeout: WAIT });
+        const [email] = await waitForMessagesTo(INVITEE.email, { count: mailBefore + 1, timeoutMs: WAIT });
+        assert.equal((await messagesTo(INVITEE.email)).length, mailBefore + 1, "the member was sent more than one email");
+        assert.equal(email.Subject, IW.invitationSubject(course));
+        const message = await getMessage(email.ID);
+        assert.ok(message.Text.replace(/\s+/g, " ").includes(INVITATION_LINE), "the email does not carry the lead's line");
+        assert.ok(hrefUrls(message.HTML).some((href) => /^https?:\/\//.test(href) && new URL(href).pathname === INVITED_PAGE(inviteId)), "the email's button does not open the member's own page");
+        const stored = (await seedDb().doc(`courseFacilitating/${inviteId}`).get()).data();
+        assert.deepEqual(
+          [stored?.kind, stored?.runId, stored?.uid, stored?.byUid, stored?.line, stored?.replyBy, stored?.answer, stored?.delivery],
+          ["invitation", RUN.foundations, INVITEE.uid, PEOPLE.lead.uid, INVITATION_LINE, replyBy, null, "sent"],
+          "the invitation is not stored as the press made it",
+        );
+
+        // Listed as invited, by their name: the rows with no group say "No group yet" too.
+        const row = page.getByRole("listitem").filter({ hasText: INVITEE.displayName }).filter({ hasText: IW.invitedOn(dayLabel(today)) });
+        await row.getByText(IW.INVITED, { exact: true }).waitFor({ timeout: WAIT });
+        await row.getByText(IW.replyByOn(dayLabel(replyBy))).waitFor({ timeout: WAIT });
+        await row.getByText(F.NO_GROUP_YET).waitFor({ timeout: WAIT });
+        await row.getByRole("button", { name: IW.remindName(first), exact: true }).waitFor({ timeout: WAIT });
+
+        // The member, signed in, opens the page, confirms their week, says why and says yes.
+        if (weekBefore.exists) await week.delete();
+        const { context, page: member } = await newSitePage(browser);
+        try {
+          await stubRecaptchaOnLoopback(member, origin);
+          await signInAs(member, INVITEE);
+          await member.goto(`${origin}${INVITED_PAGE(inviteId)}`, { waitUntil: "domcontentloaded" });
+          await member.getByRole("heading", { name: IW.PAGE_HEADING }).waitFor({ timeout: WAIT });
+          await member.getByText(`“${INVITATION_LINE}”`).waitFor({ timeout: WAIT });
+          await member.getByText(IW.readsYourAnswers(PEOPLE.lead.displayName.split(" ")[0])).waitFor({ timeout: WAIT });
+
+          // Held first on a control that is live only once the page has hydrated, so the campus press is never dropped.
+          const typing = member.locator("button:not([disabled])").filter({ hasText: "Add times by typing instead" });
+          await typing.waitFor({ timeout: WAIT });
+          const mainCampus = member.getByRole("group", { name: "Your main campus" });
+          await mainCampus.getByText("Jubilee", { exact: true }).waitFor({ timeout: WAIT });
+          await mainCampus.getByText("Jubilee", { exact: true }).click();
+          assert.ok(await member.getByRole("radio", { name: "Jubilee" }).isChecked(), "the main campus is not chosen");
+          await typing.click();
+          const from = member.getByLabel("From", { exact: true });
+          await from.waitFor({ timeout: WAIT });
+          await from.fill("6pm");
+          const to = member.getByLabel("To", { exact: true });
+          await to.waitFor({ timeout: WAIT });
+          await to.fill("9pm");
+          const add = member.locator("button:not([disabled])").filter({ hasText: /^Add time$/ });
+          await add.waitFor({ timeout: WAIT });
+          await add.click();
+          await member.getByRole("list", { name: "Your times" }).waitFor({ timeout: WAIT });
+          const right = member.locator("button:not([disabled])").filter({ hasText: exactly(FREE.YES_THIS_IS_RIGHT) });
+          await right.waitFor({ timeout: WAIT });
+          const confirmed = member.waitForResponse((res) => new URL(res.url()).pathname === USUAL_RIGHT && res.request().method() === "POST", { timeout: WAIT });
+          await right.click();
+          assert.equal((await confirmed).status(), 200, "the week was not confirmed");
+          await member.getByText(/^You confirmed this on /).waitFor({ timeout: WAIT });
+
+          const why = member.getByRole("textbox", { name: IW.WHY_FACILITATE });
+          await why.waitFor({ timeout: WAIT });
+          await why.click();
+          await keyboardIn(member, why);
+          await why.fill(INVITEE_WHY);
+          const yes = member.locator("button:not([disabled])").filter({ hasText: exactly(IW.SEND) });
+          await yes.waitFor({ timeout: WAIT });
+          const answered = member.waitForResponse((res) => new URL(res.url()).pathname === ANSWER_INVITATION(inviteId) && res.request().method() === "POST", { timeout: WAIT });
+          await yes.click();
+          const said = await answered;
+          assert.equal(said.status(), 200, "the yes was refused");
+          assert.deepEqual(await said.json(), { ok: true, answer: "yes" });
+          await member.getByRole("heading", { name: IW.facilitatingHeading(course) }).waitFor({ timeout: WAIT });
+          await member.getByText(IW.GROUP_LATER).waitFor({ timeout: WAIT });
+        } finally {
+          await context.close();
+        }
+
+        // Stored: the answer and the person's reason on the invitation, and the standing; nobody emailed for it.
+        const answer = (await seedDb().doc(`courseFacilitating/${inviteId}`).get()).data();
+        assert.deepEqual([answer?.answer, answer?.answers?.why], ["yes", INVITEE_WHY]);
+        const facilitating = (await standing.get()).data();
+        assert.deepEqual(
+          [facilitating?.kind, facilitating?.role, facilitating?.how, facilitating?.byUid, facilitating?.endedAt ?? null],
+          ["standing", "facilitator", "invitation", PEOPLE.lead.uid, null],
+          "the yes did not make them a facilitator of the course",
+        );
+        assert.equal((await messagesTo(INVITEE.email)).length, mailBefore + 1, "the member was emailed for their yes");
+        assert.equal((await messagesTo(PEOPLE.lead.email)).length, leadMailBefore + 1, "the lead was emailed for the yes");
+
+        // The lead's list: no invitation, and the member as a facilitator with no group, said yes today.
+        await page.reload({ waitUntil: "domcontentloaded" });
+        await page.getByRole("heading", { name: F.WITH_NO_GROUP_YET }).waitFor({ timeout: WAIT });
+        const facilitator = page.getByRole("listitem").filter({ hasText: INVITEE.displayName });
+        await facilitator.getByText(IW.saidYesOn(dayLabel(today))).waitFor({ timeout: WAIT });
+        await facilitator.getByText(F.NO_GROUP_YET).waitFor({ timeout: WAIT });
+        assert.equal(await page.getByRole("heading", { name: IW.INVITED_TO_FACILITATE }).count(), 0, "the list still shows somebody invited");
+        assert.equal(await page.getByRole("button", { name: IW.remindName(first), exact: true }).count(), 0, "the member can still be reminded");
+        assert.equal(await facilitator.count(), 1, "the member is listed twice");
+      } finally {
+        // Put back what the step changed: the invitation, the standing the yes wrote, the test's record and the week.
+        for (const doc of await theirInvitations()) await doc.ref.delete();
+        await standing.delete();
         await settings.set(settingsBefore.data());
         if (weekBefore.exists) await week.set(weekBefore.data());
         else await week.delete();

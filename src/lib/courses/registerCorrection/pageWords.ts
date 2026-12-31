@@ -1,6 +1,6 @@
 import { londonClockLabel, londonDayLabel } from "@/lib/courses/londonLabels";
 import { clockWords, dayWords, namesWords, peopleWords } from "@/lib/courses/sessionChange/words";
-import { cameBy, type AttendanceStatus } from "@/lib/firestore/courseAttendance";
+import { cameBy, type AttendanceStatus, type LateBy } from "@/lib/firestore/courseAttendance";
 import { didNotHappenLines } from "@/lib/courses/registerCover/pageWords";
 import { VISITS_LABEL } from "@/lib/courses/groupPage/model";
 import { messagesWaitingWords } from "@/lib/courses/teamAsk/words";
@@ -25,8 +25,12 @@ import { linesWords, lineWords } from "./words";
 // A line, and the lines it can be corrected to
 // ---------------------------------------------------------------------------
 
-/** One line a register can say: a mark, and online beside a mark that says they came. */
-export type LineChoice = { key: string; status: AttendanceStatus; online: boolean; words: string };
+/**
+ * One line a register can say: a mark, and online beside a mark that says
+ * they came; on a register taken one line at a time (an intake's course), how
+ * late beside Late too. The older lines below never carry how late.
+ */
+export type LineChoice = { key: string; status: AttendanceStatus; online: boolean; words: string; lateBy?: LateBy };
 
 /** A line's key: "present", "present-online", "absent". */
 export function lineKey(status: AttendanceStatus | null, online: boolean): string {
@@ -83,9 +87,14 @@ export function choiceOf(key: string | null): LineChoice | null {
   return LINE_CHOICES.find((choice) => choice.key === key) ?? null;
 }
 
-/** A line as a route takes it: `{ status, online? }`, `online` only beside a mark that says they came. */
-export function lineBody(choice: LineChoice): { status: AttendanceStatus; online?: boolean } {
-  return cameBy(choice.status) ? { status: choice.status, online: choice.online } : { status: choice.status };
+/**
+ * A line as a route takes it: `{ status, online? }`, `online` only beside a
+ * mark that says they came, and `lateBy` beside Late only on a choice that
+ * carries it (an intake's register).
+ */
+export function lineBody(choice: LineChoice): { status: AttendanceStatus; online?: boolean; lateBy?: LateBy } {
+  const late = choice.status === "late" && choice.lateBy !== undefined ? { lateBy: choice.lateBy } : {};
+  return cameBy(choice.status) ? { status: choice.status, online: choice.online, ...late } : { status: choice.status };
 }
 
 /** A reason as the routes hold it: one line. A line break typed or pasted becomes a space. */

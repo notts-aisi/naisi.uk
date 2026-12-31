@@ -66,14 +66,20 @@ const { world, call, courseRoute, formRoute, loadTs, draw, tabsPage } = w;
 
 const HUB = join("app", "(app)", "admin", "admissions", "forms", "[roundId]", "programmes", "[programmeId]");
 const hubPage = async (...parts) => (await loadTs(join(HUB, ...parts))).default;
-const RUN_PAGES = {
-  weeks: await tabsPage("weeks", "page.tsx"),
-  sessions: await tabsPage("groups", "sessions", "page.tsx"),
-  attendance: await tabsPage("attendance", "page.tsx"),
-  group: await hubPage("groups", "[groupId]", "page.tsx"),
-  register: await hubPage("groups", "[groupId]", "register", "page.tsx"),
-  week: await hubPage("week", "page.tsx"),
-};
+/**
+ * Each page of the run side under a name of its own, as a list: in an object literal a name written twice keeps
+ * only the second page, and the first is silently never drawn. The first test below holds every name apart.
+ */
+const RUN_PAGE_LIST = [
+  ["weeks", await tabsPage("weeks", "page.tsx")],
+  ["sessions", await tabsPage("groups", "sessions", "page.tsx")],
+  // CHANGED ON PURPOSE (December 2026): an intake's Sessions tab, in Attendance's place (whose address forwards an intake there).
+  ["sessionsTab", await tabsPage("sessions", "page.tsx")],
+  ["group", await hubPage("groups", "[groupId]", "page.tsx")],
+  ["register", await hubPage("groups", "[groupId]", "register", "page.tsx")],
+  ["week", await hubPage("week", "page.tsx")],
+];
+const RUN_PAGES = Object.fromEntries(RUN_PAGE_LIST);
 const R = {
   intake: await formRoute("programmes", "[programmeId]", "intake"),
   register: await courseRoute("groups", "[groupId]", "attendance"),
@@ -99,6 +105,18 @@ const outcomeWords = await loadTs(join("features", "applications", "applyIntake"
 
 const at = (when) => mock.timers.setTime(new Date(when).getTime());
 const read = (path) => world.db.read(path);
+
+/**
+ * CHANGED ON PURPOSE: a register on an intake's course is taken one line at a
+ * time, and the older save refuses to TAKE one there. A register this suite
+ * takes through the older save is one taken that way before the register on
+ * an intake's course existed: the suite says so first (`markedByUid`), and
+ * the older save then goes on exactly as it always did.
+ */
+function takenTheOlderWayBefore(path, uid) {
+  if (world.db.read(path)) world.db.poke(path, { markedByUid: uid });
+  else world.db.seed(path, { markedByUid: uid });
+}
 async function settle() {
   for (let i = 0; i < 25; i += 1) await new Promise((resolve) => setImmediate(resolve));
 }
@@ -186,6 +204,7 @@ describe("1. a new intake's run is made with no first day, and every page of the
       session: { weekday: 2, startTimeLocal: "18:00", durationMinutes: 120, location: "Room T2", meetingUrl: null, notes: "" },
     }));
     const params = { roundId: TERM, programmeId: intakeId };
+    assert.equal(Object.keys(RUN_PAGES).length, RUN_PAGE_LIST.length, "two pages of the run side share a name, so one of them is never drawn");
     for (const who of ["zach", "tess"]) {
       for (const [name, Page] of Object.entries(RUN_PAGES)) {
         const drawn = await draw(who, Page, ["group", "register"].includes(name) ? { ...params, groupId } : params);
@@ -230,6 +249,7 @@ function oldWaySeed() {
 /** Spring Tuesdays' first register, taken by Fern during the session and not finished. */
 async function tuesdayTaken() {
   at("2027-02-09T19:30:00Z");
+  takenTheOlderWayBefore(`courseAttendance/${SPRING}__${TUESDAYS}__w01`, "fern");
   const marked = await call("fern", R.register.POST, { groupId: TUESDAYS }, {
     body: { weekNumber: 1, marks: [{ uid: "mo", status: "present" }, { uid: "gwen", status: "absent" }] },
     course: true,

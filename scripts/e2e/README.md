@@ -1069,7 +1069,9 @@ project id begins `demo-` (Firebase's reserved prefix, `demo-browser-spec`, so
 it can never reach a real resource) and every emulator host is loopback;
 refuses beside a `.env*` file that Next would load into the build; starts the
 Auth, Firestore and Storage emulators (`firebase.browser-spec.json`);
-seeds made-up people and a per-course term (`seed.mjs`, `people.mjs`); builds
+seeds made-up people, a per-course term and a second term whose course is under
+way (`seed.mjs`, `people.mjs`; the shapes test holds that course to the site's
+writers where they can be called and to its readers everywhere else); builds
 the site and starts it with `next start`; sends the seeded applications through
 the site's own routes as the people who apply (`seedApplications.mjs`); starts
 a mail catcher and the stand-ins; runs the specs in a fixed order; and stops

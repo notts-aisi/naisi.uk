@@ -745,6 +745,25 @@ const finishedWeekOne = () => ({
 });
 
 /**
+ * CHANGED ON PURPOSE: week 1 of the Spring group, taken the older way before
+ * the register on an intake's course existed (`markedByUid`), and not
+ * finished. A register on an intake's course is taken one line at a time, and
+ * the older save refuses to TAKE one there; on a register taken that way
+ * before, it saves exactly as it always did, which is what these rows hold.
+ */
+const takenWeekOne = () => ({
+  runId: SPRING,
+  groupId: SPRING_GROUP,
+  weekNumber: 1,
+  occurrence: 1,
+  records: {},
+  held: true,
+  notes: "",
+  markedByUid: "fern",
+  updatedAt: new Date("2027-02-09T19:30:00Z"),
+});
+
+/**
  * The term under way: Mo has been told his group (Publish, from the older
  * allocation page), the run's week 1 is written as blocks and published, and
  * the clock is the morning after week 1's session. `over` adds documents.
@@ -782,6 +801,8 @@ const TERM_ROUTES = [
     handler: C.attendance.POST,
     params: { groupId: SPRING_GROUP },
     body: () => ({ weekNumber: 1, marks: [{ uid: "mo", status: "present" }] }),
+    // CHANGED ON PURPOSE: on a register taken the older way before (`takenWeekOne`).
+    needs: "taken",
     through: AND_FACILITATOR,
   },
   {
@@ -834,7 +855,7 @@ const TERM_ROUTES = [
 
 /** A fresh term for one request, with what the row needs; answers the body to send. */
 function preparedInTerm(row) {
-  inTerm(row.needs === "finished" ? { [REGISTER_W1]: finishedWeekOne() } : {});
+  inTerm(row.needs === "finished" ? { [REGISTER_W1]: finishedWeekOne() } : row.needs === "taken" ? { [REGISTER_W1]: takenWeekOne() } : {});
   world.mail.length = 0;
   return row.body ? row.body() : undefined;
 }
@@ -870,10 +891,16 @@ describe("4b. the register, its notes, the report, a session change and the rout
   });
 
   test("the writes land on the intake's run: the mark, the change and the update", async () => {
-    inTerm();
+    // CHANGED ON PURPOSE: the mark is the older save's, on a register taken that way before (`takenWeekOne`).
+    inTerm({ [REGISTER_W1]: takenWeekOne() });
     const autumn = beyondSpring();
+    // The run id is the save's to write: the seed's is taken away first, so the check after the save is the write's.
+    const { runId: seededRun, ...unnamed } = world.db.read(REGISTER_W1);
+    assert.equal(seededRun, SPRING);
+    world.db.seed(REGISTER_W1, unnamed);
+    assert.equal(world.db.read(REGISTER_W1)?.runId, undefined);
     assert.equal((await course("tess", C.attendance.POST, { groupId: SPRING_GROUP }, { body: { weekNumber: 1, marks: [{ uid: "mo", status: "present" }] } })).status, 200);
-    assert.equal(world.db.read(REGISTER_W1)?.runId, SPRING);
+    assert.equal(world.db.read(REGISTER_W1)?.runId, SPRING, "the save wrote the intake's run id");
     assert.equal(world.db.read(REGISTER_W1)?.records?.mo?.status ?? world.db.read(REGISTER_W1)?.records?.mo, "present");
     assert.equal((await course("tess", C.change.POST, { groupId: SPRING_GROUP }, { body: { reason: "Fern is away.", week: 2, dateKey: "2027-02-16", kind: "cancel", tell: false } })).status, 200);
     assert.equal(world.db.read(`courseGroups/${SPRING_GROUP}`).sessionChanges?.w02?.kind, "cancelled", "the change is on the intake's group");

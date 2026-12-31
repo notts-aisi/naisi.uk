@@ -150,6 +150,18 @@ const read = (path) => world.db.read(path);
 const mailed = () => world.mail.map((message) => String(message.to).split("@")[0]);
 const registerPath = (groupId, week, runId = SPRING) => `courseAttendance/${runId}__${groupId}__w0${week}`;
 
+/**
+ * CHANGED ON PURPOSE: a register on an intake's course is taken one line at a
+ * time, and the older save refuses to TAKE one there. A register this suite
+ * takes through the older save is one taken that way before the register on
+ * an intake's course existed: the suite says so first (`markedByUid`), and
+ * the older save then goes on exactly as it always did.
+ */
+function takenTheOlderWayBefore(path, uid) {
+  if (world.db.read(path)) world.db.poke(path, { markedByUid: uid });
+  else world.db.seed(path, { markedByUid: uid });
+}
+
 /** Spring's first week, with its run on: the intake's world, the run taking applications, Nadia admitted by the admissions pages' gate. */
 function firstWeekSeed() {
   const seed = intakeHubSeed();
@@ -169,6 +181,7 @@ beforeEach(() => start());
 /** Spring Tuesdays' first register, marked by Fern during the session: Mo there, Gwen not. */
 async function tuesdayTaken() {
   at(DURING_TUESDAY);
+  takenTheOlderWayBefore(registerPath(TUESDAYS, 1), "fern");
   const marked = await ask("fern", R.register.POST, { groupId: TUESDAYS }, {
     body: { weekNumber: 1, marks: [{ uid: "mo", status: "present" }, { uid: "gwen", status: "absent" }] },
   });
@@ -399,6 +412,7 @@ describe("3. the check-in card is offered on the intake's register, as Autumn's 
       start();
       world.db.poke(`courseEnrolments/${SPRING}__gwen`, { groupReplyBy: "2027-02-18" });
       at(DURING_TUESDAY);
+      takenTheOlderWayBefore(registerPath(TUESDAYS, 1), "fern");
       const marked = await ask("zach", R.register.POST, { groupId: TUESDAYS }, {
         body: { weekNumber: 1, marks: [{ uid: "mo", status: "present" }, { uid: "gwen", status: "present" }] },
       });
@@ -772,6 +786,7 @@ describe("8. the intake's lead gives Spring Tuesdays' first session to Iris, who
     }
     const register = await ask("iris", R.register.GET, { groupId: TUESDAYS });
     assert.equal(register.status, 200, JSON.stringify(register.body));
+    takenTheOlderWayBefore(registerPath(TUESDAYS, 1), "iris");
     const marked = await ask("iris", R.register.POST, { groupId: TUESDAYS }, {
       body: { weekNumber: 1, marks: [{ uid: "mo", status: "present" }, { uid: "gwen", status: "present" }] },
     });
@@ -850,6 +865,7 @@ describe("9. the register reminder, the unmarked registers card and the next wee
     at(TUESDAY_NOON);
     assert.equal((await ask("tess", R.cover.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1, person: "iris" } })).status, 200);
     at(DURING_TUESDAY);
+    takenTheOlderWayBefore(registerPath(TUESDAYS, 1), "iris");
     assert.equal((await ask("iris", R.register.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1, marks: [{ uid: "mo", status: "present" }] } })).status, 200);
     world.mail.length = 0;
     await runJob(registerRemindersJob, new Date("2027-02-11T09:00:00Z"));
@@ -1011,5 +1027,85 @@ describe("10. the lines saying who reads somebody's work name the intake's lead,
     } finally {
       world.course = false;
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 9. The register's pages, as every kind of reader
+// ---------------------------------------------------------------------------
+
+const STAFF_REGISTER = (await loadTs(join("app", "(app)", "admin", "admissions", "forms", "[roundId]", "programmes", "[programmeId]", "groups", "[groupId]", "register", "page.tsx"))).default;
+
+/** Every element of a drawn tree, the body the page hands back opened once (it is a server component of its own). */
+async function registerDrawn(element) {
+  const body = typeof element?.type === "function" && element.type.name === "RegisterPageBody" ? await element.type(element.props) : element;
+  const found = [];
+  const walk = (node) => {
+    if (Array.isArray(node)) return node.forEach(walk);
+    if (!node || typeof node !== "object") return;
+    if (typeof node.type === "function") found.push(node);
+    walk(node.props?.children);
+    for (const value of Object.values(node.props ?? {})) if (value && typeof value === "object" && value !== node.props?.children && value.$$typeof) walk(value);
+  };
+  walk(body);
+  const named = (name) => found.find((each) => each.type.name === name) ?? null;
+  return { register: named("SessionRegister"), grid: named("AttendanceGrid") };
+}
+
+describe("9. the register's pages, as every kind of reader", () => {
+  test("a facilitator of the group and the person given the session are drawn the register on an intake's course, each as themselves", async () => {
+    start(coverSeed());
+    at(TUESDAY_NOON);
+    assert.equal((await ask("tess", R.cover.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1, person: "iris" } })).status, 200);
+    at(DURING_TUESDAY);
+    for (const [who, query] of [["fern", {}], ["iris", { session: "w01" }]]) {
+      const page = await drawnAs(who, PAGES.register, { runId: SPRING, groupId: TUESDAYS }, query);
+      assert.equal(page.to, null, `${who} is not sent away`);
+      const { register, grid } = await registerDrawn(page.element);
+      assert.ok(register, `${who} is drawn the register of an intake's course`);
+      assert.equal(register.props.viewerUid, who);
+      assert.equal(register.props.groupId, TUESDAYS);
+      assert.equal(register.props.checkInHref, null, "no check-in is made on an intake's course");
+      assert.equal(register.props.reportHref, `/learn/${SPRING}/group/${TUESDAYS}/report`);
+      assert.equal(register.props.olderWay?.type?.name, "AttendanceGrid", `${who}: the grid is handed in, for a session taken the older way alone`);
+      assert.equal(grid, register.props.olderWay, `${who}: and drawn nowhere else on the page`);
+    }
+  });
+
+  test("a facilitator of another group, the lead of another course and a member are refused, as today", async () => {
+    at(DURING_TUESDAY);
+    for (const who of ["kai", "nadia", "mo", "nobody"]) {
+      const page = await drawnAs(who, PAGES.register, { runId: SPRING, groupId: TUESDAYS });
+      assert.notEqual(page.to, null, `${who} is sent away from the facilitator's register`);
+    }
+    // The staff page sends a member away, and answers staff who are not the intake's with its own page: no register either way.
+    for (const who of ["kai", "nadia", "mo", "fern"]) {
+      const page = await drawnAs(who, STAFF_REGISTER, { roundId: TERM, programmeId: INTAKE, groupId: TUESDAYS });
+      const { register, grid } = page.to === null ? await registerDrawn(page.element) : { register: null, grid: null };
+      assert.deepEqual([register, grid], [null, null], `${who} is drawn no register on the staff page`);
+    }
+  });
+
+  test("the course's lead and an admin are drawn it on the staff page, as themselves", async () => {
+    at(DURING_TUESDAY);
+    for (const who of ["tess", "zach"]) {
+      const page = await drawnAs(who, STAFF_REGISTER, { roundId: TERM, programmeId: INTAKE, groupId: TUESDAYS }, { session: "w01" });
+      assert.equal(page.to, null, `${who} is not sent away`);
+      const { register } = await registerDrawn(page.element);
+      assert.ok(register, `${who} is drawn the register of an intake's course`);
+      assert.equal(register.props.viewerUid, who);
+      assert.equal(register.props.session, "w01");
+    }
+  });
+
+  test("a combined form's session, as its facilitator: today's grid, and not the register of an intake's course", async () => {
+    at(new Date("2026-11-17T19:30:00Z"));
+    const runId = read(`courseGroups/${B}`).runId;
+    const page = await drawnAs("rahul", PAGES.register, { runId, groupId: B });
+    assert.equal(page.to, null);
+    const { register, grid } = await registerDrawn(page.element);
+    assert.equal(register, null);
+    assert.ok(grid, "the grid, as it always was");
+    assert.equal(grid.props.groupId, B);
   });
 });

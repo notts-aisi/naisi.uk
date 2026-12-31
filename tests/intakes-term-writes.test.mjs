@@ -348,6 +348,10 @@ const WRITERS = {
     asks: false,
     why: "records a decider's test of the email to somebody added as a facilitator by hand: its read of the term asks termRefusesWrites of the term it read, inside the same transaction, and the writer refuses with the answer before it writes",
   },
+  "src/lib/applications/intakes/byHand/invitationTest.ts#recordInvitationTest": {
+    asks: false,
+    why: "records a decider's test of the invitation to facilitate: its read of the term asks termRefusesWrites of the term it read, inside the same transaction, and the writer refuses with the answer before it writes",
+  },
 };
 
 function writers() {

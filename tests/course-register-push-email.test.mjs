@@ -723,6 +723,8 @@ const ASKS = {
   readPushEmails: {
     "lib/courses/pushEmail.ts": "declares it",
     "lib/courses/registerEnding.ts": "the register's GET carries the answer for every register on the page",
+    "app/api/courses/groups/[groupId]/attendance/route.ts":
+      "the register's GET asks it once more for an admin, about the finished register of an intake's course its page shows: what that register's Resend emails",
   },
 };
 

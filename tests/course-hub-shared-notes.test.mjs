@@ -812,6 +812,8 @@ const READER_CALLERS = {
   "app/(app)/learn/[runId]/weeks/[n]/page.tsx": "the week page's server shell: the reader's own groups",
   "app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/attendance/page.tsx":
     "the programme's Attendance tab: its lead and admins",
+  "app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/sessions/page.tsx":
+    "an intake's Sessions tab, in Attendance's place: its lead and admins",
 };
 const inSrc = (path) => relative(SRC, path).split(sep).join("/");
 

@@ -1172,6 +1172,8 @@ describe("6. the member's side: nothing the person is sent names a read time", (
         "the programme's page for a group's week, for its lead and admins: a person's fill-in boxes under This week's work, once their Read it is opened, never the reader's own",
       "app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/attendance/page.tsx":
         "the Attendance tab imports each group's week card from This week's work's file and draws no boxes, so hands the beacon nothing to name",
+      "app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/sessions/page.tsx":
+        "an intake's Sessions tab imports each group's week card from This week's work's file, as the Attendance tab does, and draws no boxes, so hands the beacon nothing to name",
     };
     assert.deepEqual(doors, Object.keys(NAMERS).sort(), "a page can now draw the beacon that names answers to the first-read route: say who it names them for");
     for (const [page, why] of Object.entries(NAMERS)) assert.ok(why.length > 40, `${page}: say why`);

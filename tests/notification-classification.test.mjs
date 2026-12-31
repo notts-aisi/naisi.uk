@@ -1026,6 +1026,17 @@ const REGISTRY = {
   "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/add/test/route.ts#sendFacilitatorAddedTest": T(
     "The call site of \"Send me the “You’re a facilitator” test\" in Add a facilitator: once per press, after who may, to the caller's own session address alone.",
   ),
+  "src/lib/courses/facilitating/invitationEmail.ts#sendEmail": T(
+    "An invitation to facilitate an intake's course (\"Would you facilitate … this term?\"), from \"Invite and email {Name}\", or its reminder (the same email with one line above it) from \"Remind {Name}\" and then \"Email {Name}\": one email to that one person, about their own invitation, with a button to their own page for it; a reminder only while it waits for an answer, at most three, twelve hours apart. And its test, before it can go from an intake: to the caller's own address alone, its subject marked as a test. Two calls.",
+    2,
+  ),
+  "src/lib/courses/facilitating/invite.ts#sendInvitationEmail": T(
+    "The two call sites of the invitation to facilitate: after the invitation's commit, and a reminder after its claim, each to that one person alone.",
+    2,
+  ),
+  "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/invite/test/route.ts#sendInvitationTest": T(
+    "The call site of \"Send me the “Would you facilitate” test\" in Invite somebody to facilitate: once per press, after who may, to the caller's own session address alone.",
+  ),
 };
 
 // ---------------------------------------------------------------------------

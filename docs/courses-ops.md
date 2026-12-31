@@ -3882,16 +3882,42 @@ the day of the last sessions), are worked out on the server from the run's
 own records, once, by `src/lib/courses/programmeAttendance.ts`, so every
 number agrees between them and the CSV.
 
-The Attendance tab and its CSV open for an intake of a per-course term as for
-a programme on a combined form: they read the term through
-`loadHubProgrammeRun`, and everything after it is the intake's run's. On an
-intake a name opens the person's page when the list behind its People has
-them as a participant (`loadEverybodyOnIntake`), the line under the
-facilitators' notes names the intake's lead (`readRunLead`, which reads a term
-of either kind), and the week card and the written answers card link to the
-lead's view of a group's week and to the page of one question, both of which
-open for an intake too. The register reminder's route serves an intake
-too; its button is on the Overview, which does not open for an intake.
+The Attendance tab's CSV route still serves an intake of a per-course term
+as it serves a programme on a combined form: it reads the term through
+`loadHubProgrammeRun`, and everything after it is the intake's run's. No page
+of an intake offers it. An intake's Sessions tab (below) has no CSV download,
+on purpose: the file's "Came" and "Of" follow the Attendance tab's counting,
+which can differ from the Sessions tab's for a one-week visit or a register
+not finished. A combined form's Attendance tab keeps its own. The register
+reminder's route serves an intake too; its button is on the Overview, which
+does not open for an intake.
+
+AN INTAKE HAS A SESSIONS TAB IN ATTENDANCE'S PLACE
+(`(tabs)/sessions/page.tsx`, worked out by `src/lib/courses/sessionsTab/`):
+every session of the intake's run by group and week (By session) and every
+participant's weeks (By person, `?view=person`), each cell and each week's
+word opening that session's register on the group's register page. It is
+counted by the one rule of who is due where (`src/lib/courses/dueAt/`):
+`peopleDueAt` for who is due, `weekLineOf` for a person's week and whether
+they came, so a register not finished counts nothing yet and a person counts
+once a week, at the session they were due at, wherever it was. That is not
+the Attendance tab's counting (above), which a combined form keeps. Who is
+counted is who the register lists for the reader, and a group's head says
+when somebody placed in it is not on the register yet because they have not
+been told their group; "Nobody here yet." is said only of a group nobody is
+placed in. A week a person spent in a group archived since is read from that
+group's finished registers of sessions held, as their person page and who
+finished read it (`countsFromArchivedGroup`), so it counts. A session that
+ended with no finished register is "Not finished" only when a register is
+owed for it (`registerOwed`): one that passed while its group was archived
+reads "Not held", as the Overview says it. The Attendance tab's
+address forwards an intake's lead and admins to Sessions after the gate, and
+Sessions draws under it what the Attendance tab drew there for an intake: the
+written answers card and the week card (linking to the page of one question
+and to the lead's view of a group's week), the notes a group's facilitators
+share, whose line names the intake's lead (`readRunLead`), and the notes a
+group shares on its week pages. On a combined form the Sessions address
+forwards to Attendance, and its bar has no Sessions.
 
 - **Who is a row** follows the register: the lead sees the people Publish
   has told; an admin sees everybody placed. Somebody who left (withdrawn,
@@ -4310,6 +4336,62 @@ today (`tests/facilitator-standing.test.mjs` holds both).
 - **Kept and gone.** Destroying the run drains it with the rest of the
   collection; deleting the account deletes a standing about it and clears
   `byUid` where it added somebody. Nothing ends a standing by the clock.
+
+### Inviting somebody to facilitate
+
+The second way in, on the same Facilitators view: **Invite to facilitate**,
+for an admin or the intake's lead. The invitation is another kind of document
+in `courseFacilitating` (`kind: "invitation"`, at an id the database makes,
+which is the address in its email: `src/lib/courses/facilitating/invitation.ts`,
+one store, `invitationStore.ts`).
+
+- **Who may be invited**: the people Add a facilitator takes (an approved
+  account, not named on one of the run's groups, no standing that holds), and
+  nobody with an invitation on the run still waiting for an answer ("{Name}
+  already has an invitation. Remind them instead."). Refused until the
+  intake's week 1 is set and its weeks have a session: the email says both.
+- **The dialog** names the person, the course, an optional line of the
+  sender's own (at most 600 characters), the day to answer by (tomorrow at the
+  earliest, a day with no time, read as the end of that London day) and the
+  three things they will be asked, which are fixed: when they are free, which
+  campuses they can get to, and why they would like to facilitate. "Invite and
+  email {Name}" creates the invitation and sends one email to that one person
+  (docs/notifications.md), after a test of it to yourself for the intake. An
+  email that did not go leaves nobody invited; they may be invited again at
+  once.
+- **Nothing lapses.** Past the day to answer by the row reads "Was due
+  {day}", and the person can still answer and still be reminded.
+- **Remind {Name}** opens the email first: the same email as it went, with
+  one line above it. At most three, at least twelve hours after the last
+  email about it, only while it waits for an answer.
+- **The person's page**, `/learn/facilitate/invited/<id>`, is theirs alone
+  (anybody else is told it is somebody else's and shown nothing). It shows the
+  course's weeks, the sender's line, their own campuses and week (the free
+  page's own parts, saved through their own route), and asks why. Its line on
+  who reads the answers names the course's lead only while the intake's gate
+  lets that lead read the course, and says the course's lead otherwise.
+  **Send** (their yes) is refused until their main campus is said and their
+  usual week has been confirmed since the invitation was sent; then one transaction
+  records the answer and their why, and writes their standing (`how:
+  "invitation"`, by whoever invited them). Their yes settles it: nobody
+  decides afterwards, and nobody is emailed. A yes is closed, writing nothing,
+  once the intake is gone from the term or names another run, or the run is
+  completed or cancelled; that is asked before the campus, the week and the
+  why, and in those same states the page draws its closed answer instead of
+  the form. **I can’t this term** records the answer alone; nothing of why is
+  kept with it.
+- **Who reads the answers**: nobody yet. Their reason is kept on the
+  invitation with a yes and is read only by the one staff reader
+  (`readInvitationsOfRun`), whose one caller, the Facilitators view's read
+  route, drops it; `tests/facilitator-invitation.test.mjs` lists every file
+  that reads them. The Facilitators view lists who is waiting and who said
+  no, never their answers.
+- **Kept and gone.** It goes with the run, and with the person's account
+  (the step that clears the asks finds it by `uid`). When the sender's
+  account goes, their id (`byUid`) and the name they go by (`senderName`) are
+  cleared from it; their line stays, as their words inside a copy of an email
+  somebody received, and the person's page then draws it with no name under
+  it.
 
 ## Updates on a run
 

@@ -13,6 +13,32 @@ import { goByNameOf } from "@/lib/names/staffName";
  */
 
 // ---------------------------------------------------------------------------
+// Somebody whose account holds no name at all
+// ---------------------------------------------------------------------------
+
+/** What a staff screen, and an invitation as it is kept, call an account that holds no name at all, where its whole name goes. */
+export const NO_NAME = "That person";
+
+/**
+ * The first name a sentence uses, from a name a staff screen was shown: its first word, or "" for no name at all (the
+ * stand-in above, or nothing). Never a word cut from the stand-in.
+ */
+export function sentenceFirstOf(name: string): string {
+  const shown = name.trim();
+  return shown && shown !== NO_NAME ? (shown.split(/\s+/)[0] ?? "") : "";
+}
+
+/**
+ * WHERE A SENTENCE PUTS A FIRST NAME AND THE ACCOUNT HOLDS NONE (a first name of ""): "this person" inside the
+ * sentence, "This person" where the name opens it, and so "this person’s" where it owns something. One rule, said by
+ * the routes and by the dialogs alike, for every sentence of inviting a facilitator that names the person and for the
+ * sentences of adding one that the invitation and the two dialogs share. The dialogs take the first name the server
+ * answers and cut nothing from a name themselves.
+ */
+export const nameInside = (first: string) => (first.trim() ? first : "this person");
+export const nameOpening = (first: string) => (first.trim() ? first : "This person");
+
+// ---------------------------------------------------------------------------
 // The email: "You’re a facilitator for {course}"
 // ---------------------------------------------------------------------------
 
@@ -73,15 +99,15 @@ export const COURSE = "Course";
 /** The dialog's course line: "{course} · {term}", or the course alone when the term has no label. */
 export const courseAndTerm = (course: string, term: string) => (term.trim() ? `${course} · ${term.trim()}` : course);
 /** "{Name} is a facilitator at once, with no application." */
-export const atOnce = (name: string) => `${name} is a facilitator at once, with no application.`;
+export const atOnce = (name: string) => `${nameOpening(name)} is a facilitator at once, with no application.`;
 /** What adding by hand means for giving them a group. */
 export const groupOnceKnown = (name: string) =>
-  `You can give ${name} a group once we know when they’re free and their main campus. Until then they show as “Availability needed”.`;
+  `You can give ${nameInside(name)} a group once we know when they’re free and their main campus. Until then they show as “Availability needed”.`;
 export const EMAIL_THEM_A_LINK = "Email them a link to give their availability and main campus";
 export const UNTICK_IT = "Untick it and nobody is emailed. You can ask later from People.";
 export const NOT_NOW = "Not now";
 /** The add's button: "Add and email {Name}" while the box is ticked, "Add {Name}" when it is not. */
-export const addButton = (name: string, emailing: boolean) => (emailing ? `Add and email ${name}` : `Add ${name}`);
+export const addButton = (name: string, emailing: boolean) => (emailing ? `Add and email ${nameInside(name)}` : `Add ${nameInside(name)}`);
 
 /** The found card's line, by where the person stands on this course. */
 export const FOUND_FREE = "Has an account. Not on this course yet.";
@@ -111,7 +137,7 @@ export const NEEDS_AVAILABILITY_FIRST = "Needs availability first";
 export const ASK_FOR_THEIR_AVAILABILITY = "Ask for their availability";
 export const REMINDERS_OPEN_FIRST = "Each reminder opens first, so you can read it before it goes.";
 /** The ask dialog's button: one person, named. */
-export const emailName = (name: string) => `Email ${name}`;
+export const emailName = (name: string) => `Email ${nameInside(name)}`;
 export const askMayHaveGone = (first: string) => `Nobody can say whether the email to ${first} went, so it won’t be sent again today.`;
 export const asked = (first: string, emailed: boolean) =>
   emailed ? `Emailed ${first} to ask for their availability.` : `The email to ${first} didn’t go. Try again later.`;
@@ -130,11 +156,11 @@ export const NO_RUN = "This course isn’t set up on the site yet, so nobody can
 /** An account that is there and not approved (waiting, or turned down). */
 export const notApproved = (name: string) => `${name} can’t be added: their account isn’t approved.`;
 /** Asking somebody whose account is no longer approved. */
-export const askNotApproved = (name: string) => `${name} can’t be emailed: their account isn’t approved.`;
+export const askNotApproved = (name: string) => `${nameOpening(name)} can’t be emailed: their account isn’t approved.`;
 /** Asking somebody whose account holds no address: trying again never helps. */
-export const noAddress = (name: string) => `There’s no email address on ${name}’s account, so they can’t be emailed.`;
-export const alreadyAFacilitator = (name: string) => `${name} is already a facilitator on this course.`;
-export const alreadyFacilitates = (name: string, group: string) => `${name} already facilitates ${group}.`;
+export const noAddress = (name: string) => `There’s no email address on ${nameInside(name)}’s account, so they can’t be emailed.`;
+export const alreadyAFacilitator = (name: string) => `${nameOpening(name)} is already a facilitator on this course.`;
+export const alreadyFacilitates = (name: string, group: string) => `${nameOpening(name)} already facilitates ${group}.`;
 /** Naming somebody on a group while their availability is needed. */
 export const cantBeGivenAGroupYet = (name: string) =>
   `${name} can’t be given a group yet: we don’t know when they’re free and their main campus. Ask for their availability from the facilitators’ list.`;

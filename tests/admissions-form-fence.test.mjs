@@ -593,8 +593,8 @@ const ROUND_SURFACES = {
     kind: "form",
     perCourse: "serves",
     perCourseWhy:
-      "the Attendance tab for an intake of a per-course term too, through loadHubProgrammeRun, which reads a term of " +
-      "either kind: every register of the intake's run, and its participants' names linked from the list behind its People",
+      "the Attendance tab's address for an intake of a per-course term too, through loadHubProgrammeRun, which reads a term of " +
+      "either kind: once the gate has answered, it sends the intake's lead and admins on to its Sessions tab, in Attendance's place",
     why:
       "one programme's Attendance tab, every register of the run it names. It reaches the round only through " +
       "loadHubProgrammeRun, which reads a combined form as the form's own loader does and answers 'none' for a round " +
@@ -2580,6 +2580,48 @@ const ROUND_SURFACES = {
       "sends the caller's own application to facilitate. It reaches the round only through the application's own store, which " +
       "answers anything but a per-course term as \"Not found\" before anything about the person is read",
   },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/sessions": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "an intake's Sessions tab, through loadSessionsTab, which asks loadHubProgrammeRun, a reader of a term of either kind: every " +
+      "session of the intake's run by group and by person, counted by the one rule of who is due where, and the Attendance tab's " +
+      "cards under it",
+    why:
+      "the Sessions tab's address on a programme of a combined form, which keeps its Attendance tab: after the gate it forwards " +
+      "the lead and admins there and reads nothing of the run. It reaches the round only through loadHubProgrammeRun, which reads " +
+      "a combined form as the form's own loader does and answers 'none' for a round of the older kind",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/invite": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "invites somebody to facilitate an intake's course, through readAddGate, which reads the round as a per-course term and answers a " +
+      "combined form and a round of the older kind as the one \"Not found\", and inviteToFacilitate, which asks again in its transaction",
+    why:
+      "invites somebody to facilitate an intake's course and emails them. It reaches the round only through readAddGate and the " +
+      "invitation, which answer anything but a per-course term as \"Not found\"",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/invite/remind": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "a reminder of an invitation to facilitate, through readAddGate, which reads the round as a per-course term and answers a " +
+      "combined form and a round of the older kind as the one \"Not found\", so nobody is emailed for either",
+    why:
+      "emails somebody invited to facilitate a reminder. It reaches the round only through readAddGate, which answers anything " +
+      "but a per-course term as \"Not found\"",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/invite/test": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "the invitation to facilitate as a test to its sender, through readAddGate, prepareInvitationTest and recordInvitationTest, " +
+      "which read the round as a per-course term and answer a combined form and a round of the older kind as no intake",
+    why:
+      "the per-course term's own door to the invitation to facilitate as a test. It reaches the round only through readAddGate and " +
+      "readTerm, which answer anything but a per-course term as the one \"Not found\"",
+  },
 };
 
 const SURFACE_FILES = { "route.ts": "route", "page.tsx": "page", "layout.tsx": "layout" };
@@ -4061,6 +4103,49 @@ const ROUND_READERS = new Map([
       why:
         "the person's draft and send of an application to facilitate. Its read of the round asks what it is first: a combined form and a round of the older kind " +
         "are no intake, answered as the one \"There is no application form here.\" before anything is written",
+    },
+  ],
+  [
+    "src/lib/applications/intakes/byHand/invitationTest.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "reads a round and one intake's settings to record a test of the invitation to facilitate, after asking readTerm what the round is",
+      asks: 0,
+      proof: ['if (!term || term.kind !== "per-course") return null;'],
+      why: "the record of a test of the invitation to facilitate, on one intake of a per-course term; anything else is the one \"Not found\"",
+    },
+  ],
+  [
+    "src/lib/courses/facilitating/invite.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "inviting somebody to facilitate on one intake of a per-course term: the transaction reads the term again and asks the add's own question of it (stillMayAdd: what it is and who may), and whether it takes writes, before it writes the invitation",
+      asks: 0,
+      asksPerCourse: 1,
+      proof: [
+        "if (!termSnap.exists || !isPerCourseTerm(stored) || !stillMayAdd(actor, at.termId, at.intakeId, stored, termSnap.id, runId)) return refuse(404, W.NOT_FOUND);",
+        "const closed = termRefusesWrites(stored);",
+      ],
+      why:
+        "invites somebody to facilitate. Its read of the round is asked by the add's own stillMayAdd, which answers a combined form and a round of the older kind as no intake, the one \"Not found\", before anything is written",
+    },
+  ],
+  [
+    "src/lib/courses/facilitating/invitationAnswer.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "the yes to an invitation to facilitate reads the term the invitation names, asks that it is a per-course term (an invitation is made only on one), and whether it takes writes",
+      asks: 0,
+      asksPerCourse: 1,
+      proof: ["!isPerCourseTerm(termSnap.data())", "const closed = termRefusesWrites(termSnap.data());"],
+      why:
+        "records the yes to an invitation to facilitate. It reads the round the invitation was made on to ask isPerCourseTerm and termRefusesWrites; anything but a per-course term closes the invitation, writing nothing",
     },
   ],
 ]);
@@ -7996,6 +8081,57 @@ const PER_COURSE_READERS = new Map([
     {
       doors: [],
       why: "the one place the person's card and the ask's email for a piece asked for again name the course's leads, asking readRunLeads, in who can see it; it hands on their first names, never the term",
+    },
+  ],
+  [
+    "src/lib/courses/sessionsTab/load.ts",
+    {
+      doors: ["loadSessionsTab"],
+      why:
+        "an intake's Sessions tab: loadHubProgrammeRun's gate (an admin and the intake's lead), then the run the intake names, read " +
+        "once (readRunRecords); a combined form's programme is answered as combined, and nothing of its run is read",
+    },
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/sessions/page.tsx",
+    {
+      doors: [],
+      why:
+        "an intake's Sessions tab: loadSessionsTab for the gate and the tab, then readRunLeads for every lead's first name on " +
+        "the notes' lines, as the Attendance tab reads them; a combined form's programme is forwarded to its Attendance tab",
+    },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/invite/route.ts",
+    { doors: [], why: "a press of Invite and email {Name} on an intake's Facilitators view, through readAddGate and inviteToFacilitate" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/invite/remind/route.ts",
+    { doors: [], why: "a reminder of an invitation to facilitate, through readAddGate and remindInvitation; answers the line that says it went" },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/invite/test/route.ts",
+    { doors: [], why: "a test of the invitation to facilitate, to its sender, through readAddGate, prepareInvitationTest and recordInvitationTest" },
+  ],
+  [
+    "src/lib/applications/intakes/byHand/invitationTest.ts",
+    { doors: ["prepareInvitationTest", "recordInvitationTest"], why: "who may send the invitation to facilitate as a test on an intake, and recording it" },
+  ],
+  [
+    "src/app/(app)/learn/facilitate/invited/[inviteId]/page.tsx",
+    { doors: [], why: "the page an invitation to facilitate opens, for the person invited alone, through loadInvitationPage" },
+  ],
+  [
+    "src/lib/courses/facilitating/invitationPage.ts",
+    { doors: ["loadInvitationPage"], why: "the page an invitation to facilitate opens, for the person invited alone: the course's name, term and week 1 through loadApplyContext" },
+  ],
+  [
+    "src/lib/courses/facilitating/invitationAnswer.ts",
+    {
+      doors: [],
+      why:
+        "the yes to an invitation to facilitate, through normalisePerCourseTerm inside its transaction: whether the intake is still on the " +
+        "term and still names the invitation's run, else closed; hands on only the answer it recorded, never the term",
     },
   ],
 ]);

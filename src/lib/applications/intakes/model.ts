@@ -245,7 +245,8 @@ export const INTAKE_OUTCOMES: readonly IntakeOutcome[] = [
  * emails about an ask for a different group, the move to a group they asked
  * for and "Write back" (`different-group`, one test of both, tested only);
  * and the email to somebody added as a facilitator by hand
- * (`facilitator-added`), tested only too.
+ * (`facilitator-added`), tested only too; and the invitation to facilitate
+ * with its reminder (`facilitator-invitation`, one test of both, tested only).
  */
 export type IntakeEmailKind =
   | IntakeOutcome
@@ -260,7 +261,8 @@ export type IntakeEmailKind =
   | "added-by-hand"
   | "join-link"
   | "different-group"
-  | "facilitator-added";
+  | "facilitator-added"
+  | "facilitator-invitation";
 
 export const INTAKE_EMAIL_KINDS: readonly IntakeEmailKind[] = [
   ...INTAKE_OUTCOMES,
@@ -276,6 +278,7 @@ export const INTAKE_EMAIL_KINDS: readonly IntakeEmailKind[] = [
   "join-link",
   "different-group",
   "facilitator-added",
+  "facilitator-invitation",
 ];
 
 /**

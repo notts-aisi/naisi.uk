@@ -1170,7 +1170,9 @@ made-up people under a reserved `demo-` project id. It holds no credential, so
 its own workflow (`.github/workflows/browser-spec.yml`, the job "Browser spec
 (emulators)") runs on a fork's pull request too, and it is not a required check.
 It proves the per-course applications journey for an applicant, a reviewer, a
-course lead and an admin, and what the site refuses. Which step (or unit test)
+course lead and an admin, and what the site refuses; and, on a seeded course
+under way, the coursework grid for its lead and an admin and a session report
+in two parts that nobody it names can read. Which step (or unit test)
 holds each audit finding is the table in `tests/e2e-emulators/AUDIT-CHECKS.md`,
 read by `tests/e2e-emulators-audit-checks.test.mjs`. What it does, why it
 cannot reach a real project or send real mail, and its flags are in

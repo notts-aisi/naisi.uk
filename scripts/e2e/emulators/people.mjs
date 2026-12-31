@@ -80,6 +80,37 @@ export const PEOPLE = {
   drift: person("spec-drift", "Dale Wyndham", "pending", { uniConfirmed: false }),
   /** Waiting, with a CONFIRMED university address: not kept back, and a place approves the account. */
   confirmedWaiting: person("spec-confirmed-waiting", "Corin Halloway", "pending"),
+  // The running course's people (`RUNNING` below; who may change what is in the header of the seed's running world).
+  /** Facilitates the running course's group A, which met yesterday. */
+  runFacA: person("spec-run-fac-a", "Tobin Hartigan", "member"),
+  /** Facilitates group B, which meets tomorrow. */
+  runFacB: person("spec-run-fac-b", "Greer Penhallow", "member"),
+  /** Facilitates group C, which meets the day after tomorrow. */
+  runFacC: person("spec-run-fac-c", "Ansel Brightwood", "member"),
+  /** Facilitates group D, which met yesterday afternoon and whose register for it nobody has taken. */
+  runFacD: person("spec-run-fac-d", "Delphine Fairclough", "member"),
+  /** In A: came to both weeks, the one the session report's journey notes. */
+  runRhys: person("spec-run-rhys", "Rhys Tallowmere", "member"),
+  /** In A: said "joining online" for this week's session and came online. */
+  runJuno: person("spec-run-juno", "Juno Pembrook", "member"),
+  /** In A: said "can't make it" for this week's session. */
+  runCass: person("spec-run-cass", "Cass Underhill", "member"),
+  /** In A: goes to B's session this week instead of A's. */
+  runWynn: person("spec-run-wynn", "Wynn Calloway", "member"),
+  /** In A: placed late, from this week. */
+  runOttilie: person("spec-run-ottilie", "Ottilie Graves", "member"),
+  /** In B, with C later in the week to swap into. */
+  runPerrin: person("spec-run-perrin", "Perrin Ashby", "member"),
+  /** In B, with C later in the week to swap into. */
+  runSloane: person("spec-run-sloane", "Sloane Merrow", "member"),
+  /** In C: goes to D's session this week instead of C's, a visitor on D's register. */
+  runHollis: person("spec-run-hollis", "Hollis Venn", "member"),
+  /** In D: said "joining online" for yesterday's session. */
+  runFenna: person("spec-run-fenna", "Fenna Rook", "member"),
+  /** In D: said "can't make it" for yesterday's session. */
+  runLowen: person("spec-run-lowen", "Lowen Crane", "member"),
+  /** In D: said nothing for yesterday's session. */
+  runBram: person("spec-run-bram", "Bram Ostler", "member"),
 };
 
 export const ALL_PEOPLE = Object.values(PEOPLE);
@@ -142,6 +173,35 @@ export const AUTUMN = {
   // The words the seeded application holds, which its page must draw.
   answer: "I keep returning to how reading groups change what people believe.",
   motivation: "I want to know which arguments survive being argued with.",
+};
+
+/**
+ * THE RUNNING COURSE: a second per-course term, apart from `TERM`, with one
+ * intake whose run is under way (week 2 of 3). What each group, session and
+ * person is, and which journey may change which, is the header of the
+ * running world in `seed.mjs`.
+ */
+export const RUNNING = {
+  term: "running-term__brun0001",
+  intake: "running-fellowship-rt",
+  course: "running-fellowship__brc00001",
+  run: "running-fellowship-term__brr00001",
+  /** The course's title, as its pages draw it. */
+  title: "Running Fellowship",
+  /** A week's title, as its page draws it. */
+  weekTitle: (weekNumber) => `Running week ${weekNumber}`,
+  /** The week under way. */
+  currentWeek: 2,
+  groups: {
+    a: "alder-running__brg00001",
+    b: "birch-running__brg00002",
+    c: "cedar-running__brg00003",
+    d: "damson-running__brg00004",
+  },
+  /** Each week's written answer, by its block's id. */
+  answer: (weekNumber) => `rt${weekNumber}-wa`,
+  /** The one piece of feedback not yet emailed: on Rhys's week 1 answer, by A's facilitator. */
+  feedback: "running-feedback__brf00001",
 };
 
 /** Words the specs assert on, set in the seed so the two cannot drift. */

@@ -67,6 +67,18 @@ async function settle() {
 const ask = (who, handler, params, { body, viewAs = false, query = "" } = {}) => call(who, handler, params, { body, course: true, viewAs, query });
 const read = (path) => world.db.read(path);
 const W1 = `courseAttendance/${SPRING}__${TUESDAYS}__w01`;
+
+/**
+ * CHANGED ON PURPOSE: a register on an intake's course is taken one line at a
+ * time, and the older save refuses to TAKE one there. A register this suite
+ * takes through the older save is one taken that way before the register on
+ * an intake's course existed: the suite says so first (`markedByUid`), and
+ * the older save then goes on exactly as it always did.
+ */
+function takenTheOlderWayBefore(path, uid) {
+  if (world.db.read(path)) world.db.poke(path, { markedByUid: uid });
+  else world.db.seed(path, { markedByUid: uid });
+}
 const line = (who, body, groupId = TUESDAYS) => ask(who, R.line.POST, { groupId }, { body: { sessionKey: "w01", ...body } });
 const tap = (who, uid, answer, seen, lateBy) => line(who, { line: { uid, answer, seen, ...(lateBy ? { lateBy } : {}) } });
 const getRegister = (who, groupId = TUESDAYS) => ask(who, R.register.GET, { groupId }, { query: "?week=1" });
@@ -547,8 +559,37 @@ describe("6. corrections carry how late", () => {
     assert.deepEqual([read(W1).records.mo, Object.hasOwn(read(W1).lateBy, "mo"), read(W1).lateBy.gwen], ["late", false, 15], "the entry left beside Here is taken away, not read back");
   });
 
+  test("the older save never takes a register the older way on an intake's course, and stores nothing when it cannot tell", async () => {
+    const { OLDER_SAVE_REFUSAL } = await loadTs(join("lib", "courses", "registerLine", "words.ts"));
+    at(DURING_TUESDAY);
+    const marks = { weekNumber: 1, marks: [{ uid: "mo", status: "present" }] };
+    const refused = await ask("fern", R.register.POST, { groupId: TUESDAYS }, { body: marks });
+    assert.deepEqual([refused.status, refused.body.error], [409, OLDER_SAVE_REFUSAL.intake]);
+    assert.equal(OLDER_SAVE_REFUSAL.intake, "This wasn’t saved: this register is taken one line at a time now. Open that session from the group’s page to take it.", "true from both places the older grid is drawn");
+    assert.equal(read(W1), undefined, "nothing is written: the session is not taken the older way");
+    // Neither the terms nor the combined forms can be read: not known, so nothing is stored either.
+    const collection = world.db.collection.bind(world.db);
+    world.db.collection = (name) => {
+      if ((name === "admissionRounds" || name === "applicationForms") && /runNamedByIntakeIfKnown/.test(new Error().stack ?? "")) throw new Error("unavailable");
+      return collection(name);
+    };
+    let unknown;
+    try {
+      unknown = await ask("fern", R.register.POST, { groupId: TUESDAYS }, { body: marks });
+    } finally {
+      world.db.collection = collection;
+    }
+    assert.deepEqual([unknown.status, unknown.body.error], [503, OLDER_SAVE_REFUSAL.unknown]);
+    assert.equal(read(W1), undefined);
+    // The register taken the new way first: the older save goes on writing into it, as before.
+    assert.equal((await tap("fern", "gwen", "here", null)).status, 200);
+    assert.equal((await ask("fern", R.register.POST, { groupId: TUESDAYS }, { body: marks })).status, 200);
+    assert.equal(read(W1).shape, 2);
+  });
+
   test("on a register taken the older way, a correction with how late stores none", async () => {
     at(DURING_TUESDAY);
+    takenTheOlderWayBefore(W1, "fern");
     assert.equal((await ask("fern", R.register.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1, marks: [{ uid: "mo", status: "present" }, { uid: "gwen", status: "present" }] } })).status, 200);
     at(WEDNESDAY);
     assert.equal((await ask("fern", R.push.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1 } })).status, 200);
@@ -560,6 +601,7 @@ describe("6. corrections carry how late", () => {
 
   test("on a register taken the older way, an ask drops how late, as a correction does", async () => {
     at(DURING_TUESDAY);
+    takenTheOlderWayBefore(W1, "fern");
     const marked = await ask("fern", R.register.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1, marks: [{ uid: "mo", status: "late" }, { uid: "gwen", status: "present" }] } });
     assert.equal(marked.status, 200, JSON.stringify(marked.body));
     at(WEDNESDAY);
@@ -665,6 +707,118 @@ describe("8. what the register's page asks of the route", () => {
     world.db.poke("users/iris", { role: "committee" });
     const track = await getRegister("rhea");
     assert.equal(Object.hasOwn(track.body, "noteReaders"), false, "sent only with the notes, to a reader of them");
+  });
+
+  test("a run's track lead given the session reads no notes, so nobody is told they do", async () => {
+    at(MONDAY);
+    const cover = await courseRoute("groups", "[groupId]", "attendance", "cover");
+    const given = await ask("tess", cover.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1, person: "rhea" } });
+    assert.equal(given.status, 200, JSON.stringify(given.body));
+    const facilitator = await getRegister("fern");
+    assert.equal(facilitator.body.covers.w01.kind, "given", "the session is Rhea's to take");
+    assert.deepEqual(facilitator.body.noteReaders.w01, { leads: ["Tess"], given: null }, "Rhea is not named: the gate lets her read no note");
+    const rhea = await getRegister("rhea");
+    assert.equal(Object.hasOwn(rhea.body, "lineNotes"), false, "and she is sent none");
+  });
+
+  test("a lead whose name cannot be read is still sent as a reader, without a name", async () => {
+    at(MONDAY);
+    const collection = world.db.collection.bind(world.db);
+    // The lead's account cannot be read by the note readers' own read, once; every other read goes on.
+    world.db.collection = (name) => {
+      const c = collection(name);
+      if (name !== "users") return c;
+      return new Proxy(c, {
+        get(target, prop) {
+          if (prop !== "doc") return typeof target[prop] === "function" ? target[prop].bind(target) : target[prop];
+          return (id) => {
+            const ref = target.doc(id);
+            if (id !== "tess") return ref;
+            return new Proxy(ref, {
+              get(inner, key) {
+                if (key === "get" && /noteReadersFor/.test(new Error().stack ?? "")) return async () => { throw new Error("unavailable"); };
+                return typeof inner[key] === "function" ? inner[key].bind(inner) : inner[key];
+              },
+            });
+          };
+        },
+      });
+    };
+    const error = console.error;
+    console.error = () => {};
+    let unread;
+    try {
+      unread = await getRegister("fern");
+    } finally {
+      world.db.collection = collection;
+      console.error = error;
+    }
+    assert.equal(unread.status, 200, JSON.stringify(unread.body));
+    // CHANGED ON PURPOSE: a failed read names no lead and says it could not be read, so the sheet's sentence is true
+    // whether the course has a lead or not (it was `leads: [""]`, which named a lead who might not exist).
+    assert.deepEqual(unread.body.noteReaders.w01, { leads: [], given: null, leadUnread: true });
+  });
+
+  test("a lead whose account holds no name is still sent as a reader, and nothing says the lead could not be read", async () => {
+    at(MONDAY);
+    world.db.poke("users/tess", { displayName: "", profile: { preferredName: "" } });
+    const nameless = await getRegister("fern");
+    assert.equal(nameless.status, 200, JSON.stringify(nameless.body));
+    assert.equal(nameless.body.noteReaders.w01.leadUnread, undefined);
+    assert.equal(nameless.body.noteReaders.w01.leads.length, 1, "the lead still reads");
+  });
+
+  test("a failed read of whether the person given the session leads the run fails nothing: they are named as before, with one log line", async () => {
+    at(MONDAY);
+    const cover = await courseRoute("groups", "[groupId]", "attendance", "cover");
+    assert.equal((await ask("tess", cover.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1, person: "rhea" } })).status, 200);
+    const collection = world.db.collection.bind(world.db);
+    // Every read the staffing check makes for the note readers fails; every other read goes on.
+    world.db.collection = (name) => {
+      const stack = new Error().stack ?? "";
+      if (/runStaffingOf/.test(stack) && /noteReadersFor/.test(stack)) throw new Error("unavailable");
+      return collection(name);
+    };
+    const error = console.error;
+    const logged = [];
+    console.error = (...args) => logged.push(args.map(String).join(" "));
+    let got;
+    try {
+      got = await getRegister("fern");
+    } finally {
+      world.db.collection = collection;
+      console.error = error;
+    }
+    assert.equal(got.status, 200, JSON.stringify(got.body));
+    assert.equal(got.body.noteReaders.w01.given, "Rhea", "named, as before the check was asked");
+    assert.deepEqual(got.body.noteReaders.w01.leads, ["Tess"]);
+    assert.equal(logged.filter((line) => line.includes("could not read whether a person given a session leads the run")).length, 1);
+  });
+
+  test("a failed read of whether the person given the session still stands fails nothing: they are named as before it was asked, with one log line", async () => {
+    at(MONDAY);
+    await fourMoreStates({ world, call, courseRoute }, (ms) => mock.timers.setTime(ms));
+    // Their grant no longer stands, so only a read that failed can leave them named.
+    world.db.poke("users/iris", { role: "member" });
+    const getAll = world.db.getAll;
+    // The standing check's read for the note readers fails; every other read goes on.
+    world.db.getAll = (...refs) => {
+      const stack = new Error().stack ?? "";
+      return /givenStanding/.test(stack) && /noteReadersFor/.test(stack) ? Promise.reject(new Error("unavailable")) : getAll(...refs);
+    };
+    const error = console.error;
+    const logged = [];
+    console.error = (...args) => logged.push(args.map(String).join(" "));
+    let got;
+    try {
+      got = await getRegister("fern");
+    } finally {
+      world.db.getAll = getAll;
+      console.error = error;
+    }
+    assert.equal(got.status, 200, JSON.stringify(got.body));
+    assert.deepEqual(got.body.noteReaders.w01, { leads: ["Tess"], given: "Iris" }, "named, as before the check was asked");
+    assert.equal(logged.filter((line) => line.includes("could not read whether the people given a session still stand")).length, 1);
   });
 });
 
@@ -893,5 +1047,256 @@ describe("7. a register of the older combined form", () => {
       assert.equal(Object.hasOwn(got.body, key), false, `an older register's answer has no ${key}`);
     }
     assert.equal(RUN.agi !== SPRING, true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 12. An admin's Resend on a finished register of the new kind
+// ---------------------------------------------------------------------------
+
+describe("12. an admin's Resend of the week's email from a finished register of the new kind", () => {
+  const mailedUids = () => world.mail.map((message) => String(message.to).split("@")[0]);
+
+  test("after a hold: offered to an admin alone, once the email can go, with how many it emails; it sends once, to the people the hold kept back; then it is offered no more", async () => {
+    const s = seed();
+    s[`courseRuns/${SPRING}/weeks/w02`] = { ...s[`courseRuns/${RUN.agi}/weeks/w02`], published: true, ready: false };
+    w.reset(s);
+    at(DURING_TUESDAY);
+    assert.equal((await line("fern", { everyoneElse: true })).status, 200);
+    at(WEDNESDAY);
+    const held = await ask("fern", R.push.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1 } });
+    assert.equal(held.status, 200, JSON.stringify(held.body));
+    await settle();
+    assert.deepEqual([held.body.sent, world.mail.length], [0, 0], "week 2 is not marked ready: nobody is emailed");
+    // Held still: the admin is told why, and nobody is offered a Resend that would send nothing.
+    assert.deepEqual((await getRegister("zach")).body.ending.pushEmails.w01, { kind: "held", why: "not-ready", weekNumber: 2 });
+    world.db.poke(`courseRuns/${SPRING}/weeks/w02`, { ready: true });
+    const offered = await getRegister("zach");
+    const line2 = offered.body.ending.pushEmails.w01;
+    assert.equal(line2.kind, "sends", JSON.stringify(line2));
+    assert.ok(line2.emails > 0);
+    for (const who of ["fern", "tess"]) {
+      const got = await getRegister(who);
+      assert.equal(got.status, 200);
+      assert.equal(Object.hasOwn(got.body.ending.pushEmails, "w01"), false, `${who} is offered no Resend`);
+    }
+    const refused = await ask("fern", R.push.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1, force: true } });
+    assert.equal(refused.status, 403, "and the push refuses a facilitator's");
+    const resent = await ask("zach", R.push.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1, force: true } });
+    assert.equal(resent.status, 200, JSON.stringify(resent.body));
+    await settle();
+    assert.deepEqual([resent.body.sent, resent.body.forced], [line2.emails, false], "the number the page said, and the email's first send");
+    const once = mailedUids();
+    assert.equal(once.length, line2.emails);
+    assert.equal(new Set(once).size, once.length, "each person once");
+    for (const uid of ["mo", "gwen"]) assert.ok(once.includes(uid), `${uid}, whom the hold kept back`);
+    for (const uid of ["fern", "keira", "milo", "noor", "paula", "lena"]) assert.equal(once.includes(uid), false, uid);
+    world.mail.length = 0;
+    // Gone now: the page offers no second Resend, and a second ordinary push sends nothing.
+    assert.deepEqual((await getRegister("zach")).body.ending.pushEmails.w01, { kind: "held", why: "claimed", weekNumber: 2 });
+    const again = await ask("fern", R.push.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1 } });
+    assert.equal(again.body.alreadyPushed, true);
+    await settle();
+    assert.deepEqual(world.mail, []);
+  });
+
+  test("an email that went as Finish said is offered no Resend, and neither is a register still being taken", async () => {
+    const s = seed();
+    s[`courseRuns/${SPRING}/weeks/w02`] = { ...s[`courseRuns/${RUN.agi}/weeks/w02`], published: true, ready: true };
+    w.reset(s);
+    at(DURING_TUESDAY);
+    assert.equal((await line("fern", { everyoneElse: true })).status, 200);
+    const taking = await getRegister("zach");
+    assert.equal(taking.body.ending.pushEmails.w01.kind, "sends", "the unfinished register's Finish says what it emails, as before");
+    at(WEDNESDAY);
+    const finished = await ask("fern", R.push.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1 } });
+    assert.equal(finished.status, 200);
+    await settle();
+    assert.ok(world.mail.length > 0);
+    assert.deepEqual((await getRegister("zach")).body.ending.pushEmails.w01, { kind: "held", why: "claimed", weekNumber: 2 });
+  });
+
+  test("a register of the older combined form: an admin's answer about a finished register is as it was, with nothing about a Resend", async () => {
+    const path = `courseAttendance/${RUN.agi}__${B}__w01`;
+    world.db.seed(path, { pushedAt: new Date("2026-10-01T20:17:00Z"), pushedByUid: "zach", records: {} });
+    const got = await getRegister("zach", B);
+    assert.equal(got.status, 200);
+    const finished = got.body.sessions.filter((session) => session.pushedAt).map((session) => session.sessionKey);
+    assert.ok(finished.length > 0, "the finished register is a column");
+    for (const key of finished) assert.equal(Object.hasOwn(got.body.ending.pushEmails, key), false, key);
+  });
+
+  // A RESEND SENDS ONLY WHAT IT WAS OFFERED TO SEND: the page sends what it
+  // was shown (`offered`), and the push compares it with the claim inside its
+  // own claim. Every case below would email the group a second time without it.
+  const MOVED_ON = "This group has already had the reminder for its next session.";
+  const resend = (who, offered) => ask(who, R.push.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1, force: true, offered } });
+  const groupClaim = () =>
+    world.db
+      .paths()
+      .filter((path) => path.startsWith("courseNudges/"))
+      .map((path) => read(path))
+      .filter((doc) => doc?.kind === "group-week-nudge" && doc.groupId === TUESDAYS);
+  /** Week 1 finished while week 2 was not marked ready, then week 2 marked ready: what the admin's page is offered. */
+  async function heldThenPutRight() {
+    const s = seed();
+    s[`courseRuns/${SPRING}/weeks/w02`] = { ...s[`courseRuns/${RUN.agi}/weeks/w02`], published: true, ready: false };
+    s["users/ottilie"] = account("ottilie", "Ottilie Brand", "admin");
+    w.reset(s);
+    at(DURING_TUESDAY);
+    assert.equal((await line("fern", { everyoneElse: true })).status, 200);
+    at(WEDNESDAY);
+    assert.equal((await ask("fern", R.push.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1 } })).status, 200);
+    await settle();
+    world.db.poke(`courseRuns/${SPRING}/weeks/w02`, { ready: true });
+    const offered = (await getRegister("zach")).body.ending.pushEmails.w01;
+    assert.equal(offered.kind, "sends", JSON.stringify(offered));
+    assert.deepEqual([world.mail.length, groupClaim().length], [0, 0], "nothing went and nothing is claimed");
+    return offered;
+  }
+  /** Week 1 finished with week 2's email sent: the claim Finish made, with no resend on it. */
+  async function finishedAndSent() {
+    const s = seed();
+    s[`courseRuns/${SPRING}/weeks/w02`] = { ...s[`courseRuns/${RUN.agi}/weeks/w02`], published: true, ready: true };
+    s["users/ottilie"] = account("ottilie", "Ottilie Brand", "admin");
+    w.reset(s);
+    at(DURING_TUESDAY);
+    assert.equal((await line("fern", { everyoneElse: true })).status, 200);
+    at(WEDNESDAY);
+    const finished = await ask("fern", R.push.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1 } });
+    await settle();
+    assert.ok(finished.body.sent > 0 && world.mail.length === finished.body.sent, JSON.stringify(finished.body));
+    assert.equal(groupClaim()[0].forceCount, 0);
+    world.mail.length = 0;
+    return finished.body.sent;
+  }
+
+  test("two admins press one after the other after a hold: the first emails the number its page said, the second sends nothing and is told so", async () => {
+    const offered = await heldThenPutRight();
+    const first = await resend("zach", { claimed: false });
+    assert.equal(first.status, 200, JSON.stringify(first.body));
+    await settle();
+    assert.deepEqual([first.body.sent, first.body.forced, world.mail.length], [offered.emails, false, offered.emails], "the dialog's count is the count emailed");
+    world.mail.length = 0;
+    const second = await resend("ottilie", { claimed: false });
+    assert.deepEqual([second.status, second.body], [409, { error: MOVED_ON }]);
+    await settle();
+    assert.deepEqual(world.mail, [], "nobody is emailed a second time");
+    const [claim] = groupClaim();
+    assert.deepEqual([claim.sentByUid, claim.forceCount, claim.forces], ["zach", 0, []], "nothing recorded as a resend");
+  });
+
+  test("two presses at once after a hold, two tabs: one sends, the other sends nothing", async () => {
+    const offered = await heldThenPutRight();
+    const answers = await Promise.all([resend("zach", { claimed: false }), resend("zach", { claimed: false })]);
+    assert.deepEqual(answers.map((answer) => answer.status).sort(), [200, 409], JSON.stringify(answers.map((answer) => answer.body)));
+    await settle();
+    const mailed = mailedUids();
+    assert.equal(mailed.length, offered.emails);
+    assert.equal(new Set(mailed).size, mailed.length, "each person once");
+  });
+
+  test("a retry after an answer that never arrived sends nothing, after a hold", async () => {
+    const offered = await heldThenPutRight();
+    assert.equal((await resend("zach", { claimed: false })).status, 200, "the press whose answer was lost");
+    await settle();
+    assert.equal(world.mail.length, offered.emails);
+    world.mail.length = 0;
+    const retry = await resend("zach", { claimed: false });
+    assert.deepEqual([retry.status, retry.body], [409, { error: MOVED_ON }]);
+    await settle();
+    assert.deepEqual(world.mail, []);
+  });
+
+  test("over the claim a press made: the Resend sends once, recorded; a retry, a second admin and a second tab after it send nothing", async () => {
+    const count = await finishedAndSent();
+    const over = { claimed: true, forceCount: 0 };
+    const resent = await resend("zach", over);
+    assert.deepEqual([resent.status, resent.body.forced], [200, true], JSON.stringify(resent.body));
+    await settle();
+    assert.equal(world.mail.length, count, "the group, once more");
+    world.mail.length = 0;
+    // The same press again (a retry, or a second tab's), then another admin's from a page that saw the same claim.
+    for (const who of ["zach", "zach", "ottilie"]) {
+      const retry = await resend(who, over);
+      assert.deepEqual([retry.status, retry.body], [409, { error: MOVED_ON }]);
+    }
+    await settle();
+    assert.deepEqual(world.mail, []);
+    const [claim] = groupClaim();
+    assert.deepEqual([claim.forceCount, claim.forces.length, claim.lastForcedByUid], [1, 1, "zach"], "one resend on the record");
+  });
+
+  /**
+   * Two presses at once in the one order that could send twice: `second`
+   * runs whole between the first press's read of the group's claim inside a
+   * transaction and that transaction's commit.
+   */
+  function betweenReadAndCommit(claimPath, second) {
+    const real = world.db.runTransaction;
+    let ran = null;
+    world.db.runTransaction = (fn) =>
+      real(async (tx) => {
+        let readsClaim = false;
+        const watched = Object.assign(Object.create(tx), {
+          get: (target) => {
+            if (target.path === claimPath) readsClaim = true;
+            return tx.get(target);
+          },
+        });
+        const result = await fn(watched);
+        if (readsClaim && !ran) {
+          ran = second();
+          await ran;
+          world.course = true;
+        }
+        return result;
+      });
+    return () => {
+      world.db.runTransaction = real;
+      return ran;
+    };
+  }
+
+  test("two presses at once over the claim a press made, the second whole between the first's read of the claim and its commit: one resends, the other sends nothing", async () => {
+    const count = await finishedAndSent();
+    const claimPath = world.db.paths().find((path) => path.startsWith("courseNudges/") && read(path)?.kind === "group-week-nudge");
+    const over = { claimed: true, forceCount: 0 };
+    const restore = betweenReadAndCommit(claimPath, () => resend("zach", over));
+    const first = await resend("zach", over);
+    const second = await restore();
+    assert.ok(second, "the second press ran inside the first's claim");
+    assert.deepEqual([first.status, second.status].sort(), [200, 409], JSON.stringify([first.body, second.body]));
+    await settle();
+    assert.equal(world.mail.length, count, "the group, once more, and no more");
+    assert.equal(groupClaim()[0].forceCount, 1);
+  });
+
+  test("a force that says nothing of what it was offered over is the grid's Resend, exactly as before: it goes over the claim every time", async () => {
+    const count = await finishedAndSent();
+    for (let press = 1; press <= 2; press += 1) {
+      const resent = await ask("zach", R.push.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1, force: true } });
+      assert.deepEqual([resent.status, resent.body.forced], [200, true], JSON.stringify(resent.body));
+      await settle();
+      assert.equal(world.mail.length, count, `press ${press}`);
+      world.mail.length = 0;
+    }
+    assert.equal(groupClaim()[0].forceCount, 2);
+  });
+
+  test("what a Resend was offered over is refused when it is not one, or comes without force, before anything is spent or sent", async () => {
+    await heldThenPutRight();
+    const slots = () => world.db.paths().filter((path) => path.includes("push__")).map((path) => JSON.stringify(read(path)));
+    const before = slots();
+    for (const offered of [{ claimed: "no" }, { claimed: true }, { claimed: false, forceCount: 0 }, { claimed: true, forceCount: -1 }, { claimed: true, forceCount: 0.5 }, { claimed: false, also: 1 }, [], null]) {
+      const got = await resend("zach", offered);
+      assert.equal(got.status, 400, JSON.stringify(offered));
+    }
+    const unforced = await ask("zach", R.push.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1, offered: { claimed: false } } });
+    assert.equal(unforced.status, 400);
+    await settle();
+    assert.deepEqual([world.mail.length, groupClaim().length], [0, 0]);
+    assert.deepEqual(slots(), before, "no press of the hour spent");
+    assert.equal((await ask("fern", R.push.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1, force: true, offered: { claimed: false } } })).status, 403, "and a facilitator's is refused as every force is");
   });
 });

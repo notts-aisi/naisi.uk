@@ -305,6 +305,10 @@ const READERS = {
     kinds: ["week"],
     why: "a mark lands only on a row of that week's register (isRowForWeek): a visitor's on the host's for that week, never their own group's, where the line says they are away and a mark for it is refused",
   },
+  "features/courses/sessionRegister/model.ts": {
+    kinds: ["week"],
+    why: "the register on an intake's course draws a line for a row only in a week it is a row of that register (isRowForWeek over the rows the GET sends, joined by then), as the grid does, and somebody away that week as the GET's elsewhere names them; who may set a line is the line route's, which asks the rule",
+  },
   "features/courses/AttendanceGrid.tsx": {
     kinds: ["week"],
     why: "the register grid draws a row's cells only in the weeks it is a row of that register (isRowForWeek), so a visitor's other weeks and a member's week away are inert and counted in no tally",
@@ -600,6 +604,10 @@ const READERS = {
     kinds: ["own"],
     why: "the person's own card for a piece asked for again reads the copy of that week they worked in (copyGroupIdFor, the group their place belonged to that week), as their own saves do; the session they were due at comes through ownSessionSource",
   },
+  "lib/courses/sessionsTab/build.ts": {
+    kinds: ["week", "now"],
+    why: "an intake's Sessions tab, a reader that asks the rule and never reads a place's visits or record of groups by week itself: who is due at each group's session each week is peopleDueAt, whether it is full placesLeft, and each person's week, and whether they came, is their one line that week (weekLineOf), at the session they were due at wherever it was; the person list's Group column, and whether a group has anybody placed, is the group their place names now",
+  },
 };
 
 describe("the tree: every reader of a week's group says which group it means", () => {
@@ -825,6 +833,7 @@ const CALLS_RECORD_HELPER = new RegExp(`(?<!\\bfunction\\s+)\\b(?:${RECORD_HELPE
 const HELPER_READERS = {
   // ── Decides a register, a count or places: moves in a later step ─────────
   "app/api/courses/groups/[groupId]/attendance/route.ts": { kind: "later", why: "a mark lands only on a row of that week's register (isRowForWeek over the row's weeks in the group); moves in a later step, with the register's new answers" },
+  "features/courses/sessionRegister/model.ts": { kind: "later", why: "the register on an intake's course draws a row's line, and counts it among the lines to set, only in a week it is a row of that register (isRowForWeek over the GET's rows), as the grid does; moves in a later step, when the register's GET says who is due at each session" },
   "features/courses/AttendanceGrid.tsx": { kind: "later", why: "the register grid draws a row's cells, and counts them in its tallies, only in the weeks it is a row of that register (isRowForWeek); moves in a later step, with the register's new answers" },
   "lib/courses/registerAccess.ts": { kind: "later", why: "the whole register's rows (everInGroup, a line a privacy suite pins), each row's weeks in the group (stretchesIn, differsByWeek) and the rows of some weeks (isRowForWeek); a week's rows already ask the rule; the rest moves in a later step" },
   "lib/courses/attendanceMirror.ts": { kind: "later", why: "which other groups' registers the rollup's transaction reads is picked by differsByWeek and groupsOfWeeks before the rule chooses among them (dueSessionsOf); moves in a later step, when the module names the groups a place's weeks need" },

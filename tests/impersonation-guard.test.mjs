@@ -1036,6 +1036,23 @@ const MUST_GUARD = [
     "src/app/api/admin/committee-suggestions/[uid]/route.ts",
     "Not now, or the Prioritise flag saved, on somebody suggested for the committee: stamped on their reports in the caller's name",
   ],
+  // ── Inviting somebody to facilitate an intake's course ──────────────────────
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/invite/route.ts",
+    "invites somebody to facilitate an intake's course in the caller's name, and emails them",
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/invite/test/route.ts",
+    "sends the invitation to facilitate to the caller's own address and records the test on the intake's settings",
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/invite/remind/route.ts",
+    "emails somebody invited to facilitate a reminder, in the caller's name",
+  ],
+  [
+    "src/app/api/courses/facilitating/invitations/[inviteId]/route.ts",
+    "records the person's own answer to an invitation to facilitate, and with a yes makes them one of the course's facilitators, which would read as the viewed member's own",
+  ],
 ];
 
 /**

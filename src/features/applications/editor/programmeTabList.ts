@@ -31,6 +31,7 @@ export type Tab = {
     | "teams"
     | "weeks"
     | "attendance"
+    | "sessions"
     | "coursework"
     | "messages"
     | "surveys"
@@ -129,9 +130,12 @@ export function intakeTabKey(segment: string | null, invitation = false): string
   return segment !== null && APPLICATIONS_PAGES.has(segment) ? "review" : segment;
 }
 
-/** The tabs about running the weeks, drawn from the day the groups go out, with their names. */
+/**
+ * The tabs about running the weeks, drawn from the day the groups go out, with their names. An intake's
+ * Sessions takes the place of a combined form's Attendance, whose address forwards an intake there.
+ */
 const DELIVERY: readonly { segment: Tab["segment"]; label: string }[] = [
-  { segment: "attendance", label: "Attendance" },
+  { segment: "sessions", label: "Sessions" },
   { segment: "coursework", label: "Coursework" },
   { segment: "messages", label: "Messages" },
   { segment: "surveys", label: "Surveys" },
@@ -139,7 +143,8 @@ const DELIVERY: readonly { segment: Tab["segment"]; label: string }[] = [
 
 /**
  * THE BAR OF AN INTAKE OF A PER-COURSE TERM. Home is first. Every other tab
- * keeps the name it has on a combined form, and is drawn only when (a) its
+ * keeps the name it has on a combined form, Sessions in Attendance's place
+ * aside, and is drawn only when (a) its
  * page opens for an intake and (b) it has something in it:
  *
  *  - Applications, People and Weeks: always, as their pages hold the
@@ -152,8 +157,11 @@ const DELIVERY: readonly { segment: Tab["segment"]; label: string }[] = [
  *    of its own, where its invitation email is tested;
  *  - Groups: from the first place or invitation sent, or once the run has a
  *    group;
- *  - Attendance, Coursework, Messages and Surveys: from the day the groups go
- *    out, once their pages open for an intake. Surveys' own address sends an
+ *  - Sessions, Coursework, Messages and Surveys: from the day the groups go
+ *    out, once their pages open for an intake. Sessions is the intake's own
+ *    redesign of Attendance, in its place: every session by group and by
+ *    person, counted by the one rule of who is due where, and Attendance's
+ *    address forwards an intake there. Surveys' own address sends an
  *    intake on to Before, the first of its views that opens for one;
  *  - Settings, last: from the day the intake exists. An intake's Settings is
  *    its own page (`settings`); a combined form's (`setup`) is unchanged.

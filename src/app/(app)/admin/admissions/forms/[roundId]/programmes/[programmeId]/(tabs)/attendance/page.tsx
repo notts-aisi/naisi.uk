@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import GroupNotesCard from "@/features/courses/facilitator/GroupNotesCard";
 import facilitator from "@/features/courses/facilitator/facilitator.module.css";
 import { GroupWeeksCard } from "@/features/courses/facilitatorWeek/ThisWeeksWork";
@@ -76,6 +77,11 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  * ON AN INTAKE the group's week and the written answers card link as on a
  * programme: each is drawn wherever its page (`../../week`, `../../question`)
  * opens (`hubPageOpens`), and both open for an intake.
+ *
+ * AN INTAKE OF A PER-COURSE TERM has its Sessions tab in this tab's place
+ * (`../sessions`), counted by the one rule of who is due where, with these
+ * cards under it: once the gate has answered, its lead and admins are sent
+ * there. A reviewer is answered here as before.
  */
 export default async function ProgrammeAttendancePage({
   params,
@@ -97,6 +103,9 @@ export default async function ProgrammeAttendancePage({
     return <NotYours roundId={roundId} programmeId={programmeId} tab="Attendance" perCourse={outcome.perCourse === true} />;
   }
   const { view, form } = outcome;
+  if (isPerCourseReading(form)) {
+    redirect(`/admin/admissions/forms/${encodeURIComponent(view.roundId)}/programmes/${encodeURIComponent(view.programmeId)}/sessions`);
+  }
   if (!view.run) return <RunBlank view={view} />;
   const perCourse = isPerCourseReading(form);
   const records = await readRunRecords(db, view.run.id);

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { FieldValue, Timestamp, type Firestore } from "firebase-admin/firestore";
 import { readMirrorPlan, type RegisterOverride } from "@/lib/courses/attendanceMirror";
-import { nextWeekEmailMarkerId, sendNextWeekEmail } from "@/lib/courses/nextWeekEmail";
+import { nextWeekEmailMarkerId, resendOfferedOf, sendNextWeekEmail, type ResendOffered } from "@/lib/courses/nextWeekEmail";
 import { sessionAfter } from "@/lib/courses/pushEmail";
 import {
   gateGroupRegister,
@@ -120,6 +120,13 @@ import { nextWeekEmailIsScheduled } from "@/lib/scheduler/nextWeekEmailSchedule"
  * a `forces` entry naming the marker it went over.
  * A facilitator is refused 403: the marker exists to stop a group being mailed
  * the same reminder every evening, and it must not be theirs to overwrite.
+ *
+ * The register of an intake's course sends `offered` beside `force`: what its
+ * page was shown when it offered the Resend (no claim, or the claim with so
+ * many resends on it). The send compares it with the marker inside its own
+ * claim and, where the email has moved on since (another admin, a second
+ * tab, a retry after a lost answer), sends nothing and this route answers
+ * 409. So that Resend never emails a group a second time.
  *
  * Everything the mail needs (the config, the week, the audience) is resolved
  * BEFORE the claim, so the ONLY thing that can fail after it is the transport
@@ -412,7 +419,7 @@ export async function POST(
   }
   const { group, runId, isAdmin } = gated;
 
-  let body: { weekNumber?: unknown; occurrence?: unknown; force?: unknown; facilitatorsHere?: unknown };
+  let body: { weekNumber?: unknown; occurrence?: unknown; force?: unknown; offered?: unknown; facilitatorsHere?: unknown };
   try {
     body = (await req.json()) as typeof body;
   } catch {
@@ -447,6 +454,18 @@ export async function POST(
     return NextResponse.json({ error: "force must be true or false." }, { status: 400 });
   }
   const force = body?.force === true;
+  // WHAT A RESEND WAS OFFERED OVER (`ResendOffered`): optional, sent only by
+  // the register of an intake's course, and only with `force`. The send
+  // compares it with the claim as stored, inside its own claim, and sends
+  // nothing when the email has moved on since. A force without it (the
+  // grid's Resend) goes over whatever claim is there, exactly as before.
+  let offered: ResendOffered | null = null;
+  if (body?.offered !== undefined) {
+    offered = resendOfferedOf(body.offered);
+    if (!offered || !force) {
+      return NextResponse.json({ error: "offered must say whether the email was claimed, and goes with force." }, { status: 400 });
+    }
+  }
   // WHICH OF THE GROUP'S FACILITATORS WERE HERE, ticked at Finish in a group
   // with more than one: optional (an older page sends none), and said only by
   // one of the group's facilitators, about the group's facilitators.
@@ -882,12 +901,19 @@ export async function POST(
     pushedSessionKey: session.sessionKey,
     by: { kind: "push", uid: actor.uid },
     force,
+    offered,
     // The schedule's rule once the schedule is on; today's while it is off.
     whole: scheduled,
     config,
     now,
     appUrl: process.env.NEXT_PUBLIC_APP_URL ?? "",
   });
+  // A Resend offered over a state of the email that has moved on sent
+  // nothing, and says so: the register's page reads the register again.
+  if (outcome.movedOn) {
+    console.log("[courses push] a resend's offer had moved on; nothing was sent", groupId, session.sessionKey);
+    return NextResponse.json({ error: outcome.reason }, { status: 409 });
+  }
   const reason =
     outcome.held === "missing"
       ? `Week ${nextSession.weekNumber}’s email wasn’t sent again: it’s missing ${namesAnd(

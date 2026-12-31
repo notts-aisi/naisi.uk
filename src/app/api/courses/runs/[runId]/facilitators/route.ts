@@ -9,8 +9,10 @@ import { isEligibleAdmissionsReviewer } from "@/lib/firestore/users";
 import { intakeNamingRun } from "@/lib/applications/intakes/placing/intakeRun";
 import { availabilityGivenAt, availabilityNeeded, standingHolds } from "@/lib/courses/facilitating/standing";
 import { readAvailabilitiesOf, readStandingsOfRun } from "@/lib/courses/facilitating/standingStore";
-import { greetedFirstNameOf } from "@/lib/courses/facilitating/words";
+import { greetedFirstNameOf, sentenceFirstOf } from "@/lib/courses/facilitating/words";
 import { londonDayLabel } from "@/lib/courses/londonLabels";
+import { dayLabel, invitationLive, invitationWasDue } from "@/lib/courses/facilitating/invitation";
+import { readInvitationsOfRun } from "@/lib/courses/facilitating/invitationStore";
 
 /**
  * A RUN'S GROUPS, WHO FACILITATES EACH, AND WHO COULD: what the Facilitators
@@ -45,6 +47,15 @@ import { londonDayLabel } from "@/lib/courses/londonLabels";
  * availability is needed, the day they were last asked and the day they gave
  * it. Never an address, never anything of their week but that day. Every
  * other run, and every other caller, has no `waiting`.
+ *
+ * On the same runs, for the same two, `invited`: each person invited to
+ * facilitate the course who has not said yes and has no group or standing
+ * (`src/lib/courses/facilitating/invitation.ts`), by their newest invitation
+ * that went: its id, their uid and name, the first name a sentence about them
+ * uses ("" for no name at all), the day it was sent, the day to answer by and whether it has passed, whether
+ * they said they can't and when, and the email as it went (subject,
+ * paragraphs and the button's label, no address and no link), so its reminder
+ * is read before it goes. NEVER their answers: nothing of why is here.
  */
 
 type Ctx = { params: Promise<{ runId: string }> };
@@ -98,6 +109,32 @@ export type RunFacilitatorsPayload = {
   people: FacilitatorCandidate[];
   /** On a run an intake names, for an admin and the intake's lead: the facilitators with no group yet. */
   waiting?: WaitingFacilitator[];
+  /** On the same runs, for the same two: the people invited to facilitate who have not said yes. */
+  invited?: InvitedFacilitator[];
+};
+
+/** Somebody invited to facilitate an intake's course, waiting on, or who said they can't. */
+export type InvitedFacilitator = {
+  inviteId: string;
+  uid: string;
+  name: string;
+  /**
+   * The first name a sentence about them uses, as the reminder's own sentences do: the one the email greeted, else the
+   * first word of the name the inviter was shown, or "" when their account held no name at all ("this person").
+   */
+  first: string;
+  /** Null while it waits for an answer; "no" once they said they can't this term. */
+  answer: "no" | null;
+  /** The day it was sent, as a London day label, or null. */
+  invitedOn: string | null;
+  /** The day to answer by, as the site says a day. */
+  replyBy: string;
+  /** Past that day with no answer. Nothing lapses on it. */
+  wasDue: boolean;
+  /** The day they said they can't, or null. */
+  saidOn: string | null;
+  /** The email as it went, for the reminder's preview: no address and no link. */
+  email: { subject: string; paragraphs: string[]; button: string };
 };
 
 export async function GET(_req: Request, ctx: Ctx) {
@@ -176,6 +213,32 @@ export async function GET(_req: Request, ctx: Ctx) {
           givenOn: given ? day(new Date(given)) : null,
         };
       })
+      .sort((a, b) => a.name.localeCompare(b.name, "en") || a.uid.localeCompare(b.uid));
+
+    // The people invited, by their newest invitation that went, unless they said yes or facilitate already.
+    const facilitating = new Set([...grouped, ...standings.map((each) => each.uid)]);
+    const newest = new Map<string, Awaited<ReturnType<typeof readInvitationsOfRun>>[number]>();
+    for (const each of (await readInvitationsOfRun(db, runId)).filter(invitationLive)) {
+      const held = newest.get(each.uid);
+      if (!held || (each.at?.getTime() ?? 0) > (held.at?.getTime() ?? 0)) newest.set(each.uid, each);
+    }
+    const now = new Date();
+    payload.invited = [...newest.values()]
+      .filter((each) => each.answer !== "yes" && !facilitating.has(each.uid))
+      .map((each) => ({
+        inviteId: each.id,
+        uid: each.uid,
+        name: nameOf.get(each.uid) ?? (each.toName || "NAISI member"),
+        // The reminder's own rule (`remindInvitation`): the name the email greeted, else the first word of the name the
+        // inviter was shown, else "" for an account with no name at all, never a word of a stand-in.
+        first: each.firstName || sentenceFirstOf(each.toName),
+        answer: each.answer === "no" ? ("no" as const) : null,
+        invitedOn: day(each.at),
+        replyBy: dayLabel(each.replyBy),
+        wasDue: each.answer === null && invitationWasDue(each, now),
+        saidOn: each.answer === "no" ? day(each.answeredAt) : null,
+        email: { subject: each.email.subject, paragraphs: [...each.email.paragraphs], button: each.email.button.label },
+      }))
       .sort((a, b) => a.name.localeCompare(b.name, "en") || a.uid.localeCompare(b.uid));
   }
   return NextResponse.json(payload);

@@ -93,7 +93,9 @@ export type RegisterEnding = {
    * What pressing the button of each register that is not finished yet emails,
    * by session key: the focus's, and every other column's, since each column
    * has its own button. One answer, from the push's own decision
-   * (`readPushEmails`), so the foot, the confirm and the push agree.
+   * (`readPushEmails`), so the foot, the confirm and the push agree. For an
+   * admin on a register of an intake's course, the register's GET adds the
+   * finished register its page shows: what that register's Resend emails.
    */
   pushEmails: Record<string, PushEmailLine>;
   /** "Week N is open" for the session after the focus. Only while it is on its schedule. */

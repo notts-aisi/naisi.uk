@@ -177,6 +177,14 @@ export const AWAITING = [
     labels: ["being asked to facilitate, and why"],
   },
   {
+    id: "PL-021",
+    files: [],
+    collections: [],
+    emails: ["kind:course-facilitator-invitation"],
+    services: [],
+    labels: ["being asked to facilitate, and why"],
+  },
+  {
     id: "PL-022",
     files: [],
     collections: [],

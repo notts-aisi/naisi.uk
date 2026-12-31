@@ -1116,3 +1116,40 @@ describe("a menu that hangs from a control closes only when a scroll moves that 
     }
   });
 });
+
+describe("choosing one of several: the lines under the note, and the one press at the foot", () => {
+  test("lines under the note box are drawn under it and read with it, after its hint", () => {
+    const html = draw(choice.ChoiceBody, bodyProps({ note: { label: "Note", hint: "Optional.", maxLength: 200, after: createElement("p", null, "Who reads it.") } }));
+    assert.match(html, /<input [^>]*aria-describedby="c1-note-hint c1-note-after"/i);
+    assert.match(html, /<div id="c1-note-after" class="noteAfter"><p>Who reads it\.<\/p><\/div>/);
+    assert.ok(html.indexOf("c1-note-after\" class") < html.indexOf("data-choice"), "under the box, above the answers");
+  });
+
+  test("the press at the foot: drawn once, after the answers, and pressing it calls back", () => {
+    const pressed = [];
+    const props = bodyProps({ action: { label: "Clear it", onPress: () => pressed.push("pressed") } });
+    const html = draw(choice.ChoiceBody, props);
+    const at = html.indexOf('data-action=""');
+    assert.ok(at > html.lastIndexOf("data-choice"), "after every answer");
+    assert.equal(html.indexOf('data-action=""'), html.lastIndexOf('data-action=""'));
+    assert.match(html, /<button type="button" data-action="" class="actionButton">Clear it<\/button>/);
+    const button = [...elementsIn(choice.ChoiceBody(props))].find((el) => el.type === "button" && "data-action" in el.props);
+    button.props.onClick();
+    assert.deepEqual(pressed, ["pressed"]);
+  });
+
+  test("in both shapes the press closes as an answer does, and Tab reaches it in the menu", () => {
+    const source = read("components", "ui", "ChoiceSheet.tsx").replace(/\s+/g, " ");
+    assert.match(source, /onPress: \(\) => \{ action\.onPress\(\); dismiss\(\); anchorRef\.current\?\.focus\(\); \}/, "the sheet closes and hands focus back");
+    assert.match(source, /onPress: \(\) => \{ action\.onPress\(\); closeMenu\(\); \}/, "the menu closes");
+    assert.ok(choice.MENU_TABBABLE.split(", ").includes("button[data-action]"));
+    assert.ok(!choice.MENU_ANSWERS.includes("data-action"), "the press is never one of the answers the arrows move between");
+  });
+
+  test("without either, a sheet is drawn exactly as before: no lines under the box, no press", () => {
+    const html = draw(choice.ChoiceBody, bodyProps());
+    assert.doesNotMatch(html, /noteAfter|data-action|c1-note-after/);
+    assert.match(html, /aria-describedby="c1-note-hint"/);
+    assert.match(html, /<p class="foot">Choosing an answer saves it\.<\/p><\/div>$/, "the foot is still the last thing drawn");
+  });
+});

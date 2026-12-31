@@ -571,6 +571,14 @@ const USES_THE_ROLE = new Map([
     "src/lib/courses/facilitating/formStore.ts",
     "asks roleOnIntake whether the caller is an admin or the intake's lead before the form for applying to facilitate is read for the Settings card or changed (asked again inside each write's transaction); it reads and writes questions and a closing day, never an application, so there is no applicant to leave out",
   ],
+  [
+    "src/lib/applications/intakes/byHand/invitationTest.ts",
+    "asks isDecider whether the caller may send the invitation to facilitate to themselves as a test (an admin or that intake's lead, asked before the send and again inside the transaction that records it); the email is drawn with a made-up first name, addressed to the caller, so no application is read, shown or decided and there is no applicant to leave out",
+  ],
+  [
+    "src/lib/courses/facilitating/invitationPage.ts",
+    "asks isDecider of the intake's LEAD (their stored account, read as a session by standingUserOf), not of the caller, only to decide whether the invited person's own page names that lead as reading their answers: the lead is named while the intake's gate still lets them read them, and the page says the course's lead otherwise; it lets nobody read anything, and no application is read, shown or decided, so there is no applicant to leave out",
+  ],
 ]);
 
 function sourceFiles(dir = SRC, found = []) {

@@ -72,6 +72,7 @@ export const STEPS = {
     "the waiting list person's review stays open, with one line saying so, and the offered person's review is shut",
     "the lead adds a facilitator by hand, emailing nobody: listed with no group as needing availability, refused a new group",
     "a member on nothing applies to facilitate: answers, confirms their week, sends, reloads, sees it sent, no email",
+    "the lead invites a member on nothing after its test, who says yes on their own page and is listed with no group",
   ],
   reviewer: [
     "a reviewer's queue lists every sent application by name, with no address",
@@ -118,5 +119,21 @@ export const STEPS = {
     "an admin makes a reviewer a lead from the panel and takes them off again, the pills following and nobody emailed",
     "taking off the one lead left says the intake would then have no lead, and Keep as lead changes nothing",
     "on a phone a name far down the list opens the person's page at its top, with their panel in view",
+  ],
+  coursework: [
+    "the lead's Coursework tab: a row a group, the reading list's week at the top with its counts, a count in each row",
+    "a filter narrows the grid to the rows its count says, and a group's link leaves that group alone with its own count",
+    "at phone width the tab draws one week at a time, each group with its people, and the page does not scroll sideways",
+    "Home has the Work to read card with its count, and its Start reading opens the reading view at the first to read",
+    "the lead is offered no press that sends, and reads the feedback waiting and that an admin sends those emails",
+    "an admin opens the feedback emails' list, its test first, and closes it without sending; the mailbox did not grow",
+  ],
+  session: [
+    "a facilitator on a phone opens the report from a finished register, and part one lists only who came, Online beside one",
+    "one person is noted as not having done the reading, with a note typed once the box has the keyboard",
+    "Save and go to the questions puts the focus on the questions' heading, and Back to part 1 still holds the note",
+    "the three questions are answered and Send my report sends it, saying all done for the week",
+    "the intake's lead reads on the reports page how it went, the hand asked for and the note with the person's name",
+    "the person noted finds nothing of the note on any of their course pages, and the mailbox did not grow",
   ],
 };

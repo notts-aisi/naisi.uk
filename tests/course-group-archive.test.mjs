@@ -1251,7 +1251,9 @@ describe("startedBeforeRestore, the one question every job asks", () => {
  * (`registerOwed`), walked from the tree: a file that calls the chase's own
  * tests (`isRegisterUnmarked`, `followUpDueAt`, `isWithinFollowUpWindow`), the
  * Attendance tab's facts (`groupSessions`, which carry `owed`), or the group
- * page's ways to take a register (`coverChoicesOf`, `noticeWeekOf`). Each
+ * page's ways to take a register (`coverChoicesOf`, `noticeWeekOf`), or that
+ * defines an intake's Sessions tab (`buildSessionsTab`, which reads each
+ * session's register itself and draws one not finished). Each
  * either asks (calls `registerOwed` or reads `owed`), or is listed below with
  * why it asks nobody for a register. Both directions: a listed file must
  * still be a reader, and must not have started asking.
@@ -1266,7 +1268,7 @@ const ASKS_FOR_NO_REGISTER = {
 
 describe("every reader of an unfinished register asks whether one is owed", () => {
   const READS = /\b(?:isRegisterUnmarked|followUpDueAt|isWithinFollowUpWindow|groupSessions|coverChoicesOf|noticeWeekOf)\(/;
-  const DEFINES = /export function (?:groupSessions|coverChoicesOf|noticeWeekOf)\(/;
+  const DEFINES = /export function (?:groupSessions|coverChoicesOf|noticeWeekOf|buildSessionsTab)\(/;
   const ASKS = /\bregisterOwed\(|\.owed\b|owed === false/;
   const readers = new Map();
   for (const file of sourceFiles(join(REPO, "src"))) {
@@ -1280,7 +1282,12 @@ describe("every reader of an unfinished register asks whether one is owed", () =
   }
 
   test("the walk finds the readers this guard knows by name", () => {
-    for (const path of ["src/lib/courses/programmeOverview.ts", "src/lib/scheduler/jobs/registerReminders.ts", "src/lib/scheduler/jobs/unmarkedRegisters.ts"]) {
+    for (const path of [
+      "src/lib/courses/programmeOverview.ts",
+      "src/lib/scheduler/jobs/registerReminders.ts",
+      "src/lib/scheduler/jobs/unmarkedRegisters.ts",
+      "src/lib/courses/sessionsTab/build.ts",
+    ]) {
       assert.ok(readers.has(path), path);
     }
   });

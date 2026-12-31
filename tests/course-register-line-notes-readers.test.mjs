@@ -30,6 +30,7 @@ const NAMING = new Map([
   ["lib/courses/registerAccess.ts", "the register's gate module, whose one predicate says who reads them for one session (readsLineNotesAt), in a comment naming the field"],
   ["lib/courses/registerLine/view.ts", "the register GET's extras: the notes on the rows, sent to a reader of them alone"],
   ["app/api/courses/groups/[groupId]/attendance/line/route.ts", "the one writer: a note on one line, by a reader of them alone"],
+  ["features/courses/sessionRegister/model.ts", "the register's page: the notes the GET sent this reader, drawn on each line and sent back with an answer only from a note box"],
   ["lib/courses/registerCorrection/column.ts", "the column correction's move: the note on each moved line goes with it to the session it belongs to, and is sent to nobody"],
 ]);
 

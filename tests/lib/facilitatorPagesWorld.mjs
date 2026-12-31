@@ -198,6 +198,8 @@ export async function makeFacilitatorPagesWorld(key = "__facilitatorPages", extr
     register: (await loadTs(join(GROUP, "register", "page.tsx"))).default,
     review: (await loadTs(join(GROUP, "review", "page.tsx"))).default,
     attendance: (await loadTs(join(TABS, "attendance", "page.tsx"))).default,
+    // An intake's Sessions tab, in Attendance's place: where Attendance's address forwards an intake.
+    sessions: (await loadTs(join(TABS, "sessions", "page.tsx"))).default,
   };
   const components = {
     HomeFacilitator: (await loadTs(join("app", "(app)", "dashboard", "HomeFacilitator.tsx"))).default,

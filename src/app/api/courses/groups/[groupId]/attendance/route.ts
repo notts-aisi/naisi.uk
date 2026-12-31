@@ -25,6 +25,8 @@ import {
 } from "@/lib/courses/registerCover/view";
 import { didNotHappenLine, leaversOfGroup, readRunRecords } from "@/lib/courses/programmeAttendance";
 import { readRegisterEnding, type RegisterEnding } from "@/lib/courses/registerEnding";
+import { readPushEmails } from "@/lib/courses/pushEmail";
+import { readCoursesConfig } from "@/lib/firestore/config";
 import {
   resolveSessions,
   sessionInstants,
@@ -88,14 +90,16 @@ import {
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { accountNamesOf, nameForViewer } from "@/lib/names/staffName";
 import { reachLateMarks } from "@/lib/surveys/checkIns/lateMark";
-import { intakeNamingRun } from "@/lib/applications/intakes/placing/intakeRun";
+import { intakeNamingRun, runNamedByIntakeIfKnown } from "@/lib/applications/intakes/placing/intakeRun";
+import { OLDER_SAVE_REFUSAL } from "@/lib/courses/registerLine/words";
 import { marksLateBy } from "@/lib/courses/registerLine/answers";
 import { lateByGoes } from "@/lib/courses/registerLine/reading";
 import { intakeHoldsSessionsOnline, sessionHeldOnline } from "@/lib/courses/registerLine/startsOnline";
 import { registerLineExtras, type AwayHost, type RegisterLineExtras } from "@/lib/courses/registerLine/view";
 import { INTAKE_REGISTER_SHAPE, LATE_BY, registerIsTaken } from "@/lib/firestore/courseAttendance";
 import { normalizeCourseGroup } from "@/lib/firestore/courseGroups";
-import { firstNameOfUser, leadFirstNamesOf, readRunLeads } from "@/lib/courses/programmeLead";
+import { firstNameOfUser, readRunLeads, standingUserOf } from "@/lib/courses/programmeLead";
+import { doesTrackLeadWork, runStaffingOf } from "@/lib/courses/runStaffing";
 import { coverIsLive } from "@/lib/courses/registerCover/model";
 import { readsLineNotesAt } from "@/lib/courses/registerAccess";
 
@@ -910,6 +914,7 @@ async function lineExtrasFor(
     },
     hostOf,
     leadFirstNames: readers?.leads ?? [],
+    leadUnread: readers?.leadUnread === true,
     givenFirstName: (sessionKey) => readers?.given.get(sessionKey) ?? null,
   });
 }
@@ -921,13 +926,23 @@ async function lineExtrasFor(
  * for each session given to somebody who is not one of the group's
  * facilitators, that person while the session is theirs and the grant stands
  * (they still run things on the programme: `givenStanding`, the cover view's
- * own answer; the register's gate refuses anybody else). First names only,
- * never an address. A failed read of the leads names nobody.
+ * own answer; the register's gate refuses anybody else). Never a given
+ * person the register's gate counts as leading the run (`doesTrackLeadWork`,
+ * a run's track lead) who is neither an admin nor the programme's lead: the
+ * gate does not count them as given the session, so they read no notes
+ * (`readsLineNotesAt`), and naming them would name a reader who never reads.
+ * A read of that which fails for somebody is logged and leaves them named,
+ * as they were before it was asked: it never fails the register. First
+ * names only, never an address. A lead whose account holds no first name is
+ * sent as "": they still read, and the sheet says the course's lead without
+ * a name. When the read of who leads fails, no lead is sent and
+ * `leadUnread` says so, so the sheet says the course's lead reads notes when
+ * it has one: never a lead who may not exist, never one left out.
  */
 async function noteReadersFor(
   db: FirebaseFirestore.Firestore,
   input: { runId: string; run: CourseRunDoc; group: CourseGroupDoc; registers: ReadonlyMap<string, CourseAttendanceDoc>; now: Date },
-): Promise<{ leads: string[]; given: Map<string, string> }> {
+): Promise<{ leads: string[]; given: Map<string, string>; leadUnread: boolean }> {
   const givenBy = new Map<string, string>();
   for (const [sessionKey, register] of input.registers) {
     const cover = register.cover;
@@ -935,21 +950,42 @@ async function noteReadersFor(
     if (isAddressableId(cover.byUid)) givenBy.set(sessionKey, cover.byUid);
   }
   const uids = [...new Set(givenBy.values())];
+  let leadUnread = false;
   const [leads, snaps, standing] = await Promise.all([
     readRunLeads(db, input.runId).catch((err) => {
       console.error("[attendance] could not read the run's lead", input.runId, err instanceof Error ? err.message : String(err));
+      leadUnread = true;
       return [];
     }),
     uids.length > 0 ? db.getAll(...uids.map((uid) => db.collection("users").doc(uid))) : Promise.resolve([]),
-    uids.length > 0 ? givenStanding(db, [...input.registers.values()], input.run, input.now) : Promise.resolve(new Map<string, boolean>()),
+    // Whether each still stands: a read that fails leaves them named, as before it was asked.
+    uids.length > 0
+      ? givenStanding(db, [...input.registers.values()], input.run, input.now).catch((err) => {
+          console.error("[attendance] could not read whether the people given a session still stand", input.runId, err instanceof Error ? err.message : String(err));
+          return new Map<string, boolean>();
+        })
+      : Promise.resolve(new Map<string, boolean>()),
   ]);
   const firstNames = new Map(snaps.filter((snap) => snap.exists).map((snap) => [snap.id, firstNameOfUser((snap.data() ?? {}) as Record<string, unknown>)]));
+  // Somebody the register's gate counts as leading the run (its own predicate,
+  // asked of their stored account) is not given the session there, so they
+  // read its notes only as an admin or the programme's lead.
+  const leadsNotGiven = new Set<string>();
+  for (const snap of snaps) {
+    if (!snap.exists) continue;
+    try {
+      const staffing = await runStaffingOf(db, standingUserOf(snap.id, (snap.data() ?? {}) as Record<string, unknown>), { id: input.runId, trackLeadUids: input.run.trackLeadUids });
+      if (doesTrackLeadWork(staffing) && !staffing.isAdmin && staffing.leadOf === null) leadsNotGiven.add(snap.id);
+    } catch (err) {
+      console.error("[attendance] could not read whether a person given a session leads the run", input.runId, snap.id, err instanceof Error ? err.message : String(err));
+    }
+  }
   const leadUids = new Set(leads.map((lead) => lead.uid));
   const given = new Map<string, string>();
   for (const [sessionKey, uid] of givenBy) {
-    if (!leadUids.has(uid) && standing.get(uid) !== false) given.set(sessionKey, firstNames.get(uid) ?? "");
+    if (!leadUids.has(uid) && standing.get(uid) !== false && !leadsNotGiven.has(uid)) given.set(sessionKey, firstNames.get(uid) ?? "");
   }
-  return { leads: leadFirstNamesOf(leads), given };
+  return { leads: leads.map((lead) => lead.firstName), given, leadUnread };
 }
 
 export async function GET(
@@ -1285,6 +1321,32 @@ export async function GET(
   // register, whose answer is as it was (`src/lib/courses/registerLine/view.ts`).
   const lineExtras = await lineExtrasFor(db, { runId, run, group, columns, registerDocs, registerBySessionKey, members, awayHosts, dueHere, readsLineNotesAt: (sessionKey) => readsLineNotesAt(gated, sessionKey), viewerUid: actor.uid, now });
 
+  // AN ADMIN'S RESEND ON A FINISHED REGISTER OF THE NEW KIND: what the week's
+  // email would do now, for the session the page shows (the week asked for,
+  // else the foot's), in `ending.pushEmails` beside the unfinished ones and
+  // from the same decision (`readPushEmails`). It says "sends" only while the
+  // email has not gone, so the page offers the Resend only then, and never a
+  // second time once it has. Admins only (the push refuses `force` to anybody
+  // else), never on the schedule, never on any other register; a read that
+  // fails offers no Resend and fails nothing.
+  if (lineExtras && gated.isAdmin && !ending.scheduled) {
+    const shown = columns
+      .filter((column) => Boolean(stateByKey.get(column.sessionKey)?.pushedAt) && lineExtras.shape[column.sessionKey] === INTAKE_REGISTER_SHAPE)
+      .filter((column) => (requestedWeek !== null ? column.weekNumber === requestedWeek : ending.focus?.sessionKey === column.sessionKey))
+      .map((column) => column.sessionKey);
+    if (shown.length > 0) {
+      try {
+        const config = await readCoursesConfig(db);
+        Object.assign(
+          ending.pushEmails,
+          await readPushEmails(db, { run, group, sessions, sessionKeys: shown, scheduled: false, config, appUrl: process.env.NEXT_PUBLIC_APP_URL ?? "", staff: true }),
+        );
+      } catch (err) {
+        console.error("[attendance] could not read what a resend would email", groupId, err instanceof Error ? err.message : String(err));
+      }
+    }
+  }
+
   const payload: AttendancePayload = {
     group: { id: group.id, name: group.name },
     sessions: columns.map((c) => {
@@ -1345,6 +1407,12 @@ class RegisterLockedError extends Error {}
 class RegisterNotYoursError extends Error {}
 /** POST asked a session to be marked as not held, which Change this week now does. */
 class NotHeldMovedError extends Error {}
+/** A save that would take an untaken register the older way on a course an intake names, or cannot tell whether one does. */
+class TakesTheOlderWayError extends Error {
+  constructor(readonly unknown: boolean) {
+    super(unknown ? OLDER_SAVE_REFUSAL.unknown : OLDER_SAVE_REFUSAL.intake);
+  }
+}
 /** A save by somebody who does not decide excusals set excused where none stands, or absent or not marked where one does; its message is the sentence. */
 class ExcusedRefusedError extends Error {}
 /** POST met a session the group, read in the transaction, no longer holds as it did. */
@@ -1444,6 +1512,17 @@ export async function POST(
   let held = true;
   const now = new Date();
 
+  // ON A COURSE AN INTAKE NAMES, A REGISTER IS TAKEN ONE LINE AT A TIME (the
+  // line route), so this save never takes one the older way there: a grid
+  // drawn there by mistake (a read that failed) cannot stamp the session for
+  // the rest of term. Asked only while the register is untaken and not stored
+  // as the new kind; when it cannot be known, nothing is stored and the
+  // caller is told to try again. A run a combined form names goes on exactly
+  // as before (`runNamedByIntakeIfKnown` answers false there).
+  const before = await ref.get();
+  const couldTake = !registerIsTaken(before.data() ?? {}) && (before.data() ?? {}).shape !== INTAKE_REGISTER_SHAPE;
+  const intakeNamed = couldTake ? await runNamedByIntakeIfKnown(db, runId) : false;
+
   try {
     // A TRANSACTION for one document, because the 40-key cap is a property of
     // the MERGED map: two facilitators marking the same session concurrently
@@ -1476,6 +1555,9 @@ export async function POST(
       // again here, against the register as it is now.
       if (!prepared.ctx.isAdmin && !facilitates && !prepared.ctx.leads && !holdsGivenCover(stored.cover, actor.uid, now)) {
         throw new RegisterNotYoursError();
+      }
+      if (intakeNamed !== false && !registerIsTaken(data) && data.shape !== INTAKE_REGISTER_SHAPE) {
+        throw new TakesTheOlderWayError(intakeNamed === null);
       }
 
       const raw = (data.records ?? {}) as Record<string, unknown>;
@@ -1702,6 +1784,9 @@ export async function POST(
     }
     if (err instanceof NotHeldMovedError) {
       return NextResponse.json({ error: REGISTER_COVER_REFUSAL.didNotHappen }, { status: 409 });
+    }
+    if (err instanceof TakesTheOlderWayError) {
+      return NextResponse.json({ error: err.message }, { status: err.unknown ? 503 : 409 });
     }
     if (err instanceof RegisterLockedError) {
       return NextResponse.json(

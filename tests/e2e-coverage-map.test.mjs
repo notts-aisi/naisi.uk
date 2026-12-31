@@ -1357,8 +1357,8 @@ const NOT_COVERED = {
   },
   "/api/courses/groups/[groupId]/attendance/line": {
     reason:
-      "Course hub: one line of a register on an intake's course, saved with one of six answers, a note on a line, held online for everybody or everyone else is here. No page draws it yet, so no browser can press it; tests/course-register-line.test.mjs executes it as every kind of caller on an intake's course, with a register of the combined form beside it.",
-    coverWhen: "When the register's page on an intake's course draws the six answers: its emulator journey takes a register through this route.",
+      "Course hub: one line of a register on an intake's course, saved with one of six answers, a note on a line, held online for everybody or everyone else is here. The register's page on an intake's course draws it (src/features/courses/sessionRegister/), but no browser journey takes that register yet: the emulator world has no course under way, with groups, people placed and told and a session that has started, for a journey to take a register in. tests/course-register-line.test.mjs executes the route as every kind of caller on an intake's course, with a register of the combined form beside it, and tests/session-register.test.mjs holds what the page sends it.",
+    coverWhen: "When the emulator world has an intake's course under way (its groups, people placed and told, a session that has started): the register's journey then takes a register through this route.",
   },
   "/api/courses/groups/[groupId]/cant-make-it": {
     reason:
@@ -2404,12 +2404,6 @@ const NOT_COVERED = {
     coverWhen:
       "When the groups-go-out spec presses Publish from a programme's Groups tab rather than from the run editor's board.",
   },
-  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/home": {
-    reason:
-      "Course hub: an intake's home (the milestone line, Needs you, This week or the groups, and People) for an intake of a per-course term, its lead and admins. Who it opens for, every stage's line, the tabs beside it and what the server sends a lead are executed by tests/intake-home.test.mjs against the in-memory store, with the real page and loaders. No browser spec seeds an intake whose run is under way.",
-    coverWhen:
-      "When the emulator seed holds an intake with a sent offer and a run in its taught weeks, and a spec opens its home as the lead.",
-  },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/set-up": {
     reason:
       "Course hub: the guided page that starts an intake of a per-course term (its steps, each Done, To do or Optional from what is stored, the step open beside them, and Open applications at its foot), for its lead and admins. Who it opens for, every step's state and what opening waits for are executed by tests/intake-new-intake.test.mjs against the in-memory store, with the real page, loader and routes.",
@@ -2631,12 +2625,6 @@ const NOT_COVERED = {
     reason:
       "Course hub: one team's page as an incubator's lead and admins read it, from the Teams tab's Hand-ins; drawn by tests/course-hub-team-page-pages.test.mjs for the lead, an admin, the reviewer and everybody else.",
     coverWhen: "When the incubator's browser spec opens a team's page from the Teams tab as the lead.",
-  },
-  "/(app)/learn/[runId]/progress": {
-    reason:
-      "Learn hub: /(app)/learn/[runId]/progress is part of the curriculum surface being rebuilt in October, so a spec written now would be rewritten with it.",
-    coverWhen:
-      "When the October curriculum rebuild lands and its first cohort works a week through the new shape.",
   },
   "/(app)/learn/pairs/[groupId]": {
     reason:
@@ -3063,6 +3051,17 @@ const NOT_COVERED = {
       "Admin CRUD: /api/admin/committee-suggestions/[uid] answers one admin's Not now, or settles a line once their Prioritise flag is saved, and its failure lands on that admin's own screen; tests/committee-suggestions.test.mjs runs the real handler as every kind of caller, with the flag route beside it.",
     coverWhen:
       "When the risk-ordered list reaches admin CRUD, which is after every applicant-facing and member-facing journey in this map is verified.",
+  },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/sessions": {
+    reason:
+      "Course hub: an intake's Sessions tab, every session of its run by group and by person, for its lead and admins, each cell opening that session's register. tests/course-sessions-tab.test.mjs executes the model over a run with every state a session and a week can be in, and the real page as an admin, the intake's lead, the lead of another course, its reviewer, a facilitator and a member. No browser journey reaches it yet: the emulator suite's seed holds no running course of an intake with registers to show.",
+    coverWhen:
+      "When the emulator seed holds a running course of an intake with a finished register, and a step of the session journey opens Sessions as the lead, reads how many came at a finished session and opens its register from the cell.",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/invite/remind": {
+    reason:
+      "Remind {Name}'s Email {Name} on the invited people of an intake's Facilitators view; tests/facilitator-invitation.test.mjs executes it with its twelve hours, its three reminders and none after an answer. A browser step would have to wait twelve hours after the invitation, or seed one sent earlier.",
+    coverWhen: "When a step in the emulator suite's lead journey seeds an invitation sent more than twelve hours before and reminds its person.",
   },
 };
 

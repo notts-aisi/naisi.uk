@@ -623,11 +623,21 @@ test("the push claims its send marker AFTER the transaction commits", () => {
     /tx\.create\(/,
     "nothing inside the transaction may create a document",
   );
-  // The claim itself, in the shared module: a standalone create, and that
-  // module runs no transaction at all, so no claim can ever sit inside one.
+  // The claim itself, in the shared module: a standalone create, and no
+  // transaction in that module creates anything, so no claim can ever sit
+  // inside one. CHANGED ON PURPOSE: the module runs ONE transaction, a
+  // Resend's comparison of what its page was offered over with the claim as
+  // stored; it reads the claim and records the resend on it, and creates
+  // nothing (it was "no transaction at all").
   const shared = source(NEXT_WEEK_EMAIL);
   assert.match(shared, /await markerRef\.create\(\{/, "the gnudge marker is claimed with a create");
-  assert.doesNotMatch(shared, /runTransaction\(|tx\.create\(/);
+  assert.doesNotMatch(shared, /tx\.create\(/);
+  const transactions = [...shared.matchAll(/runTransaction\(/g)];
+  assert.equal(transactions.length, 1, "one transaction, the Resend's comparison");
+  const inside = shared.slice(transactions[0].index, shared.indexOf("if (!recorded)", transactions[0].index));
+  assert.match(inside, /tx\.get\(markerRef\)/);
+  assert.match(inside, /tx\.update\(markerRef, resend\)/);
+  assert.doesNotMatch(inside, /\.create\(|\.set\(|\.delete\(/, "and it creates, sets and deletes nothing");
 });
 
 test("the push recomputes the rollup rather than incrementing it", () => {
