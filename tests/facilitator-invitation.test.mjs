@@ -319,7 +319,7 @@ describe("2. the invitation", () => {
       [W.noAddress(""), "There’s no email address on this person’s account, so they can’t be emailed."],
       [W.askNotApproved(""), "This person can’t be emailed: their account isn’t approved."],
       [I.remindersUsed(""), "This person has had 3 reminders. You can’t send another."],
-      [I.remindAfter("", "Mon 1 Mar at 9am", "Mon 1 Mar at 9pm"), "Sent Mon 1 Mar at 9am. You can remind this person again after Mon 1 Mar at 9pm."],
+      [I.remindAfter("", "{when sent}", "{when next}"), "Sent {when sent}. You can remind this person again after {when next}."],
       [I.remindedWords(""), "Emailed this person a reminder."],
       [I.reminderMayHaveGone(""), "Nobody can say whether the reminder to this person went, so it counts as sent."],
       [I.reminderNotSent(""), "The reminder to this person didn’t go. Try again in a moment."],
@@ -344,7 +344,7 @@ describe("2. the invitation", () => {
     );
     assert.deepEqual([I.lineTo("them"), I.willBeAsked("they"), I.inviteButton("them"), W.addButton("them", false)], ["A line to them", "What they will be asked", "Invite and email them", "Add them"]);
     // A first name from a name a screen was shown: never a word of the stand-in for no name.
-    assert.deepEqual([W.sentenceFirstOf(W.NO_NAME), W.sentenceFirstOf(""), W.sentenceFirstOf("  Ines Okafor (Nessa) ")], ["", "", "Ines"]);
+    assert.deepEqual([W.sentenceFirstOf(W.NO_NAME), W.sentenceFirstOf(""), W.sentenceFirstOf("  Ines Quarrie (Nessa) ")], ["", "", "Ines"]);
   });
 
   test("the dialogs and the list name the person by the first name the server answers, and cut no word from a name", () => {
@@ -781,7 +781,7 @@ describe("4. the person invited", () => {
       const said = await invited("quinn");
       world.db.seed("availability/quinn", savedWeek(new Date("2027-02-04T15:00:00Z")));
       assert.equal((await answer("quinn", said, { answer: "yes", why: "Happy to help." })).status, 200);
-      const turnedDown = await invite("zach", { uid: "nobody" });
+      const turnedDown = await invite("tess", { uid: "nobody" });
       assert.equal(turnedDown.status, 200, JSON.stringify(turnedDown.body));
       assert.equal((await answer("nobody", turnedDown.body.inviteId, { answer: "no" })).status, 200);
       assert.deepEqual(
