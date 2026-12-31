@@ -24,8 +24,11 @@
  *     sending an offer's email again each refuse an offer, with nothing
  *     written and nobody emailed, in the one sentence; Ready to send and the
  *     decide panel say it before the press with Send off. A reminder of an
- *     offer already sent still goes, a decision is still recorded, and a
- *     place given by hand still works.
+ *     offer already sent, one or Remind everyone, is refused too, and beside
+ *     an offer that was sent the sentence never says nothing was sent. A
+ *     decision is still recorded, and a place given by hand still works.
+ *     4b. An invitation, by Invite or by sending a suggestion of a course
+ *     joined by invitation, and its email sent again, are held the same way.
  *  5. With the variable unset, the same press sends, exactly as before.
  */
 import { afterEach, describe, test } from "node:test";
@@ -42,6 +45,8 @@ const read = (path) => readFileSync(join(ROOT, path), "utf8");
 const VARIABLE = "INTAKE_OFFERS_WAIT_FOR_CERTIFICATE_RULE";
 const HELD =
   "Offers for this course can’t go out yet. The offer carries the certificate’s rule, and that isn’t set for this course. Nothing was sent.";
+/** Beside an offer that was sent (its email again, a reminder, its row): the same without "Nothing was sent." */
+const HELD_SENT = "Offers for this course can’t go out yet. The offer carries the certificate’s rule, and that isn’t set for this course.";
 
 const hold = (value) => {
   if (value === undefined) delete process.env[VARIABLE];
@@ -177,6 +182,7 @@ const MISTYPED = ["TRUE", " true", "1", "", "ture", "False"];
 describe("2. held when \"true\", and in a production build unless \"false\"", () => {
   test("the words", () => {
     assert.equal(wordsLib.OFFERS_WAIT_FOR_CERTIFICATE_RULE, HELD);
+    assert.equal(wordsLib.SENT_OFFERS_WAIT_FOR_CERTIFICATE_RULE, HELD_SENT);
   });
 
   test("\"true\" holds, in a production build and outside one", (t) => {
@@ -274,7 +280,7 @@ const CALLERS = new Map([
   ["src/lib/applications/intakes/decide/resend.ts", { asks: true, why: "sending a place's email again, or an invitation's a suggestion made, as at first; any other kind goes again as before" }],
   ["src/lib/applications/intakes/decide/sendAll.ts", { asks: false, why: "Send n now: each row is its own sendDecision, which asks, and a place's row is left as Ready to send says (placesBlocked)" }],
   ["src/lib/applications/intakes/decide/withdraw.ts", { asks: false, why: "a withdrawal of an offer already sent: not held, so one sent on the staging site stays workable" }],
-  ["src/lib/applications/intakes/decide/remind.ts", { asks: false, why: "a reminder of an offer already sent: not held" }],
+  ["src/lib/applications/intakes/decide/remind.ts", { asks: true, why: "a reminder of an offer already sent, one or Remind everyone: the offer's email with a line above it, asked before the claim" }],
   ["src/lib/applications/intakes/decide/moreTime.ts", { asks: false, why: "more time on an offer already sent: not held" }],
   ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/send/route.ts", { asks: false, why: "the send of one and Offer and send now: through sendDecision, which asks" }],
   ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/send-all/route.ts", { asks: false, why: "Send n now: through sendAllReady, whose every send is sendDecision" }],
@@ -288,6 +294,7 @@ const CALLERS = new Map([
 const ASKERS = new Map([
   ["src/lib/applications/intakes/decide/sendOne.ts", "the send of a place"],
   ["src/lib/applications/intakes/decide/resend.ts", "a place's email sent again, and an invitation's a suggestion made"],
+  ["src/lib/applications/intakes/decide/remind.ts", "a reminder of an offer, and Remind everyone when it reaches anybody about their place"],
   ["src/lib/applications/intakes/decide/invite.ts", "an invitation to a course joined by invitation (the invite route), accepted on the person's own page, so an offer of a place"],
   ["src/lib/applications/intakes/decide/read.ts", "Ready to send and the decide panel, which say the sentence beside a Send that is off"],
 ]);
@@ -319,10 +326,10 @@ describe("3. every caller of the offer's send asks the hold, or says why it does
     const tree = sources();
     tree.set("src/lib/somewhere/newSend.ts", "export const go = (db) => sendIntakeOutcome({ kind: 'accept' });");
     tree.set("src/lib/applications/intakes/decide/resend.ts", tree.get("src/lib/applications/intakes/decide/resend.ts").replaceAll("offersWaitForCertificateRule()", "false"));
-    tree.set("src/lib/applications/intakes/decide/remind.ts", `${tree.get("src/lib/applications/intakes/decide/remind.ts")}\nconst x = offersWaitForCertificateRule();`);
+    tree.set("src/lib/applications/intakes/decide/moreTime.ts", `${tree.get("src/lib/applications/intakes/decide/moreTime.ts")}\nconst x = offersWaitForCertificateRule();`);
     assert.deepEqual(problemsOf(tree), [
-      "src/lib/applications/intakes/decide/remind.ts asks the hold and is not in the registry of askers",
-      "src/lib/applications/intakes/decide/remind.ts asks the hold and is registered as not asking",
+      "src/lib/applications/intakes/decide/moreTime.ts asks the hold and is not in the registry of askers",
+      "src/lib/applications/intakes/decide/moreTime.ts asks the hold and is registered as not asking",
       "src/lib/applications/intakes/decide/resend.ts is a registered asker and no longer asks",
       "src/lib/applications/intakes/decide/resend.ts is registered as asking the hold and does not",
       "src/lib/somewhere/newSend.ts reaches the offer's send and is not in the registry",
@@ -342,6 +349,7 @@ const resendRoute = await formRoute("programmes", "[programmeId]", "decide", "re
 const remindRoute = await formRoute("programmes", "[programmeId]", "decide", "remind");
 const addRoute = await formRoute("programmes", "[programmeId]", "people", "add");
 const testLib = await lib("applications", "intakes", "decide", "outcomeTest.ts");
+const remindLib = await lib("applications", "intakes", "decide", "remind.ts");
 
 for (const [uid, name] of [["cora", "Cora Hale"]]) CAST[uid] = CAST[uid] ?? session(uid, "member", false, name);
 const NAMES = { bea: "Bea Thornfield", ines: "Ines Marlowe" };
@@ -412,7 +420,7 @@ describe("4. with the variable \"true\", every send of an offer refuses, and the
       assert.equal(panel.body.panel.offer.blockedWithGroup, HELD);
     });
 
-    test(`${who}: an offer's email sent again refuses; a reminder of an offer already sent still goes`, async () => {
+    test(`${who}: an offer already sent is neither sent again nor reminded, and its row never says nothing was sent`, async () => {
       reset(seed());
       await decide(who, "bea", accept);
       world.mailFate = () => "suppressed";
@@ -421,15 +429,35 @@ describe("4. with the variable \"true\", every send of an offer refuses, and the
       world.mail.length = 0;
       hold("true");
       const view = await ready(who);
-      assert.deepEqual(view.body.emailNotSent.map((row) => [row.uid, row.notTheirs]), [["bea", HELD]], "no Send again button, the sentence instead");
+      assert.deepEqual(view.body.emailNotSent.map((row) => [row.uid, row.notTheirs]), [["bea", HELD_SENT]], "no Send again button, the sentence instead");
+      assert.doesNotMatch(HELD_SENT, /Nothing was sent/);
       const before = everything();
       const again = await call(who, resendRoute.POST, P(), { body: { uid: "bea" } });
-      assert.deepEqual([again.status, again.body.error], [409, HELD]);
+      assert.deepEqual([again.status, again.body.error], [409, HELD_SENT]);
+      const reminded = await call(who, remindRoute.POST, P(), { body: { uid: "bea" } });
+      assert.deepEqual([reminded.status, reminded.body.error], [409, HELD_SENT], "a reminder is the offer's email with a line above it");
+      assert.equal(everything(), before, "nothing written, no reminder claimed");
+      assert.equal(world.mail.length, 0);
+      hold(undefined);
+      const goes = await call(who, remindRoute.POST, P(), { body: { uid: "bea" } });
+      assert.deepEqual([goes.status, world.mail.length], [200, 1], "not held, the same reminder goes");
+    });
+
+    test(`${who}: Remind everyone who hasn't answered is held when it reaches anybody about their place`, async () => {
+      reset(seed());
+      await decide(who, "bea", accept);
+      assert.equal((await call(who, sendRoute.POST, P(), { body: { uid: "bea" } })).status, 200);
+      world.mail.length = 0;
+      const later = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000);
+      hold("true");
+      const before = everything();
+      const refused = await remindLib.remindEveryone(world.db, CAST[who], TERM, INTAKE, { hours: 24, emails: 1 }, later);
+      assert.deepEqual([refused.ok, refused.status, refused.error], [false, 409, HELD_SENT]);
       assert.equal(everything(), before, "nothing written");
       assert.equal(world.mail.length, 0);
-      const reminded = await call(who, remindRoute.POST, P(), { body: { uid: "bea" } });
-      assert.equal(reminded.status, 200, JSON.stringify(reminded.body));
-      assert.equal(world.mail.length, 1, "the reminder went");
+      hold(undefined);
+      const done = await remindLib.remindEveryone(world.db, CAST[who], TERM, INTAKE, { hours: 24, emails: 1 }, later);
+      assert.deepEqual([done.ok, done.value?.emailed], [true, 1], "not held, the same press reaches the one person");
     });
   }
 
@@ -534,10 +562,10 @@ describe("4b. with the variable \"true\", an invitation is held as a place is", 
     world.mail.length = 0;
     hold("true");
     const view = await ready("zach");
-    assert.deepEqual(view.body.emailNotSent.map((each) => [each.uid, each.notTheirs]), [["bea", HELD]]);
+    assert.deepEqual(view.body.emailNotSent.map((each) => [each.uid, each.notTheirs]), [["bea", HELD_SENT]]);
     const before = everything();
     const again = await call("zach", resendRoute.POST, P(), { body: { uid: "bea" } });
-    assert.deepEqual([again.status, again.body.error], [409, HELD]);
+    assert.deepEqual([again.status, again.body.error], [409, HELD_SENT]);
     assert.equal(everything(), before, "nothing written");
     assert.equal(world.mail.length, 0);
   });

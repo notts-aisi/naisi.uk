@@ -3931,15 +3931,25 @@ offers are HELD on the live site and not on the staging site, where offers must 
   and the decide panel say the same sentence before the press, with Send off (`offersHeld` on Ready to
   send's answer; the row's `blocked` sentence, a place's or an invitation's, and the panel's); a second
   place's "Write the second-place message" is off, a place or an invitation alike.
-- **What is not held, on purpose.** Recording a decision without sending it; a reminder, more time or a
-  withdrawal of an offer already sent (none can exist while held, and one sent on the staging site must
-  stay workable); an interview, a waiting list, and a suggestion of a course that takes applications by
-  its form (an Another course email, which offers nothing); a place given by hand, which is how people
-  the society already knows are added, asks for no answer and is not an offer; a test email to the
-  person pressing it; everything on a course of the older combined form.
-- **What lifts it.** The step that gives each course its certificate settings replaces the setting with
-  the real check (a course's offers go once its settings are saved) and removes the variable from both
-  files. Nothing needs doing by hand on either site.
+- **An offer already sent, while held.** Only one sent before the hold can exist (a held press writes
+  nothing). A reminder is the offer's email with a line above it, so Remind on it is refused, and so is
+  "Remind everyone who hasn't answered" when it reaches anybody about their place (one reaching only
+  people about their group goes). Its email is not sent again either. Beside such an offer, whose
+  decision WAS sent, the sentence never says "Nothing was sent.": the refusal of a reminder or of sending
+  the email again, and the row of Ready to send whose email did not go, say "Offers for this course can’t
+  go out yet. The offer carries the certificate’s rule, and that isn’t set for this course."
+- **What is not held, on purpose.** Recording a decision without sending it; more time or a withdrawal
+  of an offer already sent (one sent on the staging site must stay workable); an interview, a waiting
+  list, and a suggestion of a course that takes applications by its form (an Another course email,
+  which offers nothing); a reminder about somebody's group, who holds a place already; a place given
+  by hand, which is how people the society already knows are added, asks for no answer and is not an
+  offer; a test email to the person pressing it; everything on a course of the older combined form.
+- **Held offers never go by themselves.** A decision made while offers are held is recorded and waits
+  in Ready to send. Nothing sends it later, the lifting of the hold included: it goes only when a decider
+  presses Send or "Send n now" again, and every check is asked again then.
+- **What lifts it.** The step that gives each course its certificate settings takes out the hold itself
+  and the variable from both files together, and puts the real check in its place (a course's offers
+  can be sent once its settings are saved). Nothing needs doing by hand on either site.
 
 Somebody who may apply to such a course reads one line instead, "The certificate’s rule comes with your
 offer." (`src/lib/applications/intakes/certificateRuleWords.ts`): on the course's page beside the facts

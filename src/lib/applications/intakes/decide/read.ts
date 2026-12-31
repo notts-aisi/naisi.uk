@@ -53,7 +53,7 @@ import { firstNameOf } from "./sendOne";
 import { OUTCOME_EMAIL_KINDS, OUTCOME_KIND_LABEL, YOUR_OWN_MESSAGE_GOES_HERE, meetingWhen, type OutcomeEmailKind, type OutcomeLines } from "./words";
 import { own } from "../../keys";
 import { alongsideOf, isSecondPlaceBeside } from "../heldAlongside";
-import { OFFERS_WAIT_FOR_CERTIFICATE_RULE } from "../certificateRuleWords";
+import { OFFERS_WAIT_FOR_CERTIFICATE_RULE, SENT_OFFERS_WAIT_FOR_CERTIFICATE_RULE } from "../certificateRuleWords";
 import { offersWaitForCertificateRule } from "../offerHold";
 
 /**
@@ -321,7 +321,7 @@ export async function readReadyToSend(db: Firestore, user: SessionUser, termId: 
               : lastOutcome === "accept" && (app.reply !== null || app.replyWasGiven)
                 ? ANSWERED_NO_RESEND
                 : offersHeld && (lastOutcome === "accept" || invited !== null)
-                  ? OFFERS_WAIT_FOR_CERTIFICATE_RULE
+                  ? SENT_OFFERS_WAIT_FOR_CERTIFICATE_RULE
                   : null;
         emailNotSent.push({ uid: app.uid, name: app.displayName, kindLabel: OUTCOME_KIND_LABEL[sentKind], notTheirs });
       }

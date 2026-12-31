@@ -26,11 +26,16 @@ import "server-only";
  * module loads: the build loads route modules without the runtime-only
  * variables, so a line at load would be printed by every live build.
  *
- * NOT held, on purpose: recording a decision without sending it; a reminder,
+ * HELD: every send of a place, an invitation to a course joined by invitation
+ * (it is accepted on the person's own page, so it offers a place), either's
+ * email sent again, and a reminder of an offer (the offer's email with a line
+ * above it). NOT held, on purpose: recording a decision without sending it;
  * more time or a withdrawal of an offer already sent; a place given by hand
- * (not an offer); anything on a course of the older combined form. The words
- * a held send is refused with are `OFFERS_WAIT_FOR_CERTIFICATE_RULE`
- * (`./certificateRuleWords.ts`). `docs/applications.md` says what lifts it.
+ * (it asks no answer and is not an offer); a test email to the presser;
+ * anything on a course of the older combined form. The words a held send is
+ * refused with are in `./certificateRuleWords.ts`. Nothing held goes by
+ * itself later: a decision waits in Ready to send for a new press.
+ * `docs/applications.md` says what lifts it.
  */
 export function offersWaitForCertificateRule(): boolean {
   const value = process.env.INTAKE_OFFERS_WAIT_FOR_CERTIFICATE_RULE;
