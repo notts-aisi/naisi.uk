@@ -283,6 +283,12 @@ const HELD = new Map([
     },
   ],
   [
+    "src/lib/courses/courseOwnPages/gate.ts",
+    {
+      why: "the course's own pages' gate: it reads each per-course term's intakes by the ids on that term's own programmeIds, to find the intakes the caller leads and the run each names",
+    },
+  ],
+  [
     "src/lib/scheduler/jobs/surveyCheckInWeeks.ts",
     {
       why: "the job that fixes each week of a programme's check-ins: it reads each form's programmes by the ids on that form's own programmeIds, to take the run each names, and then fixes a run's weeks only for the one programme namingProgrammeIn finds naming it",

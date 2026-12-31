@@ -95,7 +95,7 @@ function seedWorld() {
     runId: SPRING,
     name: "A made-up group",
     facilitatorUids: ["fern"],
-    session: { weekday: 2, startTimeLocal: "16:40", durationMinutes: 90, location: "Room Q7", meetingUrl: null, notes: "" },
+    session: { weekday: 2, startTimeLocal: "16:40", durationMinutes: 90, location: "A made-up room", meetingUrl: null, notes: "" },
   });
   seed[`courseEnrolments/${SPRING}__mo`] = {
     runId: SPRING,

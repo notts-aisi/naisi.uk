@@ -1,6 +1,5 @@
 import Link from "next/link";
 import type { CourseOwnPagesCard } from "@/lib/courses/courseOwnPages/card";
-import type { OlderCourseCard } from "@/lib/courses/courseOwnPages/paths";
 import { COURSE_OWN_PAGES_WORDS as W } from "@/lib/courses/weekEditor/words/courseDetails";
 import styles from "./weeks.module.css";
 import own from "./weekSettings.module.css";
@@ -15,12 +14,6 @@ import own from "./weekSettings.module.css";
  * the lead the line that says an admin changes them for now. Nothing here
  * writes.
  */
-
-const OLDER: ReadonlyArray<{ card: OlderCourseCard; name: string }> = [
-  { card: "rubric", name: W.rubric },
-  { card: "routes", name: W.routes },
-  { card: "predictions", name: W.predictions },
-];
 
 function Row({ name, href, line = null }: { name: string; href: string | null; line?: string | null }) {
   return (
@@ -51,9 +44,9 @@ export default function CourseOwnPages({ card }: { card: CourseOwnPagesCard }) {
       <ul className={own.landed}>
         <Row name={W.details} href={card.detailsHref} />
         <Row name={W.publicPage} href={older?.publicPage ?? null} line={older ? null : W.publicPageByAdmin} />
-        {OLDER.map(({ card: key, name }) => (
-          <Row key={key} name={name} href={older?.cards[key] ?? null} />
-        ))}
+        <Row name={W.rubric} href={older?.rubric ?? null} />
+        <Row name={W.routes} href={older?.routes ?? null} />
+        <Row name={W.predictions} href={older?.predictions ?? null} />
       </ul>
       {!older && <p className={styles.muted}>{W.theseByAdmin}</p>}
     </section>

@@ -154,6 +154,31 @@ const DOORS = [
     step: "step 8, when the older tree goes",
   },
   {
+    file: "src/lib/courses/courseOwnPages/paths.ts",
+    line: "/page`;",
+    why: "the helper that builds the older public page editor's address, for an admin's Edit on the Weeks tab's card for the course's own pages; its importers are held as doors too",
+    step: "step 8, when a course's public page is changed in the editor",
+  },
+  {
+    file: "src/lib/courses/courseOwnPages/paths.ts",
+    line: "?tab=settings#",
+    why: "the helper that builds the older course page's address for its rubric, routes and predictions cards, for an admin's Edit on the Weeks tab's card for the course's own pages; its importers are held as doors too",
+    step: "step 8, when the rubric, the routes and the predictions have forms in the editor",
+  },
+  {
+    file: "src/lib/courses/courseOwnPages/card.ts",
+    line: "publicPage: olderPublicPagePath(",
+    why: "the card for the course's own pages: an admin's Edit on its public page row, into the older public page editor, where it is changed for now",
+    step: "step 8, when a course's public page is changed in the editor",
+  },
+  {
+    file: "src/lib/courses/courseOwnPages/card.ts",
+    line: ": olderCourseCardPath(run.courseId,",
+    count: 3,
+    why: "the card for the course's own pages: an admin's Edit on its rubric, routes and predictions rows, into the older course page's cards, where they are changed for now",
+    step: "step 8, when the rubric, the routes and the predictions have forms in the editor",
+  },
+  {
     file: "src/lib/courses/facilitatorGuide/model.ts",
     line: "/facilitator-guide`;",
     why: "the helper that builds the older course page's link to its facilitator guide loader; its importers are held as doors too",

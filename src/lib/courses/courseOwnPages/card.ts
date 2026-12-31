@@ -3,7 +3,7 @@ import type { Firestore } from "firebase-admin/firestore";
 import { editCoursePartPath } from "@/lib/courses/weekEditor/pagePaths";
 import type { SessionUser } from "@/lib/firebase/session";
 import { courseOwnPagesGate } from "./gate";
-import { olderCourseCardPath, olderPublicPagePath, type OlderCourseCard } from "./paths";
+import { olderCourseCardPath, olderPublicPagePath } from "./paths";
 
 /**
  * THE COURSE'S OWN PAGES CARD on an intake's Weeks tab, under its Course pages
@@ -26,7 +26,7 @@ export type CourseOwnPagesCard = {
   /** Course details, in the editor. */
   detailsHref: string;
   /** An admin's links to where the other four are changed today; null for the lead. */
-  older: { publicPage: string; cards: Record<OlderCourseCard, string> } | null;
+  older: { publicPage: string; rubric: string; routes: string; predictions: string } | null;
 };
 
 /** The card, for the reader, on the run's own course; null when the course's gate refuses them. */
@@ -41,11 +41,9 @@ export async function loadCourseOwnPages(db: Firestore, user: SessionUser, run: 
     older: admin
       ? {
           publicPage: olderPublicPagePath(run.courseId),
-          cards: {
-            rubric: olderCourseCardPath(run.courseId, "rubric"),
-            routes: olderCourseCardPath(run.courseId, "routes"),
-            predictions: olderCourseCardPath(run.courseId, "predictions"),
-          },
+          rubric: olderCourseCardPath(run.courseId, "rubric"),
+          routes: olderCourseCardPath(run.courseId, "routes"),
+          predictions: olderCourseCardPath(run.courseId, "predictions"),
         }
       : null,
   };

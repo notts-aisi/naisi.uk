@@ -43,6 +43,11 @@ import styles from "./courseDetailsEditor.module.css";
  * the server's markup before then would be written over.
  */
 
+/** A stored key as its picker holds it: "" for none. */
+const pickedOf = (key: string | null): string => (key === null ? "" : key);
+/** A picker's choice as the Save sends it: null for none. */
+const sentOf = (picked: string): string | null => (picked === "" ? null : picked);
+
 /** What is typed into the six, as the fields hold it. */
 type Typed = { title: string; tagline: string; hours: string; crest: string; colour: string; credit: string };
 
@@ -51,8 +56,8 @@ function typedOf(details: CourseDetails): Typed {
     title: details.title,
     tagline: details.tagline,
     hours: details.estimatedWeeklyHours === null ? "" : String(details.estimatedWeeklyHours),
-    crest: details.crest ?? "",
-    colour: details.colour ?? "",
+    crest: pickedOf(details.crest),
+    colour: pickedOf(details.colour),
     credit: details.credit,
   };
 }
@@ -94,6 +99,8 @@ export default function CourseDetailsEditor({ data }: { data: CourseDetailsEdito
   const shut = saving || !hydrated;
   const unsaved = !sameTyped(typed, typedOf(stored));
   const set = (patch: Partial<Typed>) => setTyped((now) => ({ ...now, ...patch }));
+  // The crest as it would show, beside its picker: the resolver's answer for the course with the crest picked.
+  const shownCrest = crestForCourse({ crest: CREST_KEYS.find((key) => key === typed.crest) ?? null });
 
   const save = async () => {
     if (saving || !unsaved) return;
@@ -102,8 +109,8 @@ export default function CourseDetailsEditor({ data }: { data: CourseDetailsEdito
       ...(data.admin ? { title: typed.title } : {}),
       tagline: typed.tagline,
       estimatedWeeklyHours: hoursTyped(typed.hours),
-      crest: typed.crest || null,
-      colour: typed.colour || null,
+      crest: sentOf(typed.crest),
+      colour: sentOf(typed.colour),
       credit: typed.credit,
     };
     // The route's own check, first: details it would refuse say so without a request.
@@ -188,7 +195,7 @@ export default function CourseDetailsEditor({ data }: { data: CourseDetailsEdito
         </div>
 
         <div className={styles.crestRow}>
-          <ProgrammeMark shown={crestForCourse({ crest: CREST_KEYS.find((key) => key === typed.crest) ?? null })} size={48} />
+          <ProgrammeMark shown={shownCrest} size={48} />
           <div className={styles.choice}>
             <Field id="course-details-crest" label={W.crest}>
               <ResponsiveSelect

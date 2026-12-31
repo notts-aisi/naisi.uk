@@ -67,6 +67,8 @@ const CREST_READERS = new Map([
   ["src/lib/applications/lifecycle/publicTerm.ts", "projects the programme's own crest to a visitor's page, for the resolver"],
   ["src/app/api/courses/[courseId]/crest/route.ts", "reads the crest an admin sends for a course"],
   ["src/features/courses/CourseEditor.tsx", "shows a course's stored crest in its picker"],
+  ["src/features/courses/weekEditor/courseDetails/CourseDetailsEditor.tsx", "shows a course's stored crest in Course details' picker, and sends the one picked"],
+  ["src/lib/courses/courseOwnPages/details.ts", "reads a course's stored crest for Course details and the crest its Save sends, through the crest's own check"],
   ["src/features/applications/editor/ProgrammeSetup.tsx", "shows a programme's stored crest in its picker"],
   [
     "src/lib/applications/intakes/public.ts",
