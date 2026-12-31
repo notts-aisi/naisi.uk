@@ -82,13 +82,13 @@ export const PEOPLE = {
   confirmedWaiting: person("spec-confirmed-waiting", "Corin Halloway", "pending"),
   // The running course's people (`RUNNING` below; who may change what is in the header of the seed's running world).
   /** Facilitates the running course's group A, which met yesterday. */
-  runFacA: person("spec-run-fac-a", "Tobin Marlowe", "member"),
+  runFacA: person("spec-run-fac-a", "Tobin Hartigan", "member"),
   /** Facilitates group B, which meets tomorrow. */
   runFacB: person("spec-run-fac-b", "Greer Penhallow", "member"),
   /** Facilitates group C, which meets the day after tomorrow. */
   runFacC: person("spec-run-fac-c", "Ansel Brightwood", "member"),
   /** Facilitates group D, which met yesterday afternoon and whose register for it nobody has taken. */
-  runFacD: person("spec-run-fac-d", "Imogen Fairclough", "member"),
+  runFacD: person("spec-run-fac-d", "Delphine Fairclough", "member"),
   /** In A: came to both weeks, the one the session report's journey notes. */
   runRhys: person("spec-run-rhys", "Rhys Tallowmere", "member"),
   /** In A: said "joining online" for this week's session and came online. */

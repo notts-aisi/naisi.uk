@@ -513,7 +513,7 @@ export function autumnDocuments(now = new Date()) {
  *   A      Tobin         yesterday, 6pm to 8pm        Rhys, Juno, Cass, Wynn, Ottilie
  *   B      Greer         tomorrow, 6pm to 8pm         Perrin, Sloane (and Wynn this week)
  *   C      Ansel         the day after, 6pm to 8pm    Hollis
- *   D      Imogen        yesterday, 2pm to 4pm        Fenna, Lowen, Bram
+ *   D      Delphine      yesterday, 2pm to 4pm        Fenna, Lowen, Bram
  *
  * Week 1's four sessions are a week earlier, and every week 1 register is
  * finished, taken by its group's facilitator. Week 1 is therefore over for
@@ -521,14 +521,14 @@ export function autumnDocuments(now = new Date()) {
  * by Rhys, Juno, Cass, Perrin, Hollis and Fenna, none of them read yet, and one
  * piece of feedback on Rhys's that nobody has emailed.
  *
- * Group A this week: Juno said "joining online" and Cass "can't make it", the
+ * A this week: Juno said "joining online" and Cass "can't make it", the
  * day before, as their own presses write them on the session's register; Wynn
  * goes to B's session instead, as the one-week swap stores it on the place;
  * Ottilie was placed yesterday morning, so her place runs from week 2. A's
  * week 2 register is FINISHED by Tobin: Rhys, Juno (online) and Ottilie came,
  * Cass is excused on her own word.
  *
- * Group D this week: Fenna said "joining online" and Lowen "can't make it",
+ * D this week: Fenna said "joining online" and Lowen "can't make it",
  * the day before; the register itself is NOT taken.
  *
  * WHO MAY CHANGE WHAT. A Finish cannot be undone, so each journey that
@@ -539,7 +539,7 @@ export function autumnDocuments(now = new Date()) {
  *   (session.spec.mjs)             its note about Rhys                         piece of work
  *   the coursework grid            nothing: it opens and closes the feedback   everything
  *   (coursework.spec.mjs)          emails' list and sends nothing
- *   the register (to come)         D's week 2 register (Imogen, Fenna, Lowen,  A's, B's and C's registers;
+ *   the register (to come)         D's week 2 register (Delphine, Fenna, Lowen,  A's, B's and C's registers;
  *                                  Bram): its lines and its Finish             nothing of A's week 2 report
  *   the four choices (to come)     Perrin's and Sloane's word for B's week 2   everything else
  *                                  session (tomorrow), and a swap into C's

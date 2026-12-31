@@ -424,14 +424,14 @@ test("the running course's places are told, Ottilie's runs from the week under w
  */
 const RUNNING_CLOCKS = {
   "the real clock": new Date(),
-  "a minute before London midnight in winter": new Date("2027-01-12T23:59:00Z"),
-  "a minute after London midnight in winter": new Date("2027-01-13T00:01:00Z"),
+  "a minute before London midnight in winter": new Date("2027-01-19T23:59:00Z"),
+  "a minute after London midnight in winter": new Date("2027-01-20T00:01:00Z"),
   "a minute before London midnight in summer": new Date("2027-06-15T22:59:00Z"),
   "a minute after London midnight in summer": new Date("2027-06-15T23:01:00Z"),
   "a Sunday": new Date("2027-02-14T12:00:00Z"),
   "the Sunday the clocks go forward": new Date("2027-03-28T12:00:00Z"),
   "the day after the clocks go forward": new Date("2027-03-29T08:00:00Z"),
-  "a week after the clocks go forward, week 1 before it and week 2 after": new Date("2027-04-02T12:00:00Z"),
+  "a week after the clocks go forward, week 1 before it and week 2 after": new Date("2027-04-01T12:00:00Z"),
   "the Sunday the clocks go back": new Date("2027-10-31T12:00:00Z"),
   "the day after the clocks go back": new Date("2027-11-01T08:00:00Z"),
   "a week after the clocks go back, week 1 before it and week 2 after": new Date("2027-11-05T12:00:00Z"),
