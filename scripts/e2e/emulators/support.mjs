@@ -11,7 +11,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { approvePendingApplicant, createStepRecorder, newIdentityPage, openBrowser, stubRecaptchaOnLoopback } from "../lib/browser.mjs";
-import { createPageKeeper, failedStepLine, keptPageText, slugOf } from "./keepFailedPage.mjs";
+import { createPageKeeper, failedStepLine, keptPageText, pathForLog, slugOf } from "./keepFailedPage.mjs";
 import { isLocalHost } from "./outside.mjs";
 import { signInWithPassword } from "../lib/browser.mjs";
 import { PEOPLE } from "./people.mjs";
@@ -141,7 +141,7 @@ function writeKept(dir, name, pages, cutOff) {
     });
     if (cutOff.length > 0) {
       const file = join(dir, `${slugOf(name)}.cut-off-writes.txt`);
-      writeFileSync(file, `${cutOff.map((cut) => `${cut.at} ${cut.reason} with ${cut.writes.join(", ")} unanswered (page ${cut.url})`).join("\n")}\n`, "utf8");
+      writeFileSync(file, `${cutOff.map((cut) => `${cut.at} ${cut.reason} with ${cut.writes.join(", ")} unanswered (page ${pathForLog(cut.url)})`).join("\n")}\n`, "utf8");
       console.error(`[e2e-spec] during "${name}", ${cutOff.length} close(s) cut off a write to the site before it was answered: ${file}.`);
     }
   } catch (err) {

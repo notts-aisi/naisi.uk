@@ -12,12 +12,19 @@
  * token, a code, a key or a secret prints that segment as `…`. That the harness
  * prints the line on a failed step is held in
  * `tests/e2e-emulators-keep-wiring.test.mjs`.
+ *
+ * The same holds for every address a failed step KEEPS, which a failing run
+ * uploads: the recorder's own text file (both suites), a kept page's text and
+ * the lines of what its requests said (here), and the writes a close cut off
+ * (the wiring test). Each test below fails with the raw address put back.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { failedStepLine, pathForLog } from "../scripts/e2e/emulators/keepFailedPage.mjs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { createPageKeeper, failedStepLine, keptPageText, pathForLog } from "../scripts/e2e/emulators/keepFailedPage.mjs";
+import { createStepRecorder } from "../scripts/e2e/lib/browser.mjs";
 import { REPO_ROOT } from "./lib/e2eFiles.mjs";
 
 const ORIGIN = "http://127.0.0.1:3106";
@@ -91,4 +98,70 @@ test("every page route with a segment named for a token, a code, a key or a secr
   }
   // Not an empty walk: the routes this was written against are among those found.
   for (const known of ["/verify-email/[tokenId]", "/survey/[token]", "/feedback/[token]", "/c/[code]"]) assert.ok(found.includes(known), `${known} was not found by the walk: ${found.join(", ")}`);
+});
+
+/** A link with its secret in the path and in the query, as an emailed confirmation link is. */
+const SECRET_LINK = `${ORIGIN}/verify-email/${TOKEN}?t=${TOKEN}x&from=mail#done`;
+const SECRET_LINK_PRINTED = "/verify-email/…?t=…&from=mail";
+
+test("the recorder's own text file of a failed step starts with where the page was as a path, its secret left out (both suites)", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "failed-step-kept-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  delete process.env.E2E_TRACE;
+  const page = {
+    url: () => SECRET_LINK,
+    screenshot: async () => Buffer.from("picture"),
+    locator: () => ({ innerText: async () => "Your address is confirmed." }),
+    context: () => ({}),
+  };
+  const runner = { test: async (_name, fn) => fn({}).catch(() => {}) };
+  t.mock.method(console, "error", () => {});
+  const recorder = createStepRecorder({ t: runner, page, markerPath: join(dir, "marker.json"), artifactsDir: dir });
+  await recorder.step("the confirmation link is opened", async () => {
+    throw new Error("the heading never came");
+  });
+  const file = join(dir, "the-confirmation-link-is-opened.txt");
+  assert.ok(existsSync(file), "the recorder kept no text file");
+  const text = readFileSync(file, "utf8");
+  assert.equal(text, `${SECRET_LINK_PRINTED}\n\nYour address is confirmed.\n`);
+  assert.ok(!text.includes(TOKEN) && !text.includes("127.0.0.1"), "the kept text holds the link's secret or its origin");
+});
+
+test("a kept page's text and the lines of what its requests said give each address as a path, its secret left out", async () => {
+  class StandInPage {
+    constructor() {
+      this.listeners = {};
+    }
+    url() {
+      return SECRET_LINK;
+    }
+    on(name, listener) {
+      (this.listeners[name] ??= []).push(listener);
+      return this;
+    }
+    emit(name, value) {
+      for (const listener of this.listeners[name] ?? []) listener(value);
+    }
+    async waitFor() {
+      throw new Error("locator.waitFor: Timeout 30000ms exceeded.");
+    }
+  }
+  const keeper = createPageKeeper({ snapshot: async (page) => ({ url: page.url(), png: null, text: "the page's text" }) });
+  keeper.watch({ page: StandInPage.prototype });
+  const page = new StandInPage();
+  keeper.listen(page);
+  const asked = { method: () => "GET", url: () => `${ORIGIN}/survey/${TOKEN}/answers?code=${TOKEN}`, failure: () => ({ errorText: "net::ERR_FAILED" }) };
+  page.emit("response", { status: () => 404, url: () => asked.url(), request: () => asked });
+  page.emit("requestfailed", asked);
+  await assert.rejects(page.waitFor(), /Timeout/);
+  await keeper.keepOpen();
+  const [entry] = keeper.take();
+  assert.ok(entry, "the page was not kept");
+  assert.deepEqual(
+    entry.heard.map((line) => line.replace(/^\S+ /, "")),
+    ["response 404: GET /survey/…/answers?code=…", "request failed: GET /survey/…/answers?code=… net::ERR_FAILED"],
+  );
+  const text = keptPageText(entry);
+  assert.ok(text.startsWith(`${SECRET_LINK_PRINTED}\n`), "the kept text does not start with the page's path");
+  assert.ok(!text.includes(TOKEN) && !text.includes("127.0.0.1"), "the kept text holds a link's secret or an origin");
 });

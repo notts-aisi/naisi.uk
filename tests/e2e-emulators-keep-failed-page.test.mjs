@@ -150,11 +150,13 @@ test("a failed wait on a second identity's page keeps THAT page, read before its
   assert.equal(entry.failure, "locator.waitFor: Timeout 30000ms exceeded.");
   assert.equal(entry.reason, "its context was closed");
   assert.equal(entry.heard.length, 2, "what the page heard was not kept, or the chatter was");
-  assert.match(entry.heard[0], /response 404: GET http:\/\/site\.test\/api\/thing$/);
+  assert.match(entry.heard[0], /response 404: GET \/api\/thing$/, "a request's address is kept as its path, never its origin");
   assert.match(entry.heard[1], /console error: Something broke$/);
   assert.deepEqual(keeper.take(), [], "a kept page is handed over once");
   const text = keptPageText(entry);
-  for (const part of [entry.url, entry.failure, "Something broke", "the text of lead"]) assert.ok(text.includes(part), `the kept text lacks ${part}`);
+  assert.ok(text.startsWith("/review/applications/someone\n"), "the kept text starts with where the page was, as its path");
+  assert.ok(!text.includes("site.test"), "the kept text names the page's origin");
+  for (const part of [entry.failure, "Something broke", "the text of lead"]) assert.ok(text.includes(part), `the kept text lacks ${part}`);
 });
 
 test("a passing flow reads nothing and keeps nothing, and each call settles for its caller exactly as it would have", async () => {

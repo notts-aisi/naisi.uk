@@ -33,6 +33,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { isLoopbackOrigin, loadSecrets } from "./env.mjs";
+import { pathForLog } from "./pathForLog.mjs";
 import { assertTracingAllowed, pauseTracingFor, saveTrace, startTracing } from "./trace.mjs";
 
 export { pauseTracingFor };
@@ -413,7 +414,8 @@ export function createStepRecorder({ t, page, markerPath, artifactsDir, skipReas
       const txt = join(artifactsDir, `${slug}.txt`);
       await page.screenshot({ path: png, fullPage: true });
       const body = await page.locator("body").innerText().catch(() => "");
-      writeFileSync(txt, `${page.url()}\n\n${body}\n`, "utf8");
+      // Where the page was as a path, its secrets left out (`pathForLog`): the file may be uploaded with the run.
+      writeFileSync(txt, `${pathForLog(page.url())}\n\n${body}\n`, "utf8");
       // The trace of THIS page's context, when one was asked for (E2E_TRACE=1):
       // with tracing off nothing was recorded and nothing is written. A spec
       // with a second identity has a second context whose trace is discarded

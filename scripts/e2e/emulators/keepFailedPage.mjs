@@ -35,7 +35,9 @@
  *  6. When a step fails, that wrapper also prints one line in the run's own
  *     output (`failedStepLine`): the step's name and the path of every page
  *     still open and of every page closed during the step, secrets left out
- *     (`pathForLog`), so the failure can be read from the log alone.
+ *     (`pathForLog`), so the failure can be read from the log alone. Every
+ *     address this keeps or prints goes through `pathForLog` the same way: the
+ *     kept page's first line, its requests' lines and the writes a close cut off.
  *
  * On a passing run it listens and notes, nothing more: every page's console,
  * request, response and failed-request events are subscribed to (Playwright
@@ -48,63 +50,12 @@
  * then what there is.
  */
 
+import { pathForLog } from "../lib/pathForLog.mjs";
+
 /** How many lines of console and requests are kept per page: the first ones say the most, and a page that loops says it once. */
 const MAX_LINES = 60;
 
-/** A segment of a route's shape that a link carries as its secret, printed as `…`. `null` matches any one segment. */
-const SECRET = Symbol("secret");
-
-/**
- * The page routes whose address carries a secret, by their shape from the first segment: an emailed confirmation
- * link, a survey's own link, a feedback link, a certificate's code, and an RSVP's own pages. Every page route under
- * `src/app` with a dynamic segment named for a token, a code, a key or a secret must be one of these
- * (`tests/e2e-failed-step-line.test.mjs` walks them).
- */
-const SECRET_ROUTES = [
-  ["verify-email", SECRET],
-  ["survey", SECRET],
-  ["feedback", SECRET],
-  ["c", SECRET],
-  ["events", null, "rsvp", SECRET],
-];
-
-/** Query keys whose value is a secret wherever they appear (a signed token, Firebase's own action code and key, a link back). */
-const SECRET_QUERY_KEYS = new Set(["t", "token", "code", "oobcode", "apikey", "key", "sig", "signature", "secret", "continueurl", "link"]);
-
-/** A query value this long is taken for a token whatever its key: an id or a slug is shorter. */
-const LONG_QUERY_VALUE = 32;
-
-/**
- * Where a page is, for a log line anybody reading the run may see: the path and the query only. Never the origin
- * or anything after a `#`; a secret segment of a route in `SECRET_ROUTES`, and the value of a secret or a long
- * query parameter, are printed as `…`. An address that is not a web page's says only its scheme (`about:blank` in
- * full).
- */
-export function pathForLog(url) {
-  let parsed;
-  try {
-    parsed = new URL(String(url));
-  } catch {
-    return "(unknown)";
-  }
-  if (parsed.protocol === "about:") return `about:${parsed.pathname}`;
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return parsed.protocol;
-  const segments = parsed.pathname.split("/");
-  for (const shape of SECRET_ROUTES) {
-    if (segments.length < shape.length + 1) continue;
-    const fits = shape.every((part, at) => (part === SECRET || part === null ? segments[at + 1] !== "" : segments[at + 1] === part));
-    if (!fits) continue;
-    shape.forEach((part, at) => {
-      if (part === SECRET) segments[at + 1] = "…";
-    });
-    break;
-  }
-  const query = [...parsed.searchParams].map(([key, value]) => {
-    const secret = SECRET_QUERY_KEYS.has(key.toLowerCase()) || value.length >= LONG_QUERY_VALUE;
-    return `${encodeURIComponent(key)}=${secret ? "…" : encodeURIComponent(value)}`;
-  });
-  return `${segments.join("/")}${query.length > 0 ? `?${query.join("&")}` : ""}`;
-}
+export { pathForLog };
 
 /**
  * The line a failed step prints in the run's own output: the step's name and where each page was, so a failure can
@@ -275,9 +226,9 @@ export function createPageKeeper({ snapshot, isSiteWrite = () => false }) {
         if (type === "error" || type === "warning") add(`console ${type}: ${message.text()}`);
       });
       page.on("pageerror", (error) => add(`uncaught: ${error?.message ?? error}`));
-      page.on("requestfailed", (request) => add(`request failed: ${request.method()} ${request.url()} ${request.failure()?.errorText ?? ""}`));
+      page.on("requestfailed", (request) => add(`request failed: ${request.method()} ${pathForLog(request.url())} ${request.failure()?.errorText ?? ""}`));
       page.on("response", (response) => {
-        if (response.status() >= 400) add(`response ${response.status()}: ${response.request().method()} ${response.url()}`);
+        if (response.status() >= 400) add(`response ${response.status()}: ${response.request().method()} ${pathForLog(response.url())}`);
       });
     },
 
@@ -309,9 +260,14 @@ export function createPageKeeper({ snapshot, isSiteWrite = () => false }) {
   };
 }
 
+
+/** A write's path, its query left out, and a secret in the path as `…` (`pathForLog`). */
 function pathOf(url) {
   try {
-    return new URL(url).pathname;
+    const parsed = new URL(url);
+    parsed.search = "";
+    parsed.hash = "";
+    return pathForLog(parsed.href);
   } catch {
     return "(unknown)";
   }
@@ -320,7 +276,7 @@ function pathOf(url) {
 /** The text file for one kept page: where it was, why it was kept, what failed on it, what its console and requests said, then its text. */
 export function keptPageText(entry) {
   return [
-    entry.url,
+    pathForLog(entry.url),
     "",
     `Kept at ${entry.at}, as ${entry.reason}, the last call on it having failed:`,
     entry.failure,
