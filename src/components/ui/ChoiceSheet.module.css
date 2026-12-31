@@ -102,6 +102,18 @@
   color: var(--color-text-muted);
 }
 
+.noteAfter {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.noteAfter p {
+  margin: 0;
+}
+
 .groups {
   display: flex;
   flex-direction: column;
@@ -188,6 +200,41 @@
   color: var(--color-text-muted);
 }
 
+/* The quiet press under the answers ("Clear this line"): a whole row, 44px
+   at least, the muted face, so it never reads as an answer. */
+.action {
+  padding: var(--space-1) 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.actionButton {
+  appearance: none;
+  -webkit-appearance: none;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.actionButton:hover {
+  color: var(--color-text);
+  background: var(--color-surface-hover);
+}
+
+.actionButton:focus-visible {
+  outline: 2px solid var(--color-live);
+  outline-offset: 2px;
+}
+
 /* === The sheet ===
    Inside Modal's sheet: the title and Close level, the box, then each
    heading over its answers drawn as boxes, as many to a row as fit. */
@@ -243,6 +290,19 @@
   border-color: var(--color-accent);
   background: var(--color-accent-soft);
   font-weight: 600;
+}
+
+.inSheet .action {
+  padding: 0;
+  border-top: 0;
+}
+
+.inSheet .actionButton {
+  justify-content: center;
+  min-height: 3rem;
+  border-color: var(--color-border);
+  border-radius: var(--radius-row);
+  font-size: var(--text-ui);
 }
 
 .inSheet .foot {

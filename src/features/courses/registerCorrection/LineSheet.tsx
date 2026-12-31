@@ -55,6 +55,7 @@ export default function LineSheet({
   onDone,
   marksExcused = true,
   excusalStands = false,
+  answers = null,
 }: {
   open: boolean;
   onClose: () => void;
@@ -71,6 +72,13 @@ export default function LineSheet({
   marksExcused?: boolean;
   /** An excusal stands on this line (`excusalStands`). */
   excusalStands?: boolean;
+  /**
+   * On a register taken one line at a time (an intake's course): the lines
+   * it can be put to, in that register's six answers with how late, and what
+   * it says now in them. Absent on every other register, which offers the
+   * lines it always has.
+   */
+  answers?: { choices: readonly P.LineChoice[]; says: string } | null;
 }) {
   const [choice, setChoice] = useState<string | null>(null);
   const [reason, setReason] = useState("");
@@ -80,12 +88,12 @@ export default function LineSheet({
 
   if (!target) return null;
   const { person, session, line, setBy, story, request } = target;
-  const says = line.status ? lineWords(line.status, line.online) : "Not set";
+  const says = answers ? answers.says : line.status ? lineWords(line.status, line.online) : "Not set";
   // A correction offers only what the route takes from this reader on this
   // line; an ask is decided by an admin or the lead, and offers every line.
-  const others = P.choicesOtherThan(line.status, line.online);
+  const others = answers ? [...answers.choices] : P.choicesOtherThan(line.status, line.online);
   const choices = mode === "correct" ? P.choicesFor(others, { marksExcused, excusalStands, restores: false }) : others;
-  const chosen = P.choiceOf(choice);
+  const chosen = answers ? (choices.find((each) => each.key === choice) ?? null) : P.choiceOf(choice);
   const waiting = request?.state === "waiting" ? request : null;
   const asking = mode === "ask" && !waiting;
   const correcting = mode === "correct";

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import AttendanceGrid from "@/features/courses/AttendanceGrid";
+import SessionRegister from "@/features/courses/sessionRegister/SessionRegister";
 import JoiningOnlineBox from "@/features/courses/facilitator/JoiningOnlineBox";
 import facilitator from "@/features/courses/facilitator/facilitator.module.css";
 import weekly from "@/features/courses/weekly/weekly.module.css";
@@ -9,6 +10,7 @@ import { registerTitle } from "@/lib/courses/facilitatorPageWords";
 import { NO_GUIDE_LINKS, type GuideLinksView } from "@/lib/courses/facilitatorGuide/links";
 import { ArrowRight } from "@/app/(app)/dashboard/icons";
 import { loadRegisterMembers, type RegisterGate } from "@/lib/courses/registerAccess";
+import { registerKindOf } from "@/lib/courses/registerLine/choose";
 import { joiningOnlineBox } from "@/lib/courses/meetingLink/box";
 import { givenSessionLink } from "@/lib/courses/meetingLink/givenSession";
 import { GIVEN_SESSION_LINK_LINE, JOIN_ONLINE } from "@/lib/courses/registerCover/pageWords";
@@ -37,6 +39,13 @@ import type { CourseRunDoc } from "@/lib/firestore/courses";
  *    grant holds, that one session's meeting link, when it has one
  *    (`givenSessionLink`, through the one answer about who sees a link), so
  *    they can run it online; never in an email.
+ *
+ * WHICH REGISTER: asked once, here, of `registerKindOf`. A course an intake
+ * names draws the register taken one session at a time, a line a person
+ * (`SessionRegister`); every other course, a combined form's and Autumn 2026
+ * included, draws the grid exactly as it always was (`AttendanceGrid`). The
+ * grid is handed to the new register too, for a session of an intake's
+ * course that was taken the older way before it existed.
  */
 export default async function RegisterPageBody({
   gated,
@@ -96,7 +105,7 @@ export default async function RegisterPageBody({
   // The box at the top, named as the register names its rows for this
   // reader: never for somebody given one session. Nothing is offered to press
   // in a view-as session, where nothing is written.
-  const [joiningOnline, viewAs, guideView, handOutRow] = await Promise.all([
+  const [joiningOnline, viewAs, guideView, handOutRow, kind] = await Promise.all([
     db && !onlyGiven
       ? joiningOnlineBox(db, {
           run,
@@ -108,7 +117,11 @@ export default async function RegisterPageBody({
     getImpersonator().then((marker) => markerIsLive(marker, user.uid)),
     guide ?? Promise.resolve(NO_GUIDE_LINKS),
     handOut ?? Promise.resolve(null),
+    db ? registerKindOf(db, gated.runId) : Promise.resolve("grid" as const),
   ]);
+  const grid = (
+    <AttendanceGrid groupId={gated.group.id} runId={gated.runId} reportHref={reportHref} session={session} didntHappen={didntHappen} requestsBase={requestsBase} {...(handOutRow ? { handOut: handOutRow } : {})} />
+  );
 
   return (
     <div className={`${facilitator.page} ${facilitator.registerPage}`}>
@@ -175,7 +188,22 @@ export default async function RegisterPageBody({
       {/* The register owns its own week controls and its own horizontal
           overflow: a wide table handles its own responsiveness rather than
           widening the shell (the `.mainWide` rule). */}
-      <AttendanceGrid groupId={gated.group.id} runId={gated.runId} reportHref={reportHref} session={session} didntHappen={didntHappen} requestsBase={requestsBase} {...(handOutRow ? { handOut: handOutRow } : {})} />
+      {kind === "line" ? (
+        <SessionRegister
+          groupId={gated.group.id}
+          viewerUid={user.uid}
+          session={session}
+          reportHref={reportHref}
+          // Check-ins are not made for a course an intake names yet (the check-in's own question, `checkInProgrammeOf`).
+          checkInHref={null}
+          requestsBase={requestsBase}
+          didntHappen={didntHappen}
+          olderWay={grid}
+          {...(handOutRow ? { handOut: handOutRow } : {})}
+        />
+      ) : (
+        grid
+      )}
     </div>
   );
 }

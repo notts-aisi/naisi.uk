@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type ReactNode,
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
@@ -33,7 +34,16 @@ export type ChoiceNote = {
   /** What the box holds when the sheet opens (the note already set). */
   initial?: string;
   maxLength?: number;
+  /**
+   * Quiet lines under the box, read with it by a screen reader: the line
+   * asking for words fit to be read by the person (`MayReadLine`) and who
+   * reads the note, where staff write about a person.
+   */
+  after?: ReactNode;
 };
+
+/** One quiet press at the foot, beside the answers: "Clear this line". It closes the sheet as an answer does. */
+export type ChoiceAction = { label: string; onPress: () => void };
 
 type Props<T extends string> = {
   open: boolean;
@@ -56,6 +66,8 @@ type Props<T extends string> = {
   note?: ChoiceNote;
   /** A line at the foot: "Choosing an answer saves it." */
   foot?: string;
+  /** A quiet press under the answers, or none. */
+  action?: ChoiceAction;
   /**
    * At or below this width it is a sheet from the bottom; wider, a menu under
    * the control. Defaults to `"md"` (48rem), as `Dropdown` does.
@@ -70,8 +82,8 @@ const isServerSnapshot = () => false;
 /** How far the laptop menu keeps from the window's edges (its width is in the stylesheet). */
 const EDGE_PX = 8;
 
-/** What can take focus inside the menu, in order: the note box, then each answer that can be chosen. */
-export const MENU_TABBABLE = "input, button[data-choice]:not(:disabled)";
+/** What can take focus inside the menu, in order: the note box, each answer that can be chosen, then the quiet press at the foot. */
+export const MENU_TABBABLE = "input, button[data-choice]:not(:disabled), button[data-action]";
 /** The answers that can be chosen. */
 export const MENU_ANSWERS = "button[data-choice]:not(:disabled)";
 
@@ -178,6 +190,7 @@ export default function ChoiceSheet<T extends string = string>({
   onChoose,
   note,
   foot,
+  action,
   sheetBreakpoint = "md",
 }: Props<T>) {
   const id = useId();
@@ -272,6 +285,7 @@ export default function ChoiceSheet<T extends string = string>({
   /** What both shapes hold, the same answers in the same order. */
   const shared = { id, title, groups, value, note, written, onWrite: setWritten, foot };
 
+
   return (
     <>
       <Modal open={open && isSheet} onClose={onClose} ariaLabel={title} width="sm" sheet>
@@ -279,6 +293,19 @@ export default function ChoiceSheet<T extends string = string>({
           <ChoiceBody
             {...shared}
             inSheet
+            // The quiet press closes the sheet as an answer does.
+            action={
+              action
+                ? {
+                    label: action.label,
+                    onPress: () => {
+                      action.onPress();
+                      dismiss();
+                      anchorRef.current?.focus();
+                    },
+                  }
+                : undefined
+            }
             onClose={() => {
               dismiss();
               anchorRef.current?.focus();
@@ -310,6 +337,17 @@ export default function ChoiceSheet<T extends string = string>({
             <ChoiceBody
               {...shared}
               inSheet={false}
+              action={
+                action
+                  ? {
+                      label: action.label,
+                      onPress: () => {
+                        action.onPress();
+                        closeMenu();
+                      },
+                    }
+                  : undefined
+              }
               onClose={closeMenu}
               onChoose={(chosen) => {
                 onChoose(chosen, written.trim());
@@ -333,6 +371,7 @@ type BodyProps<T extends string> = {
   written: string;
   onWrite: (next: string) => void;
   foot?: string;
+  action?: ChoiceAction;
   onClose: () => void;
   onChoose: (value: T) => void;
 };
@@ -351,9 +390,11 @@ export function ChoiceBody<T extends string>({
   written,
   onWrite,
   foot,
+  action,
   onClose,
   onChoose,
 }: BodyProps<T>) {
+  const describedBy = [note?.hint ? `${id}-note-hint` : null, note?.after ? `${id}-note-after` : null].filter(Boolean).join(" ");
   return (
     <div
       className={inSheet ? `${styles.body} ${styles.inSheet}` : styles.body}
@@ -391,8 +432,13 @@ export function ChoiceBody<T extends string>({
             value={written}
             onChange={(event) => onWrite(event.target.value)}
             maxLength={note.maxLength}
-            aria-describedby={note.hint ? `${id}-note-hint` : undefined}
+            aria-describedby={describedBy || undefined}
           />
+          {note.after && (
+            <div id={`${id}-note-after`} className={styles.noteAfter}>
+              {note.after}
+            </div>
+          )}
         </div>
       )}
       <div className={styles.groups}>
@@ -437,6 +483,13 @@ export function ChoiceBody<T extends string>({
           );
         })}
       </div>
+      {action && (
+        <div className={styles.action}>
+          <button type="button" data-action="" className={styles.actionButton} onClick={action.onPress}>
+            {action.label}
+          </button>
+        </div>
+      )}
       {foot && <p className={styles.foot}>{foot}</p>}
     </div>
   );
