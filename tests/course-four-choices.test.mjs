@@ -458,11 +458,11 @@ describe("3. missing a week needs nobody, and stores no reason", () => {
     assert.equal(SWAP_REFUSAL.limit, "Your sessions have been changed too many times today. Try again tomorrow.");
     const press = (weekNumber) => ask("mo", R.swap.POST, { runId: SPRING }, { body: { weekNumber, groupId: THURSDAYS } });
     const cancel = (weekNumber) => ask("mo", R.cancel.POST, { runId: SPRING }, { body: { weekNumber } });
-    // An admin arranges Mo's week 1 at Thursdays from the intake's People page: one change, on the same count.
-    const shown = await call("zach", R.staffVisit.POST, { roundId: TERM, programmeId: INTAKE, uid: "mo" }, { body: { weekNumber: 1, hostGroupId: THURSDAYS, preview: true }, course: true });
+    // The intake's lead arranges Mo's week 1 at Thursdays from the intake's People page: one change, on the same count.
+    const shown = await call("tess", R.staffVisit.POST, { roundId: TERM, programmeId: INTAKE, uid: "mo" }, { body: { weekNumber: 1, hostGroupId: THURSDAYS, preview: true }, course: true });
     assert.equal(shown.status, 200, JSON.stringify(shown.body));
     const arranged = await call(
-      "zach",
+      "tess",
       R.staffVisit.POST,
       { roundId: TERM, programmeId: INTAKE, uid: "mo" },
       { body: { weekNumber: 1, hostGroupId: THURSDAYS, emailCount: shown.body.preview.emails, overLimit: shown.body.preview.overLimit !== null }, course: true },
@@ -525,7 +525,7 @@ describe("3. missing a week needs nobody, and stores no reason", () => {
     stillThere("a correction");
     // The whole column moved to week 2's session, which met and nobody took: the stamp stays with the session it was said for.
     at("2027-02-17T10:00:00Z");
-    const moved = await ask("zach", R.column.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1, kind: "move", to: { weekNumber: 2 }, reason: "These were week 2's lines." } });
+    const moved = await ask("tess", R.column.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1, kind: "move", to: { weekNumber: 2 }, reason: "These were week 2's lines." } });
     assert.equal(moved.status, 200, JSON.stringify(moved.body));
     stillThere("a move");
     assert.equal(Object.hasOwn(read(registerPath(TUESDAYS, 2)) ?? {}, "missedEmailed"), false, "never carried to the session the lines went to");
@@ -628,19 +628,20 @@ describe("5. the facts the card draws", () => {
   test("a session GIVEN to somebody names them while it is theirs; an admin or the lead who took the register themselves is never named", async () => {
     const coverOn = (groupId, cover) =>
       world.db.seed(registerPath(groupId, 1), { runId: SPRING, groupId, weekNumber: 1, occurrence: 1, records: {}, cover });
-    world.db.seed("users/quill", { ...read("users/fern"), uid: "quill", displayName: "Quill Ashdown", email: "quill@example.invalid", profile: { ...read("users/fern").profile, preferredName: "Quill Ashdown" } });
+    world.db.seed("users/quill", { ...read("users/fern"), uid: "quill", displayName: "Quill Marrowby", email: "quill@example.invalid", profile: { ...read("users/fern").profile, preferredName: "Quill Marrowby" } });
     // Quill is given Tuesdays' and Thursdays' first sessions, until the end of each one's day.
     const given = (until) => ({ kind: "given", byUid: "quill", at: MONDAY, covering: ["fern"], grantedByUid: "tess", grantedAt: MONDAY, until });
     coverOn(TUESDAYS, given(new Date("2027-02-10T00:00:00Z")));
     coverOn(THURSDAYS, { ...given(new Date("2027-02-12T00:00:00Z")), covering: ["kai"] });
     const view = await choicesOf("mo");
-    assert.equal(view.own.covering, "Quill Ashdown");
-    assert.equal(view.swap.sessions.find((each) => each.groupId === THURSDAYS).covering, "Quill Ashdown");
+    assert.equal(view.own.covering, "Quill Marrowby");
+    assert.equal(view.swap.sessions.find((each) => each.groupId === THURSDAYS).covering, "Quill Marrowby");
     // A given session that is over is no longer theirs.
     coverOn(TUESDAYS, given(new Date("2027-02-08T11:00:00Z")));
     assert.equal((await choicesOf("mo")).own.covering, null, "a given cover that has ended");
     // An admin, and the course's lead, who took a register themselves: never named.
-    for (const byUid of ["zach", "tess"]) {
+    world.db.seed("users/hale", { ...read("users/fern"), uid: "hale", role: "admin", displayName: "Hale Ondrik", email: "hale@example.invalid", profile: { ...read("users/fern").profile, preferredName: "Hale Ondrik" } });
+    for (const byUid of ["hale", "tess"]) {
       coverOn(TUESDAYS, { kind: "self", byUid, at: MONDAY, covering: ["fern"] });
       coverOn(THURSDAYS, { kind: "self", byUid, at: MONDAY, covering: ["kai"] });
       const selfView = await choicesOf("mo");

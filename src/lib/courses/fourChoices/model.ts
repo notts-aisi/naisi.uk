@@ -20,8 +20,8 @@ import { ALREADY_OVER, FULL_THIS_WEEK, placesWords } from "./words";
  */
 
 /**
- * When a session is, as the pages after the card draw it ("Tomorrow · Tue",
- * "Today, 2pm to 4pm"): its London day, and its start and end as instants
+ * When a session is, as the pages after the card draw it (its day, and its
+ * start and end times): its London day, and its start and end as instants
  * (ISO strings), each null when the session has no date or time to work one
  * out from (`sessionInstants`). Worked out on the server, never on the page.
  */
