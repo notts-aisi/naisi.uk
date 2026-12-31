@@ -822,7 +822,7 @@ describe("7. neither document is public", () => {
       ["features/courses/weekEditor/coursePage/open.ts", "Start here in the editor, for an admin or the lead of the intake that names the run, behind the editor's own gate"],
       [
         "lib/courses/weekEdit/startFrom.ts",
-        "Start from another term brings another term's or a saved set's two onto an intake's run that has none, for an admin or the intake's lead, behind its route's own gate",
+        "Start from another term brings another term's or a saved set's two onto an intake's run that has none, and replaces the run's own where it has words and one is chosen, for an admin or the intake's lead, behind its route's own gate",
       ],
       ["lib/courses/seeItAs/run.ts", "whether to link the two pages in See it as, for an admin or the course's lead, behind See it as's own gate"],
       ["app/(app)/see-as/[runId]/[role]/start-here/page.tsx", "Start here in See it as, for an admin or the course's lead, behind See it as's own gate and week 1's door asked of the reader"],

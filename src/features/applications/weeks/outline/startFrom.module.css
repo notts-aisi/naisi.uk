@@ -3,7 +3,8 @@
  * the line it leaves afterwards, and its dialog (the choice of source, the
  * weeks it fills and leaves, what comes across and what doesn't, the foot).
  * Every colour, space and radius reads a token from src/theme/tokens.css. On
- * a phone the two columns stack and the foot's line sits above the buttons.
+ * a phone the two columns stack, each keep or replace row puts its choice
+ * under its words, and the foot's line sits above the buttons.
  */
 
 .wrap {
@@ -43,6 +44,56 @@
 }
 .strong {
   font-weight: 600;
+}
+
+/* Keep mine or Replace: one row for each week with something in it, and for each course page with words. */
+.rows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+.row:first-child {
+  padding-top: 0;
+}
+.rowHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.rowText {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.rowName {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.rowText > p,
+.rowSaid > p {
+  margin: 0;
+}
+.rowSaid {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-width: 40rem;
+}
+.rowRefused {
+  padding-left: var(--space-3);
+  border-left: 2px solid var(--color-danger-line);
 }
 
 .across {
@@ -118,6 +169,10 @@
 @media (max-width: 36rem) {
   .dialog {
     padding: var(--space-4);
+  }
+  .rowHead {
+    flex-direction: column;
+    align-items: stretch;
   }
   .across {
     grid-template-columns: minmax(0, 1fr);

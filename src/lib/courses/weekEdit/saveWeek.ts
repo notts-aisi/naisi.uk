@@ -362,9 +362,9 @@ export function settleIds(
 /**
  * Why an id of a week copied from another term was replaced: none came; not
  * one the site can use; used twice in the copy; used by another week of this
- * run.
+ * run; held by the week it replaces for another kind of thing.
  */
-export type CopiedReMintReason = "none" | "unusable" | "repeated" | "otherWeek";
+export type CopiedReMintReason = "none" | "unusable" | "repeated" | "otherWeek" | "otherKind";
 
 export type CopiedReMinted = Omit<ReMinted, "why"> & { why: CopiedReMintReason };
 
@@ -385,11 +385,20 @@ export type CopiedReMinted = Omit<ReMinted, "why"> & { why: CopiedReMintReason }
  *
  * Not `settleIds`, which keeps only an id the week holds now: an empty week
  * holds none, so the editor's Save would give every copied id a new one.
+ *
+ * A WEEK REPLACED from another term passes `own`, every id the week holds now
+ * with the kind of thing it is: an id it holds as the same kind is kept (the
+ * same block, from the same earlier term, so work on it keeps showing), even
+ * where another week holds it too; one it holds as another kind is given a
+ * new one (`otherKind`), as the editor's Save gives one, so the thing it held
+ * is taken out and asked about. A fresh id never takes one of `own`'s. With
+ * no `own` (a fill), nothing changes.
  */
 export function settleCopiedIds(
   sent: readonly unknown[],
   elsewhere: ReadonlySet<string>,
   mint: (prefix: IdPrefix) => string = newWeekItemId,
+  own: ReadonlyMap<string, ItemKind> = new Map(),
 ): { blocks: unknown[]; reminted: CopiedReMinted[] } {
   const blocks = structuredClone(sent) as unknown[];
   const holders = rawHolders(blocks);
@@ -404,13 +413,14 @@ export function settleCopiedIds(
     if (wanted === undefined || wanted === null || wanted === "") why = "none";
     else if (!isWeekItemId(wanted)) why = "unusable";
     else if (used.has(wanted)) why = "repeated";
+    else if (own.has(wanted)) why = own.get(wanted) === kind ? null : "otherKind";
     else if (elsewhere.has(wanted)) why = "otherWeek";
     if (why === null) {
       used.add(wanted as string);
       continue;
     }
     let fresh = mint(prefixFor(kind));
-    while (used.has(fresh) || elsewhere.has(fresh) || sentTimes.has(fresh)) fresh = mint(prefixFor(kind));
+    while (used.has(fresh) || elsewhere.has(fresh) || sentTimes.has(fresh) || own.has(fresh)) fresh = mint(prefixFor(kind));
     holder.id = fresh;
     used.add(fresh);
     const from = typeof wanted === "string" && wanted !== "" ? wanted : null;

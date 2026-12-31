@@ -64,12 +64,14 @@ const R = {
   history: await courseRoute("runs", "[runId]", "weeks", "[weekId]", "history"),
 };
 const startFrom = await loadTs(join("lib", "courses", "weekEdit", "startFrom.ts"));
-const { settleCopiedIds } = await loadTs(join("lib", "courses", "weekEdit", "saveWeek.ts"));
+const { saveMarkOf, settleCopiedIds } = await loadTs(join("lib", "courses", "weekEdit", "saveWeek.ts"));
 const { COPIED_LINE, START_FROM_REFUSAL, START_FROM_WORDS, STAY_REASON, weekListWords } = await loadTs(join("lib", "courses", "weeksTab", "startFromWords.ts"));
-const { afterFillLines, answered, choose, sourceName, sourceNote, staysDrawn, ticked } = await loadTs(join("lib", "courses", "weeksTab", "startFromDialog.ts"));
-const { normalizeCourseWeek } = await loadTs(join("lib", "firestore", "courses.ts"));
+const { afterFillLines, answered, choose, rowsOffered, sourceName, sourceNote, ticked } = await loadTs(join("lib", "courses", "weeksTab", "startFromDialog.ts"));
+const { emptyWeekFields, normalizeCourseWeek } = await loadTs(join("lib", "firestore", "courses.ts"));
 const { weekItems } = await loadTs(join("lib", "courses", "weekBlocks", "model.ts"));
 const { readWeekSave } = await loadTs(join("lib", "courses", "weekEdit", "history.ts"));
+const { guidePageMark } = await loadTs(join("lib", "courses", "guide", "pageSave.ts"));
+const { runGuideFields } = await loadTs(join("lib", "courses", "guide", "model.ts"));
 
 const SPRING = RUN.agiSpring;
 const SPRING_GROUP = "agi-spring-made-up-group__grp00019";
@@ -255,8 +257,11 @@ describe("1. pure: what fills, what stays, what is not copied, and the ids", () 
     );
     assert.deepEqual(got.older, [1]);
     assert.deepEqual(startFrom.stayAnswer(got.stays[1]), { weekNumber: 2, source: null, why: STAY_REASON.hasSomething });
-    // The dialog's line names only the weeks the source has a week for, as it always has.
-    assert.deepEqual(staysDrawn(got.stays.map(startFrom.stayAnswer)), [3]);
+    // CHANGED ON PURPOSE: the dialog offers keep or replace only for the weeks the source has a week for (it named them in one line).
+    assert.deepEqual(
+      rowsOffered(got.stays.map(startFrom.stayAnswer)).map((week) => week.weekNumber),
+      [3],
+    );
   });
 
   test("a source week written the older way is not copied, nor one past the plan, and one with nothing to copy is not listed", () => {
@@ -325,7 +330,6 @@ describe("1. pure: what fills, what stays, what is not copied, and the ids", () 
     assert.equal(weekListWords([1, 3, 5]), "1, 3 and 5");
     assert.equal(START_FROM_WORDS.willFill([4]), "Week 4 is empty and will be filled.");
     assert.equal(START_FROM_WORDS.willFill([2, 3]), "Weeks 2 and 3 are empty and will be filled.");
-    assert.equal(START_FROM_WORDS.stays([1, 4]), "Weeks 1 and 4 have something in them and stay as they are.");
     assert.equal(START_FROM_WORDS.fill(1), "Fill 1 week");
     assert.equal(START_FROM_WORDS.fill(7), "Fill 7 weeks");
     assert.equal(START_FROM_WORDS.earlierTerm(9), "An earlier term. 9 weeks.");
@@ -414,19 +418,37 @@ describe("2. the route, as the intake's lead and an admin", () => {
       [read.body.fills, read.body.stays.map((week) => week.weekNumber), read.body.older, read.body.pastPlan, read.body.refused, read.body.guide],
       [[2, 3], [1, 4], [5], [6], [], ["startHere"]],
     );
-    // Each week that stays with the source week it would be replaced from, and why.
+    // Each week that stays with the source week it would be replaced from, and why; CHANGED ON PURPOSE: with what its keep or
+    // replace row draws (this term's own title, what is in it, a group's own copy, whether participants can open it) and its mark.
+    const w01 = normalizeCourseWeek("w01", world.db.read(spring("w01")));
+    const markOfW01 = saveMarkOf({ title: w01.title, summary: w01.summary, blocks: [] });
+    const markOfNoPage = saveMarkOf({ title: "", summary: "", blocks: normalizeCourseWeek("w04", emptyWeekFields(4)).blocks ?? [] });
+    const row = (over) => ({ title: "", contents: null, groupLine: null, open: false, replace: null, ...over });
     assert.deepEqual(read.body.stays, [
-      { weekNumber: 1, source: { weekNumber: 1, title: "A sectioned week 1" }, why: STAY_REASON.hasSomething },
-      { weekNumber: 4, source: { weekNumber: 4, title: "A sectioned week 4" }, why: STAY_REASON.groupCopy },
+      row({ weekNumber: 1, source: { weekNumber: 1, title: "A sectioned week 1" }, why: STAY_REASON.hasSomething, title: w01.title, mark: markOfW01 }),
+      row({
+        weekNumber: 4,
+        source: { weekNumber: 4, title: "A sectioned week 4" },
+        why: STAY_REASON.groupCopy,
+        contents: "Nothing in it",
+        groupLine: "A made-up group reads its own copy of week 4, which this doesn’t change.",
+        mark: markOfNoPage,
+      }),
     ]);
-    assert.deepEqual(Object.keys(read.body).sort(), ["fills", "guide", "older", "pastPlan", "refused", "source", "sources", "stays", "term"]);
+    // CHANGED ON PURPOSE: the course pages offered as keep or replace: Spring's own Glossary, which Autumn has too, offered to
+    // the intake's lead as to an admin, with the mark of the page as stored.
+    assert.deepEqual(read.body.pages, [{ page: "glossary", mark: guidePageMark(runGuideFields(world.db.read(SPRING_RUN)).glossary) }]);
+    assert.deepEqual(Object.keys(read.body).sort(), ["fills", "guide", "older", "pages", "pastPlan", "refused", "source", "sources", "stays", "term"]);
     const saved = await ask("tess", R.startFrom.POST, { runId: SPRING }, { body: { source: { kind: "saved", id: SAVED } } });
     assert.equal(saved.status, 200, JSON.stringify(saved.body));
     // The set has weeks 3 alone: Spring's weeks 1 and 4 stay, with no source week to be replaced from.
-    assert.deepEqual([saved.body.fills, saved.body.stays, saved.body.guide], [[3], [
-      { weekNumber: 1, source: null, why: STAY_REASON.hasSomething },
-      { weekNumber: 4, source: null, why: STAY_REASON.groupCopy },
-    ], []]);
+    assert.deepEqual(
+      [saved.body.fills, saved.body.stays.map(({ weekNumber, source, why }) => ({ weekNumber, source, why })), saved.body.guide],
+      [[3], [
+        { weekNumber: 1, source: null, why: STAY_REASON.hasSomething },
+        { weekNumber: 4, source: null, why: STAY_REASON.groupCopy },
+      ], []],
+    );
     assert.equal(everything(), before, "a read writes nothing");
   });
 
@@ -471,7 +493,9 @@ describe("2. the route, as the intake's lead and an admin", () => {
       assert.deepEqual(filled.body.notFilled, []);
       assert.deepEqual(filled.body.guide, ["startHere"]);
       assert.deepEqual(afterFillLines(filled.body), ["Filled 2 weeks.", "Start here came across."], "the line afterwards says Start here came");
-      assert.deepEqual(Object.keys(filled.body).sort(), ["filled", "guide", "notFilled", "reminted"]);
+      // CHANGED ON PURPOSE: the press also answers what it replaced, of weeks and course pages; nothing was marked Replace here.
+      assert.deepEqual(Object.keys(filled.body).sort(), ["filled", "guide", "notFilled", "notReplaced", "pages", "pagesNotReplaced", "reminted", "replaced"]);
+      assert.deepEqual([filled.body.replaced, filled.body.notReplaced, filled.body.pages, filled.body.pagesNotReplaced], [[], [], [], []]);
       // The one id Spring's week 1 holds is given a new one, and said; every other id is the source's.
       assert.deepEqual(
         filled.body.reminted.map((entry) => [entry.weekNumber, entry.from, entry.why]),

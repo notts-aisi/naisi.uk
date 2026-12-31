@@ -9,7 +9,8 @@ import { readSentWeek } from "./saveWeek";
  * ids are settled: the one function the week editor's Save
  * (`PUT /api/courses/runs/[runId]/weeks/[weekId]/save`) and "Start from
  * another term" (`/api/courses/runs/[runId]/start-from`) both call, so a week
- * filled from another term is held to exactly what a Save is held to.
+ * filled or replaced from another term is held to a Save's own checks, asked
+ * of the source week as the week before.
  *
  *  1. What the reader of weeks stores, settled against the week before, with
  *     every time in words settling wrote (`readSentWeek`: the paste's checks,
