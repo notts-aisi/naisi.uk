@@ -56,6 +56,8 @@
  *     it did not go, however long after; the press still offered to a
  *     decider; a clean failure (held, suppressed, refused) says it did not
  *     go; a send that goes clears either.
+ * 17. A No whose person has since been made a facilitator by hand: no press,
+ *     and Send the email again refused in the house's sentence.
  */
 import { describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
@@ -1102,5 +1104,54 @@ describe("16. a send whose mail call threw is one nobody can vouch for, on every
     assert.equal(recordModel.decisionEmailState(model({ ...base, emailThrewAt: NOW, toldAt: NOW }), NOW), "went");
     const writers = [...walkSource(SRC)].map(repoPath).filter((file) => /\bemailThrewAt\s*=/.test(codeOf(file)));
     assert.deepEqual(writers, ["src/lib/courses/facilitating/applicationDecide.ts"]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 17. A No, and somebody made a facilitator by hand since
+// ---------------------------------------------------------------------------
+
+describe("17. Send the email again never tells somebody No who has since been made a facilitator by hand", () => {
+  test("the page offers no press, and the route refuses in the house's sentence, sending nothing and writing nothing", async () => {
+    fresh();
+    world.mailFate = () => "held";
+    await decide("tess", "quinn", { decision: "no" });
+    world.mailFate = null;
+    world.mail.length = 0;
+    const added = await call("tess", R.add.POST, P, { body: { uid: "quinn", email: false } });
+    assert.equal(added.status, 200, JSON.stringify(added.body));
+    for (const who of ["tess", "zach"]) {
+      assert.deepEqual((await look(who, "quinn")).body.application.email, { line: D.emailDidntGo("Quinn"), again: null }, `${who}: no press`);
+    }
+    const before = everything();
+    for (const who of ["tess", "zach"]) {
+      const res = await sendAgain(who, "quinn");
+      assert.deepEqual([res.status, res.body.error], [409, W.alreadyAFacilitator("Quinn")], who);
+    }
+    assert.equal(everything(), before, "nothing written: no claim taken");
+    assert.equal(world.mail.length, 0, "nobody emailed");
+  });
+
+  test("a Facilitator decision's email is still sent again: its standing is the one the decision made", async () => {
+    fresh();
+    world.mailFate = () => "held";
+    await decide("tess", "pia", { decision: "facilitator" });
+    world.mailFate = null;
+    world.mail.length = 0;
+    assert.equal((await look("tess", "pia")).body.application.email.again.kind, "yes");
+    assert.equal((await sendAgain("tess", "pia")).body.emailed, true);
+    assert.equal(world.mail.length, 1);
+  });
+
+  test("were the standing ended, the No could go again by the same rule", async () => {
+    fresh();
+    world.mailFate = () => "held";
+    await decide("tess", "quinn", { decision: "no" });
+    world.mailFate = null;
+    assert.equal((await call("tess", R.add.POST, P, { body: { uid: "quinn", email: false } })).status, 200);
+    world.db.poke(standingPath("quinn"), { endedAt: NOW, endedByUid: "tess" });
+    world.mail.length = 0;
+    assert.equal((await look("tess", "quinn")).body.application.email.again.kind, "no");
+    assert.equal((await sendAgain("tess", "quinn")).body.emailed, true);
   });
 });

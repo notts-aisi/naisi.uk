@@ -66,11 +66,13 @@ import { NO_SITE_ADDRESS, alreadyAFacilitator, askNotApproved, noAddress } from 
  * no email waiting to be sent again for this application."), its email not
  * gone ("That email has gone already.") and no claim on it standing ("That
  * email is being sent now."; one older than ten minutes was left by a send
- * that never finished and is taken again); then the claim taken. Then THE
- * SAME email, for the decision on the record with the note on the record, to
- * the account's address as the transaction read it, settled as the first. It
- * is offered after a send nobody can vouch for too (the decider's informed
- * choice: it may reach the person twice).
+ * that never finished and is taken again); for a No, nobody whose standing on
+ * the run holds ("{Name} is already a facilitator on this course.": they were
+ * made one by hand since, and the No email would contradict it); then the
+ * claim taken. Then THE SAME email, for the decision on the record with the
+ * note on the record, to the account's address as the transaction read it,
+ * settled as the first. It is offered after a send nobody can vouch for too
+ * (the decider's informed choice: it may reach the person twice).
  *
  * Two presses at once, two tabs, and a retry after a lost answer send ONE
  * email: only one transaction can take the claim.
@@ -296,10 +298,18 @@ export async function sendDecisionEmailAgain(
     if (state === "sending") return refuse(409, D.BEING_SENT_NOW);
     const kind = D.EMAIL_OF[record.decision];
     if (!kind) return refuse(409, NOTHING_TO_SEND_AGAIN);
-    // Of the account only now, as this transaction reads it: the address the email goes to is the one it saw.
-    const accountSnap = await tx.get(db.collection("users").doc(uid));
+    // Of the account only now, as this transaction reads it: the address the email goes to is the one it saw. For a No,
+    // the standing too: somebody made a facilitator by hand since is never sent the No.
+    const [accountSnap, standingSnap] = await Promise.all([
+      tx.get(db.collection("users").doc(uid)),
+      record.decision === "no" ? tx.get(standingRef(db, gate.runId, uid)) : Promise.resolve(null),
+    ]);
     if (!accountSnap.exists) return refuse(404, D.NOT_FOUND);
-    const person = await mayBeEmailed(tx, db, actor, termId, intakeId, (accountSnap.data() ?? {}) as Record<string, unknown>, kind);
+    const account = (accountSnap.data() ?? {}) as Record<string, unknown>;
+    if (standingSnap?.exists && standingHolds(standingFor(standingSnap.data(), gate.runId, uid))) {
+      return refuse(409, alreadyAFacilitator(firstNamesOf(actor, account).start));
+    }
+    const person = await mayBeEmailed(tx, db, actor, termId, intakeId, account, kind);
     if (!person.ok) return person;
     tx.update(ref, { sending: claim });
     return { ...person, decision: record.decision, note: record.message };

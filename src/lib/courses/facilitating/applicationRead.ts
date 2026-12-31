@@ -92,7 +92,8 @@ import { NO_GROUP_YET, alreadyAFacilitator } from "./words";
  * is being sent now.", or, while the stamp of a send that threw stands,
  * "Nobody can say whether the email to {first} went." (and "Email may not
  * have gone" on its row) (`decisionEmailState`). Only a decider is given the
- * press that sends it again, and never while a claim stands.
+ * press that sends it again, and never while a claim stands, nor for a No
+ * whose person has been made a facilitator since.
  *
  * ## Somebody who already facilitates the course
  *
@@ -350,8 +351,8 @@ export async function readFacilitatorApplicationForStaff(
   const named = firstWord(goByNameOf(account?.exists ? account.data() : {}) ?? "") || firstWord(nameOf(actor, account, ""));
   const first = named || D.THIS_PERSON;
   const kind = decision !== null ? D.EMAIL_OF[decision] ?? null : null;
-  // The press, for a decider.
-  const again = tested && kind ? { kind, tested: tested[kind], closed: decisionClosedWhy(gate) } : null;
+  // The press, for a decider: never for a No whose person has since been made a facilitator by hand (the route refuses it too).
+  const again = tested && kind && !(decision === "no" && holding.has(uid)) ? { kind, tested: tested[kind], closed: decisionClosedWhy(gate) } : null;
   const email: FacilitatorApplicationView["email"] =
     emailState === "sending"
       ? { line: D.BEING_SENT_NOW, again: null }
