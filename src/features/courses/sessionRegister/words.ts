@@ -161,6 +161,37 @@ export const FINISH_AND_REPORT = "Finish and go to your report";
 /** Under the foot's buttons, for the lead and admins, where the push emails nobody. */
 export const FINISHING_LOCKS_NOBODY_EMAILED = "Finishing locks the register. Nobody is emailed.";
 
+/** What the push answered, as Finish reads it (`AttendancePushResult`). */
+export type PushAnswer = { alreadyPushed: boolean; sent: number; reason: string | null; scheduled: boolean };
+
+/**
+ * What the push answered, in the grid's own sentences for the same case
+ * (`AttendanceGrid`'s finish): already finished, finished on the schedule,
+ * already pushed, emailed, or locked with the push's reason.
+ */
+export function pushAnswerWords(answer: PushAnswer): string {
+  if (answer.scheduled) {
+    return answer.alreadyPushed
+      ? "That register was already finished, so nothing changed."
+      : "Register finished. Everyone can see their mark, and nobody was emailed.";
+  }
+  if (answer.alreadyPushed) return "That register was already pushed, so nothing was sent again.";
+  if (answer.sent > 0) return `Register locked. ${answer.sent} ${answer.sent === 1 ? "person" : "people"} emailed about the next session.`;
+  return `Register locked. ${answer.reason ?? "No email was sent."}`;
+}
+
+/**
+ * WHAT FINISH SAYS BEFORE IT LEAVES, or null when the push did exactly what
+ * the dialog said and gave no reason: the email the dialog said goes went,
+ * or nobody was to be emailed and nobody was. Anything else (an email held
+ * or not sent, a reason, a register somebody else had finished) is said in
+ * the grid's own words, never passed over.
+ */
+export function finishSaysWords(answer: PushAnswer, dialogSaidItSends: boolean): string | null {
+  const asSaid = !answer.alreadyPushed && answer.reason === null && answer.sent > 0 === dialogSaidItSends;
+  return asSaid ? null : pushAnswerWords(answer);
+}
+
 /** The two buttons of the route's question before a line gives up a place at another session. */
 export const MARK_THEM_HERE = "Mark them here";
 export const LEAVE_IT = "Leave it";

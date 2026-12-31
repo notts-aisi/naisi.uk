@@ -19,6 +19,7 @@ import type { LateBy } from "@/lib/firestore/courseAttendance";
 import type { LineAnswer, LineNow } from "@/lib/courses/registerLine/answers";
 import { withEmails } from "@/lib/words/emails";
 import { pushEmailSentence } from "../registerEndingWords";
+import ReportLink from "../report/ReportLink";
 import { finishRegister, readRegister, saveEveryoneElse, saveHeldOnline, saveLine } from "./api";
 import CorrectionSheet from "./CorrectionSheet";
 import {
@@ -125,6 +126,8 @@ export default function SessionRegister(props: SessionRegisterProps) {
   const [finishOpen, setFinishOpen] = useState(false);
   const [finishing, setFinishing] = useState(false);
   const [finishProblem, setFinishProblem] = useState<string | null>(null);
+  /** The session Finish has just said the push's answer on, so the way on to the report is drawn under it. */
+  const [finishedHere, setFinishedHere] = useState<string | null>(null);
   const anchorRef = useRef<HTMLElement | null>(null);
   const headId = useId();
 
@@ -238,6 +241,15 @@ export default function SessionRegister(props: SessionRegisterProps) {
       return;
     }
     close();
+    // What the push answered is said before the page leaves, whenever it is
+    // not exactly what the dialog said: the reader goes on from the sentence.
+    const says = W.finishSaysWords(answered.body, !emailsNobody);
+    if (says !== null) {
+      setSaid(says);
+      setFinishedHere(view.key);
+      reload();
+      return;
+    }
     if (props.checkInHref) router.push(props.checkInHref);
     else if (reports) router.push(`${props.reportHref}?session=${encodeURIComponent(view.key)}`);
     else reload();
@@ -302,6 +314,7 @@ export default function SessionRegister(props: SessionRegisterProps) {
             {said}
           </p>
         )}
+        {said && finishedHere === view.key && reports && <ReportLink href={props.reportHref} sessionKey={view.key} />}
 
         <ul className={styles.lines}>
           {view.lines.map((line) => {

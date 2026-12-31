@@ -462,3 +462,57 @@ describe("3. guards", () => {
     assert.match(css.trim(), /\}\s*\}$/, "the file ends inside a media block");
   });
 });
+
+// ---------------------------------------------------------------------------
+// 4. Finish says what the push answered, before it leaves
+// ---------------------------------------------------------------------------
+
+describe("4. Finish says what the push answered", () => {
+  const grid = read("features", "courses", "AttendanceGrid.tsx");
+  const answer = (over = {}) => ({ alreadyPushed: false, sent: 0, reason: null, scheduled: false, ...over });
+
+  test("a push that sends what the dialog said: nothing to say, Finish goes on", () => {
+    assert.equal(W.finishSaysWords(answer({ sent: 6 }), true), null);
+    assert.equal(W.pushAnswerWords(answer({ sent: 6 })), "Register locked. 6 people emailed about the next session.");
+    assert.equal(W.pushAnswerWords(answer({ sent: 1 })), "Register locked. 1 person emailed about the next session.");
+  });
+
+  test("a push that holds the email the dialog said goes: said in the grid's words, with the push's reason", () => {
+    const held = "Week 6’s email wasn’t sent again: it’s missing its reading.";
+    assert.equal(W.finishSaysWords(answer({ reason: held }), true), `Register locked. ${held}`);
+    assert.equal(W.finishSaysWords(answer({ reason: null }), true), "Register locked. No email was sent.", "nothing sent and no reason is still said");
+  });
+
+  test("a push that fails to send: said, with the push's reason", () => {
+    const failed = "The course settings couldn't be read, so no reminder was sent. Try the push again in a moment.";
+    assert.equal(W.finishSaysWords(answer({ reason: failed }), true), `Register locked. ${failed}`);
+  });
+
+  test("a reason the dialog did not give, an email it did not promise, and a register already finished are said too", () => {
+    const scheduled = answer({ scheduled: true, reason: "Each week’s email goes on its schedule, so finishing the register emailed nobody." });
+    assert.equal(W.finishSaysWords(scheduled, false), "Register finished. Everyone can see their mark, and nobody was emailed.");
+    assert.equal(W.finishSaysWords(answer({ sent: 3 }), false), "Register locked. 3 people emailed about the next session.");
+    assert.equal(W.finishSaysWords(answer({ alreadyPushed: true, reason: "x" }), true), "That register was already pushed, so nothing was sent again.");
+    assert.equal(W.finishSaysWords(answer({ alreadyPushed: true, scheduled: true, reason: "x" }), false), "That register was already finished, so nothing changed.");
+    assert.equal(W.finishSaysWords(answer(), false), null, "nobody to email and nobody emailed, with no reason: nothing new to say");
+  });
+
+  test("every sentence is the grid's own, word for word", () => {
+    for (const words of [
+      "That register was already finished, so nothing changed.",
+      "Register finished. Everyone can see their mark, and nobody was emailed.",
+      "That register was already pushed, so nothing was sent again.",
+      "emailed about the next session.",
+      "Register locked. ${",
+      "No email was sent.",
+    ]) {
+      assert.ok(grid.includes(words), `the grid says ${words}`);
+    }
+  });
+
+  test("the page asks it of the push's answer and the dialog's email line, and stays to say it, with the way on to the report", () => {
+    const component = stripSource(read("features", "courses", "sessionRegister", "SessionRegister.tsx"), { keepStrings: true });
+    assert.match(component, /const says = W\.finishSaysWords\(answered\.body, !emailsNobody\);\s*if \(says !== null\) \{\s*setSaid\(says\);/);
+    assert.match(component, /<ReportLink href=\{props\.reportHref\} sessionKey=\{view\.key\} \/>/);
+  });
+});
