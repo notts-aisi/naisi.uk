@@ -191,7 +191,7 @@ export async function sendView(
   presserUid: string,
   now: Date,
   viewer: NameViewer,
-  placesOf: IntakePlacesOf | null = null,
+  placesOf: IntakePlacesOf | null,
 ): Promise<SendView> {
   const [plan, signer] = await Promise.all([readSendPlan(db, survey, placesOf), signerOf(db, presserUid)]);
   const state = surveyState(survey, now);

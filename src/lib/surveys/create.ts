@@ -180,9 +180,9 @@ function pairFor(stage: SurveyTemplate, made: Map<SurveyTemplate, SurveyDoc>): S
 
 /**
  * Whether anybody holds a place on an intake now, by the hub's one answer for
- * an intake (`placesOf`, for the admin making the survey). No `placesOf`, or a
- * reader it refuses, answers no, so nothing is made on a reading that did not
- * happen.
+ * an intake (`placesOf`, for the admin making the survey, a required argument
+ * of every caller here). A null `placesOf`, or a reader it refuses, answers
+ * no, so nothing is made on a reading that did not happen.
  */
 async function anybodyHoldsAPlace(placesOf: IntakePlacesOf | null, form: ApplicationForm, programmeId: string): Promise<boolean> {
   const holders = placesOf ? await placesOf(form, programmeId) : null;
@@ -234,8 +234,8 @@ function blockedFor(stage: SurveyTemplate, form: ApplicationForm, runId: string 
 export async function listProgrammeChoices(
   db: Firestore,
   surveys: readonly SurveyDoc[],
-  stage: SurveyTemplate = "before",
-  placesOf: IntakePlacesOf | null = null,
+  stage: SurveyTemplate,
+  placesOf: IntakePlacesOf | null,
 ): Promise<ProgrammeChoice[]> {
   const forms = await listTermsForHub(db);
   const out: ProgrammeChoice[] = [];
@@ -268,7 +268,7 @@ export async function createSurvey(
   createdByUid: string,
   input: CreateInput,
   now: Date,
-  placesOf: IntakePlacesOf | null = null,
+  placesOf: IntakePlacesOf | null,
 ): Promise<{ ok: true; id: string } | Refused> {
   const form = await loadTermForHub(db, input.roundId);
   const programme = form ? own(form.programmes, input.programmeId) : undefined;
@@ -373,7 +373,7 @@ export async function createBeforeSurvey(
   createdByUid: string,
   input: Omit<CreateInput, "stage" | "strand"> & { strand?: IncubatorStrand | null },
   now: Date,
-  placesOf: IntakePlacesOf | null = null,
+  placesOf: IntakePlacesOf | null,
 ): Promise<{ ok: true; id: string } | Refused> {
   return createSurvey(db, createdByUid, { ...input, stage: "before", strand: input.strand ?? null }, now, placesOf);
 }

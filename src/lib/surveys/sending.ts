@@ -117,7 +117,7 @@ export function remindReach(people: readonly SurveyPersonDoc[], audience: Audien
 }
 
 /** `placesOf` answers who holds a place on an intake, for the admin the plan is read for (`readAudience`). */
-export async function readSendPlan(db: Firestore, survey: SurveyDoc, placesOf: IntakePlacesOf | null = null): Promise<SendPlan> {
+export async function readSendPlan(db: Firestore, survey: SurveyDoc, placesOf: IntakePlacesOf | null): Promise<SendPlan> {
   const [audience, people] = await Promise.all([readAudience(db, survey.audience, placesOf), peopleOf(db, survey.id)]);
   const holders = audience.status === "ok" ? audience.holders : [];
   const sentTo = new Set(people.filter((person) => person.sentAt !== null).map((person) => person.respondent.uid));
@@ -335,7 +335,7 @@ export type PressInput = {
   survey: SurveyDoc;
   presserUid: string;
   /** Who holds a place on an intake, for the admin pressing (`readAudience`); a combined form's survey never asks it. */
-  placesOf?: IntakePlacesOf | null;
+  placesOf: IntakePlacesOf | null;
   /** The number on the button that was pressed. */
   emails: number;
   /** The day names come off, worked out just now (the first send fixes it). */
@@ -351,7 +351,7 @@ export type PressInput = {
 export async function pressSend(db: Firestore, kind: "first" | "joined", input: PressInput): Promise<PressOutcome> {
   const { survey, presserUid, now } = input;
   if (!siteAddress()) return { ok: false, status: 503, error: REFUSAL.noAddress };
-  const plan = await readSendPlan(db, survey, input.placesOf ?? null);
+  const plan = await readSendPlan(db, survey, input.placesOf);
   if (plan.gone) return { ok: false, status: 409, error: REFUSAL.formGone };
   const owed = plan.owed;
   if (owed.length !== input.emails) {
@@ -459,7 +459,7 @@ export async function pressSend(db: Firestore, kind: "first" | "joined", input: 
 export async function pressRemind(db: Firestore, input: PressInput): Promise<PressOutcome> {
   const { survey, presserUid, now } = input;
   if (!siteAddress()) return { ok: false, status: 503, error: REFUSAL.noAddress };
-  const plan = await readSendPlan(db, survey, input.placesOf ?? null);
+  const plan = await readSendPlan(db, survey, input.placesOf);
   if (plan.gone) return { ok: false, status: 409, error: REFUSAL.formGone };
   const owed = plan.unanswered;
   if (owed.length !== input.emails) {

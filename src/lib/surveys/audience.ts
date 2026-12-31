@@ -35,8 +35,11 @@ import { listSurveys, peopleOf } from "./repo";
  *    the run or was taken off it. Somebody asked to accept their group who
  *    has not answered holds their place, so they are reached and counted; a
  *    survey's email names nobody but its reader. A reader the hub refuses (a
- *    view-as session), or no `placesOf` at all, reads as an audience that is
- *    gone, so nothing is sent on a reading that did not happen.
+ *    view-as session), or a `placesOf` handed in as null, reads as an
+ *    audience that is gone, so nothing is sent on a reading that did not
+ *    happen. Every reader of an audience takes `placesOf` as a required
+ *    argument, with no default, so the typecheck names a caller that leaves
+ *    it out.
  *  - THE FOLLOW-UPS' AUDIENCE (`followUps`): everybody whose row on the
  *    programme's before survey says yes to being contacted at 6 and 12
  *    months, as it says now, and everybody whose row there says nothing who
@@ -97,7 +100,7 @@ export type IntakePlacesOf = (form: ApplicationForm, intakeId: string) => Promis
  * intake, for the admin the read is made for; a combined form's and every
  * other audience never ask it.
  */
-export async function readAudience(db: Firestore, audience: SurveyAudience, placesOf: IntakePlacesOf | null = null): Promise<AudienceRead> {
+export async function readAudience(db: Firestore, audience: SurveyAudience, placesOf: IntakePlacesOf | null): Promise<AudienceRead> {
   if (isEventAudience(audience)) {
     const event = await readEventAudience(db, audience.eventId);
     return event ? { status: "event", event } : { status: "gone" };
