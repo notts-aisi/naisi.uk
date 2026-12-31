@@ -29,7 +29,9 @@
  *     still stored, the question's total in the record; an id kept as the
  *     same kind keeps its work showing; a reading the week holds at another
  *     link is the same reading while nobody is on it, and a different
- *     reading, asked about, once anybody is; a restore brings it all back; a
+ *     reading, asked about, once anybody is (a tick, a rating alone, a note
+ *     alone), never brought back by a later replace from a term holding its
+ *     id; a restore brings it all back; a
  *     group's own copy is never touched.
  *  4. REFUSED, ONE WEEK ALONE: a list that changed since the yes, no yes, a
  *     week changed since the read (and, past the check before the save,
@@ -620,6 +622,31 @@ describe("3. the press", () => {
     assert.equal(restored.status, 200, JSON.stringify(restored.body));
     assert.deepEqual(shownOnWeekOne(), ["src-s1", "src-s1", "src-s1"]);
   });
+
+  for (const [only, seedOn, who] of [
+    ["a rating and no tick", rate, "nico"],
+    ["a facilitator's note and nothing else", note, "fern"],
+  ]) {
+    test(`a reading this week holds at another link with ${only} on it is asked about as a different reading, and neither replace shows it on the other term's reading`, async () => {
+      world.db.seed(spring("w01"), ownWeekOneAtAnotherLink());
+      seedOn(who, "src-s1");
+      const rows = workRows();
+      assert.deepEqual(shownOnWeekOne(), ["src-s1"]);
+      const first = await readWith("tess", [1]);
+      assert.deepEqual(
+        rowOf(first, 1).replace.takesOut.map((row) => [row.line, row.people]),
+        [["the reading “A first made-up piece”, now a different reading (1 person)", 1]],
+      );
+      const once = await press("tess", { replace: asksFrom(first, [1]) });
+      assert.equal(once.body.reminted.find((entry) => entry.from === "src-s1")?.why, "differentReading");
+      assert.deepEqual(shownOnWeekOne(), []);
+      const second = await readWith("tess", [1]);
+      const twice = await press("tess", { replace: asksFrom(second, [1]) });
+      assert.equal(twice.body.reminted.find((entry) => entry.from === "src-s1")?.why, "notHere");
+      assert.deepEqual(shownOnWeekOne(), []);
+      assert.equal(workRows(), rows, "kept as it was");
+    });
+  }
 
   test("restoring the version before the replace brings the week and every count back", async () => {
     seedWork();
