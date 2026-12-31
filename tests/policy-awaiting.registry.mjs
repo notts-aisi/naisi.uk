@@ -1,6 +1,6 @@
 /**
  * What waits for the next privacy policy version. Each id, written `PL-` and three digits, names an entry in a list kept outside this repository.
- * An entry holds the files under src that a walk of tests/privacy-policy.test.mjs finds on none of its lists, the Firestore collections that are its, and the labels of that test it meets.
+ * An entry holds, for the step it names: each file under src a walk of tests/privacy-policy.test.mjs finds on none of its lists, with that walk; the Firestore collections that are its; the email log's kinds and notice surfaces that are its; the outside hosts and packages that are its; and the labels of that test it meets.
  * tests/policy-awaiting.test.mjs holds every entry, and fails a pull request into main while this list holds anything.
  */
 export const AWAITING = [
@@ -8,6 +8,8 @@ export const AWAITING = [
     id: "PL-001",
     files: [],
     collections: [],
+    emails: [],
+    services: [],
     labels: [
       "a place given without an application, and who gave it and when",
       "who reads a leaver's reason, where it is kept, and where a reason for giving a place back early is",
@@ -17,18 +19,24 @@ export const AWAITING = [
     id: "PL-002",
     files: [],
     collections: [],
+    emails: [],
+    services: [],
     labels: [],
   },
   {
     id: "PL-003",
     files: [],
     collections: [],
+    emails: ["kind:group-reminder"],
+    services: [],
     labels: ["an unanswered offer reminded, given more time or withdrawn, and what is recorded"],
   },
   {
     id: "PL-004",
     files: [],
     collections: [],
+    emails: [],
+    services: [],
     labels: [
       "an earlier version kept when a question's way of being answered changes",
       "work added after a session, and what is kept when it changes",
@@ -38,24 +46,32 @@ export const AWAITING = [
     id: "PL-005",
     files: [],
     collections: [],
+    emails: [],
+    services: [],
     labels: ["the team's ratings of written work, never shown to the person rated"],
   },
   {
     id: "PL-006",
     files: [],
     collections: [],
+    emails: [],
+    services: [],
     labels: [],
   },
   {
     id: "PL-007",
     files: [],
     collections: [],
+    emails: [],
+    services: [],
     labels: ["written answers"],
   },
   {
     id: "PL-008",
     files: [],
     collections: [],
+    emails: [],
+    services: [],
     labels: [
       "work added after a session, and what is kept when it changes",
       "changing your work, and what is read before it is sent",
@@ -65,6 +81,8 @@ export const AWAITING = [
     id: "PL-009",
     files: [],
     collections: [],
+    emails: [],
+    services: [],
     labels: [
       "the reason for a conduct flag is admins' alone, and anybody else may see only a marker",
       "the staff records a deletion leaves, the openings of sealed predictions and survey answers among them",
@@ -74,42 +92,56 @@ export const AWAITING = [
     id: "PL-010",
     files: [],
     collections: [],
+    emails: [],
+    services: [],
     labels: ["what goes to Kairos unless you say no"],
   },
   {
     id: "PL-011",
     files: [],
     collections: [],
+    emails: [],
+    services: [],
     labels: ["session reports, who reads them, and asking for what is written about you"],
   },
   {
     id: "PL-012",
     files: [],
     collections: [],
+    emails: [],
+    services: [],
     labels: ["what a conduct record may count for, and that no record decides alone"],
   },
   {
     id: "PL-013",
     files: [],
     collections: [],
+    emails: [],
+    services: [],
     labels: ["attendance registers"],
   },
   {
     id: "PL-014",
     files: [],
     collections: [],
+    emails: [],
+    services: [],
     labels: ["participant notes", "what a programme's lead sees once it is running"],
   },
   {
     id: "PL-015",
     files: [],
     collections: [],
+    emails: [],
+    services: [],
     labels: [],
   },
   {
     id: "PL-016",
     files: [],
     collections: [],
+    emails: [],
+    services: [],
     labels: [],
   },
 ];

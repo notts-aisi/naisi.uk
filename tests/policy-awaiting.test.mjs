@@ -38,6 +38,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { AWAITING } from "./policy-awaiting.registry.mjs";
 import { collectionNamesUnder, namesOf } from "./lib/collectionNames.mjs";
+import { outsideHostsUnder, runtimePackagesOf } from "./lib/outsideHosts.mjs";
+import { sendLogUnions } from "./lib/sendLogUnions.mjs";
 import {
   DEAD_ENTRY,
   ONE_OR_THE_OTHER,
@@ -644,6 +646,291 @@ describe("2. every collection the code names is on exactly one list", () => {
 });
 
 // ---------------------------------------------------------------------------
+// Every email kind and notice surface the log can hold
+// ---------------------------------------------------------------------------
+
+/**
+ * Every kind and notice surface the email log could hold in the tree this
+ * guard starts from (the commit named above), as `kind:<name>` and
+ * `surface:<name>`: read with `sendLogUnions` from that commit's
+ * `src/lib/firestore/emailSends.ts`, and by nothing else. The log's writers
+ * take a kind of the one union and a surface of the other, so the typecheck
+ * holds every send the code makes to one of these names, and a new kind of
+ * email is a new name.
+ */
+const BASELINE_EMAILS = [
+  "kind:admin-alert", "kind:admin-test", "kind:admissions", "kind:application", "kind:application-test",
+  "kind:broadcast", "kind:course-added-by-hand", "kind:course-application", "kind:course-broadcast",
+  "kind:course-certificate", "kind:course-enrolment", "kind:course-facilitator", "kind:course-feedback",
+  "kind:course-join-link", "kind:course-joining-online", "kind:course-move", "kind:course-notice",
+  "kind:course-nudge", "kind:course-request", "kind:course-taken-off", "kind:course-test", "kind:course-visit",
+  "kind:event-announcement", "kind:event-invitation", "kind:message", "kind:message-test", "kind:newsletter",
+  "kind:notice", "kind:offer-more-time", "kind:offer-reminder", "kind:offer-withdrawn", "kind:rsvp",
+  "kind:subscription-added", "kind:subscription-confirm", "kind:subscription-welcome", "kind:task",
+  "kind:team-reply", "kind:unknown", "surface:course-check-in", "surface:course-check-in-reminder",
+  "surface:course-follow-up", "surface:course-group", "surface:course-room", "surface:course-run",
+  "surface:course-survey", "surface:course-week", "surface:course-week-remind-by-hand",
+  "surface:course-week-reminder", "surface:event-broadcast", "surface:event-cancel",
+  "surface:event-invitation", "surface:event-survey", "surface:intake-applicants", "surface:messages",
+  "surface:survey-blanks",
+];
+
+/**
+ * A kind or surface added since that tells nobody anything new about a person
+ * (a second label for a send the log already had), with why. Empty.
+ */
+const SENDS_NOTHING_NEW = new Map();
+
+/** A kind or surface of the tree above the log can no longer hold, with why (the tree is pinned). Empty. */
+const NO_LONGER_SENT = new Map();
+
+/**
+ * Every place the code casts a value to a kind or a surface, which could
+ * write a name the unions do not hold, keyed by file and the cast's text, each
+ * with why it writes nothing to the log.
+ */
+const SEND_LOG_CASTS = new Map([
+  ["src/lib/messages/sentSenders.ts :: kind as EmailSendKind", "Sent's lookup of how a row already in the log is listed: it reads its table by the row's kind and writes nothing."],
+  ["src/lib/messages/sentSenders.ts :: surface as EmailSendSurface", "Sent's lookup of how a row already in the log is listed: it reads its table by the row's surface and writes nothing."],
+]);
+
+const EMAIL_SENDS = "src/lib/firestore/emailSends.ts";
+
+/** Every cast to a kind or a surface in the code under a tree's src, as `file :: text`, comments left out. */
+function sendLogCastsUnder(root) {
+  const out = [];
+  const walk = (dir) => {
+    for (const entry of readdirSync(join(root, dir), { withFileTypes: true })) {
+      const path = `${dir}/${entry.name}`;
+      if (entry.isDirectory()) walk(path);
+      else if (/\.tsx?$/.test(entry.name)) {
+        const code = readFileSync(join(root, path), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
+        for (const m of code.matchAll(/([\w.$]+)\s+as\s+(EmailSendKind|EmailSendSurface)\b|<(EmailSendKind|EmailSendSurface)>\s*([\w.$]+)/g)) {
+          out.push(m[1] ? `${path} :: ${m[1]} as ${m[2]}` : `${path} :: <${m[3]}>${m[4]}`);
+        }
+      }
+    }
+  };
+  walk("src");
+  return out.sort();
+}
+
+const SEND_LOG = sendLogUnions(read(EMAIL_SENDS));
+const FOUND_EMAILS = [...SEND_LOG.kinds.map((kind) => `kind:${kind}`), ...SEND_LOG.surfaces.map((surface) => `surface:${surface}`)].sort();
+const EMAIL_LISTS = {
+  baseline: BASELINE_EMAILS,
+  awaiting: AWAITING.flatMap((entry) => entry.emails),
+  holdsNothing: [...SENDS_NOTHING_NEW.keys()],
+  noLongerNamed: [...NO_LONGER_SENT.keys()],
+};
+
+describe("every email kind and notice surface the log can hold is on exactly one list", () => {
+  test("the unions were read, whole", () => {
+    assert.deepEqual(SEND_LOG.unreadable, [], `a member of a union of ${EMAIL_SENDS} is not a quoted name, so this guard cannot read it`);
+    assert.ok(SEND_LOG.kinds.length > 30 && SEND_LOG.surfaces.length > 10, "the unions were not read");
+    assert.ok(SEND_LOG.kinds.includes("notice") && SEND_LOG.surfaces.includes("messages"));
+  });
+
+  test("every kind and surface is on exactly one list, and every listed one the log can still hold", () => {
+    const { unlisted, twice, gone, notGone } = sortNames(FOUND_EMAILS, EMAIL_LISTS, "SENDS_NOTHING_NEW");
+    assert.deepEqual(
+      unlisted,
+      [],
+      "these kinds and surfaces are new since the tree this guard starts from, and no list holds them. A new " +
+        "kind of email goes in the `emails` of the entry of tests/policy-awaiting.registry.mjs whose id names the " +
+        "step's entry in the list kept outside the repository; one that tells nobody anything new goes in " +
+        "SENDS_NOTHING_NEW, with why.",
+    );
+    assert.deepEqual(twice, [], `these are on two lists: ${ONE_OR_THE_OTHER}`);
+    assert.deepEqual(
+      gone,
+      [],
+      "these are listed and the log can no longer hold them. One of the tree this guard starts from goes in NO_LONGER_SENT, with why; take any other off its list.",
+    );
+    assert.deepEqual(notGone, [], "these are in NO_LONGER_SENT and the log can still hold them, or the tree this guard starts from never had them.");
+    assert.equal(new Set(EMAIL_LISTS.awaiting).size, EMAIL_LISTS.awaiting.length, "two entries, or one twice, hold the same kind or surface");
+    assert.deepEqual([...BASELINE_EMAILS].sort(), BASELINE_EMAILS, "the tree is kept in order");
+    for (const [name, why] of [...SENDS_NOTHING_NEW, ...NO_LONGER_SENT]) assert.ok(typeof why === "string" && why.length > 40, `${name} needs a reason of its own`);
+  });
+
+  test("every cast to a kind or a surface is on the list with why, and every entry is such a cast", () => {
+    const casts = sendLogCastsUnder(REPO_ROOT);
+    assert.deepEqual(
+      casts.filter((key) => !SEND_LOG_CASTS.has(key)),
+      [],
+      "these cast a value to a kind or a surface, which this guard cannot read: list each in SEND_LOG_CASTS with why",
+    );
+    assert.deepEqual([...SEND_LOG_CASTS.keys()].filter((key) => !casts.includes(key)), [], "these entries match no cast any more. Take them off.");
+    for (const [key, why] of SEND_LOG_CASTS) assert.ok(why.length > 40, `${key} needs a reason`);
+  });
+
+  test("red: a new kind on no list fails, an entry's passes, one the log lost fails, and a member the reader cannot read is reported", () => {
+    assert.deepEqual(sortNames([...FOUND_EMAILS, "kind:made-up-kind"], EMAIL_LISTS).unlisted, ["kind:made-up-kind"]);
+    const held = { ...EMAIL_LISTS, awaiting: [...EMAIL_LISTS.awaiting, "kind:made-up-kind"] };
+    assert.deepEqual(sortNames([...FOUND_EMAILS, "kind:made-up-kind"], held).unlisted, []);
+    assert.deepEqual(sortNames(FOUND_EMAILS.filter((name) => name !== "kind:rsvp"), EMAIL_LISTS).gone, ["kind:rsvp (the tree this guard starts from)"]);
+    assert.deepEqual(sendLogUnions('export type EmailSendKind =\n  | "a"\n  | OtherKinds;\nexport type EmailSendSurface = "b";').unreadable, ["OtherKinds"]);
+    assert.deepEqual(sendLogUnions('export type Other = "a";').unreadable, [
+      "EmailSendKind is not declared as this reader reads it",
+      "EmailSendSurface is not declared as this reader reads it",
+    ]);
+    inMadeUpTree({ "src/lib/a.ts": 'const k = value as EmailSendKind; // x as EmailSendSurface\nconst s = <EmailSendSurface>other;' }, (root) => {
+      assert.deepEqual(sendLogCastsUnder(root), ["src/lib/a.ts :: <EmailSendSurface>other", "src/lib/a.ts :: value as EmailSendKind"]);
+    });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Every outside host and package
+// ---------------------------------------------------------------------------
+
+/**
+ * Every outside host the code under src wrote an address for in the tree this
+ * guard starts from (`outsideHostsUnder`, as `host:<name>`), and every package
+ * the site ran on there (the `dependencies` of its package.json, as
+ * `package:<name>`): read from that commit, and by nothing else. A host is an
+ * address the code calls, loads or links to; a package is how most outside
+ * services are called. The policy test's own "the services we use" holds the
+ * services page to the packages it knows, and does not see a new address.
+ */
+const BASELINE_SERVICES = [
+  "host:80000hours.org", "host:accounts.google.com", "host:ai-2027.com", "host:api.anthropic.com",
+  "host:calendar.google.com", "host:console.firebase.google.com", "host:course.aisafetyfundamentals.com",
+  "host:distill.pub", "host:docs.google.com", "host:drive.google.com", "host:en.wikipedia.org",
+  "host:example.ac.uk", "host:example.com", "host:example.org", "host:firebase.google.com",
+  "host:firebasestorage.googleapis.com", "host:forms.gle", "host:i.ytimg.com", "host:ico.org.uk",
+  "host:instagram.com", "host:internal.invalid", "host:naisi.uk", "host:naisi.web.app",
+  "host:nottsaisafety.substack.com", "host:outlook.live.com", "host:outlook.office.com",
+  "host:policies.google.com", "host:reportandsupport.nottingham.ac.uk", "host:resend.com", "host:safe.ai",
+  "host:situational-awareness.ai", "host:sparai.org", "host:spuk.org.uk", "host:su.nottingham.ac.uk",
+  "host:text.external-api.pangram.com", "host:www.aisafetybook.com", "host:www.alignmentforum.org",
+  "host:www.anthropic.com", "host:www.arena.education", "host:www.cold-takes.com", "host:www.dwarkesh.com",
+  "host:www.google.com", "host:www.incompleteideas.net", "host:www.instagram.com", "host:www.linkedin.com",
+  "host:www.loom.com", "host:www.mind.org.uk", "host:www.nottingham.ac.uk",
+  "host:www.nottinghamnightline.co.uk", "host:www.nottinghamshirehealthcare.nhs.uk", "host:www.pangram.com",
+  "host:www.samaritans.org", "host:www.w3.org", "host:www.youtube-nocookie.com", "host:www.youtube.com",
+  "package:@anthropic-ai/sdk", "package:@dnd-kit/core", "package:@dnd-kit/sortable",
+  "package:@react-email/components", "package:@react-email/render", "package:@tiptap/extension-link",
+  "package:@tiptap/extension-mention", "package:@tiptap/extension-table",
+  "package:@tiptap/extension-underline", "package:@tiptap/pm", "package:@tiptap/react",
+  "package:@tiptap/starter-kit", "package:@tiptap/suggestion", "package:browser-image-compression",
+  "package:firebase", "package:firebase-admin", "package:google-auth-library", "package:katex",
+  "package:marked", "package:motion", "package:next", "package:nodemailer", "package:pdfkit", "package:qr",
+  "package:react", "package:react-dom", "package:react-image-crop", "package:sanitize-html",
+  "package:tippy.js", "package:web-push",
+];
+
+/** A host or package added since that is no outside service receiving anything about a person, with why. */
+const NOT_AN_OUTSIDE_SERVICE = new Map([
+  [
+    "package:htmlparser2",
+    "An HTML parser the week editor reads pasted text with, inside the site's own process: it calls nobody and sends nothing anywhere.",
+  ],
+]);
+
+/** A host or package of the tree above the code no longer uses, with why (the tree is pinned). Empty. */
+const NO_LONGER_CALLED = new Map();
+
+/**
+ * Each address the code takes from its settings rather than writing it, which
+ * the host walk cannot read: the setting, with what it holds. Both ways.
+ */
+const ADDRESSES_FROM_SETTINGS = new Map([
+  ["process.env.ANTHROPIC_BASE_URL", "Where Claude is called: Anthropic's own address unless a setting says otherwise (the services page names Anthropic)."],
+  ["process.env.NEXT_PUBLIC_APP_URL", "The site's own address, for links in its emails and pages."],
+  ["process.env.NEXT_PUBLIC_SITE_URL", "The site's own address, for links in its emails and pages."],
+  ["process.env.SITE_URL", "The site's own address, for links in its emails and pages."],
+  ["process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN", "The sign-in address of the site's own Firebase project (the services page names Google)."],
+  ["process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET", "The file store of the site's own Firebase project (the services page names Google)."],
+  ["process.env.SMTP_HOST", "The mail server the site sends through, set in the hosting's configuration to Resend's (the services page names Resend)."],
+  ["process.env.RESEND_WEBHOOK_SECRET", "Not an address: the secret Resend's delivery reports are checked against."],
+  [
+    "process.env[RECAPTCHA_BYPASS_ENV] in src/lib/recaptcha/bypass.ts",
+    "Not an address: a setting the end-to-end runs use to pass the reCAPTCHA check, named by a constant.",
+  ],
+]);
+
+const HOSTS = outsideHostsUnder(REPO_ROOT);
+const PACKAGES = runtimePackagesOf(read("package.json"));
+const FOUND_SERVICES = [...HOSTS.hosts.map((host) => `host:${host}`), ...PACKAGES.map((name) => `package:${name}`)].sort();
+const SERVICE_LISTS = {
+  baseline: BASELINE_SERVICES,
+  awaiting: AWAITING.flatMap((entry) => entry.services),
+  holdsNothing: [...NOT_AN_OUTSIDE_SERVICE.keys()],
+  noLongerNamed: [...NO_LONGER_CALLED.keys()],
+};
+
+describe("every outside host and package the code uses is on exactly one list", () => {
+  test("the walk read the tree", () => {
+    assert.ok(HOSTS.files > 1000, `read ${HOSTS.files} files`);
+    for (const host of ["text.external-api.pangram.com", "www.google.com", "i.ytimg.com"]) assert.ok(HOSTS.hosts.includes(host), `the walk no longer finds ${host}`);
+    assert.ok(PACKAGES.includes("firebase-admin") && PACKAGES.includes("@anthropic-ai/sdk"));
+  });
+
+  test("every host and package is on exactly one list, and every listed one is still used", () => {
+    const { unlisted, twice, gone, notGone } = sortNames(FOUND_SERVICES, SERVICE_LISTS, "NOT_AN_OUTSIDE_SERVICE");
+    assert.deepEqual(
+      unlisted,
+      [],
+      "these hosts and packages are new since the tree this guard starts from, and no list holds them. One that " +
+        "receives anything about a person goes in the `services` of the entry of tests/policy-awaiting.registry.mjs " +
+        "whose id names the step's entry in the list kept outside the repository; one that does not goes in " +
+        "NOT_AN_OUTSIDE_SERVICE, with why.",
+    );
+    assert.deepEqual(twice, [], `these are on two lists: ${ONE_OR_THE_OTHER}`);
+    assert.deepEqual(
+      gone,
+      [],
+      "these are listed and the code no longer uses them. One of the tree this guard starts from goes in NO_LONGER_CALLED, with why; take any other off its list.",
+    );
+    assert.deepEqual(notGone, [], "these are in NO_LONGER_CALLED and the code still uses them, or the tree this guard starts from never had them.");
+    assert.equal(new Set(SERVICE_LISTS.awaiting).size, SERVICE_LISTS.awaiting.length, "two entries, or one twice, hold the same host or package");
+    assert.deepEqual([...BASELINE_SERVICES].sort(), BASELINE_SERVICES, "the tree is kept in order");
+    for (const [name, why] of [...NOT_AN_OUTSIDE_SERVICE, ...NO_LONGER_CALLED]) assert.ok(typeof why === "string" && why.length > 40, `${name} needs a reason of its own`);
+  });
+
+  test("every address taken from a setting is on the list with what it holds, and every entry is such a setting", () => {
+    assert.deepEqual(
+      HOSTS.settings.filter((key) => !ADDRESSES_FROM_SETTINGS.has(key)),
+      [],
+      "the code takes these addresses from a setting, which this guard cannot read: list each in ADDRESSES_FROM_SETTINGS with what it holds",
+    );
+    assert.deepEqual([...ADDRESSES_FROM_SETTINGS.keys()].filter((key) => !HOSTS.settings.includes(key)), [], "these entries match no setting the code reads any more. Take them off.");
+    for (const [key, why] of ADDRESSES_FROM_SETTINGS) assert.ok(why.length > 30, `${key} needs a reason`);
+  });
+
+  test("the walk reads every way the code writes an address, and reports a setting it cannot read", () => {
+    const tree = {
+      "src/lib/a.ts": [
+        "// https://in-a-comment.example.net is not code",
+        'const BASE = "https://api.madeup-one.example";',
+        "export const call = (id: string) => fetch(`wss://socket.madeup-two.example/${id}`);",
+        "const where = process.env.MADEUP_ENDPOINT;",
+        "const key = process.env.MADEUP_KEY;",
+        "declare const name: string;",
+        "const any = process.env[name];",
+      ].join("\n"),
+      "src/features/b.tsx": 'export const B = () => <a href="https://link.madeup-three.example/x">see http://text.madeup-four.example</a>;',
+    };
+    inMadeUpTree(tree, (root) => {
+      const walk = outsideHostsUnder(root);
+      assert.deepEqual(walk.hosts, ["api.madeup-one.example", "link.madeup-three.example", "socket.madeup-two.example", "text.madeup-four.example"]);
+      assert.deepEqual(walk.settings, ["process.env.MADEUP_ENDPOINT", "process.env[name] in src/lib/a.ts"]);
+      assert.equal(sortNames(walk.hosts.map((host) => `host:${host}`), SERVICE_LISTS).unlisted.length, 4);
+    });
+  });
+
+  test("red: a new host or package on no list fails, an entry's passes, and one the site dropped fails", () => {
+    assert.deepEqual(sortNames([...FOUND_SERVICES, "host:hooks.madeup.example"], SERVICE_LISTS).unlisted, ["host:hooks.madeup.example"]);
+    const held = { ...SERVICE_LISTS, awaiting: ["package:@madeup/client"] };
+    assert.deepEqual(sortNames([...FOUND_SERVICES, "package:@madeup/client"], held).unlisted, []);
+    assert.deepEqual(sortNames(FOUND_SERVICES.filter((name) => name !== "package:qr"), SERVICE_LISTS).gone, ["package:qr (the tree this guard starts from)"]);
+    const twice = { ...SERVICE_LISTS, holdsNothing: [...SERVICE_LISTS.holdsNothing, "package:firebase"] };
+    assert.deepEqual(sortNames(FOUND_SERVICES, twice).twice, ["package:firebase"]);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // Pinned to the policy version
 // ---------------------------------------------------------------------------
 
@@ -692,6 +979,8 @@ const PROMOTION_STEPS =
 const PINNED = {
   25: {
     collections: "03384b0174d01e94cc5dafdeb14e67fad31782fee11ec1e914fe72fb2d08748a",
+    emails: "c5ac0e75631d89e658a4fb60a2aae7f4cc82b4ec60c86c5f5fdcf511391d8fe8",
+    services: "9a874e5f3b464d8451cea5c50bdeefcc8621929f56c60f112119f20c682dada4",
     entered: [
       "PL-001", "PL-002", "PL-003", "PL-004", "PL-005", "PL-006", "PL-007", "PL-008", "PL-009", "PL-010",
       "PL-011", "PL-012", "PL-013", "PL-014", "PL-015", "PL-016",
@@ -701,7 +990,7 @@ const PINNED = {
 };
 
 /** The trees a version pins, by the key its record names each with. */
-const PINNED_TREES = { collections: BASELINE_COLLECTIONS };
+const PINNED_TREES = { collections: BASELINE_COLLECTIONS, emails: BASELINE_EMAILS, services: BASELINE_SERVICES };
 
 /**
  * What is wrong with the pins, as sentences; none when every pin holds. One
@@ -1032,8 +1321,12 @@ const REGISTRY = "tests/policy-awaiting.registry.mjs";
 const ENTRY_SHAPE = {
   files: ["file", "walk"],
   collections: "words",
+  emails: "words",
+  services: "words",
   labels: "words",
 };
+/** How an item of these lists is written: what it is, a colon, its name. */
+const ITEM_FORMS = { emails: /^(?:kind|surface):[a-z0-9-]+$/, services: /^(?:host:[a-z0-9.-]+|package:(?:@[a-z0-9._-]+\/)?[a-z0-9._-]+)$/ };
 const ENTRY_KEYS = ["id", ...Object.keys(ENTRY_SHAPE)].sort();
 
 const isWords = (value) => typeof value === "string" && value.trim() === value && value !== "";
@@ -1057,6 +1350,9 @@ function entryShapeProblems(entry) {
           ? isWords(item)
           : item !== null && typeof item === "object" && JSON.stringify(Object.keys(item).sort()) === JSON.stringify([...shape].sort()) && shape.every((part) => isWords(item[part]));
       if (!whole) problems.push(`${name}'s ${key} holds ${JSON.stringify(item)}, which is not ${shape === "words" ? "words" : `{ ${shape.join(", ")} }`}`);
+    }
+    for (const item of ITEM_FORMS[key] ? items : []) {
+      if (!ITEM_FORMS[key].test(item)) problems.push(`${name}'s ${key} holds ${JSON.stringify(item)}, which is not written as ${ITEM_FORMS[key]}`);
     }
     const keys = items.map((item) => JSON.stringify(item));
     if (new Set(keys).size !== keys.length) problems.push(`${name} holds one of its ${key} twice`);
@@ -1127,7 +1423,7 @@ describe("4. every id is held", () => {
 
   test("red: an entry with a key of its own, a file held for no walk, or an item twice is refused", () => {
     const id = ["PL", "902"].join("-");
-    const whole = { id, files: [{ file: "src/lib/a.ts", walk: "walk a" }], collections: [], labels: [] };
+    const whole = { id, files: [{ file: "src/lib/a.ts", walk: "walk a" }], collections: [], emails: ["kind:a-kind"], services: ["package:@a/b"], labels: [] };
     assert.deepEqual(entryShapeProblems(whole), []);
     assert.equal(entryShapeProblems({ ...whole, notes: [] }).length, 1);
     assert.equal(entryShapeProblems({ ...whole, files: ["src/lib/a.ts"] }).length, 1, "a file held for no walk");
@@ -1135,6 +1431,8 @@ describe("4. every id is held", () => {
     assert.equal(entryShapeProblems({ ...whole, files: [{ file: "src/lib/a.ts", walk: " walk a" }] }).length, 1);
     assert.equal(entryShapeProblems({ ...whole, files: [...whole.files, ...whole.files] }).length, 1);
     assert.equal(entryShapeProblems({ ...whole, labels: ["x", "x"] }).length, 1);
+    assert.equal(entryShapeProblems({ ...whole, emails: ["a-kind"] }).length, 1, "a kind not written as one");
+    assert.equal(entryShapeProblems({ ...whole, services: ["https://a.example"] }).length, 1, "a host not written as one");
   });
 
   test("every id is well formed, unique, and written as the file outside the repository reads it", () => {

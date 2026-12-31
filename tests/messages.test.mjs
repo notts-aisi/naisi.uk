@@ -49,6 +49,7 @@ import { fileURLToPath } from "node:url";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { walkSource } from "./lib/functionScan.mjs";
+import { sendLogUnions } from "./lib/sendLogUnions.mjs";
 import { makeWorld } from "./lib/handoverWorld.mjs";
 import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
 import { A, B, C, TOLD, textOf } from "./lib/surveyWorld.mjs";
@@ -2008,14 +2009,9 @@ describe("Sent: the site's other sends, from the email log, for an admin", () =>
   });
 
   test("every kind and every surface the log can hold is decided: listed with its words, or not, with why", () => {
-    // The unions as written, their comments taken out first (a comment may hold a semicolon).
-    const source = read("src", "lib", "firestore", "emailSends.ts").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
-    const union = (name) => {
-      const body = new RegExp(`export type ${name} =([\\s\\S]*?);`).exec(source)?.[1] ?? "";
-      return [...body.matchAll(/"([^"]+)"/g)].map((match) => match[1]).sort();
-    };
-    const kinds = union("EmailSendKind");
-    const surfaces = union("EmailSendSurface");
+    // The unions as written, read the one way tests/policy-awaiting.test.mjs reads them too.
+    const { kinds, surfaces, unreadable } = sendLogUnions(read("src", "lib", "firestore", "emailSends.ts"));
+    assert.deepEqual(unreadable, [], "a member of the unions is not a quoted name");
     assert.ok(kinds.length > 20 && surfaces.length > 10, "could not read the unions");
     assert.deepEqual(Object.keys(senders.SENT_KINDS).sort(), kinds);
     assert.deepEqual(Object.keys(senders.SENT_SURFACES).sort(), surfaces);
