@@ -46,6 +46,7 @@ const R = {
   swap: await courseRoute("runs", "[runId]", "swap"),
   cancel: await courseRoute("runs", "[runId]", "visit", "cancel"),
   register: await courseRoute("groups", "[groupId]", "attendance"),
+  push: await courseRoute("groups", "[groupId]", "attendance", "push"),
   online: await courseRoute("groups", "[groupId]", "joining-online"),
   cantMakeIt: await courseRoute("groups", "[groupId]", "cant-make-it"),
 };
@@ -97,6 +98,17 @@ async function fernMarksMo(status) {
   at(DURING_TUESDAY);
   const marked = await ask("fern", R.register.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1, marks: [{ uid: "mo", status }] } });
   assert.equal(marked.status, 200, JSON.stringify(marked.body));
+}
+
+/** Fern takes Tuesdays' first register during the session with `marks`, and finishes it. */
+async function fernFinishes(marks) {
+  at(DURING_TUESDAY);
+  const marked = await ask("fern", R.register.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1, marks } });
+  assert.equal(marked.status, 200, JSON.stringify(marked.body));
+  const finished = await ask("fern", R.push.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1 } });
+  assert.equal(finished.status, 200, JSON.stringify(finished.body));
+  await settle();
+  world.mail.length = 0;
 }
 
 /** The card's four choices for `who`, as the loader works them out from what is stored now. */
@@ -289,7 +301,8 @@ describe("2. after an absence a person can still go to a later session that week
     assert.equal(everything(), before);
   });
 
-  test("the card says so: their own session missed, and the week's later session offered", async () => {
+  test("the card says so once the register does: Tuesdays' register finished with no line for Mo, their own session missed, and the week's later session offered", async () => {
+    await fernFinishes([{ uid: "gwen", status: "present" }]);
     at(WEDNESDAY);
     const view = await choicesOf("mo");
     assert.equal(view.weekNumber, 1);
@@ -298,6 +311,49 @@ describe("2. after an absence a person can still go to a later session that week
     const thursdays = view.swap.sessions.find((each) => each.groupId === THURSDAYS);
     assert.equal(thursdays.offered, true);
     assert.equal(view.swap.offered, true);
+  });
+
+  test("a finished register that marks them absent says so too", async () => {
+    await fernFinishes([{ uid: "gwen", status: "present" }, { uid: "mo", status: "absent" }]);
+    at(WEDNESDAY);
+    assert.deepEqual((await choicesOf("mo")).afterAbsence, { words: "You missed Tuesday’s session." });
+  });
+
+  test("never before the register is finished: the day after, with no register taken, or one still a draft, the card says nothing of missing it and still offers the later session", async () => {
+    at(WEDNESDAY);
+    const untaken = await choicesOf("mo");
+    assert.equal(untaken.weekNumber, 1);
+    assert.equal(untaken.afterAbsence, null, "no register: the site has no absence for them");
+    assert.equal(untaken.swap.sessions.find((each) => each.groupId === THURSDAYS).offered, true);
+    // A draft: Fern marked Gwen and has not finished it.
+    at(DURING_TUESDAY);
+    assert.equal((await ask("fern", R.register.POST, { groupId: TUESDAYS }, { body: { weekNumber: 1, marks: [{ uid: "gwen", status: "present" }] } })).status, 200);
+    at(WEDNESDAY);
+    assert.equal((await choicesOf("mo")).afterAbsence, null, "a draft register says nothing yet");
+  });
+
+  test("never on a session its facilitators marked as not held, finished or not", async () => {
+    const notHeld = { runId: SPRING, groupId: TUESDAYS, weekNumber: 1, occurrence: 1, records: {}, held: false, markedByUid: "fern" };
+    world.db.seed(registerPath(TUESDAYS, 1), notHeld);
+    at(WEDNESDAY);
+    assert.equal((await choicesOf("mo")).afterAbsence, null);
+    world.db.seed(registerPath(TUESDAYS, 1), { ...notHeld, pushedAt: new Date("2027-02-09T20:30:00Z"), pushedByUid: "fern" });
+    assert.equal((await choicesOf("mo")).afterAbsence, null, "a finished register of a session that did not happen");
+  });
+
+  test("never when their line on the finished register says they came: in the room, late or left early, asked of that week", async () => {
+    for (const status of ["present", "late", "left-early"]) {
+      w.reset(seed());
+      await fernFinishes([{ uid: "gwen", status: "present" }, { uid: "mo", status }]);
+      at(WEDNESDAY);
+      const run = normalizeCourseRun(SPRING, read(`courseRuns/${SPRING}`));
+      const groups = listed("courseGroups").filter(([, data]) => data.runId === SPRING).map(([id, data]) => normalizeCourseGroup(id, data));
+      const enrolment = normalizeCourseEnrolment(`${SPRING}__mo`, read(placePath("mo")));
+      const week1 = await fourChoicesFor(world.courseDb, { user: sessionOf("mo"), run, enrolment, groups, now: new Date(), online: null, weekNumber: 1 });
+      assert.equal(week1.weekNumber, 1, status);
+      assert.equal(week1.afterAbsence, null, status);
+      assert.equal((await choicesOf("mo")).afterAbsence, null, status);
+    }
   });
 
   test("never to somebody who swapped ahead: Mo goes to Thursdays on Monday, and on Wednesday the card is the visit, with no word of a missed session", async () => {

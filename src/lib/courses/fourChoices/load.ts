@@ -13,7 +13,7 @@ import { cameToOwnSession, cancelDeadline, dbReader, planVisit, readVisitFacts, 
 import { placesLeftInWeek } from "@/lib/courses/visit/places";
 import { isNamedWithStanding } from "@/lib/firebase/eligibility";
 import type { SessionUser } from "@/lib/firebase/session";
-import { attendanceDocId, normalizeCourseAttendance } from "@/lib/firestore/courseAttendance";
+import { attendanceDocId, cameBy, normalizeCourseAttendance } from "@/lib/firestore/courseAttendance";
 import type { CourseEnrolmentDoc } from "@/lib/firestore/courseEnrolments";
 import { compareGroupsByMeeting, type CourseGroupDoc } from "@/lib/firestore/courseGroups";
 import type { CourseRunDoc } from "@/lib/firestore/courses";
@@ -87,6 +87,21 @@ function hasStarted(session: ResolvedSession, now: Date): boolean {
 function hasEnded(session: ResolvedSession, now: Date): boolean {
   const { endsAt } = sessionInstants(session);
   return endsAt !== null && endsAt.getTime() <= now.getTime();
+}
+
+/**
+ * WHETHER THE REGISTER SAYS THEY MISSED ONE SESSION: it was held (never one
+ * its facilitators marked as not held), its register is FINISHED, and their
+ * line on it does not say they came (present, late or left early). A session
+ * with no register, or one whose register is still a draft, says nothing, so
+ * nothing is said between the session's end and the register being finished.
+ */
+function registerSaysMissed(registers: ReadonlyMap<string, Record<string, unknown>>, run: CourseRunDoc, group: CourseGroupDoc, session: ResolvedSession, uid: string): boolean {
+  const id = attendanceDocId(run.id, group.id, session.weekNumber, session.occurrence);
+  const data = registers.get(id);
+  if (!data) return false;
+  const register = normalizeCourseAttendance(id, data);
+  return register.held && register.pushedAt !== null && !cameBy(register.records[uid]);
 }
 
 /** The registers of `group`'s sessions in these weeks, by document id: for whether they came, when the visit facts were not read. */
@@ -263,8 +278,13 @@ export async function fourChoicesFor(db: Firestore, input: Input): Promise<FourC
       facilitators: facilitatorNames(ownGroup, accounts, user.uid, nameOf),
       covering: ownCover ? nameOf(ownCover) : null,
     },
-    // Only when the one rule says they were due at their own session (not at a host's after a swap made ahead), it has ended, and their line does not say they came.
-    afterAbsence: due.how === "own" && ownEnded && !came(week) ? { words: missedSessionWords(weekdayOf(ownSession.dateKey)) } : null,
+    // Only when the register says so: the one rule says they were due at their
+    // own session (not at a host's after a swap made ahead), it has ended, it
+    // was held, its register is finished, and their line does not say they came.
+    afterAbsence:
+      due.how === "own" && ownEnded && !came(week) && registerSaysMissed(registers, run, ownGroup, ownSession, user.uid)
+        ? { words: missedSessionWords(weekdayOf(ownSession.dateKey)) }
+        : null,
     visiting: host ? { groupId: host.id, until: until && until.getTime() > now.getTime() ? until.toISOString() : null, told: visitTold } : null,
     swap: (() => {
       const sessions = facts ? swapSessionsOf(facts, week, ownGroup.id, now, accounts, nameOf) : [];

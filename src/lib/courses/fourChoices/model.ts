@@ -83,10 +83,12 @@ export type FourChoicesView = {
     covering: string | null;
   };
   /**
-   * After an absence: "You missed Tuesday’s session.", only when they were due
-   * at their own group's session that week (never after a swap to a later
-   * one), that session has ENDED (never while it runs), and their own line
-   * does not say they came.
+   * After an absence: "You missed Tuesday’s session.", only when the register
+   * says so: they were due at their own group's session that week (never
+   * after a swap to a later one), that session has ENDED (never while it
+   * runs), it was HELD (never one its facilitators marked as not held), its
+   * register is FINISHED (never between the session's end and that press),
+   * and their own line does not say they came.
    */
   afterAbsence: { words: string } | null;
   /**
