@@ -4221,7 +4221,7 @@ asks, a main campus is said, and their usual week has been confirmed SINCE the r
 about who reads them. A closed form keeps every draft and every sent application. A run's applications are read by
 `readFacilitatorApplicationsOfRun`, which returns the SENT ones only (a draft is the person's own until they send it);
 the reader that returns drafts too says so in its name (`readFacilitatorApplicationsOfRunWithDrafts`). Nothing here emails anybody; the
-decision and its emails are a separate step's, and only it writes the decision's fields.
+decision and its emails are below, and only the decision's writer writes the decision's fields.
 
 The record goes with the account (`uid`: a draft and a sent application alike; where the account decided somebody
 else's, only its `byUid` is cleared) and with the run (`runId`), by the steps that already delete every document of the
@@ -4229,7 +4229,37 @@ collection naming them. The account's deletion also clears who started the form 
 (`facilitatorForm.startedFrom.byUid`, by that one field path), beside the intake's own `startedFrom.byUid`.
 `tests/facilitator-apply.test.mjs` holds all of this, including that only `formStore.ts` writes the form's field, only
 `applicationStore.ts` builds the record's id, and no other file takes the record's ref and writes unless it is listed
-with why (the decision's writer will be).
+with why (the decision's writer is).
+
+**Reading one** (`applicationRead.ts`, the one staff reader; `tests/facilitator-decide.test.mjs` walks `src` for it)
+is for an admin, the intake's lead and its reviewers, asked of the term before anybody is read; reviewers read every
+application to facilitate, batches or none. Everybody else, a combined form's programme, a draft and the caller's own
+application (an admin's included) are "Not found". The page is `…/programmes/<intake>/people/facilitate/<uid>`, under
+the intake's tabs, server-rendered through the reader that `GET …/facilitators/applications/<uid>` answers from. It
+shows "About them": what they study and when they graduate as their account holds it; "Done this course", which is
+"Yes" when the finished record (`finishedForMember`) says they finished a learner's place on another run of the same
+course; their main campus and their usual week in words, both from their own `availability/{uid}`; and which of the
+run's groups that still meet they can make, by the placing board's rule (`placingFit` through `placeable`), "No group
+yet" with none. Then "Their answers", the questions as they read when it was sent beside each answer, and "{n} of {m}
+to decide" with Next, walking the undecided by when they were sent. No address is shown. The intake's Facilitators
+view lists every sent application ("Applications to facilitate") with a way to read it, for its admin and lead.
+
+**Deciding one** is an admin's or the intake's lead's (a reviewer's press is "Not found"):
+`POST …/facilitators/applications/<uid>/decide` with `{ decision: "facilitator" | "no", note }`, view-as refused
+first. The panel's choices are one list (`DECISION_CHOICES` in `decideWords.ts`). Refused, writing nothing: a course
+taken off its term or a term that takes no writes (the house's sentences), an account no longer approved or with no
+address, the site's own address missing for the email's button, and a decision whose email has not been tested for
+this intake as it is worded now ("Send a test to yourself" on the panel, `POST …/facilitators/applications/test`,
+recorded at `intakeSettings.emailTests["facilitator-application-yes"]` and `["facilitator-application-no"]`). Then one
+transaction: who may again, the record there and sent, not decided already (a decision is final), and nobody whose
+standing on the run holds; it writes `decision`, `byUid`, `decidedAt` and `message` (the note to the person for No, at
+most 1,000 characters; "" for Facilitator), and for Facilitator the person's standing (`writeStandingIn`, `how:
+"application"`). After the commit the person is emailed once, transactional: "You're facilitating {course}" with a
+button to their Home, or "Your application to facilitate {course}" with the note as a paragraph. `toldAt` is written
+when it went; one that did not go is said to the decider and not sent again. The decider's account going clears
+`byUid` and keeps the decision. The person reads the decision only in the email: their own page stops saying "we'll
+email you when it's decided" once it is decided, or once nobody can decide it (the course taken off its term, a term
+that takes no writes).
 
 ## What deletes what
 
