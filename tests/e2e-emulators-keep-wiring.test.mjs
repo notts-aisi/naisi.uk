@@ -171,3 +171,35 @@ test("a step that fails on a second identity's page writes that page and the wri
   assert.equal(String(readFileSync(join(dir, "the-lead-opens-the-application.failed-page-1.png"))), "picture: We can’t find that. There’s no application here that you review.");
   assert.match(readFileSync(join(dir, "the-lead-opens-the-application.cut-off-writes.txt"), "utf8"), /POST \/api\/review\/applications\/someone\/let-through unanswered/);
 });
+
+test("a failed step prints where every page was, open and closed during the step, by path with the link's secret left out; a passing step prints nothing", async (t) => {
+  const firstContext = new Context("");
+  const first = await firstContext.newPage();
+  const runner = standInT();
+  const recorder = recorderFor("where", runner, first);
+  const said = t.mock.method(console, "error", () => {});
+  const where = () => said.mock.calls.map((call) => String(call.arguments[0])).filter((line) => line.startsWith("[e2e-spec] where the pages were"));
+  const stays = await newSitePage(browser);
+  t.after(() => stays.context.close());
+  await stays.page.goto("/learn/run-plums/weeks/2?open=reading#top");
+
+  await recorder.step("a passing step", async () => {
+    const { context, page } = await newSitePage(browser);
+    await page.goto("/admin/review");
+    await context.close();
+  });
+  assert.deepEqual(where(), [], "a passing step printed where the pages were");
+
+  await recorder.step("the confirmation link is opened", async () => {
+    const { context, page } = await newSitePage(browser);
+    try {
+      await page.goto("/verify-email/Zq7sec4ret9Tok3nValue");
+      await page.getByRole("heading", { name: "Somebody" }).waitFor();
+    } finally {
+      await context.close();
+    }
+  });
+  assert.equal(runner.failed.length, 1, "the failing step did not fail");
+  assert.deepEqual(where(), ['[e2e-spec] where the pages were when "the confirmation link is opened" failed: open: /learn/run-plums/weeks/2?open=reading; closed during the step: /verify-email/….']);
+  assert.ok(!said.mock.calls.some((call) => String(call.arguments[0]).includes("Zq7sec4ret9Tok3nValue")), "the link's secret was printed");
+});

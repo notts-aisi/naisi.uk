@@ -11,7 +11,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { approvePendingApplicant, createStepRecorder, newIdentityPage, openBrowser, stubRecaptchaOnLoopback } from "../lib/browser.mjs";
-import { createPageKeeper, keptPageText, slugOf } from "./keepFailedPage.mjs";
+import { createPageKeeper, failedStepLine, keptPageText, slugOf } from "./keepFailedPage.mjs";
 import { isLocalHost } from "./outside.mjs";
 import { signInWithPassword } from "../lib/browser.mjs";
 import { PEOPLE } from "./people.mjs";
@@ -97,9 +97,12 @@ export function recorderFor(specName, t, page) {
   recorder.step = (name, fn) =>
     step(name, async (st) => {
       keeper.take();
+      keeper.takeClosed();
       try {
         await fn(st);
       } catch (err) {
+        // Where every page was, in the run's own output, before anything is read or written: readable with no picture.
+        console.error(failedStepLine(name, keeper.openUrls(), keeper.takeClosed()));
         await keeper.keepOpen({ except: page });
         writeKept(join(artifactsDir, specName), name, keeper.take(), keeper.takeCutOff());
         throw err;
@@ -109,6 +112,7 @@ export function recorderFor(specName, t, page) {
         // so a line for each would be noise in every run.
         keeper.take();
         keeper.takeCutOff();
+        keeper.takeClosed();
       }
     });
   const writeMarker = recorder.writeMarker;

@@ -32,6 +32,10 @@
  *  5. The step wrapper in support.mjs writes what was kept, and the writes that
  *     were cut off, beside the recorder's own capture when the step fails, and
  *     drops both when the step passes.
+ *  6. When a step fails, that wrapper also prints one line in the run's own
+ *     output (`failedStepLine`): the step's name and the path of every page
+ *     still open and of every page closed during the step, secrets left out
+ *     (`pathForLog`), so the failure can be read from the log alone.
  *
  * On a passing run it listens and notes, nothing more: every page's console,
  * request, response and failed-request events are subscribed to (Playwright
@@ -46,6 +50,72 @@
 
 /** How many lines of console and requests are kept per page: the first ones say the most, and a page that loops says it once. */
 const MAX_LINES = 60;
+
+/** A segment of a route's shape that a link carries as its secret, printed as `…`. `null` matches any one segment. */
+const SECRET = Symbol("secret");
+
+/**
+ * The page routes whose address carries a secret, by their shape from the first segment: an emailed confirmation
+ * link, a survey's own link, a feedback link, a certificate's code, and an RSVP's own pages. Every page route under
+ * `src/app` with a dynamic segment named for a token, a code, a key or a secret must be one of these
+ * (`tests/e2e-failed-step-line.test.mjs` walks them).
+ */
+const SECRET_ROUTES = [
+  ["verify-email", SECRET],
+  ["survey", SECRET],
+  ["feedback", SECRET],
+  ["c", SECRET],
+  ["events", null, "rsvp", SECRET],
+];
+
+/** Query keys whose value is a secret wherever they appear (a signed token, Firebase's own action code and key, a link back). */
+const SECRET_QUERY_KEYS = new Set(["t", "token", "code", "oobcode", "apikey", "key", "sig", "signature", "secret", "continueurl", "link"]);
+
+/** A query value this long is taken for a token whatever its key: an id or a slug is shorter. */
+const LONG_QUERY_VALUE = 32;
+
+/**
+ * Where a page is, for a log line anybody reading the run may see: the path and the query only. Never the origin
+ * or anything after a `#`; a secret segment of a route in `SECRET_ROUTES`, and the value of a secret or a long
+ * query parameter, are printed as `…`. An address that is not a web page's says only its scheme (`about:blank` in
+ * full).
+ */
+export function pathForLog(url) {
+  let parsed;
+  try {
+    parsed = new URL(String(url));
+  } catch {
+    return "(unknown)";
+  }
+  if (parsed.protocol === "about:") return `about:${parsed.pathname}`;
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return parsed.protocol;
+  const segments = parsed.pathname.split("/");
+  for (const shape of SECRET_ROUTES) {
+    if (segments.length < shape.length + 1) continue;
+    const fits = shape.every((part, at) => (part === SECRET || part === null ? segments[at + 1] !== "" : segments[at + 1] === part));
+    if (!fits) continue;
+    shape.forEach((part, at) => {
+      if (part === SECRET) segments[at + 1] = "…";
+    });
+    break;
+  }
+  const query = [...parsed.searchParams].map(([key, value]) => {
+    const secret = SECRET_QUERY_KEYS.has(key.toLowerCase()) || value.length >= LONG_QUERY_VALUE;
+    return `${encodeURIComponent(key)}=${secret ? "…" : encodeURIComponent(value)}`;
+  });
+  return `${segments.join("/")}${query.length > 0 ? `?${query.join("&")}` : ""}`;
+}
+
+/**
+ * The line a failed step prints in the run's own output: the step's name and where each page was, so a failure can
+ * be read from the log when no picture is kept. `open` are the pages still open when the step's failure reached the
+ * harness, `closed` those closed during the step (a spec's own `finally` closes a second identity's context before
+ * the harness hears of the failure). Each by `pathForLog`.
+ */
+export function failedStepLine(name, open, closed = []) {
+  const list = (urls) => (urls.length > 0 ? urls.map(pathForLog).join(", ") : "none");
+  return `[e2e-spec] where the pages were when "${name}" failed: open: ${list(open)}${closed.length > 0 ? `; closed during the step: ${list(closed)}` : ""}.`;
+}
 
 /** One step's name as a file name, the way the recorder names its own capture. */
 export function slugOf(name) {
@@ -82,6 +152,8 @@ export function createPageKeeper({ snapshot, isSiteWrite = () => false }) {
   const closeWatched = new WeakSet();
   /** The pages kept since `take` was last called. */
   let kept = [];
+  /** The address of each page closed since `takeClosed` was last called, as it closed. */
+  let closed = [];
 
   /**
    * A promise that settles exactly as the call's own does (the same value, the same error), having noted how it ended
@@ -153,6 +225,7 @@ export function createPageKeeper({ snapshot, isSiteWrite = () => false }) {
       ...descriptor,
       value: async function (...args) {
         for (const page of pagesOf(this)) {
+          if (open.has(page)) closed.push(urlOf(page));
           const writes = [...(unanswered.get(page)?.values() ?? [])];
           if (writes.length > 0) cutOff.push({ at: new Date().toISOString(), url: urlOf(page), writes, reason });
           await keepIfFailed(page, reason);
@@ -212,6 +285,18 @@ export function createPageKeeper({ snapshot, isSiteWrite = () => false }) {
     take() {
       const out = kept;
       kept = [];
+      return out;
+    },
+
+    /** The address of every page listened to that is still open, in the order they opened. Reads nothing of a page but its address. */
+    openUrls() {
+      return [...open].map(urlOf);
+    },
+
+    /** The address of each page closed since the last call, as it closed, handed over once. */
+    takeClosed() {
+      const out = closed;
+      closed = [];
       return out;
     },
 
