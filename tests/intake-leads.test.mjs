@@ -638,7 +638,13 @@ const READERS = {
   "lib/firestore/projects.ts": [PROJECT, "a project's lead"],
 };
 
-/** A list of co-leads written out as a literal. */
+/**
+ * A list of co-leads written out as a literal. WHAT IT SEES: `coLeadUids:` followed by an array written in place, the
+ * body a page once built. WHAT IT DOES NOT SEE: a list handed in by name (`{ coLeadUids: next }`). Safe today because
+ * no body changes the leads by a list: the intake route's parser (`parseIntakeChange`) reads no `coLeadUids` key at
+ * all, only `addLead` and `takeOffLead` (one change a request), so a list sent by any name changes no lead (alone it
+ * is refused as a body that says nothing to change), whatever this pattern sees.
+ */
 const LIST_OF_CO_LEADS = /coLeadUids:\s*\[/;
 /**
  * Every file under src that writes out a list of co-leads: each a shape the server reads or carries, never a body a
@@ -1146,6 +1152,13 @@ describe("9. every lead is named in the lines the review found naming one, and a
     // To one of several leads, "you" first, as every staff line says it.
     assert.equal(own(names.leadsSaidTo([{ uid: "tess", firstName: "Tess" }, { uid: "odile", firstName: "Odile" }], "odile")), "Kai’s own week 2: done late. You, Tess and admins only.");
     assert.equal(own(names.leadsSaidTo([{ uid: "tess", firstName: "Tess" }, { uid: "odile", firstName: "Odile" }], "tess")), "Kai’s own week 2: done late. You, Odile and admins only.");
+    // Only "you" is given a capital: a lead's first name stored in lower case is drawn as stored, so a combined form's
+    // group page reads byte for byte as it did before "you" was said here (the phrase as it is, then " only.").
+    for (const stored of ["perpetua", ["perpetua", "cosimo"], "Perpetua", ["cosimo", "Perpetua"]]) {
+      assert.equal(own(stored), `Kai’s own week 2: done late. ${names.leadsAndAdminsWords(stored)} only.`, JSON.stringify(stored));
+    }
+    assert.equal(own("perpetua"), "Kai’s own week 2: done late. perpetua and admins only.");
+    assert.equal(own(names.leadsSaidTo([{ uid: "lead-p", firstName: "perpetua" }, { uid: "lead-c", firstName: "cosimo" }], "lead-c")), "Kai’s own week 2: done late. You, perpetua and admins only.");
     const load = readFileSync(join(SRC, "lib", "courses", "groupPage", "load.ts"), "utf8");
     assert.match(load, /readRunLeads\(db, run\.id, found\)/);
     // CHANGED ON PURPOSE: the facilitators' own weeks say "you" to one of several leads; the view still names each.

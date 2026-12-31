@@ -176,8 +176,11 @@ export function facilitatorRowName(name: string): string {
 export function ownWeekLine(input: { firstName: string; weekNumber: number; text: string; leadFirstName: LeadNames }): string {
   const whose = input.firstName ? `${input.firstName}’s` : "Their";
   // Every lead reads it: "Claudia, Tess and admins only." where an intake has co-leads.
+  const names = leadNamesOf(input.leadFirstName);
   const said = leadsAndAdminsWords(input.leadFirstName);
-  const readers = leadNamesOf(input.leadFirstName).length > 0 ? `${said.charAt(0).toUpperCase()}${said.slice(1)} only.` : "Admins only.";
+  // Only "you" is given a capital to start the sentence: a lead's name is drawn as it is stored, as every line draws it.
+  const opening = names[0] === "you" ? `You${said.slice("you".length)}` : said;
+  const readers = names.length > 0 ? `${opening} only.` : "Admins only.";
   return `${whose} own week ${input.weekNumber}: ${input.text.toLowerCase()}. ${readers}`;
 }
 

@@ -1819,7 +1819,7 @@ describe("8. the list of everybody on an intake, the roles from People, and a pe
         amara: "Group A",
         bea: "Not placed",
         tariq: "Not placed",
-        // The board's week ("Left in week {n}") is drawn as the day: the list reads no weeks, and the day is true.
+        // The week they left in is drawn as the day: the list reads no weeks, and the day is true.
         omar: "Left Fri 12 Feb · was in Group B",
         ines: "Taken off Mon 15 Feb",
         nina: "Gave their place back, Tue 2 Feb",
@@ -1934,6 +1934,9 @@ describe("8. the list of everybody on an intake, the roles from People, and a pe
     assert.match(source, /useState\(\(\) => listOpenedOn\(list\.rows, person, PAGE_SIZE\)\)/);
     assert.match(source, /const \[search, setSearch\] = useState\(""\)/);
     assert.match(source, /if \(person\) focusInPlace\(document\.getElementById\(panelHeadingId\(person\)\)\)/);
+    // And back to the name that opened it when the panel closes (the close, or Back to the list).
+    assert.match(source, /else if \(was\) focusInPlace\(listRoot\.current\?\.querySelector<HTMLElement>\(`\[data-person="\$\{CSS\.escape\(was\)\}"\]`\)\)/);
+    assert.match(source, /if \(was === person\) return;/, "focus is moved only when the panel changes, never on the first load");
     assert.match(source, /data-person=\{row\.uid\}/);
     const opened = listViewLib.listOpenedOn(listOf(await draw(pages.people, "tess", on())).rows, "tariq", PAGE);
     assert.deepEqual(Object.keys(opened).sort(), ["filter", "shown"], "never a search");
