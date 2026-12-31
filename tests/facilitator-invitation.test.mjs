@@ -11,7 +11,7 @@
  * THE WORLD is the per-course term's AGI Strategy intake (Tess leads it, Lloyd
  * reviews it, Nadia leads the term's other intake), its run with Group A
  * (Claudia facilitates it). Pia and Quinn are members on nothing, Wren's
- * account waits for approval. Zach is an admin. Every press goes through the
+ * account waits for approval; the shared world's admin is an admin. Every press goes through the
  * real routes and writers; the mail door records what it is handed and sends
  * nothing.
  *
@@ -109,6 +109,11 @@ const COURSE = "AGI Strategy Fellowship";
 const REPLY_BY = "2027-02-11";
 const standingPath = (uid) => `courseFacilitating/${SPRING}__standing__${uid}`;
 const read = (path) => world.db.read(path);
+/** The name an account goes by, as the invitation keeps its sender's. */
+const goBy = (uid) => {
+  const account = read(`users/${uid}`);
+  return (account.profile?.preferredName || account.displayName || "").trim();
+};
 
 /** Five weeks with a session, and a project week with none. */
 const WEEK_PLAN = [1, 2, 3, 4, 5, 6].map((n) => ({ kind: "week", weekNumber: n, weekId: `w0${n}`, ...(n === 6 ? { sessions: "none" } : {}) }));
@@ -242,7 +247,7 @@ describe("2. the invitation", () => {
             button: { label: "Answer", href: link },
             after: [],
           },
-          toName: "Pia Marsh", firstName: "Pia", senderName: who === "tess" ? "Tess" : "Zach",
+          toName: "Pia Marsh", firstName: "Pia", senderName: goBy(who),
         },
       );
       assert.equal(JSON.stringify(stored).includes("@"), false, "no address is kept");
@@ -504,8 +509,8 @@ describe("4. the person invited", () => {
     assert.deepEqual(await pageAs("pia", "nothing-here"), { kind: "not-yours" });
     const byAdmin = await invite("zach", { uid: "quinn", line: "Do say yes." });
     assert.deepEqual(
-      [(await pageAs("quinn", byAdmin.body.inviteId)).senderLeads, I.senderUnder("Zach", false)],
-      [false, "Zach"],
+      [(await pageAs("quinn", byAdmin.body.inviteId)).senderLeads, I.senderUnder(goBy("zach"), false)],
+      [false, goBy("zach")],
       "an admin who does not lead the course is named alone",
     );
   });
