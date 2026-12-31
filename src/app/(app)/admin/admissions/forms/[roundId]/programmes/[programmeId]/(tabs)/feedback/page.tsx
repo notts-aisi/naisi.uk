@@ -41,7 +41,8 @@ export default async function IntakeFeedbackPage({
   ]);
   const db = getAdminDb();
   const opening = db ? await openFeedbackTab(db, user, roundId, programmeId, new Date()) : null;
-  if (!db || !opening || opening.status !== "ok") return <FeedbackRefusal opening={opening} roundId={roundId} programmeId={programmeId} />;
+  if (!db) return <FeedbackRefusal opening={null} roundId={roundId} programmeId={programmeId} />;
+  if (!opening || opening.status !== "ok") return <FeedbackRefusal opening={opening} roundId={roundId} programmeId={programmeId} />;
   const { frame, week, reports } = await participantsPage(db, opening, user, weekAskedOf(query.week));
   return (
     <FeedbackFrame frame={frame}>
