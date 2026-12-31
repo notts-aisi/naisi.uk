@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import ChoiceCards from "@/components/ui/ChoiceCards";
 import Modal from "@/components/ui/Modal";
@@ -11,6 +11,7 @@ import {
   answered,
   choose,
   everyMarkRead,
+  marksOffered,
   pressWords,
   pressWrites,
   replaceAsks,
@@ -40,9 +41,11 @@ import own from "./startFrom.module.css";
  * Glossary where both have words; marking a week Replace reads again, and the
  * question of what replacing it would take out is under its row before the
  * press can be made. The press is the yes, and carries each question's mark.
- * Keep mine and Replace are never shut while a read is out (a press then
- * changes nothing), so focus stays on the one pressed, and each row's line is
- * a polite live region, so its question is announced when it appears.
+ * Keep mine and Replace are never shut while a read is out: a press then is
+ * taken at once and read again, only the latest read's answer is taken, and
+ * the press waits (shut, and marked busy) while any read is out; so focus
+ * stays on the control pressed and no choice is lost. Each row's line is a
+ * polite live region, so its question is announced when it appears.
  * Afterwards lines say what happened, under the head's buttons, and the tab
  * is read again. Nobody is emailed. What it decides (the choice, the press,
  * the lines) is `src/lib/courses/weeksTab/startFromDialog.ts`.
@@ -126,16 +129,22 @@ export default function StartFromAnotherTerm({ runId }: { runId: string }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [said, setSaid] = useState<string[] | null>(null);
+  // Which read is the latest: only its answer is taken, so a read asked before a later press never undoes that press.
+  const latest = useRef(0);
 
   const readFor = async (source: SourceRef | null, weeks: readonly number[]) => {
+    const mine = (latest.current += 1);
     setChoice((state) => choose(state, source));
     setReading(true);
     setProblem(null);
     const answer = await ask(runId, "POST", { ...(source ? { source } : {}), replace: weeks });
+    // A later read was asked meanwhile, for the choices as they are now: its answer is the one taken.
+    if (mine !== latest.current) return;
     setReading(false);
     // Not read: the choice goes back to the source last read, which is what Fill would send.
     setChoice((state) => answered(state, answer.ok ? { ok: true, read: answer.body as Read } : { ok: false }));
-    if (!answer.ok) setProblem(answer.error ?? W.couldNotRead);
+    if (answer.ok) setMarked((now) => marksOffered((answer.body as Read).stays, now));
+    else setProblem(answer.error ?? W.couldNotRead);
   };
 
   const openDialog = () => {
@@ -153,13 +162,13 @@ export default function StartFromAnotherTerm({ runId }: { runId: string }) {
     void readFor(ref, []);
   };
 
-  // A week marked or kept: read again, so the row says what replacing it would do before the press can be made.
-  // While a read is out the choices stay as they are: the control is never shut, so focus stays on the one pressed.
+  // A week marked or kept: taken at once, even while a read is out (the control is never shut, so focus stays on the
+  // one pressed), and read again for the choices as they are now, so the row says what replacing it would do before
+  // the press can be made. The press waits while any read is out.
   const markWeek = (weekNumber: number, to: Choice) => {
-    if (reading) return;
     const next = to === "replace" ? [...new Set([...marked, weekNumber])] : marked.filter((n) => n !== weekNumber);
     setMarked(next);
-    void readFor(read?.source ?? null, next);
+    void readFor(ticked(choice), next);
   };
 
   const markPage = (page: CoursePage, to: Choice) => {
@@ -380,7 +389,13 @@ export default function StartFromAnotherTerm({ runId }: { runId: string }) {
                 <button type="button" className={styles.button} onClick={dismiss} disabled={busy}>
                   {W.cancel}
                 </button>
-                <button type="button" className={`${styles.button} ${styles.buttonPrimary}`} onClick={() => void fill()} disabled={busy || reading || !canPress}>
+                <button
+                  type="button"
+                  className={`${styles.button} ${styles.buttonPrimary}`}
+                  onClick={() => void fill()}
+                  disabled={busy || reading || !canPress}
+                  aria-busy={reading || busy || undefined}
+                >
                   {read ? pressWords(read.fills.length, read.stays, marked, pagesChosen) : W.fill(0)}
                 </button>
               </div>

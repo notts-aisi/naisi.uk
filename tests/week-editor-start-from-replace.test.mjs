@@ -45,9 +45,11 @@
  *  7. THE GUARD: the question here and the editor's Save's are one: the same
  *     functions, and over the week fixtures the same rows.
  *  8. THE DIALOG, DRAWN WITH NO BROWSER: Keep mine and Replace are never shut
- *     while a read is out, so focus stays on the one pressed, and a press
- *     then asks nothing; each row's line is a polite live region, drawn
- *     before the question arrives in it; the head and a ready week's row.
+ *     while a read is out, so focus stays on the one pressed; a press then is
+ *     taken at once and read again, only the latest read's answer is taken,
+ *     and the main press waits, marked busy; each row's line is a polite live
+ *     region, drawn before the question arrives in it; the head and a ready
+ *     week's row.
  */
 import { after, before, beforeEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
@@ -380,6 +382,7 @@ describe("1. pure: the ids a replace keeps, the words, what the dialog decides",
       { weekNumber: 4, source: { weekNumber: 4, title: "z" }, mark: "dddddddddddddddd", replace: null },
     ];
     assert.deepEqual(dialog.rowsOffered(stays).map((week) => week.weekNumber), [1, 2, 4], "only weeks the source has a week for");
+    assert.deepEqual(dialog.marksOffered(stays, [4, 3, 1]), [4, 1], "a mark on a week the read has no row for is let go");
     assert.equal(dialog.everyMarkRead(stays, [1, 2]), true);
     assert.equal(dialog.everyMarkRead(stays, [1, 4]), false, "week 4 is marked and not read with it");
     assert.deepEqual(dialog.weeksToReplace(stays, [1, 2]), [1], "a week the read refuses is not counted");
@@ -989,21 +992,22 @@ const hand = createLoader({
 });
 const Dialog = (await hand.loadTs(join("features", "applications", "weeks", "outline", "StartFromAnotherTerm.tsx"))).default;
 
-describe("8. the dialog, drawn with no browser: the keyboard, the question announced, the head", () => {
+describe("8. the dialog, drawn with no browser: the keyboard, a press never lost, the question announced, the head", () => {
   const kept = {};
   let requests;
-  /** While set, each answer waits until `release` is called: a read that is out. */
+  /** While set, each answer waits in `held` until it is let go: a read that is out. */
   let holding = false;
-  let release = null;
+  let held = [];
   before(() => {
     kept.fetch = Object.getOwnPropertyDescriptor(globalThis, "fetch");
     globalThis.fetch = async (url, init = {}) => {
       const method = init.method ?? "GET";
-      requests.push(`${method} ${String(url)}`);
+      const body = init.body ? JSON.parse(init.body) : undefined;
+      requests.push({ method, body });
       const handler = String(url) === `/api/courses/runs/${encodeURIComponent(SPRING)}/start-from` ? R.startFrom[method] : null;
       if (!handler) throw new Error(`the dialog asked for ${method} ${String(url)}`);
-      const answer = await call("tess", handler, { runId: SPRING }, { body: init.body ? JSON.parse(init.body) : undefined, course: true });
-      if (holding) await new Promise((resolve) => (release = resolve));
+      const answer = await call("tess", handler, { runId: SPRING }, { body, course: true });
+      if (holding) await new Promise((resolve) => held.push(resolve));
       return { status: answer.status, ok: answer.status >= 200 && answer.status < 300, json: async () => answer.body };
     };
   });
@@ -1014,7 +1018,7 @@ describe("8. the dialog, drawn with no browser: the keyboard, the question annou
   beforeEach(() => {
     requests = [];
     holding = false;
-    release = null;
+    held = [];
   });
 
   const textOf = (node) => (typeof node === "string" ? node : (node.children ?? []).map(textOf).join(" "));
@@ -1029,10 +1033,10 @@ describe("8. the dialog, drawn with no browser: the keyboard, the question annou
     await renderer.settle();
     return renderer;
   }
-  /** Week 1's row: its list item, the Keep mine and Replace radios in it, and its line. */
-  function rowOne(renderer) {
-    const item = renderer.elements().find((el) => el.type === "li" && under(el).some((inner) => inner.props?.role === "radiogroup" && inner.props["aria-label"] === REPLACE_WORDS.row(1, OWN_TITLE)));
-    assert.ok(item, "week 1 has a row");
+  /** A week's row, by its name: its Keep mine and Replace radios, and its line. */
+  function rowNamed(renderer, name) {
+    const item = renderer.elements().find((el) => el.type === "li" && under(el).some((inner) => inner.props?.role === "radiogroup" && inner.props["aria-label"] === name));
+    assert.ok(item, `${name} has a row`);
     const radios = under(item).filter((el) => el.type === "input" && el.props.type === "radio");
     const [keep, replace] = radios.map((input) => ({ input, label: textOf(under(item).find((el) => el.type === "label" && el.children.includes(input))) }));
     assert.deepEqual([keep.label.trim(), replace.label.trim()], [REPLACE_WORDS.keepMine, REPLACE_WORDS.replace]);
@@ -1040,37 +1044,101 @@ describe("8. the dialog, drawn with no browser: the keyboard, the question annou
     assert.equal(said.length, 1, "one line under the row");
     return { keep: keep.input, replace: replace.input, said: said[0] };
   }
+  const rowOne = (renderer) => rowNamed(renderer, REPLACE_WORDS.row(1, OWN_TITLE));
+  const rowTwo = (renderer) => rowNamed(renderer, REPLACE_WORDS.row(2, ""));
+  /** The dialog's main press. */
+  const mainPress = (renderer) => renderer.elements().find((el) => el.type === "button" && String(el.props.className).includes("buttonPrimary"));
+  /** Let one held answer land (by the order its read was asked), and draw again. */
+  const land = async (renderer, at) => {
+    held[at]();
+    await renderer.settle();
+  };
+  const reads = () => requests.filter((request) => request.method === "POST");
 
-  test("Replace pressed: the control stays pressable while the read is out, so focus stays on it, and a press then asks nothing; the question arrives in a polite live region drawn before it", async () => {
+  test("Replace pressed: the control stays pressable while the read is out, so focus stays on it, and the press waits, marked busy; the question arrives in a polite live region drawn before it", async () => {
     seedWork();
     const renderer = await opened();
     const before = rowOne(renderer);
     assert.equal(before.said.props["aria-live"], "polite");
     assert.deepEqual(before.said.children, [], "drawn, and empty, before anything is marked");
-    const asked = requests.length;
+    const asked = reads().length;
     holding = true;
     before.replace.props.onChange();
     await renderer.settle();
     // The read is out.
-    assert.equal(requests.length, asked + 1, "marking Replace reads again");
+    assert.equal(reads().length, asked + 1, "marking Replace reads again");
     const out = rowOne(renderer);
     assert.equal(out.replace.props.checked, true, "Replace is chosen");
     for (const input of [out.keep, out.replace]) assert.ok(!input.props.disabled, "never shut while the read is out");
     assert.deepEqual(out.said.children, [], "nothing said until the read is back");
-    out.keep.props.onChange();
-    await renderer.settle();
-    assert.equal(requests.length, asked + 1, "a press while the read is out asks nothing");
-    assert.equal(rowOne(renderer).replace.props.checked, true, "and changes nothing");
-    // The read comes back: the question is in the row's live region, and the control is as it was.
-    holding = false;
-    release();
-    await renderer.settle();
+    assert.deepEqual([mainPress(renderer).props.disabled, mainPress(renderer).props["aria-busy"]], [true, true], "the press waits, and says it is busy");
+    // The read comes back: the question is in the row's live region, the control is as it was, and the press may be made.
+    await land(renderer, 0);
     const back = rowOne(renderer);
     assert.equal(back.said.props["aria-live"], "polite");
-    const question = textOf(back.said).replace(/\s+/g, " ").trim();
-    assert.match(question, /^Replacing it takes out 2 things people have answered: /);
+    assert.match(textOf(back.said).replace(/\s+/g, " ").trim(), /^Replacing it takes out 2 things people have answered: /);
     assert.equal(back.replace.props.checked, true);
     for (const input of [back.keep, back.replace]) assert.ok(!input.props.disabled);
+    assert.deepEqual([mainPress(renderer).props.disabled, mainPress(renderer).props["aria-busy"]], [false, undefined]);
+  });
+
+  test("Keep mine pressed while a read is out is taken at once and read again; the press waits for the later read, not the earlier one; the press then keeps the week", async () => {
+    seedWork();
+    const w01 = JSON.stringify(world.db.read(spring("w01")));
+    const renderer = await opened();
+    holding = true;
+    rowOne(renderer).replace.props.onChange();
+    await renderer.settle();
+    // Changed mind while that read is out.
+    rowOne(renderer).keep.props.onChange();
+    await renderer.settle();
+    assert.equal(rowOne(renderer).keep.props.checked, true, "Keep mine is shown at once");
+    assert.deepEqual(reads().slice(-2).map((request) => request.body.replace), [[1], []], "read again for the choices as they are now");
+    assert.equal(mainPress(renderer).props.disabled, true, "the press waits while any read is out");
+    // The earlier read lands first: it is not the one taken, so the press still waits.
+    await land(renderer, 0);
+    assert.deepEqual([mainPress(renderer).props.disabled, mainPress(renderer).props["aria-busy"]], [true, true], "still waiting for the later read");
+    assert.equal(rowOne(renderer).keep.props.checked, true, "still Keep mine");
+    await land(renderer, 1);
+    assert.equal(mainPress(renderer).props.disabled, false);
+    assert.equal(rowOne(renderer).keep.props.checked, true, "still Keep mine");
+    assert.deepEqual(rowOne(renderer).said.children, [], "no question under a week kept");
+    assert.equal(textOf(mainPress(renderer)).trim(), "Fill 1 week");
+    holding = false;
+    mainPress(renderer).props.onClick();
+    await renderer.settle();
+    const put = requests.find((request) => request.method === "PUT");
+    assert.deepEqual(put?.body.replace, [], "the press sends no week to replace");
+    assert.equal(JSON.stringify(world.db.read(spring("w01"))), w01, "week 1 is kept");
+    assert.deepEqual(historyOf("w01"), []);
+  });
+
+  test("Replace pressed on a second week while a read is out is taken, its question appears once the later read lands, the earlier read landing after takes nothing away, and the press counts it", async () => {
+    seedWork();
+    const renderer = await opened();
+    holding = true;
+    rowTwo(renderer).replace.props.onChange();
+    await renderer.settle();
+    rowOne(renderer).replace.props.onChange();
+    await renderer.settle();
+    assert.deepEqual([rowOne(renderer).replace.props.checked, rowTwo(renderer).replace.props.checked], [true, true], "both shown at once");
+    assert.deepEqual([...reads().at(-1).body.replace].sort(), [1, 2], "read again with both");
+    assert.deepEqual(rowOne(renderer).said.children, [], "no question until the read with it marked is back");
+    // The later read lands first: week 1's question is under its row, and the press counts both.
+    await land(renderer, 1);
+    const asked = /^Replacing it takes out 2 things people have answered: /;
+    assert.match(textOf(rowOne(renderer).said).replace(/\s+/g, " ").trim(), asked);
+    assert.deepEqual([mainPress(renderer).props.disabled, textOf(mainPress(renderer)).trim()], [false, "Fill 1 week and replace 2"]);
+    // The earlier read, asked before week 1 was marked, lands after: it is not taken, so nothing is taken away.
+    await land(renderer, 0);
+    assert.match(textOf(rowOne(renderer).said).replace(/\s+/g, " ").trim(), asked);
+    assert.deepEqual([mainPress(renderer).props.disabled, textOf(mainPress(renderer)).trim()], [false, "Fill 1 week and replace 2"]);
+    holding = false;
+    mainPress(renderer).props.onClick();
+    await renderer.settle();
+    assert.deepEqual(requests.find((request) => request.method === "PUT")?.body.replace.map((each) => each.weekNumber), [1, 2]);
+    assert.deepEqual(historyOf("w01").map((record) => record.kind), ["found", "copied"], "week 1 replaced, with the yes the press carried");
+    assert.deepEqual(historyOf("w02").map((record) => record.kind).at(-1), "copied", "week 2 replaced");
   });
 
   test("a ready week marked Replace says before the press that participants read the new version at once, and the head says only the weeks it fills arrive as drafts", async () => {

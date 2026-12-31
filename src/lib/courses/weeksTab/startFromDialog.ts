@@ -66,6 +66,17 @@ export function everyMarkRead(stays: readonly StayRead[], marked: readonly numbe
   return marked.every((n) => stays.some((week) => week.weekNumber === n && week.replace !== null));
 }
 
+/**
+ * The weeks marked Replace that a read just landed offers as rows: a mark
+ * taken while a read for another source was out, on a week that source has
+ * no week for, is let go, since no row is drawn to unmark it and the press
+ * would wait on it for ever.
+ */
+export function marksOffered(stays: readonly StayRead[], marked: readonly number[]): number[] {
+  const offered = new Set(rowsOffered(stays).map((week) => week.weekNumber));
+  return marked.filter((n) => offered.has(n));
+}
+
 /** The weeks the press replaces: marked, offered, and read as one it can replace. */
 export function weeksToReplace(stays: readonly StayRead[], marked: readonly number[]): number[] {
   return rowsOffered(stays)

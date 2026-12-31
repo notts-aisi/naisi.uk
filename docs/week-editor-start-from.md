@@ -291,7 +291,13 @@ own ("Replace Start here").
 {m}" when both, "Replace {m} weeks" when nothing is empty; the course pages
 are counted under What comes across ("Start here, in place of this
 term's"), not on the press. It waits until every week marked Replace was
-read with it marked, so its question is under its row first.
+read with it marked, so its question is under its row first, and while any
+read is out it is shut and marked busy (`aria-busy`). Keep mine and Replace
+are never shut while a read is out, so focus stays on the one pressed: a
+press then is taken at once, the row shows it, and the dialog reads again for
+the choices as they are now; only the latest read's answer is taken, so an
+earlier one landing late never undoes a press (`marksOffered` lets go of a
+mark on a week the latest read has no row for).
 
 ## Known limits
 
