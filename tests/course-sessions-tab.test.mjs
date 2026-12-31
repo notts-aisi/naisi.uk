@@ -12,8 +12,8 @@
  *     morning): a finished register, one not finished, one not opened at all,
  *     a session tonight and one tomorrow, one later this week, weeks to come,
  *     two project weeks drawn as one column, a one-week visit this week, a
- *     move from a week, a late joiner, a session that did not happen and a
- *     full group. Every count is the line's (`weekLineOf`): a register not
+ *     move from a week, a late joiner, a session that did not happen, a
+ *     full group, and weeks spent in groups archived since. Every count is the line's (`weekLineOf`): a register not
  *     finished counts nothing, and a person counts once a week at the session
  *     they were due at. Who is counted is who the loader says the register
  *     lists for the reader; somebody who left is nobody's row.
@@ -288,6 +288,60 @@ describe("1. the model, by the one rule", () => {
     assert.ok(!model.people.some((each) => each.uid === "p10"));
     assert.ok(build(ADMIN).people.some((each) => each.uid === "p10"));
     assert.deepEqual(model.groupChoices.map((group) => group.name), ["Oak", "Elm", "Ash", "Yew"]);
+  });
+
+  test("a week spent in a group archived since reads as its finished register says, and counts; one it would not count still does not", () => {
+    // Two groups archived since, each emptied by moves to Elm from week 3, as the archive route asks first.
+    const archivedGroup = (id, name) => normalizeCourseGroup(id, { ...groupOf(id, name, 2, "17:00", 60, 4), runId: RUN, archived: true });
+    const pine = archivedGroup("pine", "Pine");
+    const cedar = archivedGroup("cedar", "Cedar");
+    const moved = [
+      place("p12", "elm", { groupsByWeek: [{ groupId: "pine", fromWeek: 1 }, { groupId: "elm", fromWeek: 3 }] }),
+      place("p13", "elm", { groupsByWeek: [{ groupId: "cedar", fromWeek: 1 }, { groupId: "elm", fromWeek: 3 }] }),
+    ];
+    const registers = new Map([
+      ...REGISTERS,
+      register("pine", 1, { records: { p12: "present" } }),
+      // Finished, and says the session did not happen: it counts for nobody.
+      register("pine", 2, { held: false }),
+      register("cedar", 1, { records: { p13: "absent" } }),
+      // A mark set and the register never finished: nothing counts yet, and an archived group's never will.
+      register("cedar", 2, { records: { p13: "present" }, pushed: false }),
+    ]);
+    const accounts = new Map([...ACCOUNTS, ["p12", { profile: { fullName: "Lu Moss" } }], ["p13", { profile: { fullName: "Ny Orme" } }]]);
+    const model = buildSessionsTab(
+      {
+        run,
+        groups: GROUPS,
+        archivedGroups: [pine, cedar],
+        enrolments: [...PLACES, ...moved],
+        shown: new Set([...LEAD.shown, "p12", "p13"]),
+        registers,
+        accounts,
+        facilitators: FACILITATORS,
+        base: BASE,
+        viewer: { role: LEAD.role },
+        thisWeek: 3,
+      },
+      NOW,
+    );
+    const row = (uid) => model.people.find((each) => each.uid === uid);
+    assert.deepEqual(row("p12").weeks.map((week) => week.word), ["Here", "No session", "Tonight", "Project weeks", "To come"]);
+    assert.deepEqual([row("p12").soFar, row("p12").inPerson], ["1 of 1", 1]);
+    assert.deepEqual(row("p13").weeks.map((week) => week.word), ["Not here", "No session", "Tonight", "Project weeks", "To come"]);
+    assert.deepEqual([row("p13").soFar, row("p13").inPerson], ["0 of 1", 0]);
+    // The register page refuses an archived group, so its weeks open nothing; Elm's week 3 opens Elm's.
+    assert.deepEqual(row("p12").weeks.slice(0, 3).map((week) => week.href), [null, null, reg("elm", 3)]);
+    // An archived group is never a row of By session.
+    assert.deepEqual(model.groups.map((group) => group.id), ["oak", "elm", "ash", "yew"]);
+    // Without the archived groups handed in, the same weeks would read "No session" and count nothing: the loader hands them.
+    const without = buildSessionsTab(
+      { run, groups: GROUPS, enrolments: [...PLACES, ...moved], shown: new Set([...LEAD.shown, "p12"]), registers, accounts, facilitators: FACILITATORS, base: BASE, viewer: { role: LEAD.role }, thisWeek: 3 },
+      NOW,
+    );
+    assert.equal(without.people.find((each) => each.uid === "p12").soFar, "0 of 0");
+    const load = readFileSync(join(REPO_ROOT, "src", "lib", "courses", "sessionsTab", "load.ts"), "utf8");
+    assert.match(load, /archivedGroups: records\.archivedGroups \?\? \[\],/);
   });
 
   test("everything it hands on is plain data: no function, Date or Map reaches the person list", () => {

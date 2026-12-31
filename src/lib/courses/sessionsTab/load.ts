@@ -16,8 +16,9 @@ import { buildSessionsTab, type SessionsTabModel } from "./build";
  * told there is no programme here (`none`). A programme on a combined form
  * keeps its Attendance tab (`combined`), and nothing of its run is read here.
  *
- * Then the run's records, once (`readRunRecords`: its groups, places,
- * registers and the accounts they name), who the register lists for this
+ * Then the run's records, once (`readRunRecords`: its groups, the archived
+ * groups a place's record names, places, registers and the accounts they
+ * name), who the register lists for this
  * reader (`listGroups`, the register's own rule where the places are read:
  * told their group unless an admin, and named to the intake's staff), each
  * group's facilitators by the names rule for the reader (`facilitatorsOf`),
@@ -66,6 +67,8 @@ export async function loadSessionsTab(
     {
       run: records.run,
       groups: records.groups,
+      // A week spent in a group archived since counts as its finished register says, as on the person page.
+      archivedGroups: records.archivedGroups ?? [],
       enrolments: records.enrolments,
       shown,
       registers: records.registers,

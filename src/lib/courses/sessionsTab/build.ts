@@ -1,3 +1,4 @@
+import { countsFromArchivedGroup } from "@/lib/courses/archivedWeeks";
 import { peopleDueAt, placesLeft } from "@/lib/courses/dueAt/roster";
 import { countsInFigures, weekLineOf, type LinePlace, type LineReads, type WeekLine } from "@/lib/courses/dueAt/line";
 import { weekHasSession } from "@/lib/courses/dueAt/noSession";
@@ -34,6 +35,12 @@ import {
  * week, at the session they were due at, wherever that was. Nothing here
  * reads a place's record of groups by week or its visits: the rule does.
  *
+ * A week a person spent in a group ARCHIVED SINCE is read from that group's
+ * finished registers of sessions held, and from nothing else of it
+ * (`countsFromArchivedGroup`), as the person page and who finished read it:
+ * such a week is their mark there, and counts. Its other weeks have no
+ * session to be due at.
+ *
  * ── WHO IS COUNTED ──────────────────────────────────────────────────────────
  * The active places the register itself lists for this reader, handed in as
  * `shown` by the loader, which asks the register's own rule where the places
@@ -60,6 +67,11 @@ export type SessionsTabInput = {
   run: CourseRunDoc;
   /** The run's groups that still meet, in the order every tab lists them. */
   groups: readonly CourseGroupDoc[];
+  /**
+   * The run's archived groups that a place's record of groups by week names (`readRunRecords`): read only for
+   * the weeks the record gives them, and only their finished registers of sessions held.
+   */
+  archivedGroups?: readonly CourseGroupDoc[];
   /** Every learner place on the run, whatever its state. */
   enrolments: readonly CourseEnrolmentDoc[];
   /** The uids of the places the register lists for this reader (told, unless an admin; named to staff). */
@@ -211,14 +223,24 @@ export function buildSessionsTab(input: SessionsTabInput, now: Date): SessionsTa
   const sessions = new Map(groups.map((group) => [group.id, sessionsByWeek(run, group)]));
   const resolved = new Map(groups.map((group) => [group.id, resolveSessions(run, group)]));
   const registerOf = (groupId: string, weekNumber: number, occurrence = 1) => registers.get(attendanceDocId(run.id, groupId, weekNumber, occurrence)) ?? null;
+  // A group archived since: only its sessions whose register was finished and says they were held, as the person
+  // page and who finished read it. A group also among the live ones is theirs.
+  const archived = new Map(
+    (input.archivedGroups ?? [])
+      .filter((group) => !live.has(group.id))
+      .map((group) => [
+        group.id,
+        resolveSessions(run, group).filter((session) => countsFromArchivedGroup(session, registerOf(group.id, session.weekNumber, session.occurrence))),
+      ]),
+  );
 
   // Every active place counts towards places; the places this reader is shown are who is due and who is a row.
   const active = enrolments.filter((place) => place.status === "active" && place.uid !== "");
   const shown = active.filter((place) => listed.has(place.uid));
 
-  /** One person's reads for the line: a group's own sessions (none for a group that no longer meets) and the register's line. */
+  /** One person's reads for the line: a group's own sessions (an archived group's that still count, above) and the register's line. */
   const readsFor = (uid: string): LineReads => ({
-    sessionsOf: (groupId) => resolved.get(groupId) ?? null,
+    sessionsOf: (groupId) => resolved.get(groupId) ?? archived.get(groupId) ?? null,
     registerOf: (groupId, session) => {
       const register = registerOf(groupId, session.weekNumber, session.occurrence);
       if (!register) return null;
