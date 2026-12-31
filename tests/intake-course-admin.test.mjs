@@ -890,7 +890,8 @@ describe("the form reads and writes London time, whatever the browser's zone is"
     const from = formState.formStateOf({ leadUid: "tess", opensAt: null, applyBy: "2027-05-20T22:59:00.000Z", resultsBy: "2027-05-28", week1: null, places: 30, joinMode: "form" });
     assert.deepEqual(formState.bodyOfForm(from, from), { ok: true, body: {} });
     const changed = formState.bodyOfForm({ ...from, places: "", resultsBy: "", leadUid: "" }, from);
-    assert.deepEqual(changed.body, { places: null, resultsBy: null, leadUid: null });
+    // CHANGED ON PURPOSE: a change of the lead carries the lead the form showed, so the writer refuses a stale form.
+    assert.deepEqual(changed.body, { places: null, resultsBy: null, leadUid: null, wasLead: "tess" });
     assert.deepEqual(formState.bodyOfForm(formState.EMPTY_INTAKE_FORM, null), { ok: true, body: { joinMode: "form" } });
     assert.equal(formState.bodyOfForm({ ...from, places: "many" }, from).ok, false);
   });
