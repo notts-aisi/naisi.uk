@@ -692,6 +692,7 @@ const READS = {
   "features/courses/pairs/PairsEditor.tsx": { reads: ["now.laptop", "was.laptop"], why: "a person's entry on the pairs page as typed and as stored, not a block" },
   "features/courses/pairs/PairsList.tsx": { reads: ["view.pairs"], why: "a group's pairs view, not a block" },
   "features/courses/pairs/YourPair.tsx": { reads: ["{ pairs }"], why: "the reader's own pairs, handed in, not a block" },
+  "features/courses/report/TwoPartReportForm.tsx": { reads: ["styles.pairs"], why: "the session report's stylesheet class that sets two answers side by side, not a block" },
   "features/courses/weekBlocks/BlockWeek.tsx": { reads: ["{ pairs = NO_PAIRS }", "ctx.pairs", "{ pairs }"], why: "the reader's own pairs, handed by the page, not a block" },
   "layout/appNav.ts": { reads: ["FACILITATING_ADDRESSES.pairs"], why: "the pairs page's address, not a block" },
   "lib/courses/pairs/readers.ts": { reads: ["record.laptop", "own.laptop"], why: "stored pair records, not a block; which week asks is pairsAskOf's" },
