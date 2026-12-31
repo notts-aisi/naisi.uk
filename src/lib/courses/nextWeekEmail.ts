@@ -793,35 +793,39 @@ export async function sendNextWeekEmail(args: {
   // What a Resend was offered over, compared inside the claim (`ResendOffered`).
   const offered = args.force && args.by.kind === "push" ? (args.offered ?? null) : null;
   const movedOn = () => heldOutcome("claimed", "This group has already had the reminder for its next session.", { skipped, movedOn: true });
-  /** A resend's record on the claim: AUDIT FIRST, then send; the record of the first send survives the second. */
-  const forceRecord = (uid: string) => ({
-    forceCount: FieldValue.increment(1),
-    lastForcedAt: args.now,
-    lastForcedByUid: uid,
-    forces: FieldValue.arrayUnion({
-      uid,
-      at: args.now,
-      recipientCount: recipients.length,
-      forcedOverMarkerId: markerRef.id,
-    }),
-  });
-  const warnForced = (uid: string) =>
-    console.warn("[courses week open email] FORCED re-send of a claimed group email", run.id, group.id, session.sessionKey, uid, recipients.length);
   if (offered?.claimed === true && args.by.kind === "push") {
     // OFFERED OVER A CLAIM: read and recorded in one transaction, and only
     // while the claim carries the resends the page saw. A second tab, a
     // second admin or a retry after a lost answer finds one more and sends
-    // nothing; two presses at once cannot both record theirs.
-    const uid = args.by.uid;
+    // nothing; two presses at once cannot both record theirs. It creates
+    // nothing: the claim it compares was made by a standalone create.
+    const resend = {
+      forceCount: FieldValue.increment(1),
+      lastForcedAt: args.now,
+      lastForcedByUid: args.by.uid,
+      forces: FieldValue.arrayUnion({
+        uid: args.by.uid,
+        at: args.now,
+        recipientCount: recipients.length,
+        forcedOverMarkerId: markerRef.id,
+      }),
+    };
     const recorded = await db.runTransaction(async (tx) => {
       const snap = await tx.get(markerRef);
       if (!snap.exists || forceCountOf(snap.data()) !== offered.forceCount) return false;
-      tx.update(markerRef, forceRecord(uid));
+      tx.update(markerRef, resend);
       return true;
     });
     if (!recorded) return movedOn();
     forced = true;
-    warnForced(uid);
+    console.warn(
+      "[courses week open email] FORCED re-send of a claimed group email",
+      run.id,
+      group.id,
+      session.sessionKey,
+      args.by.uid,
+      recipients.length,
+    );
   } else {
     try {
       await markerRef.create({
@@ -864,8 +868,25 @@ export async function sendNextWeekEmail(args: {
       // AUDIT FIRST, then send. The marker is UPDATED, never deleted: the record
       // of the first send survives the second.
       forced = true;
-      await markerRef.update(forceRecord(args.by.uid));
-      warnForced(args.by.uid);
+      await markerRef.update({
+        forceCount: FieldValue.increment(1),
+        lastForcedAt: args.now,
+        lastForcedByUid: args.by.uid,
+        forces: FieldValue.arrayUnion({
+          uid: args.by.uid,
+          at: args.now,
+          recipientCount: recipients.length,
+          forcedOverMarkerId: markerRef.id,
+        }),
+      });
+      console.warn(
+        "[courses week open email] FORCED re-send of a claimed group email",
+        run.id,
+        group.id,
+        session.sessionKey,
+        args.by.uid,
+        recipients.length,
+      );
     }
   }
 
