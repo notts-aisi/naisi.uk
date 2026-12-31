@@ -3516,9 +3516,16 @@ page works out a time, a name, who is told or whether something is full.
   sessions in day order, with the places left this week; "Go to this one"
   (only where the answer offers it) presses the swap at once and goes Home.
   `?week=N` asks for that week of theirs.
-- After a swap the visit's card says who was told, "This week you're with
-  ..." and, while going back is open, "Changed your mind?" with today's
-  cancel, pressed at once.
+- After their own swap the visit's card says "This week you're with ..."
+  and, while going back is open, "Changed your mind?" with today's cancel,
+  pressed at once. Who was told is said only straight after the press, from
+  its answer (`POST .../swap` answers `emailed`): "... have been told." when
+  every email went, else "... couldn't be emailed just now, but it shows on
+  their register." The answer is kept in the page's memory alone
+  (`src/features/courses/fourChoices/swapPressed.ts`), so read again later (a
+  reload, another device) the card says nothing about telling: nothing
+  stored says whether an email went. A visit staff arranged keeps today's
+  card, with its "Arranged by" line and its cancel question.
 - `/learn/[runId]/miss` is the session, what a certificate needs, the week's
   other sessions to go to instead, joining online where offered, and last,
   on the quietest button, "Tell ... I'll miss week N": today's "Can't make
@@ -3534,12 +3541,43 @@ page works out a time, a name, who is told or whether something is full.
   rest. The course's menu section links it on an intake's course only (the
   `yourSessions` flag on `GET /api/courses/me`'s rows).
 - Nothing on these pages counts a person against what a certificate needs:
-  where the design shows where they stand, the place is left empty in the
-  code, for its own change (`tests/course-four-choices-pages.test.mjs`).
+  where they stand against it is a named place left empty in the code, for
+  its own change (`tests/course-four-choices-pages.test.mjs`).
 - Somebody asked to accept their group who has not (`acceptGroupFirst` on
   the card's answers) is offered none of the four choices and none of the
   requests: the card and each page say "Accept your group first.", the
   routes' own sentence.
+- The card chooses by the course's kind (`onIntake`), never by whether the
+  four choices came back, and a page and the card it draws go by ONE read of
+  that kind (`readCourseKind`, handed from `intakePageData` to
+  `nextSessionAnswersFor`). After the course's last session, or when the four
+  choices cannot be read, a participant on an intake's course is offered
+  nothing to press rather than a request nobody there would decide.
+- When the per-course terms cannot be read, the combined forms are read
+  alone (`runNamedByIntakeIfKnown`): a run one of them names is answered what
+  its card's own readers answer, so a combined form's card and pages are as
+  they are with every read working. Only when the kind cannot be known (no
+  combined form names the run, or that read fails too) is every answer
+  nothing: the card draws its session with nothing to press, Go to another
+  session this week its title alone, and Miss this week and Your sessions
+  send them to the course's home. See it as does the same: with its own read
+  of the terms failed and no combined form naming the run, nothing to press.
+- A week held online shows no room anywhere a session of it is drawn
+  (`roomOf`). Your sessions keeps the weeks spent in a group archived since,
+  with how they counted. "Nothing to swap to this week: ..." is said only
+  when every other session is full or over. The card after an absence is
+  drawn in the course's last week too; on Home, "No more sessions are
+  planned for your group." sits above it on an intake's course.
+- After saying they will miss a week, the card says today's line that the
+  register records them as excused, and names nobody as told. The
+  cant-make-it route's `emailed`, present only when the press had the
+  group's facilitators to email, says whether every one of those emails went.
+- Each person's own counter of changes to their sessions on a run
+  (`courseNudges`, `emailrate__visitperson__<run>__<uid>`) goes with their
+  account (with their places, in one batch) and with the run's destroy (by
+  the start of its key, this run's alone).
+- Not built: moving to another group for good keeps today's change-group
+  request and its words, and no browser journey opens these pages yet.
 - A combined form's card, its request pages and Autumn 2026 are unchanged;
   Miss this week and Your sessions send its people back to the course's home.
 

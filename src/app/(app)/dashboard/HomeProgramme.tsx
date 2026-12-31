@@ -236,6 +236,32 @@ export default function HomeProgramme({ given, invite, entry, comingUp, applicat
         ? BEFORE_FIRST_SESSION
         : BEFORE_YOUR_SESSION;
 
+  // No session of their own left (or none yet), said in one card. On an intake's course it comes ABOVE the session
+  // cards: in the course's last week, after an absence, the card under it lists other groups' sessions still to go to,
+  // which reads rightly after "No more sessions are planned for your group." and not before it. A combined form's
+  // Home draws it under them, as it always has.
+  const noMore =
+    data && !(group && facts) && !cardSession ? (
+      <section className={styles.card}>
+        <p className={styles.quiet}>
+          {data.placeNoGroup
+            ? // A place and no group yet, on a course of a per-course term: the course's
+              // own sentence for when their group will be confirmed (`yourSessionLine`).
+              data.placeNoGroup.sessionLine
+            : !group
+              ? "You’ll be placed in a group soon. Your sessions appear here after that."
+              : "No more sessions are planned for your group."}
+        </p>
+        <div>
+          <Link href={runHref} className={styles.textLink}>
+            Open {entry.courseTitle}
+            <ArrowRight />
+          </Link>
+        </div>
+      </section>
+    ) : null;
+  const noMoreFirst = answers?.onIntake === true;
+
   return (
     <>
       {head.short && <p className={`meta ${styles.phoneEyebrow}`}>{head.short}</p>}
@@ -259,6 +285,8 @@ export default function HomeProgramme({ given, invite, entry, comingUp, applicat
         </section>
       )}
 
+      {noMoreFirst && noMore}
+
       {/* The next session's card, the programme page's own: a visit when it
           comes first, else their group's session with a cancelled evening's
           notice over it, and the buttons the server's answers offer. */}
@@ -279,25 +307,7 @@ export default function HomeProgramme({ given, invite, entry, comingUp, applicat
         </LiveMemberWrites>
       )}
 
-      {data && !(group && facts) && !cardSession && (
-        <section className={styles.card}>
-          <p className={styles.quiet}>
-            {data.placeNoGroup
-              ? // A place and no group yet, on a course of a per-course term: the course's
-                // own sentence for when their group will be confirmed (`yourSessionLine`).
-                data.placeNoGroup.sessionLine
-              : !group
-                ? "You’ll be placed in a group soon. Your sessions appear here after that."
-                : "No more sessions are planned for your group."}
-          </p>
-          <div>
-            <Link href={runHref} className={styles.textLink}>
-              Open {entry.courseTitle}
-              <ArrowRight />
-            </Link>
-          </div>
-        </section>
-      )}
+      {!noMoreFirst && noMore}
 
       <div className={styles.columns}>
         <div className={styles.stack}>

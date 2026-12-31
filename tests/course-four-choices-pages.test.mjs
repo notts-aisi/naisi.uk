@@ -460,6 +460,16 @@ describe("7. a week held online carries no room, wherever a session of it is dra
 });
 
 describe("8. the card after an absence, in the course's last week too", () => {
+  test("on Home, an intake's course says its own group has no more sessions ABOVE the card listing other groups' sessions; a combined form's Home keeps its order", () => {
+    const code = readFileSync(join(import.meta.dirname, "..", "src", "app", "(app)", "dashboard", "HomeProgramme.tsx"), "utf8");
+    assert.match(code, /const noMoreFirst = answers\?\.onIntake === true;/);
+    const first = code.indexOf("{noMoreFirst && noMore}");
+    const cards = code.indexOf("<NextSessionCards");
+    const after = code.indexOf("{!noMoreFirst && noMore}");
+    assert.ok(first > 0 && first < cards && cards < after, "the line's two places, either side of the session cards");
+    assert.match(code, /: "No more sessions are planned for your group\."\}/);
+  });
+
   test("missed Tuesday's session of the last week: the card is drawn on Home and on the course page, with Thursdays still to come", async () => {
     finished(TUESDAYS, 2, { mo: "absent" }, new Date("2027-02-16T20:40:00Z"));
     // Wed 17 Feb: no session of Mo's own group is left; Thursdays' is tomorrow.

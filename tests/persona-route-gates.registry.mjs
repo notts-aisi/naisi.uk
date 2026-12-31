@@ -4213,7 +4213,10 @@ export const ROUTES = {
       // end as instants, room, its facilitators and whoever covers it named
       // as the names rule names them to the caller; who saying they will
       // miss the week tells (`miss.facilitators`) and who a swap of theirs
-      // told (`visiting.told`), the same names. Nothing of another person
+      // told (`visiting.told`), the same names; and `visiting.theirOwn`, one
+      // boolean inside it: whether the week's visit was the caller's own
+      // press or arranged for them by staff (which the visit card's
+      // "Arranged by" line tells them anyway). Nothing of another person
       // beyond those names, and nobody else's card. `?week=N` asks it for a
       // week of theirs (a week that is not a whole number in range is a 400
       // after the session, the run and whether they take part; the battery sends none).
