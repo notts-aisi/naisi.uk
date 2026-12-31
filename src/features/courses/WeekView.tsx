@@ -395,6 +395,7 @@ function WeekViewPage({ runId, weekNumber, uid, viewerRole, sharedNotes = null, 
             ) : null
           }
           pieceCards={new Map(askedAgain.filter((card) => card.state === "read").map((card) => [card.pieceId, <AskedAgainCard key={card.pieceId} card={card} />]))}
+          readOnlyPieces={new Set(askedAgain.filter((card) => card.state === "read").map((card) => card.pieceId))}
           guide={guide}
           routes={routes}
           predictions={predictions}
