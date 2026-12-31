@@ -1364,7 +1364,12 @@ export async function clearCourseAttendanceMarks(
         .limit(COURSE_PAGE_SIZE);
       if (cursor) query = query.startAfter(cursor);
       const snap = await query.get();
-      if (snap.empty) break;
+      // An empty page is the scan's end, and says so: a run with no register
+      // yet, or one whose registers end exactly on a page, has drained.
+      if (snap.empty) {
+        drained = true;
+        break;
+      }
       cursor = snap.docs[snap.docs.length - 1];
 
       // SIX map keys per register, not one. `participantNotes` (V3 W1 PR5)
