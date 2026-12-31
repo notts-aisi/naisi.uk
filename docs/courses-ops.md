@@ -6243,7 +6243,9 @@ lead and the admins read, the card and the ask's email name the person, the
 lead and the admins alone. Three states: asked; a new version in ("You can change it until
 somebody reads it."); read (on the week's page alone, above the piece, which
 is then drawn read only: no box to type in, no Send or Change my answer, no
-line under a written answer about having changed it since it was sent, and
+line under a written answer saying the version sent is read until it is sent
+again (once the session has started, the line that its readers see the latest
+words, as under every answer), and
 a task's or a link box's line of who reads it without "You can change it
 later."; its "Your new version" of a written answer is the answer as last
 sent, dated by that send, never words typed since). Once a

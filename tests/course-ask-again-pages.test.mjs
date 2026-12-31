@@ -17,8 +17,9 @@
  *     the written answer has no Change my answer and no Send, and a link box
  *     read since is drawn read only; a piece asked for again and not read is
  *     still open to change. A written answer read since while it holds words
- *     typed after its send says nothing about sending it again, before its
- *     session or after the session has started.
+ *     typed after its send says nothing about sending it again; once its
+ *     session has started it says, as every answer does, that its readers see
+ *     the latest words.
  *  2b. WHAT THE READ CARD SAYS WAS READ: its new version is the written
  *     answer as last sent, dated by that send, never words typed since; the
  *     box below still holds the latest words.
@@ -236,7 +237,7 @@ describe("2. a piece that cannot be changed is not offered for change", () => {
     assert.ok(task.includes(CHANGE_LATER));
   });
 
-  test("a written answer read since while it holds words typed after its send: no line under it says it changed since it was sent, before the session or after", async () => {
+  test("a written answer read since while it holds words typed after its send: before the session no line under it says it can be sent again; after its start, only the line that is true", async () => {
     const lines = [weekWords.changedSinceSentWords(false), weekWords.changedSinceSentWords(true)];
     const answerText = async () => textOf(piecesOf((await w.weekPage("chloe", 3)).html).answer);
     assert.equal((await ask("h3-wa")).status, 200);
@@ -259,7 +260,9 @@ describe("2. a piece that cannot be changed is not offered for change", () => {
       assert.ok(text.includes("Read: thank you"), `${when}: the card is not in the read state`);
       const { answer } = piecesOf(html);
       assert.match(answer, /<textarea [^>]*readOnly=""/, `${when}: the answer is offered for change`);
-      for (const line of lines) assert.ok(!textOf(answer).includes(line), `${when}: ${line}`);
+      // Before the session, neither line; once it has started, the line that its readers see the latest words, as for every answer.
+      assert.ok(!textOf(answer).includes(lines[0]), `${when}: ${lines[0]}`);
+      assert.equal(textOf(answer).includes(lines[1]), clock !== null, `${when}: ${lines[1]}`);
     }
   });
 });
