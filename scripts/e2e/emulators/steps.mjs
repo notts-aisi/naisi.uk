@@ -71,7 +71,7 @@ export const STEPS = {
     "reviewers added one at a time, with another view opened and the first opened again between them, are all still named on the server",
     "the review of the person on the waiting list stays open on the lead's page, with one line saying so, and the review of the person offered a place is shut in the site's sentence",
     "a facilitator the lead adds by hand, emailing nobody, is listed with no group as needing availability and refused a new group",
-    "an approved member on nothing applies to facilitate the course: answers, confirms their week, sends, reads the sent page after a reload, and nobody is emailed",
+    "an approved member on nothing applies to facilitate: answers, confirms their week, sends, reloads, sees it sent, no email",
   ],
   reviewer: [
     "a reviewer's queue lists every sent application by name, with no address",
