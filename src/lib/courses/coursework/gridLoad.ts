@@ -11,11 +11,13 @@ import { resolveSessions, sessionInstants, type ResolvedSession } from "@/lib/co
 import { readsGroupIdFor } from "@/lib/courses/weekCopy";
 import { sessionSourceFor } from "@/lib/courses/weekWork/readers";
 import { weekDueOf } from "@/lib/courses/weekWork/sessionDue";
-import { liveGroupsOf, ownerFactsFromSeat, reviewerFactsOf, writtenReviewRole } from "@/lib/courses/writtenAnswers/access";
+import { liveGroupsOf, ownerFactsFromSeat, reviewerFactsOf, writtenReviewRole, type ReviewerFacts } from "@/lib/courses/writtenAnswers/access";
+import { asksFactsOf, readAsks } from "@/lib/courses/askAgain/model";
 import type { SessionUser } from "@/lib/firebase/session";
 import { exerciseResponseId } from "@/lib/firestore/courseExercises";
+import type { CourseEnrolmentDoc } from "@/lib/firestore/courseEnrolments";
 import type { CourseGroupDoc } from "@/lib/firestore/courseGroups";
-import { weekDocId } from "@/lib/firestore/courses";
+import { weekDocId, type CourseRunDoc } from "@/lib/firestore/courses";
 import { COURSE_WEEK_WORK_COLLECTION } from "@/lib/firestore/courseWeekWork";
 import {
   GRID_SHOWS,
@@ -27,6 +29,7 @@ import {
   readingListWeekOf,
   sentCount,
   showKeeps,
+  waitingSince,
   stillBeingWrittenOf,
   type GridFilter,
   type GridShow,
@@ -47,7 +50,7 @@ import {
 import { accountsToName, openCoursework, peopleOf, programmePathOf, readRunSeats, type Gate } from "./load";
 import { courseworkWeekOf, type CourseworkPerson, type CourseworkViewer } from "./model";
 import { pieceFactsOf, weekPiecesOf, type FactsOfPiece } from "./pieceFacts";
-import { isHandedInKind, readingOf, readingStateOf, weekCellOf, weekCountsOf, type ReadMark, type WeekWord } from "./pieceState";
+import { readingOf, weekCellOf, weekCountsOf, type WeekWord } from "./pieceState";
 import { KEY_LINES, READING_STATE_LABEL, keyLineWords, weekWordLabel } from "./pieceStateWords";
 import { pieceMarksOf, readMarksOf } from "./readMarks";
 import { columnsOf, namesOf } from "./reads";
@@ -90,9 +93,10 @@ import { ALL_GROUPS, EVERYBODY, FACILITATING, NOBODY_HERE, cellLabelWords, NOT_I
  * that has begun is "still being written". A week joins the list only by the
  * clock: anything sent can be opened earlier from its cell.
  *
- * ASKS FOR A PIECE AGAIN are not kept on this line yet: every piece is read
- * with no ask (`asks` absent), so no cell says Asked again or New version in
- * until the asks' own reader hands them to `pieceFactsOf` here.
+ * ASKS FOR A PIECE AGAIN are handed to `pieceFactsOf` beside the marks, for
+ * the same people (`readWorkWorld`), so a cell says Asked again or New
+ * version in, and a piece asked for again and read since is the version that
+ * was read, as the routes hold it.
  */
 
 export type GridQuery = { group?: unknown; show?: unknown; week?: unknown };
@@ -199,24 +203,63 @@ function endOf(session: ResolvedSession): Date | null {
   return endsAt ?? startsAt;
 }
 
-async function readGrid(db: Firestore, actor: SessionUser, gate: Extract<Gate, { status: "ok" }>, now: Date): Promise<GridWorld> {
-  const { view, run, viewer, holders } = gate;
-  const [groups, { seats }, runEntries, reviewer, responses, records] = await Promise.all([
-    liveGroupsOf(db, run.id),
-    readRunSeats(db, run.id),
+/** One person whose weeks are read: the copy of each week they worked in, and whether this reader acts on their work. */
+export type WorkPerson = Pick<CourseworkPerson, "uid" | "readsGroupId" | "readsCopies"> & { mayRead: boolean };
+
+/** A week as the run or a group's copy holds it. */
+export type WorkWeek = ResolvedWeekEntry["week"];
+
+/** Everybody's weeks, read once: what the grid and the reading view of a person's week are both worked out from. */
+export type WorkWorld = {
+  columns: Array<{ weekNumber: number; title: string }>;
+  /** Each person's week's facts, by uid then week number; absent for a week that asks nothing of them. */
+  facts: Map<string, Map<number, FactsOfPiece[]>>;
+  /** Each person's week's one word, by uid then week number. */
+  words: Map<string, Map<number, WeekWord | null>>;
+  /** The newest week each person has reached on their group's calendar. */
+  reached: Map<string, number>;
+  /** The run's own week, or a group's copy of it; null for none. */
+  weekOf: (groupId: string | null, weekNumber: number) => WorkWeek | null;
+  /** A person's answer row of one piece, as stored, or null. */
+  rowOf: (uid: string, weekNumber: number, pieceId: string) => Raw | null;
+  /** A person's week record, as stored, or null. */
+  recordOf: (uid: string, weekNumber: number) => Raw | null;
+  sessionsOf: (group: CourseGroupDoc) => readonly ResolvedSession[];
+  calendarOf: (groupId: string | null) => GroupCalendar;
+};
+
+/**
+ * EVERYBODY'S WEEKS ON THE RUN, for the people a page lists: the run's weeks
+ * and each live group's copies (and any copy a moved person read), every
+ * answer row on the run (one equality on the run), handed only to
+ * `pieceFactsOf`, and every week record on the run (one equality on the run),
+ * handed only to `readMarksOf` and the asks' own reader. The team's marks and
+ * the asks are handed only for a person whose work this reader acts on
+ * (`mayRead`): never their own. `boxesRead` says, person by person, whether
+ * the reader may read their fill-in boxes; by default an admin's or a lead's
+ * answer (`boxesReaderForStaff`). The Coursework grid and the reading view of
+ * a person's week both read it here, so the two never disagree.
+ */
+export async function readWorkWorld(
+  db: Firestore,
+  input: {
+    run: CourseRunDoc;
+    groups: readonly CourseGroupDoc[];
+    seats: ReadonlyMap<string, CourseEnrolmentDoc>;
+    reviewer: ReviewerFacts;
+    people: readonly WorkPerson[];
+    now: Date;
+    boxesRead?: (uid: string) => boolean;
+  },
+): Promise<WorkWorld> {
+  const { run, groups, seats, reviewer, people, now } = input;
+  const [runEntries, responses, records] = await Promise.all([
     resolveWeekDocs(db, run.id, null),
-    reviewerFactsOf(db, actor, run.id),
     // Every answer row on the run: handed to `pieceFactsOf` alone, which keeps no words.
     db.collection("courseExerciseResponses").where("runId", "==", run.id).get(),
-    // Every week record on the run: handed to `readMarksOf` alone, for the team's marks.
+    // Every week record on the run: handed to `readMarksOf` and the asks' reader alone.
     db.collection(COURSE_WEEK_WORK_COLLECTION).where("runId", "==", run.id).get(),
   ]);
-  const names = await namesOf(db, accountsToName(groups, holders, seats), actor);
-  const shown = peopleOf({ viewer, groups, holders, seats, names });
-  const people: Person[] = shown.map((person) => {
-    const owner = ownerFactsFromSeat(person.uid, seats.get(person.uid) ?? null, groups, reviewer);
-    return { ...person, mayRead: owner !== null && writtenReviewRole(actor, reviewer, owner, groups).mayReview };
-  });
 
   // The weeks: the run's own, each live group's copies over them, and any group no longer meeting that somebody read a week on.
   const weekMap = (entries: readonly ResolvedWeekEntry[]) => new Map(entries.map((entry) => [entry.week.weekNumber, entry.week] as const));
@@ -249,14 +292,15 @@ async function readGrid(db: Firestore, actor: SessionUser, gate: Extract<Gate, {
   };
 
   const rows = new Map(responses.docs.map((doc) => [doc.id, (doc.data() ?? {}) as Raw] as const));
-  const marks = new Map<string, Map<string, ReadMark>>();
+  const stored = new Map<string, Raw>();
   for (const doc of records.docs) {
     const data = (doc.data() ?? {}) as Raw;
     // A record is the person's only when it says so.
     if (data.runId !== run.id || typeof data.uid !== "string" || typeof data.weekId !== "string") continue;
-    marks.set(`${data.uid} ${data.weekId}`, pieceMarksOf(readMarksOf(data)));
+    stored.set(`${data.uid} ${data.weekId}`, data);
   }
-  const boxesRead = boxesReaderForStaff(reviewer) !== null;
+  const staffBoxes = boxesReaderForStaff(reviewer) !== null;
+  const boxesRead = input.boxesRead ?? (() => staffBoxes);
 
   const facts = new Map<string, Map<number, FactsOfPiece[]>>();
   const words = new Map<string, Map<number, WeekWord | null>>();
@@ -273,15 +317,17 @@ async function readGrid(db: Firestore, actor: SessionUser, gate: Extract<Gate, {
         continue;
       }
       const weekId = weekDocId(weekNumber);
+      const record = person.mayRead ? (stored.get(`${person.uid} ${weekId}`) ?? null) : null;
       const ofWeek = pieceFactsOf({
         pieces,
         rows: new Map(pieces.map((piece) => [piece.id, rows.get(exerciseResponseId(run.id, person.uid, weekId, piece.id)) ?? null] as const)),
         owner: { runId: run.id, uid: person.uid },
         dueAt: weekDueOf(source, weekNumber).at,
         now,
-        // The team's marks only for somebody whose work this reader acts on: never their own.
-        marks: person.mayRead ? (marks.get(`${person.uid} ${weekId}`) ?? null) : null,
-        boxesRead: person.mayRead && boxesRead,
+        // The team's marks and the asks only for somebody whose work this reader acts on: never their own.
+        marks: record ? pieceMarksOf(readMarksOf(record)) : null,
+        asks: record ? asksFactsOf(readAsks(record)) : null,
+        boxesRead: person.mayRead && boxesRead(person.uid),
       });
       own.set(weekNumber, ofWeek);
       said.set(weekNumber, weekCellOf(ofWeek));
@@ -290,6 +336,29 @@ async function readGrid(db: Firestore, actor: SessionUser, gate: Extract<Gate, {
     words.set(person.uid, said);
     reached.set(person.uid, calendarOf(person.readsGroupId).currentWeek?.anchorWeekNumber ?? 0);
   }
+  return {
+    columns,
+    facts,
+    words,
+    reached,
+    weekOf,
+    rowOf: (uid, weekNumber, pieceId) => rows.get(exerciseResponseId(run.id, uid, weekDocId(weekNumber), pieceId)) ?? null,
+    recordOf: (uid, weekNumber) => stored.get(`${uid} ${weekDocId(weekNumber)}`) ?? null,
+    sessionsOf,
+    calendarOf,
+  };
+}
+
+async function readGrid(db: Firestore, actor: SessionUser, gate: Extract<Gate, { status: "ok" }>, now: Date): Promise<GridWorld> {
+  const { view, run, viewer, holders } = gate;
+  const [groups, { seats }, reviewer] = await Promise.all([liveGroupsOf(db, run.id), readRunSeats(db, run.id), reviewerFactsOf(db, actor, run.id)]);
+  const names = await namesOf(db, accountsToName(groups, holders, seats), actor);
+  const shown = peopleOf({ viewer, groups, holders, seats, names });
+  const people: Person[] = shown.map((person) => {
+    const owner = ownerFactsFromSeat(person.uid, seats.get(person.uid) ?? null, groups, reviewer);
+    return { ...person, mayRead: owner !== null && writtenReviewRole(actor, reviewer, owner, groups).mayReview };
+  });
+  const { columns, facts, words, reached, sessionsOf, calendarOf } = await readWorkWorld(db, { run, groups, seats, reviewer, people, now });
 
   // The reading list's week, from every live group's own sessions; the next week to join it, from their calendars.
   const weekNumbers = columns.map((column) => column.weekNumber);
@@ -336,10 +405,7 @@ function readingOfWorld(world: GridWorld): { counts: ReturnType<typeof weekCount
     const word = world.words.get(person.uid)?.get(weekNumber) ?? null;
     if (word === null || readingOf(word) !== "to-read") continue;
     // How long it has waited: the oldest version of the pieces handed in that are still to read.
-    const waiting = (world.facts.get(person.uid)?.get(weekNumber) ?? [])
-      .filter((piece) => piece.version !== null && isHandedInKind(piece.kind) && readingOf(readingStateOf(piece.piece, piece.ask)) === "to-read")
-      .map((piece) => Date.parse(piece.version as string));
-    toRead.push({ uid: person.uid, name: person.name, newVersion: word === "new-version", since: waiting.length > 0 ? new Date(Math.min(...waiting)) : null });
+    toRead.push({ uid: person.uid, name: person.name, newVersion: word === "new-version", since: waitingSince(world.facts.get(person.uid)?.get(weekNumber) ?? []) });
   }
   return { counts, startUid: firstToRead(toRead) };
 }

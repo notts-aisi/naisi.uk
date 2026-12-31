@@ -11668,6 +11668,10 @@ describe("v15 lets the people running a programme rate written work for each oth
           "src/lib/courses/personPage/load.ts",
           "a person's page on the programme, the number and the rater only, for an admin or the programme's lead alone (`mayRateWorkOf`, which never admits a facilitator or the person themselves); tests/course-work-ratings.test.mjs holds the call",
         ],
+        [
+          "src/lib/courses/coursework/deskLoad.ts",
+          "the reading view of one person's week on an intake: the reader's own rating of each person already read, for its list, for an admin or the course's lead alone, person by person (`mayRateWorkOf`, which never admits a facilitator or the person themselves); tests/course-work-ratings.test.mjs holds the call",
+        ],
       ]),
       "reading ratings for the team",
       "A new caller shows ratings somewhere new: decide it is an admin's or the lead's alone first.",

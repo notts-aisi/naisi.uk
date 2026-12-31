@@ -8,7 +8,7 @@ import { hubPlacesOn } from "@/lib/applications/intakes/everybody/load";
 import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
 import type { ApplicationForm } from "@/lib/applications/normalise";
 import { listPlaceHolders } from "@/lib/applications/people/load";
-import { liveGroupsOf, reviewerFactsOf } from "@/lib/courses/writtenAnswers/access";
+import { liveGroupsOf, reviewerFactsOf, type ReviewerFacts } from "@/lib/courses/writtenAnswers/access";
 import type { SessionUser } from "@/lib/firebase/session";
 import { normalizeCourseEnrolment, placementIsShownTo, type CourseEnrolmentDoc } from "@/lib/firestore/courseEnrolments";
 import type { CourseGroupDoc } from "@/lib/firestore/courseGroups";
@@ -250,7 +250,21 @@ export type PersonCourseworkOutcome =
    * about them, as it always did.
    */
   | { status: "no-weeks"; view: NoWeeksView; perCourse: boolean }
-  | { status: "ok"; view: PersonCourseworkView; perCourse: boolean };
+  | { status: "ok"; view: PersonCourseworkView; perCourse: boolean; door?: ProgrammeDoorPeople };
+
+/**
+ * What the programme's door read for its own gate, handed on with the view so
+ * the reading view of an intake's course lists who is left without reading
+ * the gate again: the rows of the tab (`peopleOf`), the run's live groups and
+ * its seats, and who the reader is on the run.
+ */
+export type ProgrammeDoorPeople = {
+  run: CourseRunDoc;
+  people: CourseworkPerson[];
+  groups: CourseGroupDoc[];
+  seats: ReadonlyMap<string, CourseEnrolmentDoc>;
+  facts: ReviewerFacts;
+};
 
 /**
  * ONE PERSON'S WEEK ON THE PROGRAMME'S SIDE (the reading view, at
@@ -337,5 +351,5 @@ export async function loadPersonCoursework(
       perCourse,
     };
   }
-  return { status: "ok", view: { ...read, roundId: view.roundId, programmeId: view.programmeId }, perCourse };
+  return { status: "ok", view: { ...read, roundId: view.roundId, programmeId: view.programmeId }, perCourse, door: { run, people, groups, seats, facts } };
 }

@@ -1,8 +1,10 @@
 import { redirect } from "next/navigation";
 import ReadingView from "@/features/courses/coursework/ReadingView";
+import DeskView from "@/features/courses/coursework/desk/DeskView";
 import { getRunAccess, getSessionUser } from "@/features/courses/runAccess";
 import { runProgrammeOf } from "@/lib/applications/handover/runProgramme";
 import { isAddressableId } from "@/lib/addressableId";
+import { deskRunOf, loadDesk } from "@/lib/courses/coursework/deskLoad";
 import { loadGroupPersonWeek } from "@/lib/courses/coursework/readingLoad";
 import { liveGroupsOf, reviewerFactsOf } from "@/lib/courses/writtenAnswers/access";
 import { getAdminDb } from "@/lib/firebase/admin";
@@ -28,6 +30,13 @@ import { normalizeCourseGroup } from "@/lib/firestore/courseGroups";
  * facilitator never reads a co-facilitator's own work, and nobody reads their
  * own. Everybody else, and anybody named who is not theirs to read, is sent
  * to the run's home: redirects, never 403s, so guessing ids says nothing.
+ *
+ * ON A RUN AN INTAKE OF A PER-COURSE TERM NAMES it is drawn as the desk
+ * (`loadDesk` over the same view): the group's people still to read on the
+ * left, the person's week, and the panel: feedback, pointing a piece out,
+ * asking for it again and one Save and next for the group's facilitator;
+ * for the lead and admins the rating and the team's note too. No first-read
+ * beacon. A run of a combined form keeps `ReadingView` exactly as it was.
  *
  * What each reader is handed is the readers' own (`readPersonWeek`): a
  * facilitator writes feedback and never sees a rating, the lead never a
@@ -91,5 +100,19 @@ export default async function GroupPersonWeekPage({
   // Nobody this reader may read in this group, or a run with no week to read: the run's home.
   if (outcome.status !== "ok") redirect(runHome);
 
+  if (outcome.door && (await deskRunOf(db, runId))) {
+    const desk = await loadDesk(db, access.user, {
+      view: outcome.view,
+      run: access.run,
+      groups: liveGroups,
+      seats: outcome.door.seats,
+      facts,
+      people: outcome.door.people,
+      base: `${runHome}/group/${encodeURIComponent(groupId)}/coursework`,
+      chosen: null,
+      notAnsweredYet: outcome.door.notAnsweredYet,
+    });
+    return <DeskView desk={desk} />;
+  }
   return <ReadingView view={outcome.view} />;
 }

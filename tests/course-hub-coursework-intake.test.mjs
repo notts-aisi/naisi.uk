@@ -1783,3 +1783,254 @@ describe("11. the grid's rules", () => {
     for (const banned of [/\bgrade/i, /\bscore/i, /\bflag/i, /detect/i, /\bAI\b/, /—|–/, /\bmark\b/i]) assert.doesNotMatch(all, banned, String(banned));
   });
 });
+
+// ---------------------------------------------------------------------------
+// 12. The reading view of one person's week on an intake
+// ---------------------------------------------------------------------------
+
+const deskLib = await w.loadTs(join("lib", "courses", "coursework", "deskLoad.ts"));
+const { deskKeyOf } = await w.loadTs(join("features", "courses", "coursework", "desk", "DeskPanel.tsx"));
+const { default: DeskView } = await w.loadTs(join("features", "courses", "coursework", "desk", "DeskView.tsx"));
+const workRead = await w.loadTs(join("app", "api", "courses", "runs", "[runId]", "work-read", "route.ts"));
+const askedAgain = await w.loadTs(join("app", "api", "courses", "runs", "[runId]", "asked-again", "route.ts"));
+const feedbackTest = await w.loadTs(join("app", "api", "courses", "runs", "[runId]", "feedback", "send", "test", "route.ts"));
+const homePage = (await w.loadTs(join(TABS, "home", "page.tsx"))).default;
+
+/** The desk a page drew: exactly one, and never today's reading view beside it. */
+function deskOf(drawn) {
+  assert.equal(drawn.to, null, `sent to ${drawn.to}`);
+  assert.equal(findProps(drawn.element, "ReadingView").length, 0, "an intake's person drew the combined form's reading view");
+  const found = findProps(drawn.element, "DeskView");
+  assert.equal(found.length, 1, `no desk:\n${drawn.text}`);
+  return found[0].desk;
+}
+
+/** The list as it reads: each heading's people, with the one word beside each. */
+const listOf = (desk) => desk.list.sections.map((section) => [section.key, section.people.map((person) => [person.uid, person.word])]);
+
+const programmeDesk = (who, uid, query = { week: "1" }) => draw(pages.person, who, { ...INTAKE_PARAMS, uid }, query);
+const groupDesk = (who, uid, groupId = SPRING_GROUP) => draw(pages.groupPerson, who, { runId: SPRING, groupId, uid }, { week: "1" });
+
+/**
+ * WHAT EACH READER'S PANEL IS HANDED (`deskFieldsFor`: every field that is not
+ * null or false), held both ways for each reader the pages admit.
+ */
+const PANEL_FIELDS = {
+  admin: ["ask", "checks", "feedback", "notes", "pointOut", "read", "reportTitle", "team"],
+  lead: ["ask", "feedback", "notes", "pointOut", "read", "reportTitle", "team"],
+  facilitator: ["ask", "feedback", "pointOut", "read", "reportTitle"],
+};
+/** What the team keeps and a facilitator is never handed: the rating and its note, the facilitators' notes, and the checks. */
+const TEAM_KEEPS = ["team", "notes", "checks"];
+const keptFrom = (fields) => fields.filter((field) => TEAM_KEEPS.includes(field));
+/** Anything of Claude's or Pangram's, as section 5 looks for it. */
+const DESK_TOOLS = /Pangram|Draft grade|Claude’s draft grade/;
+
+describe("12. the reading view of one person's week on an intake", () => {
+  test("an admin on the programme's side: the desk, everybody left in every group, the full panel and the checks, and no first-read beacon", async () => {
+    reset();
+    const before = everything();
+    const drawn = await programmeDesk("zach", "mo");
+    const desk = deskOf(drawn);
+    assert.deepEqual(desk.menu.options.map((option) => option.label), ["All groups", "Spring Mondays", "Spring Tuesdays", "Not in a group yet"]);
+    assert.equal(desk.menu.chosen, "all");
+    // Mo sent in time; Rahul and Dev late: all three to read, nobody read yet, the late ones say so.
+    const [toRead] = listOf(desk);
+    assert.equal(toRead[0], "to-read");
+    assert.deepEqual(new Map(toRead[1]), new Map([["mo", null], ["rahul", "Late"], ["dev", "Late"]]));
+    assert.deepEqual(desk.progress, { read: 0, of: 3, line: "0 of 3 read" });
+    assert.deepEqual(deskLib.deskFieldsFor(desk), PANEL_FIELDS.admin);
+    // Save and next marks every piece drawn in full, at the version drawn: the written answer among them.
+    assert.deepEqual(desk.panel.read, desk.pieces.filter((piece) => piece.markable).map((piece) => ({ id: piece.id, version: piece.version })));
+    assert.ok(desk.panel.read.some((piece) => piece.id === "k1-wa" && typeof piece.version === "string"));
+    for (const said of [MO_ANSWER, MO_REFLECTION, LEAD_RATING, ADMIN_RATING, MO_PRIVATE_NOTE, "Pangram: worth a look", "Checks (admins only)", "Save and next", "Write this as if the person may read it."]) {
+      assert.ok(drawn.text.includes(said), `an admin is not served ${JSON.stringify(said)}`);
+    }
+    // The answer comes first in the middle, before the reflection.
+    assert.ok(drawn.html.indexOf(MO_ANSWER.slice(0, 40)) < drawn.html.indexOf(MO_REFLECTION), "the written answer is not first");
+    assert.equal(findProps(drawn.element, "MarkFirstRead").length, 0, "the desk mounts the first-read beacon");
+    assert.equal(everything(), before, "drawing the desk wrote something");
+  });
+
+  test("the intake's lead: the same list, a rating and the team's note, and nothing of Claude's or Pangram's", async () => {
+    reset();
+    const drawn = await programmeDesk("tess", "mo");
+    const desk = deskOf(drawn);
+    assert.deepEqual(deskLib.deskFieldsFor(desk), PANEL_FIELDS.lead);
+    assert.equal(desk.panel.team.mine.comment, LEAD_RATING);
+    assert.doesNotMatch(drawn.html, DESK_TOOLS);
+    assert.ok(!drawn.text.includes("Checks (admins only)"));
+    // The column beside the person, as today's page draws it for the lead.
+    assert.equal(findProps(drawn.element, "PersonBeside").length, 1);
+  });
+
+  test("a facilitator of the person's group, and a second facilitator named on another: feedback, a point-out, the ask and Save and next; no rating, note, notes or checks", async () => {
+    reset();
+    const fern = await groupDesk("fern", "mo");
+    const desk = deskOf(fern);
+    assert.deepEqual(deskLib.deskFieldsFor(desk), PANEL_FIELDS.facilitator);
+    assert.deepEqual(listOf(desk), [["to-read", [["mo", null]]]]);
+    assert.equal(desk.menu, null, "a facilitator is offered other groups");
+    assert.deepEqual(desk.panel.ask.pieces.map((piece) => [piece.id, piece.line]), [["k1-wa", "The written answer. The rest of the week stays as it is."]]);
+    assert.equal(desk.panel.ask.part, "facilitator");
+    for (const kept of [LEAD_RATING, ADMIN_RATING, "Note for the team", "Rating for the written answer", "Checks (admins only)"]) assert.ok(!fern.html.includes(kept), `Fern is drawn ${kept}`);
+    assert.doesNotMatch(fern.html, DESK_TOOLS);
+    const grace = await groupDesk("grace", "dev", MONDAYS);
+    assert.deepEqual(deskLib.deskFieldsFor(deskOf(grace)), PANEL_FIELDS.facilitator);
+    assert.ok(!grace.html.includes(RAHUL_ANSWER), "Grace's list or page carries Rahul's own work");
+    assert.ok(!listOf(deskOf(grace)).flatMap(([, people]) => people.map(([uid]) => uid)).includes("rahul"), "Grace is listed Rahul's own work");
+  });
+
+  test("the guard: a facilitator is never handed what the team keeps, and the registry is held both ways", async () => {
+    reset();
+    for (const [who, uid, side, reader] of [
+      ["zach", "mo", "programme", "admin"],
+      ["tess", "mo", "programme", "lead"],
+      ["fern", "mo", "group", "facilitator"],
+      ["grace", "dev", "group", "facilitator"],
+    ]) {
+      const drawn = side === "programme" ? await programmeDesk(who, uid) : await groupDesk(who, uid, uid === "dev" ? MONDAYS : SPRING_GROUP);
+      assert.deepEqual(deskLib.deskFieldsFor(deskOf(drawn)), PANEL_FIELDS[reader], `${who} on ${uid} (${side})`);
+    }
+    assert.deepEqual(keptFrom(PANEL_FIELDS.facilitator), []);
+    // Red: a facilitator's panel handed the rating would be caught.
+    assert.deepEqual(keptFrom(deskLib.deskFieldsFor({ panel: { team: { itemId: "k1-wa" }, notes: null, checks: false, read: [] } })), ["team"]);
+    // Another's point-out is never the facilitator's: the lead points Mo's answer out, Fern's panel says nothing of it.
+    world.db.poke(`courseWeekWork/${SPRING}__mo__w01`, { runId: SPRING, uid: "mo", weekId: "w01", pointOuts: { tess: { "k1-wa": { kind: "standout", role: "lead", at: READ_AT } } }, pointOutByUids: ["tess"] });
+    assert.deepEqual(deskOf(await groupDesk("fern", "mo")).panel.pointOut, { pieceId: "k1-wa", value: null });
+    assert.deepEqual(deskOf(await programmeDesk("tess", "mo")).panel.pointOut, { pieceId: "k1-wa", value: "standout" });
+  });
+
+  test("everybody else is sent away: a facilitator of another group, one who facilitates another and holds a place, the person, a reviewer, the lead of another course, a member", async () => {
+    reset();
+    const before = everything();
+    for (const [who, uid, groupId] of [
+      ["fern", "dev", MONDAYS],
+      ["fern", "dev", SPRING_GROUP],
+      ["rahul", "mo", SPRING_GROUP],
+      ["mo", "mo", SPRING_GROUP],
+      ["nadia", "mo", SPRING_GROUP],
+      ["nobody", "mo", SPRING_GROUP],
+    ]) {
+      const drawn = await groupDesk(who, uid, groupId);
+      assert.notEqual(drawn.to, null, `${who} reads ${uid}'s week through ${groupId}`);
+    }
+    for (const who of ["lloyd", "nadia", "fern", "nobody"]) {
+      const drawn = await programmeDesk(who, "mo");
+      assert.equal(drawn.element ? findProps(drawn.element, "DeskView").length : 0, 0, `${who} is drawn the desk`);
+      assert.ok(!drawn.html.includes(MO_ANSWER), `${who} is served Mo's answer`);
+    }
+    assert.equal(everything(), before);
+  });
+
+  test("marks: somebody read moves under Read with the reader's own rating, the lead's and the admin's each their own; to a facilitator no rating at all", async () => {
+    reset();
+    markRead("mo");
+    assert.deepEqual(listOf(deskOf(await programmeDesk("zach", "dev"))).find(([key]) => key === "read"), ["read", [["mo", "Rated 6"]]]);
+    assert.deepEqual(listOf(deskOf(await programmeDesk("tess", "dev"))).find(([key]) => key === "read"), ["read", [["mo", "Rated 8"]]]);
+    assert.deepEqual(listOf(deskOf(await groupDesk("fern", "mo"))), [["read", [["mo", null]]]]);
+    // A chosen group narrows the list, and its people's links keep the choice.
+    const mondays = deskOf(await programmeDesk("zach", "dev", { week: "1", group: MONDAYS }));
+    assert.deepEqual(listOf(mondays).map(([key, people]) => [key, new Set(people.map(([uid]) => uid))]), [["to-read", new Set(["rahul", "dev"])]]);
+    assert.ok(mondays.list.sections.flatMap((section) => section.people).every((person) => person.href.includes(`group=${MONDAYS}`)));
+  });
+
+  test("a view-as session: the programme's side is closed, the group's side draws as the person viewed would see it, and every press is refused first", async () => {
+    reset();
+    // An admin viewing as the lead, and as a facilitator: the marker names the admin, so it is live for both.
+    world.viewAs = true;
+    try {
+      const lead = await programmeDesk("tess", "mo");
+      assert.equal(lead.element ? findProps(lead.element, "DeskView").length : 0, 0, "a view-as session is drawn an intake's desk on the programme's side");
+      assert.ok(!lead.html.includes(MO_ANSWER));
+      const fern = deskOf(await groupDesk("fern", "mo"));
+      assert.deepEqual(deskLib.deskFieldsFor(fern), PANEL_FIELDS.facilitator);
+      const before = everything();
+      const piece = fern.pieces.find((each) => each.id === "k1-wa");
+      for (const [route, body] of [
+        [workRead.POST, { uid: "mo", weekId: "w01", read: [{ id: "k1-wa", version: piece.version }] }],
+        [askedAgain.POST, { uid: "mo", weekId: "w01", itemId: "k1-wa", version: piece.version, why: "other", wanted: "More of your own.", wantedBy: "2027-02-20" }],
+      ]) {
+        const answer = await w.call("fern", route, { runId: SPRING }, { body, viewAs: true });
+        assert.equal(answer.status, 403);
+      }
+      assert.equal(everything(), before);
+      assert.equal(world.mail.length, 0);
+    } finally {
+      world.viewAs = false;
+    }
+  });
+
+  test("the keys: J and K move only while the focus is not in a box; Ctrl or Cmd with Enter saves from anywhere", () => {
+    const press = (key, over = {}) => deskKeyOf({ key, ctrlKey: false, metaKey: false, altKey: false, defaultPrevented: false, target: { tagName: "BODY" }, ...over });
+    assert.equal(press("j"), "next");
+    assert.equal(press("K"), "previous");
+    assert.equal(press("j", { target: { tagName: "TEXTAREA" } }), null);
+    assert.equal(press("k", { target: { tagName: "INPUT", type: "date" } }), null);
+    assert.equal(press("j", { target: { tagName: "INPUT", type: "radio" } }), "next");
+    assert.equal(press("j", { ctrlKey: true }), null);
+    assert.equal(press("Enter", { ctrlKey: true, target: { tagName: "TEXTAREA" } }), "save");
+    assert.equal(press("Enter", { metaKey: true }), "save");
+    assert.equal(press("Enter"), null);
+    assert.equal(press("j", { defaultPrevented: true }), null);
+  });
+
+  test("a link somebody handed in is drawn as its host and path, under a scheme the page writes, with the right Open", async () => {
+    reset();
+    const week = springWeekOne();
+    week.blocks[week.blocks.length - 1].blocks.push({ id: "k1-lb", type: "linkBox", label: "Your map", hint: "", driveOnly: false, minutes: null });
+    world.db.poke(`courseRuns/${SPRING}/weeks/w01`, week);
+    world.db.seed(`courseExerciseResponses/${rowId("mo", "k1-lb")}`, {
+      runId: SPRING, uid: "mo", weekId: "w01", weekNumber: 1, exerciseId: "k1-lb", kind: "linkBox", linkUrl: "http://docs.google.com/document/d/made-up-id/edit", updatedAt: SUBMITTED, createdAt: SUBMITTED,
+    });
+    const drawn = await programmeDesk("zach", "mo");
+    const desk = deskOf(drawn);
+    assert.deepEqual(desk.linkBoxes.map((box) => [box.id, box.url]), [["k1-lb", "http://docs.google.com/document/d/made-up-id/edit"]]);
+    assert.ok(drawn.html.includes('href="https://docs.google.com/document/d/made-up-id/edit"'), drawn.html);
+    assert.ok(drawn.text.includes("docs.google.com/document/d/made-up-id/edit") && drawn.text.includes("Open in Google Docs"));
+    assert.equal(await deskLib.deskRunOf(world.db, SPRING), true);
+  });
+
+  test("every address the desk draws from a stored link is built in the same file, under the literal scheme", async () => {
+    const { readFileSync, readdirSync } = await import("node:fs");
+    const dir = join(process.cwd(), "src", "features", "courses", "coursework", "desk");
+    /** A source's `href`s that take a value straight from a stored link. */
+    const straight = (source) => [...source.matchAll(/href=\{([^}]+)\}/g)].map((match) => match[1].trim()).filter((value) => /\b(?:url|raw|linkUrl|link)\b(?!\.href)/.test(value) && !/^link\.href$/.test(value));
+    for (const file of readdirSync(dir).filter((name) => name.endsWith(".tsx"))) {
+      const source = readFileSync(join(dir, file), "utf8");
+      assert.deepEqual(straight(source), [], `${file} draws a stored link as it is`);
+      if (/<a\s/.test(source)) assert.match(source, /href: "https:\/\/" \+ url\.host \+ rest/, `${file} draws an address it did not build`);
+    }
+    // Red: an anchor handed the stored value is caught.
+    assert.deepEqual(straight('<a href={task.link.url}>'), ["task.link.url"]);
+    assert.deepEqual(straight('<a href={link.href}>'), []);
+  });
+
+  test("a combined form's run keeps today's reading view, on both sides", async () => {
+    reset();
+    const autumn = await draw(pages.person, "claudia", { roundId: ROUND, programmeId: AGI, uid: "chloe" });
+    assert.equal(findProps(autumn.element, "ReadingView").length, 1);
+    assert.equal(findProps(autumn.element, "DeskView").length, 0);
+    assert.equal(await deskLib.deskRunOf(world.db, RUN.agi), false);
+  });
+
+  test("the desk draws what it is handed, with nothing to read for a week with nothing in it", () => {
+    const view = {
+      door: "group", runId: SPRING, programmeName: "AGI Strategy", viewer: "facilitator", viewerFirstName: "Fern",
+      person: { uid: "una", name: "Una Byrne", firstName: "Una", facilitating: false, groupName: null, notToldYet: false },
+      self: false, weekNumber: 1, weeksTotal: 1,
+      week: { weekNumber: 1, title: "The first lamps", counted: true, parts: [], answer: null, boxes: null, sources: [], ticked: 0, feedback: null },
+      answerBoxes: [], ticks: {}, state: null, due: { at: null, by: "undated" }, answerFeedback: null, changed: null, questionHref: null, firstRead: null,
+      team: null, answerRange: null, afterDeadline: false, pangram: null, reportLines: null, draftGrade: null, draftGradeWaits: null, prediction: null,
+      notesShown: false, askedThen: {}, empty: { ticked: 0, of: 0, lastReminded: null, remind: null },
+      nav: { previousPerson: null, nextPerson: null, previousWeek: null, nextWeek: null, back: { label: "Coursework", href: "/x" }, crumb: { label: "Coursework", href: "/x" } },
+    };
+    const desk = {
+      week: view, list: { sections: [], notAnsweredYet: "", groupLabel: "All groups", left: 0 }, menu: null, progress: { read: 0, of: 0, line: "0 of 0 read" },
+      head: { groupWith: null, chip: null, late: false, sentLine: "" }, pieces: [], tasks: [], linkBoxes: [], asked: {}, otherWeeks: [], panel: null, nav: { previous: null, next: null },
+    };
+    const html = renderToStaticMarkup(createElement(DeskView, { desk }));
+    assert.ok(html.includes("Nothing to read for Una this week."), html);
+    assert.ok(!html.includes("Save and next"), "a desk with no panel draws Save and next");
+  });
+});

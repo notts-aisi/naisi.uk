@@ -833,6 +833,11 @@ const READERS = new Map([
     proof: ['firstWord(nameForViewer(actor, accountNamesOf(account), ""))'],
     why: "the first name a decision's sentences, and Send the email again's, say of the person decided on, through `nameForViewer` for the session's own viewer: an admin or the intake's lead, who already read the member roster",
   }],
+  ["src/lib/courses/coursework/deskLoad.ts", {
+    who: "rule",
+    proof: ['const askerName = readerData ? nameForViewer({ role: str(personData.role) || null }, accountNamesOf(readerData), "") : "";'],
+    why: "the reading view's preview of what the person asked for a piece again reads: the reader's own name as the ask's email will name them to that person, by the person's own account's role",
+  }],
 ]);
 
 const WHO = ["rule", "shape", "own", "committee", "scrub", "viewer", "other"];

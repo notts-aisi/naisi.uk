@@ -706,7 +706,20 @@ async function emptyOf(
 // The facilitator's door
 // ---------------------------------------------------------------------------
 
-export type GroupPersonWeekOutcome = { status: "refused" } | { status: "blank" } | { status: "ok"; view: PersonWeekView };
+/**
+ * What the group's door read for its own gate, handed on with the view so the
+ * reading view of an intake's course lists who is left without reading the
+ * gate again: everybody this reader may open in the group, as `ReadingPerson`,
+ * the run's places, and how many were asked to accept the group and have not
+ * answered (counted, never named, for a reader who is not staff).
+ */
+export type GroupDoorPeople = {
+  people: ReadingPerson[];
+  seats: ReadonlyMap<string, CourseEnrolmentDoc>;
+  notAnsweredYet: number;
+};
+
+export type GroupPersonWeekOutcome = { status: "refused" } | { status: "blank" } | { status: "ok"; view: PersonWeekView; door?: GroupDoorPeople };
 
 /**
  * WHOSE WEEKS A READER MAY OPEN IN ONE GROUP, from the group's side: the one
@@ -724,7 +737,7 @@ export async function readableInGroup(
   db: Firestore,
   actor: SessionUser,
   input: { run: CourseRunDoc; group: CourseGroupDoc; liveGroups: readonly CourseGroupDoc[]; facts: ReviewerFacts },
-): Promise<{ owners: OwnerFacts[]; seats: Map<string, CourseEnrolmentDoc>; told: Set<string>; enrolments: CourseEnrolmentDoc[] }> {
+): Promise<{ owners: OwnerFacts[]; seats: Map<string, CourseEnrolmentDoc>; told: Set<string>; enrolments: CourseEnrolmentDoc[]; notAnsweredYet: number }> {
   const { run, group, liveGroups, facts } = input;
   const enrolSnap = await db.collection("courseEnrolments").where("runId", "==", run.id).get();
   const enrolments = enrolSnap.docs.map((doc) => normalizeCourseEnrolment(doc.id, doc.data() ?? {}));
@@ -732,23 +745,27 @@ export async function readableInGroup(
   const seats = new Map<string, CourseEnrolmentDoc>();
   // Whose placement Publish has told them: they read their group's copy of a week only then.
   const told = new Set<string>();
+  // Placed in this group, asked to accept it and not answered: counted, never named, for a reader who is not staff.
+  let notAnsweredYet = 0;
   for (const seat of enrolments) {
-    if (
+    const takesPart =
       seat.runId === run.id &&
       seat.role === "learner" &&
       (seat.status === "active" || seat.status === "completed") &&
       seat.groupId !== null &&
       live.has(seat.groupId) &&
-      placementIsShownTo(seat, { isAdmin: facts.isAdmin }) &&
-      // Asked to accept their group and not answered: named to the lead and admins alone.
-      placementIsNamedTo(seat, { staff: facts.isAdmin || facts.isLead })
-    ) {
-      seats.set(seat.uid, seat);
-      if (placementIsShownTo(seat, { isAdmin: false })) told.add(seat.uid);
+      placementIsShownTo(seat, { isAdmin: facts.isAdmin });
+    if (!takesPart) continue;
+    // Asked to accept their group and not answered: named to the lead and admins alone.
+    if (!placementIsNamedTo(seat, { staff: facts.isAdmin || facts.isLead })) {
+      if (seat.groupId === group.id) notAnsweredYet += 1;
+      continue;
     }
+    seats.set(seat.uid, seat);
+    if (placementIsShownTo(seat, { isAdmin: false })) told.add(seat.uid);
   }
   const owners: OwnerFacts[] = [...seats.values()].map((seat) => ({ uid: seat.uid, placedGroupId: seat.groupId }));
-  return { owners: reviewableIn(actor, facts, group, owners, liveGroups), seats, told, enrolments };
+  return { owners: reviewableIn(actor, facts, group, owners, liveGroups), seats, told, enrolments, notAnsweredYet };
 }
 
 /**
@@ -880,7 +897,7 @@ export async function loadGroupPersonWeek(
   },
 ): Promise<GroupPersonWeekOutcome> {
   const { run, group, liveGroups, facts } = input;
-  const { owners: readable, seats, told: toldSeats, enrolments } = await readableInGroup(db, actor, { run, group, liveGroups, facts });
+  const { owners: readable, seats, told: toldSeats, enrolments, notAnsweredYet } = await readableInGroup(db, actor, { run, group, liveGroups, facts });
   if (!readable.some((owner) => owner.uid === input.uid)) {
     // Not one of the group's people: a facilitator of this group may still read
     // a visitor's work for the week they come to its session, and that week alone.
@@ -889,13 +906,26 @@ export async function loadGroupPersonWeek(
 
   const names = await namesOf(db, readable.map((owner) => owner.uid), actor);
   const nameOf = (uid: string) => names.get(uid) ?? "NAISI member";
-  // Their place in this group, if they hold one.
-  const held = seats.get(input.uid) ?? null;
-  const seat = held && held.groupId === group.id ? held : null;
-  const facilitating = facilitatesOnRun(input.uid, liveGroups);
-  // The group whose weeks a facilitator reads: the first live group they run, in the run's order, as the Coursework tab counts them.
-  const runs = liveGroups.find((each) => each.facilitatorUids.includes(input.uid)) ?? null;
-  const told = seat !== null && toldSeats.has(seat.uid);
+  /** One of the group's people as the reading view reads them: which copy of each week, and how they are marked. */
+  const personOf = (uid: string): ReadingPerson => {
+    // Their place in this group, if they hold one.
+    const held = seats.get(uid) ?? null;
+    const seat = held && held.groupId === group.id ? held : null;
+    // The group whose weeks a facilitator reads: the first live group they run, in the run's order, as the Coursework tab counts them.
+    const runs = liveGroups.find((each) => each.facilitatorUids.includes(uid)) ?? null;
+    const told = seat !== null && toldSeats.has(seat.uid);
+    return {
+      uid,
+      name: nameOf(uid),
+      facilitating: facilitatesOnRun(uid, liveGroups),
+      groupId: group.id,
+      // A facilitator reads the group they run; a fellow the group's copy once Publish has told them, the run's own before.
+      readsGroupId: runs ? runs.id : told ? group.id : null,
+      // Somebody moved mid-term is read, week by week, on the copy they saw.
+      readsCopies: !runs && told && seat ? copiesOf(seat, liveGroups) : null,
+      notToldYet: seat !== null && !told,
+    };
+  };
   const groupPath = input.groupPath;
   // The group's page admits its live facilitators and admins; the lead, who has no page for the group here, goes back to the run's home.
   const groupLabel = group.name.trim() || "Your group";
@@ -907,17 +937,7 @@ export async function loadGroupPersonWeek(
     liveGroups,
     facts,
     viewer: facts.isAdmin ? "admin" : input.facilitatesThisGroup ? "facilitator" : "lead",
-    person: {
-      uid: input.uid,
-      name: nameOf(input.uid),
-      facilitating,
-      groupId: group.id,
-      // A facilitator reads the group they run; a fellow the group's copy once Publish has told them, the run's own before.
-      readsGroupId: runs ? runs.id : told ? group.id : null,
-      // Somebody moved mid-term is read, week by week, on the copy they saw.
-      readsCopies: !runs && told && seat ? copiesOf(seat, liveGroups) : null,
-      notToldYet: seat !== null && !told,
-    },
+    person: personOf(input.uid),
     people: readable.map((owner) => ({ uid: owner.uid, name: nameOf(owner.uid) })),
     askedWeek: input.askedWeek,
     programmeName: input.programmeName,
@@ -928,5 +948,5 @@ export async function loadGroupPersonWeek(
     back,
     crumb: back,
   });
-  return view ? { status: "ok", view } : { status: "blank" };
+  return view ? { status: "ok", view, door: { people: readable.map((owner) => personOf(owner.uid)), seats, notAnsweredYet } } : { status: "blank" };
 }
