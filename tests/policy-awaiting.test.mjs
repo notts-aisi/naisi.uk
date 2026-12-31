@@ -38,7 +38,10 @@
  *     variable that says so.
  *  7. THE IDS. Each is `PL-` and three digits, unique, its files, walks and
  *     labels exist, and no token shaped like an id in `tests`, `src` or `docs`
- *     names an id the registry does not have.
+ *     names an id the registry does not have. PINNED's own literal in this
+ *     file is the one place left out of that walk: its ids are the record a
+ *     promotion keeps after emptying the registry, held by their form, so
+ *     only a pointer written anywhere else fails then.
  *
  * What it does NOT hold: a new field on a record that already exists, a new
  * reader that no walk of the policy test looks for, a new path in Storage, and
@@ -1442,6 +1445,39 @@ function textFilesUnder(folder) {
   return out.sort();
 }
 
+/** This file, as the id walk reads it. */
+const GUARD = "tests/policy-awaiting.test.mjs";
+
+/**
+ * Where PINNED's own literal sits in this file's text, from `const PINNED = {`
+ * to its closing `};`, or null when it is not written that way.
+ */
+function pinnedLiteralOf(text) {
+  const start = text.indexOf("\nconst PINNED = {\n");
+  const end = start < 0 ? -1 : text.indexOf("\n};\n", start);
+  return start < 0 || end < 0 ? null : { start: start + 1, end: end + 3 };
+}
+
+/**
+ * The text the id walk reads of a file. In this file it leaves out PINNED's
+ * own literal: the ids there are the record of what each version took in and
+ * resolved, which stays when a promotion empties the registry, so they are
+ * held by their form (`pinnedIdsOf`) and by `pinProblems`, never as pointers.
+ * An id written anywhere else in this file, as in every other file, is a
+ * pointer, and fails once the registry no longer holds it.
+ */
+function idWalkText(file, text) {
+  if (file !== GUARD) return text;
+  const at = pinnedLiteralOf(text);
+  return at === null ? text : text.slice(0, at.start) + text.slice(at.end);
+}
+
+/** Every token shaped like an id inside PINNED's literal in this file's text, or null when there is no such literal. */
+function pinnedIdsOf(text) {
+  const at = pinnedLiteralOf(text);
+  return at === null ? null : (text.slice(at.start, at.end).match(ID_TOKEN) ?? []);
+}
+
 /** Each token shaped like an id that is not an id of the registry, with the file it is in. */
 function danglingIds(texts, ids) {
   const known = new Set(ids);
@@ -1529,9 +1565,68 @@ describe("4. every id is held", () => {
   });
 
   test("every token shaped like an id in tests, src and docs is an id of the registry", () => {
-    const texts = ["tests", "src", "docs"].flatMap(textFilesUnder).map((file) => [file, read(file)]);
+    const texts = ["tests", "src", "docs"].flatMap(textFilesUnder).map((file) => [file, idWalkText(file, read(file))]);
     assert.ok(texts.length > 3000, `read ${texts.length} files`);
+    assert.ok(texts.some(([file]) => file === GUARD), `the walk no longer reads ${GUARD}`);
     assert.deepEqual(danglingIds(texts, ids), [], "these point at an id the registry does not have. Add the entry, or take the pointer out.");
+  });
+
+  test("PINNED's own literal, which the id walk leaves out, holds its ids by their form, and nothing but the record", () => {
+    const text = read(GUARD);
+    const at = pinnedLiteralOf(text);
+    assert.ok(at, `${GUARD} no longer writes PINNED as \`const PINNED = {\` to a closing \`};\` of its own, so the id walk cannot leave it out`);
+    const literal = text.slice(at.start, at.end);
+    assert.deepEqual(
+      literal.split("\n").slice(1, -1).filter((line) => line !== "" && !/^\s/.test(line)),
+      [],
+      "PINNED's literal, as the id walk finds it, runs past its own record: these lines start a declaration of their own",
+    );
+    const tokens = pinnedIdsOf(text);
+    for (const token of tokens) assert.match(token, ID, `PINNED holds ${token}, which is not an id`);
+    // Every token in the literal is an id of a record's lists, so the cut hides no pointer written in a comment there.
+    const recorded = Object.values(PINNED).flatMap((pin) => [...(pin.entered ?? []), ...(pin.resolves ?? [])]);
+    assert.deepEqual([...tokens].sort(), [...recorded].sort(), "PINNED's literal names ids that are in none of its records' lists");
+    assert.ok(tokens.length >= ids.length);
+  });
+
+  test("red: the promotion's steps, followed on a copy of this file with the registry emptied, leave the id walk green, and a pointer anywhere else still fails", () => {
+    const version = Math.max(...Object.keys(PINNED).map(Number));
+    const next = version + 1;
+    const entered = PINNED[version].entered;
+    // (2) each name an entry holds goes into its tree; (3) the ids resolved by the next version; (4) its own set
+    // started, empty, and AWAITING emptied; (5) each tree pinned for it.
+    const trees = {
+      collections: [...BASELINE_COLLECTIONS, ...AWAITING.flatMap((entry) => entry.collections)].sort(),
+      emails: [...BASELINE_EMAILS, ...AWAITING.flatMap((entry) => entry.emails)].sort(),
+      services: [...BASELINE_SERVICES, ...AWAITING.flatMap((entry) => entry.services)].sort(),
+    };
+    const record = { collections: digestOf(trees.collections), emails: digestOf(trees.emails), services: digestOf(trees.services), entered: [], resolves: [...entered] };
+    assert.deepEqual(pinProblems({ current: next, pinned: { ...PINNED, [next]: record }, awaiting: [], trees }), []);
+    // The same record written into a copy of this file's text, as a promoter writes it.
+    const text = read(GUARD);
+    const at = pinnedLiteralOf(text);
+    const written =
+      `  ${next}: {\n` +
+      Object.entries(record)
+        .map(([key, value]) => `    ${key}: ${JSON.stringify(value)},\n`)
+        .join("") +
+      "  },\n";
+    const promoted = `${text.slice(0, at.end - 2)}${written}${text.slice(at.end - 2)}`;
+    const registry = "export const AWAITING = [];\n";
+    // Read whole, as before, every id of the record dangles once the registry is empty: entered and resolved, each twice.
+    assert.equal(danglingIds([[GUARD, promoted]], []).length, entered.length * 2);
+    // As the id walk reads it, nothing does; and the record's ids are still each an id.
+    assert.deepEqual(danglingIds([[GUARD, idWalkText(GUARD, promoted)], [REGISTRY, registry]], []), []);
+    assert.deepEqual([...pinnedIdsOf(promoted)].sort(), [...entered, ...entered].sort());
+    for (const token of pinnedIdsOf(promoted)) assert.match(token, ID);
+    // A pointer anywhere else (a code pin changed on purpose, naming its id) still fails once the registry lacks it,
+    // in another file or in this one outside the record.
+    const pointer = `// CHANGED ON PURPOSE: the pin below waits for ${entered[0]}.\n`;
+    assert.deepEqual(danglingIds([[GUARD, idWalkText(GUARD, promoted)], ["tests/privacy-policy.test.mjs", pointer]], []), [`tests/privacy-policy.test.mjs: ${entered[0]}`]);
+    assert.deepEqual(danglingIds([[GUARD, idWalkText(GUARD, `${promoted}${pointer}`)]], []), [`${GUARD}: ${entered[0]}`]);
+    // A malformed token written into the record is not an id, so the form check refuses it.
+    const malformed = promoted.replace(`"${entered[0]}"`, `"${["PL", "old", "1"].join("-")}"`);
+    assert.ok(pinnedIdsOf(malformed).some((token) => !ID.test(token)));
   });
 
   test("red: a token for an id the registry lacks is found, and one inside a longer word is not", () => {
