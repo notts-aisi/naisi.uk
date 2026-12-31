@@ -6201,8 +6201,9 @@ handed in (sent, finished, holding a link) and may be read in full now. Never
 a reflection, a fill-in box or a tick. One piece at a time, one open ask on a
 piece (open while nothing has been handed in after it), at most three asks
 on one piece ("This has been asked for again three times. Talk to {first
-name} instead."), and thirty asks a day per presser, counted in `courseNudges`
-as the notice lane's counters are. The day wanted is from tomorrow to four
+name} instead."), and thirty asks a day per presser (a fixed 24 hours from
+their first ask in it, as the visits' limits are, not a London day), counted
+in `courseNudges` as the notice lane's counters are. The day wanted is from tomorrow to four
 weeks ahead, in London. A course of a combined form answers 409.
 
 **Who may ask** (`mayAskAgain`, `src/lib/courses/askAgain/access.ts`, after the

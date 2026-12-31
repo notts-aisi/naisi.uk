@@ -585,12 +585,16 @@ session tickets alone (docs/courses-ops.md, "Explainers").
 person's own work and owed to them by the press "Ask for a new version", so
 no row is consulted and it carries no marker, as the feedback email does. It
 goes to the one person asked, at their account's address, after the ask is
-written; a failed send never fails the ask. The one reminder the day before
+written, once a press: a press refused (the piece changed since the asker's
+page drew it, an ask already open, three asks made, the day's limit) writes
+and sends nothing, and two presses at once send one email. A failed send
+never fails the ask. The one reminder the day before
 the day wanted is a notice on the `course-asked-again-reminder` surface, sent
 by the `courses-asked-again-reminders` job between 9am and 6pm in London: part
 of running the programme, as the reminders before a session are, so the
 settings don't stop it, its line says "you are on this course", and nothing is
-pushed. The job ships switched off (`enabledByDefault: false`), and the
+pushed. It reads the day's records not yet claimed, a page a tick, so a busy
+day is finished by the ticks after it. The job ships switched off (`enabledByDefault: false`), and the
 person's card says "We’ll remind you once, the day before." only while a
 scheduled run lists the job (`jobRunsNow` in
 `src/lib/applications/decisionDay/armed.ts`) and a reminder is still to come.

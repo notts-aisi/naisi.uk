@@ -166,7 +166,7 @@ const later = (minutes) => mock.timers.setTime(Date.now() + minutes * 60_000);
 
 /** Three days on from the clock, in London. */
 const WANTED_BY = "2026-11-20";
-const askBody = (uid, itemId = "k3-wa", over = {}) => ({ uid, weekId: "w03", itemId, why: "readings", wanted: "One idea from this week’s readings, in your own words.", wantedBy: WANTED_BY, ...over });
+const askBody = (uid, itemId = "k3-wa", over = {}) => ({ uid, weekId: "w03", itemId, why: "readings", wanted: "Name the lock you mean, and what the readings say about it.", wantedBy: WANTED_BY, ...over });
 /** The body as a page drawn now would send it: the piece's version as it stands, unless the body names one. */
 function asDrawn(body) {
   if (!body || typeof body !== "object" || "version" in body || typeof body.uid !== "string" || typeof body.itemId !== "string") return body;
@@ -229,8 +229,8 @@ describe("1. the store and its words, pure", () => {
     assert.equal(words.askedLineWords({ ...ask, askerName: null }), "Somebody on the team asked you on Wed 18 Nov to write this again, because it doesn’t show you’ve done the readings.");
     assert.equal(words.wantedHeadingWords("Odile"), "What Odile would like to see");
     assert.equal(words.newVersionByWords("2026-11-29"), "New version by Sun 29 Nov");
-    assert.equal(words.sentAndKeptWords(new Date("2026-11-13T11:20:00Z")), "Sent Fri 13 Nov, 11:20am. It’s kept.");
-    assert.equal(words.sentAtWords(new Date("2026-11-21T16:15:00Z")), "Sent Sat 21 Nov, 4:15pm.");
+    assert.equal(words.sentAndKeptWords(new Date("2026-11-13T10:05:00Z")), "Sent Fri 13 Nov, 10:05am. It’s kept.");
+    assert.equal(words.sentAtWords(new Date("2026-11-21T15:40:00Z")), "Sent Sat 21 Nov, 3:40pm.");
     assert.equal(words.whoCanSeeWords("Odile"), "Only you, your group’s facilitators, Odile and NAISI’s admins can see this.");
     // A facilitator's own work names only those who read it: the lead and the admins.
     assert.equal(words.whoCanSeeWords("Odile", { ownWork: true }), "Only you, Odile and NAISI’s admins can see this.");
@@ -258,14 +258,14 @@ describe("1. the store and its words, pure", () => {
 
   test("the two emails, exactly", () => {
     const ask = person.askForThePerson(
-      { id: "a1", at: new Date("2026-11-18T10:00:00Z"), byUid: "claudia", byRole: "lead", kind: "answer", why: "readings", wanted: "One idea, in your own words.", wantedBy: "2026-11-22", aboutSavedAt: SENT, version: SENT, copy: null, remindedAt: null },
+      { id: "a1", at: new Date("2026-11-18T10:00:00Z"), byUid: "claudia", byRole: "lead", kind: "answer", why: "readings", wanted: "The lock by the mill, and why.", wantedBy: "2026-11-22", aboutSavedAt: SENT, version: SENT, copy: null, remindedAt: null },
       { name: "Odile Brandt", firstName: "Odile" },
     );
     assert.deepEqual(words.askEmailWords(ask, { title: "", weekNumber: 3 }), {
       subject: "Week 3: please write your written answer again",
       lead: "Odile Brandt, who leads the course, has asked you to write your written answer for week 3 again, because it doesn’t show you’ve done the readings.",
       wantedHeading: "What Odile would like to see:",
-      wanted: "One idea, in your own words.",
+      wanted: "The lock by the mill, and why.",
       byDay: "Please send a new version by Sun 22 Nov.",
       buttonLabel: "Open week 3",
       kept: "Your earlier version is kept. Only you, the people running your group and NAISI’s admins can see this.",
