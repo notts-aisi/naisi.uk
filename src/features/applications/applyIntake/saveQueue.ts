@@ -103,6 +103,11 @@ export class SaveQueue {
     this.send = options.send ?? ((body, leaving) => saveRequest(options.termId, options.intakeId, body, leaving));
   }
 
+  /** Whether the record has been started: it was there when the screen opened, or a save has landed since. */
+  get started(): boolean {
+    return this.began;
+  }
+
   /** Whether anything is waiting to be saved. */
   get dirty(): boolean {
     return this.pending.sections.size > 0 || this.pending.week !== null || this.pending.campus !== null;

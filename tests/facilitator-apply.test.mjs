@@ -1197,6 +1197,22 @@ describe("8. when the record starts", () => {
     await queue.dispose();
   });
 
+  test("a refused answer does not stop the week being confirmed once the record has started; a start that failed does", async () => {
+    const refusal = { ok: false, status: 400, error: "That question isn’t on this form any more. Reload the page.", questionId: "gone" };
+    const queue = new SaveQueue({ termId: TERM, intakeId: INTAKE, started: true, onState: () => {}, send: async () => refusal });
+    queue.changed("facilitate", "gone", "an answer");
+    assert.equal(await queue.flush(false, true), false, "the refused answer is not saved");
+    assert.equal(await queue.flush(false, true), false, "and it still stands refused");
+    assert.equal(queue.started, true, "but the record has started, so the confirmation may go");
+    const never = new SaveQueue({ termId: TERM, intakeId: INTAKE, started: false, onState: () => {}, send: async () => refusal });
+    assert.equal(await never.flush(false, true), false);
+    assert.equal(never.started, false, "a start the server refused has not started anything");
+    await queue.dispose();
+    await never.dispose();
+    const page = client(["facilitate", "FacilitateApply.tsx"]);
+    assert.match(page, /if \(saved \|\| queue\.current\?\.started\) return null;/, "a started record lets the confirmation go");
+  });
+
   test("the confirmation then counts: a week confirmed right after the start is since it", async () => {
     fresh({ form: openForm() });
     const started = new Date(Date.now() - 2000);
