@@ -62,9 +62,10 @@ import styles from "./SessionRegister.module.css";
  * leads on to the report.
  *
  * WHAT IT READS AND WRITES: the register's GET, the line route and the push
- * (`./api.ts`), nothing else; who may set a line is the line route's, and a
- * refused press shows the route's own sentence. Everything drawn is read off
- * the GET (`./model.ts`).
+ * (`./api.ts`); after Finish, a line's correction or request through the
+ * correction sheet's own routes (`LineSheet`). Who may set a line is the line
+ * route's, and a refused press shows the route's own sentence. Everything
+ * drawn is read off the GET (`./model.ts`).
  *
  * ONE COMPONENT, a session and a reader: the register's page draws it today;
  * the session page draws it inside its own steps later. A session whose

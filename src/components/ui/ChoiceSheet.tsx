@@ -285,7 +285,6 @@ export default function ChoiceSheet<T extends string = string>({
   /** What both shapes hold, the same answers in the same order. */
   const shared = { id, title, groups, value, note, written, onWrite: setWritten, foot };
 
-
   return (
     <>
       <Modal open={open && isSheet} onClose={onClose} ariaLabel={title} width="sm" sheet>

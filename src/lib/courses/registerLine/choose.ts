@@ -4,7 +4,7 @@ import { runNamedByIntake } from "@/lib/applications/intakes/placing/intakeRun";
 
 /**
  * WHICH REGISTER A GROUP'S REGISTER PAGE DRAWS, decided here and nowhere
- * else (`tests/session-register-choice.test.mjs` fails on a second place):
+ * else (`tests/session-register.test.mjs` fails on a second place):
  *
  *  - `"line"`: a course an intake names. One session at a time, two buttons
  *    a line, each answer saved as it is chosen (`SessionRegister`).
