@@ -936,16 +936,57 @@ const STAFF_LINE_PATCHES = {
   staffUids: /\b(?:spokenToPatch|committeeSettledPatch|followUpPatch)\(/,
 };
 
+/** The text between the parenthesis at `open` and the one that closes it. */
+function balancedFrom(text, open) {
+  let depth = 0;
+  for (let at = open; at < text.length; at += 1) {
+    if (text[at] === "(") depth += 1;
+    else if (text[at] === ")" && --depth === 0) return text.slice(open + 1, at);
+  }
+  return text.slice(open + 1);
+}
+
+/**
+ * The arguments of each write a file makes (a set, update or create on a
+ * transaction or batch, and a set or update handed an object literal), with
+ * every call of a staff line's patch taken out of them: what is left is
+ * written raw.
+ */
+function rawWriteArgs(plain) {
+  const out = [];
+  for (const write of plain.matchAll(/\b(?:tx|batch|transaction)\.(?:set|update|create)\(|\.(?:set|update)\((?=\s*\{)/g)) {
+    let args = balancedFrom(plain, write.index + write[0].length - 1);
+    for (let patch; (patch = /\b(?:spokenToPatch|committeeSettledPatch|followUpPatch)\(/.exec(args)); ) {
+      const open = patch.index + patch[0].length - 1;
+      args = args.slice(0, patch.index) + args.slice(open + balancedFrom(args, open).length + 2);
+    }
+    out.push(args);
+  }
+  return out;
+}
+
 /**
  * The staff lines a file names without their patch, when the file reaches
  * session reports and writes something: none for a file that does neither.
+ * Two checks: a line named anywhere in a file that never calls its patch;
+ * and a line named inside a write's own arguments, outside a patch call,
+ * even in a file that calls the patch somewhere else. ITS LIMITS: a write
+ * handed a variable (`ref.update(patch)`) is seen only by the first check,
+ * and a transaction or batch named other than `tx`, `batch` or
+ * `transaction` only when its write is handed an object literal. The "one
+ * writer" list of `tests/course-session-reports.test.mjs` bounds which files
+ * write reports at all.
  */
 function staffLineWritesOutsidePatches(code) {
   const plain = withoutComments(code);
   if (!/courseSessionReports|COURSE_SESSION_REPORTS_COLLECTION|sessionReports\/|facilitatorNotes\//.test(plain)) return [];
   if (!/\b(?:tx|batch|transaction)\.(?:set|update|create)\(|\.(?:set|update)\(\s*\{/.test(plain)) return [];
+  const raw = rawWriteArgs(plain);
   return Object.entries(STAFF_LINE_PATCHES)
-    .filter(([key, patch]) => new RegExp(`\\b${key}\\b`).test(plain) && !patch.test(plain))
+    .filter(([key, patch]) => {
+      const named = new RegExp(`\\b${key}\\b`);
+      return (named.test(plain) && !patch.test(plain)) || raw.some((args) => named.test(args));
+    })
     .map(([key]) => key);
 }
 
@@ -1039,11 +1080,16 @@ describe("7. the one reader and the one door", () => {
       "import { x } from '@/lib/courses/sessionReports/readers'; batch.set(ref, { spokenTo: { [uid]: line } }, { merge: true });",
       "const ref = db.collection(COURSE_SESSION_REPORTS_COLLECTION).doc(id); await ref.update({ staffUids: [] });",
       "import { y } from '@/lib/courses/facilitatorNotes/model'; tx.update(ref, { doneByUid: uid });",
+      // A raw write beside a call of the same line's patch, in one file.
+      "import { committeeSettledPatch, COURSE_SESSION_REPORTS_COLLECTION } from '@/lib/firestore/courseSessionReports'; tx.update(ref, committeeSettledPatch(data, uid, line)); tx.update(other, { [`committeeSettled.${uid}`]: null });",
+      "import { spokenToPatch } from '@/lib/firestore/courseSessionReports'; tx.update(ref, spokenToPatch(data, uid, line)); await ref.update({ staffUids: [] });",
     ];
     for (const code of red) assert.notDeepEqual(staffLineWritesOutsidePatches(code), [], `the walk let through: ${code}`);
     const green = [
       "import { committeeSettledPatch, COURSE_SESSION_REPORTS_COLLECTION } from '@/lib/firestore/courseSessionReports'; const s = report.committeeSettled; tx.update(ref, committeeSettledPatch(data, uid, line));",
       "import { followUpPatch, COURSE_SESSION_REPORTS_COLLECTION } from '@/lib/firestore/courseSessionReports'; tx.update(ref, followUpPatch(data, { doneByUid: uid, doneAt: now }));",
+      // A patch call nested in a write, with a line's name in the patch's own arguments.
+      "import { committeeSettledPatch, COURSE_SESSION_REPORTS_COLLECTION } from '@/lib/firestore/courseSessionReports'; tx.update(snap.ref, committeeSettledPatch(data, uid, { byUid: reader.uid, at: now, how }));",
       // Somewhere else that is not a session report: a circulation's staffUids, a survey's follow-up.
       "import { circulations } from '@/lib/firestore/circulations'; tx.update(ref, { staffUids: [] });",
       // A reader of reports that writes nothing.
