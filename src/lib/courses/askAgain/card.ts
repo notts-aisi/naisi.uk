@@ -107,6 +107,8 @@ export type CardInput = {
   feedback: { text: string; byName: string } | null;
   /** The course's lead, by name, for who can see this; null with none. */
   leadName: string | null;
+  /** Whether the piece is a facilitator's own work, which only the lead and the admins read. */
+  ownWork: boolean;
   /** Whether the one reminder is still to come and its job is running now. */
   remind: boolean;
   /** Where "Ask the team" goes. */
@@ -142,7 +144,7 @@ export function askedAgainCardOf(input: CardInput): AskedAgainCardView {
         reminder: input.remind ? REMINDED_ONCE : null,
         certificateLine: null,
         earlier: shown(earlierHeadingWords(input.kind), input.earlier, true),
-        whoCanSee: whoCanSeeWords(input.leadName),
+        whoCanSee: whoCanSeeWords(input.leadName, { ownWork: input.ownWork }),
         notSure: { lead: NOT_SURE_WHATS_WANTED, label: ASK_THE_TEAM, href: input.askTheTeamHref },
       },
     };

@@ -171,6 +171,11 @@ function asDrawn(body) {
   if (!body || typeof body !== "object" || "version" in body || typeof body.uid !== "string" || typeof body.itemId !== "string") return body;
   return { ...body, version: drawn(body.uid, [body.itemId])[0].version };
 }
+/** The course's lead's first name, as the person's card and email name them. */
+const leadFirst = () => {
+  const data = w.world.db.read("users/claudia");
+  return (data.profile?.preferredName || data.displayName || "").trim().split(/\s+/)[0];
+};
 const askAs = (who, body, options = {}) => w.call(who, route.POST, { runId: RUN.agi }, { body: asDrawn(body), course: true, ...options });
 
 // ---------------------------------------------------------------------------
@@ -226,6 +231,10 @@ describe("1. the store and its words, pure", () => {
     assert.equal(words.sentAndKeptWords(new Date("2026-11-13T11:20:00Z")), "Sent Fri 13 Nov, 11:20am. It’s kept.");
     assert.equal(words.sentAtWords(new Date("2026-11-21T16:15:00Z")), "Sent Sat 21 Nov, 4:15pm.");
     assert.equal(words.whoCanSeeWords("Odile"), "Only you, your group’s facilitators, Odile and NAISI’s admins can see this.");
+    // A facilitator's own work names only those who read it: the lead and the admins.
+    assert.equal(words.whoCanSeeWords("Odile", { ownWork: true }), "Only you, Odile and NAISI’s admins can see this.");
+    assert.equal(words.whoCanSeeWords(null, { ownWork: true }), "Only you and NAISI’s admins can see this.");
+    assert.equal(words.whoCanSeeWords(null), "Only you, your group’s facilitators and NAISI’s admins can see this.");
     assert.equal(words.readByWords("Odile", "Mon 23 Nov"), "Odile read your new version on Mon 23 Nov, and there’s nothing more to do.");
     assert.equal(words.readByWords(null, "Mon 23 Nov"), "Somebody on the team read your new version on Mon 23 Nov, and there’s nothing more to do.");
     assert.deepEqual(
@@ -266,6 +275,10 @@ describe("1. the store and its words, pure", () => {
       buttonLabel: "Open week 3",
     });
     assert.equal(words.askEmailWords({ ...ask, kind: "task" }, { title: "Find a lock keeper", weekNumber: 3 }).subject, "Week 3: please write your task “Find a lock keeper” again");
+    // A participant's email is as approved whoever leads; a facilitator's own work names the lead and the admins alone.
+    assert.equal(words.askEmailWords(ask, { title: "", weekNumber: 3 }, { ownWork: false, leadName: "Odile" }).kept, "Your earlier version is kept. Only you, the people running your group and NAISI’s admins can see this.");
+    assert.equal(words.askEmailWords(ask, { title: "", weekNumber: 3 }, { ownWork: true, leadName: "Odile" }).kept, "Your earlier version is kept. Only you, Odile and NAISI’s admins can see this.");
+    assert.equal(words.askEmailWords(ask, { title: "", weekNumber: 3 }, { ownWork: true, leadName: null }).kept, "Your earlier version is kept. Only you and NAISI’s admins can see this.");
   });
 
   test("never a word the person must not read, and never a tool finding anything", () => {
@@ -779,13 +792,27 @@ describe("6. the person's card, first on the week's page and the course home", (
     assert.equal(card.asked.reminder, null, "the reminder line is drawn while the job is switched off");
     assert.equal(card.asked.notSure.label, "Ask the team");
     assert.match(card.asked.write.href, /^\/learn\/[^/]+\/weeks\/3#block-k3-p4$/);
-    assert.match(text, /Only you, your group’s facilitators, .+ and NAISI’s admins can see this\./);
+    assert.equal(card.asked.whoCanSee, `Only you, your group’s facilitators, ${leadFirst()} and NAISI’s admins can see this.`);
+    assert.ok(text.includes(card.asked.whoCanSee));
     for (const key of ["version", "byUid", "teamRead", "aboutSavedAt", "pointOuts"]) assert.ok(!JSON.stringify(cards).includes(`"${key}":`), `the card carries ${key}`);
     for (const secret of ["rahul", "teamRead", "byUid", "pointOut"]) assert.ok(!JSON.stringify(cards).includes(`"${secret}"`) && !html.includes(secret), `the card names ${secret}`);
     // The course home has it first among the week's work too.
     assert.equal((await cardsOf("chloe", { home: true })).cards[0].state, "asked");
     // Nobody else's pages carry it.
     assert.deepEqual((await cardsOf("farah")).cards, []);
+  });
+
+  test("a facilitator's own work: the card names only the lead and the admins as its readers", async () => {
+    // Tom facilitates another group and holds a place in this one; Rahul facilitates this one. Both are the lead's and admins'.
+    assert.equal((await askAs("claudia", askBody("tom"))).status, 200);
+    assert.equal((await askAs("zach", askBody("rahul"))).status, 200);
+    for (const who of ["tom", "rahul"]) {
+      const [card] = (await cardsOf(who)).cards;
+      assert.equal(card.asked.whoCanSee, `Only you, ${leadFirst()} and NAISI’s admins can see this.`, who);
+    }
+    // A participant's card in the same world is as approved.
+    assert.equal((await askAs("rahul", askBody("chloe"))).status, 200);
+    assert.equal((await cardsOf("chloe")).cards[0].asked.whoCanSee, `Only you, your group’s facilitators, ${leadFirst()} and NAISI’s admins can see this.`);
   });
 
   test("the reminder line is drawn only while the reminders' job runs, and a reminder is still to come", async () => {
@@ -947,6 +974,17 @@ describe("8. the ask's email: to the person alone, transactional, and never fail
     assert.ok(html.includes("Please send a new version by Fri 20 Nov."));
     assert.ok(html.includes("Your earlier version is kept. Only you, the people running your group and NAISI’s admins can see this."));
     assert.ok(!html.includes("Sent as an important notice"));
+  });
+
+  test("a facilitator's own work: the email's line of who can see it names only the lead and the admins", async () => {
+    w.world.mail.length = 0;
+    assert.equal((await askAs("claudia", askBody("tom"))).status, 200);
+    assert.equal(w.world.mail.length, 1);
+    const [mail] = w.world.mail;
+    assert.equal(mail.to, w.world.db.read("users/tom").email);
+    const html = renderToStaticMarkup(mail.react);
+    assert.ok(html.includes(`Your earlier version is kept. Only you, ${leadFirst()} and NAISI’s admins can see this.`), html);
+    assert.ok(!html.includes("the people running your group"));
   });
 
   test("a failed send never fails the press, and says so", async () => {

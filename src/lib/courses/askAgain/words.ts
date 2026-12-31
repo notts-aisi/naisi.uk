@@ -96,8 +96,15 @@ export function sentAndKeptWords(at: Date | null): string {
   return at ? `Sent ${londonDayLabel(at)}, ${londonClockLabel(at)}. It’s kept.` : "It’s kept.";
 }
 
-/** "Only you, your group’s facilitators, Odile and NAISI’s admins can see this." */
-export function whoCanSeeWords(leadName: string | null): string {
+/**
+ * "Only you, your group’s facilitators, Odile and NAISI’s admins can see this."
+ * For a facilitator's own work (`ownWork`), which only the course's lead and
+ * the admins read: "Only you, Odile and NAISI’s admins can see this." (with no
+ * lead: "Only you and NAISI’s admins can see this."), naming nobody who does
+ * not read it.
+ */
+export function whoCanSeeWords(leadName: string | null, { ownWork = false }: { ownWork?: boolean } = {}): string {
+  if (ownWork) return leadName ? `Only you, ${leadName} and NAISI’s admins can see this.` : "Only you and NAISI’s admins can see this.";
   return leadName
     ? `Only you, your group’s facilitators, ${leadName} and NAISI’s admins can see this.`
     : "Only you, your group’s facilitators and NAISI’s admins can see this.";
@@ -174,8 +181,17 @@ export type AskEmailWords = {
   kept: string;
 };
 
-/** THE ASK'S EMAIL, to the person alone (transactional: about their own work). */
-export function askEmailWords(ask: PersonAsk, piece: { title: string; weekNumber: number }): AskEmailWords {
+/**
+ * THE ASK'S EMAIL, to the person alone (transactional: about their own work).
+ * For a facilitator's own work (`readers.ownWork`) its line of who can see it
+ * names the same people as the card: the person, the course's lead
+ * (`readers.leadName`) and the admins.
+ */
+export function askEmailWords(
+  ask: PersonAsk,
+  piece: { title: string; weekNumber: number },
+  readers: { ownWork: boolean; leadName: string | null } = { ownWork: false, leadName: null },
+): AskEmailWords {
   const noun = pieceNounWords(ask.kind, piece.title);
   const who = ask.askerName ? `${ask.askerName}, ${PART_WORDS[ask.part]},` : SOMEBODY_ON_THE_TEAM;
   return {
@@ -185,7 +201,9 @@ export function askEmailWords(ask: PersonAsk, piece: { title: string; weekNumber
     wanted: ask.wanted,
     byDay: `Please send a new version by ${wantedDayWords(ask.wantedBy)}.`,
     buttonLabel: `Open week ${piece.weekNumber}`,
-    kept: "Your earlier version is kept. Only you, the people running your group and NAISI’s admins can see this.",
+    kept: readers.ownWork
+      ? `Your earlier version is kept. ${whoCanSeeWords(readers.leadName, { ownWork: true })}`
+      : "Your earlier version is kept. Only you, the people running your group and NAISI’s admins can see this.",
   };
 }
 

@@ -17,6 +17,7 @@ import { ownCardOf } from "../feedback/model";
 import { resolveWeekDoc } from "../groupResolve";
 import { readRunLead } from "../programmeLead";
 import { copyGroupIdFor } from "../weekCopy";
+import { facilitatesOnRun } from "../writtenAnswers/access";
 import { isBlockWeek, partsOf } from "../weekBlocks/model";
 import { londonDateKey } from "../weekPlan";
 import { ownSessionSource } from "../weekWork/own";
@@ -105,6 +106,8 @@ export async function askedAgainCardsFor(db: Firestore, input: OwnCardsInput): P
 
   const liveGroups = input.groups.filter((group) => !group.archived);
   const source = ownSessionSource(run, liveGroups, user.uid, input.enrolment);
+  // A facilitator's own work, as who may ask decides it (`mayAskAgain`): read by the lead and the admins alone.
+  const ownWork = facilitatesOnRun(user.uid, liveGroups);
   const [leadName, remindersRun] = await Promise.all([leadNameForThePerson(db, run.id), jobRunsNow(db, ASKED_AGAIN_REMINDERS_JOB_ID, now)]);
   const askerNames = new Map<string, { name: string; firstName: string } | null>();
   const nameOf = async (uid: string) => {
@@ -189,6 +192,7 @@ export async function askedAgainCardsFor(db: Firestore, input: OwnCardsInput): P
           readBy,
           feedback: latestFeedback,
           leadName,
+          ownWork,
           remind: remindersRun && ask.remindedAt === null && remindOn > londonDateKey(ask.at) && londonDateKey(now) <= remindOn,
           askTheTeamHref: "/ask-the-team",
         }),

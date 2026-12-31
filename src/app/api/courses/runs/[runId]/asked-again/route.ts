@@ -32,6 +32,7 @@ import { isHandedInKind } from "@/lib/courses/coursework/pieceState";
 import { pieceChangedWords, pieceNameWords } from "@/lib/courses/coursework/pieceStateWords";
 import { teamReadPatch } from "@/lib/courses/coursework/readMarks";
 import { feedbackGate, feedbackWeekOf } from "@/lib/courses/feedback/access";
+import { facilitatesOnRun } from "@/lib/courses/writtenAnswers/access";
 import { firstNameOfUser } from "@/lib/courses/programmeLead";
 import { londonDateKey } from "@/lib/courses/weekPlan";
 import { weekWorkRef } from "@/lib/courses/weekWork/own";
@@ -226,7 +227,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ runId: string 
     });
 
     // The email to the person alone, after the write and outside it: a failed send never fails the press.
-    const emailed = await sendAskEmail(db, { runId, uid: asked.uid, weekNumber, title: piece.title, ask: made });
+    // A facilitator's own work, as `mayAskAgain` decided it: the email names its readers as the card does.
+    const ownWork = facilitatesOnRun(asked.uid, gate.liveGroups);
+    const emailed = await sendAskEmail(db, { runId, uid: asked.uid, weekNumber, title: piece.title, ask: made, ownWork });
     const answer: AskedAgainAnswer = { ok: true, ask: { id: made.id, at: made.at.toISOString(), wantedBy: made.wantedBy }, emailed };
     return NextResponse.json(answer);
   } catch (err) {
