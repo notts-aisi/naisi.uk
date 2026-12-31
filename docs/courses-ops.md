@@ -4379,8 +4379,11 @@ one store, `invitationStore.ts`).
   lists every file that reads them. The Facilitators view lists who is waiting
   and who said no, never their answers.
 - **Kept and gone.** It goes with the run, and with the person's account
-  (the step that clears the asks finds it by `uid`); who sent it is cleared
-  when their account goes.
+  (the step that clears the asks finds it by `uid`). When the sender's
+  account goes, their id (`byUid`) and the name they go by (`senderName`) are
+  cleared from it; their line stays, as their words inside a copy of an email
+  somebody received, and the person's page then draws it with no name under
+  it.
 
 ## Updates on a run
 

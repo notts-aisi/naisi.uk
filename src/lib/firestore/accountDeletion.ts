@@ -1017,7 +1017,9 @@ export async function clearCourseFinishing(db: Firestore, uid: string): Promise<
  * ask this account sent carries it as `askedByUid`, a run's training as
  * `setByUid`, and a test record as `byUid`: each is found by its one
  * equality and keeps everything but who did it, which is cleared, because it
- * is about somebody else or about the run. Counted once per document.
+ * is about somebody else or about the run. An invitation to facilitate this
+ * account sent carries it as `byUid` too, and is cleared of their name
+ * (`senderName`) with it. Counted once per document.
  */
 export async function clearFacilitatorAsks(db: Firestore, uid: string): Promise<number> {
   const rows = db.collection(FACILITATING_COLLECTION);
@@ -1041,7 +1043,11 @@ export async function clearFacilitatorAsks(db: Firestore, uid: string): Promise<
     for (const doc of snap.docs) {
       if (touched.has(doc.id)) continue;
       touched.add(doc.id);
-      writes.push((batch) => batch.update(doc.ref, { [field]: "" }));
+      // An invitation this account sent (`src/lib/courses/facilitating/invitation.ts`) also loses the name they go by,
+      // which the invited person's page draws under their line; the line itself stays, as their words inside a copy of
+      // an email somebody received.
+      const sentAnInvitation = field === "byUid" && doc.get("kind") === "invitation";
+      writes.push((batch) => batch.update(doc.ref, sentAnInvitation ? { byUid: "", senderName: "" } : { [field]: "" }));
     }
   }
   for (let at = 0; at < writes.length; at += 400) {

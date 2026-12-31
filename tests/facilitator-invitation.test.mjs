@@ -746,6 +746,22 @@ describe("6. the invitation goes with the person's account, and the inviter is c
     assert.equal(read(`courseFacilitating/${quinn}`).byUid, "");
     assert.equal(M.normaliseInvitation(quinn, read(`courseFacilitating/${quinn}`)).uid, "quinn", "still an invitation");
   });
+
+  test("the inviter's name goes with the inviter's account; their line stays, drawn with no name under it", async () => {
+    fresh();
+    const inviteId = await invited("pia", { line: "We would be glad of you." });
+    const path = `courseFacilitating/${inviteId}`;
+    assert.equal(read(path).senderName, goBy("tess"));
+    const kept = { line: read(path).line, email: read(path).email };
+    await deletion.clearFacilitatorAsks(world.db, "tess");
+    const stored = read(path);
+    assert.deepEqual([stored.byUid, stored.senderName], ["", ""]);
+    assert.deepEqual({ line: stored.line, email: stored.email }, kept, "the line and the copy of the email as it went stay");
+    const theirs = await page.loadInvitationPage(world.db, made.sessionOf("pia"), inviteId, new Date());
+    assert.deepEqual([theirs.line, theirs.senderName, theirs.senderLeads], ["We would be glad of you.", "", false], "the page draws no name under the line");
+    const pageFile = readFileSync(join(ROOT, "src", "app", "(app)", "learn", "facilitate", "invited", "[inviteId]", "page.tsx"), "utf8");
+    assert.match(pageFile, /\{model\.senderName \? <figcaption>/, "the name under the line is drawn only when there is one");
+  });
 });
 
 // ---------------------------------------------------------------------------
