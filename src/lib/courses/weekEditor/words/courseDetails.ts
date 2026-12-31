@@ -36,7 +36,7 @@ export const COURSE_DETAILS_WORDS = {
   saveNote: "Saved changes can take a minute to show on the public pages. A term’s own pitch or crest, and the public page’s own headline, show instead of these where they are set.",
   name: "Name",
   /** Under the name, for an admin: a run and an intake each copy the name when they are made, and a rename changes neither copy. */
-  nameHint: "Shown on the course’s own pages. Each term keeps the name it was made with.",
+  nameHint: "Shown on the course’s public pages. Each term keeps the name it was made with.",
   /** Under the name, for anybody but an admin, in place of the field. */
   nameByAdmin: "Only an admin changes the name.",
   tagline: "Tagline",

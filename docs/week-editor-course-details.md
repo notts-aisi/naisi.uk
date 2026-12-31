@@ -100,7 +100,7 @@ the older course page. A run copies the course's name when it is made, and
 renaming the course does not change that copy.
 
 THE NAME IS AN ADMIN'S. An admin is given its field, with "Shown on the
-course’s own pages. Each term keeps the name it was made with." (a run copies
+course’s public pages. Each term keeps the name it was made with." (a run copies
 the name when it is made, and so does an intake; the course's public page
 reads the course's own); anybody else is shown the name with nothing to
 focus, and "Only an admin changes the name." Under the line on
