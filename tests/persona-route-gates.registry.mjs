@@ -4210,7 +4210,12 @@ export const ROUTES = {
       // `acceptGroupFirst` is one sentence, "Accept your group first.", for
       // the caller's own place on an intake's course when they are asked to
       // accept their group and have not; null for everybody else. Nobody else's.
-      fields: ["cantMakeIt", "joiningOnline", "excused", "anotherSession", "viewAs", "fourChoices", "acceptGroupFirst"],
+      // `onIntake` is one boolean: whether the caller's own course is an
+      // intake's (a term whose courses take their own applications), which
+      // the card chooses its buttons by; false on a combined form's course
+      // and for a place in no group. It says only what kind of course their
+      // own is. Nobody else's.
+      fields: ["cantMakeIt", "joiningOnline", "excused", "anotherSession", "viewAs", "fourChoices", "acceptGroupFirst", "onIntake"],
       why:
         "Session required, then the programme page's own gate reads the run. The battery's id " +
         "addresses nothing, so every signed-in persona is told the run is missing. It writes nothing.",

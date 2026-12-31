@@ -17,7 +17,7 @@ import { attendanceDocId, cameBy, normalizeCourseAttendance } from "@/lib/firest
 import type { CourseEnrolmentDoc } from "@/lib/firestore/courseEnrolments";
 import { compareGroupsByMeeting, type CourseGroupDoc } from "@/lib/firestore/courseGroups";
 import type { CourseRunDoc } from "@/lib/firestore/courses";
-import { hasTheChoices, joiningOnlineOffered, readIntakeOfRun, readSessionsMode } from "./intake";
+import { hasTheChoices, joiningOnlineOffered, readIntakeOfRun, readSessionsMode, type RunIntake } from "./intake";
 import { accountNamesOf, nameForViewer } from "@/lib/names/staffName";
 import { candidateWeeks, cardWeekOf, dueSessionInWeek, sessionTag, weekSessionOf, weekdayOf, type FourChoicesView, type SessionWhen, type SwapSessionView } from "./model";
 import { MEETS_IN_PERSON, missedSessionWords, toldNobodyApprovesWords, youAskDecidesWords } from "./words";
@@ -59,6 +59,8 @@ type Input = {
    * the card's own week (the soonest, or the week of an absence).
    */
   weekNumber?: number;
+  /** The course's kind as the caller already read it (`readIntakeOfRun`), so the terms are read once; read here when absent. */
+  intake?: Promise<RunIntake | null>;
 };
 
 /** A person's name as the reader is shown it (`nameForViewer`: the name they go by, to a participant). */
@@ -192,7 +194,7 @@ export async function fourChoicesFor(db: Firestore, input: Input): Promise<FourC
   if (!groupNow || !takesPartIn(user, seat, groupNow, run.id)) return null;
   // Somebody asked to accept their group who has not: the group answer comes first.
   if (!hasTheChoices(seat)) return null;
-  const intake = await readIntakeOfRun(db, run.id);
+  const intake = await (input.intake ?? readIntakeOfRun(db, run.id));
   if (!intake) return null;
 
   const weeks = candidateWeeks(run, input.groups, seat, now);

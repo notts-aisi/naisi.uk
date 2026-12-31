@@ -8,7 +8,7 @@ import type { CantMakeItView } from "../cantMakeIt/model";
 import { cantMakeItFor } from "../cantMakeIt/seat";
 import type { ExcusedOwnView } from "../excused/own";
 import { excusedFor } from "../excused/own";
-import { hasTheChoices, readIntakeOfRun } from "../fourChoices/intake";
+import { hasTheChoices, readIntakeOfRun, type RunIntake } from "../fourChoices/intake";
 import { fourChoicesFor } from "../fourChoices/load";
 import { ACCEPT_GROUP_FIRST } from "../fourChoices/words";
 import type { FourChoicesView } from "../fourChoices/model";
@@ -41,10 +41,20 @@ import { anotherSessionFor, type AnotherSessionView } from "../visitRequest/own"
  *    first."), drawn where "Can't make it" would be, so no way in that those
  *    routes refuse is offered. Null for everybody else, every combined form
  *    included (nobody there is asked to accept a group).
+ *  - `onIntake`: whether the course is an intake's, on a term whose courses
+ *    each take their own applications, from the one read of the terms the
+ *    two answers above make (`readIntakeOfRun`). The card chooses between
+ *    the four choices and the older requests by THIS, never by whether the
+ *    four choices came back: after the course's last session, or when the
+ *    four choices could not be read, a participant there is offered nothing
+ *    rather than a request those routes refuse. False for a place in no
+ *    group (nothing is read) and on a combined form's course.
  *
  * Only for somebody taking part (`takesPart`: a live learner's place, the
  * page gate's `isEnrolled`); nobody else is answered anything. Each read that
- * fails draws nothing, as the programme page always has.
+ * fails draws nothing, as the programme page always has; when the course's
+ * kind itself cannot be read, every answer is nothing (`NO_ANSWERS`), so
+ * neither the four choices nor a request is offered on a guess.
  */
 export type NextSessionAnswers = {
   cantMakeIt: CantMakeItView | null;
@@ -53,18 +63,19 @@ export type NextSessionAnswers = {
   anotherSession: AnotherSessionView | null;
   fourChoices: FourChoicesView | null;
   acceptGroupFirst: string | null;
+  onIntake: boolean;
 };
 
-export const NO_ANSWERS: NextSessionAnswers = { cantMakeIt: null, joiningOnline: null, excused: null, anotherSession: null, fourChoices: null, acceptGroupFirst: null };
+export const NO_ANSWERS: NextSessionAnswers = { cantMakeIt: null, joiningOnline: null, excused: null, anotherSession: null, fourChoices: null, acceptGroupFirst: null, onIntake: false };
 
 /**
  * Somebody asked to accept their group who has not, on an intake's course:
  * the sentence every route of the four choices refuses them with. Asks the
  * terms only for such a place (on a combined form nobody is asked).
  */
-async function acceptFirstFor(db: Firestore, input: { run: CourseRunDoc; enrolment: CourseEnrolmentDoc | null }): Promise<string | null> {
+async function acceptFirstFor(input: { enrolment: CourseEnrolmentDoc | null }, intake: Promise<RunIntake | null>): Promise<string | null> {
   if (!input.enrolment?.groupId || hasTheChoices(input.enrolment)) return null;
-  return (await readIntakeOfRun(db, input.run.id)) !== null ? ACCEPT_GROUP_FIRST : null;
+  return (await intake) !== null ? ACCEPT_GROUP_FIRST : null;
 }
 
 export async function nextSessionAnswersFor(
@@ -86,6 +97,13 @@ export async function nextSessionAnswersFor(
 ): Promise<NextSessionAnswers> {
   if (!db || !input.takesPart) return NO_ANSWERS;
   const asked = { user: input.user, run: input.run, enrolment: input.enrolment, groups: input.groups, now: input.now };
+  // The course's kind, read once for a place in a group and handed to the two
+  // answers that ask it. It never throws: a read that failed says so.
+  const kind = (input.enrolment?.groupId ? readIntakeOfRun(db, input.run.id) : Promise.resolve(null)).then(
+    (intake) => ({ read: true, intake }),
+    () => ({ read: false, intake: null }),
+  );
+  const intake = kind.then((each) => each.intake);
   // Four reads that do not depend on each other, asked together; the four
   // choices take the card's own "Joining online" answer, so the two agree
   // (or, for a week asked about, that week's own answer).
@@ -96,8 +114,10 @@ export async function nextSessionAnswersFor(
     online,
     excusedFor(db, asked).catch(() => null),
     anotherSessionFor(db, asked).catch(() => null),
-    weekOnline.then((said) => fourChoicesFor(db, { ...asked, online: said, ...(input.weekNumber === undefined ? {} : { weekNumber: input.weekNumber }) })).catch(() => null),
-    acceptFirstFor(db, asked).catch(() => null),
+    weekOnline.then((said) => fourChoicesFor(db, { ...asked, online: said, intake, ...(input.weekNumber === undefined ? {} : { weekNumber: input.weekNumber }) })).catch(() => null),
+    acceptFirstFor(asked, intake).catch(() => null),
   ]);
-  return { cantMakeIt, joiningOnline, excused, anotherSession, fourChoices, acceptGroupFirst };
+  const read = await kind;
+  if (!read.read) return NO_ANSWERS;
+  return { cantMakeIt, joiningOnline, excused, anotherSession, fourChoices, acceptGroupFirst, onIntake: read.intake !== null };
 }

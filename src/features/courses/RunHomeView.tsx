@@ -217,6 +217,8 @@ export type RunHomeProps = {
   /** On an intake's course, the card's four choices and the group answer first (`nextSessionAnswersFor`); absent on a combined form's. */
   fourChoices?: CardAnswers["fourChoices"];
   acceptGroupFirst?: CardAnswers["acceptGroupFirst"];
+  /** Whether the course is an intake's: the card and the last session's card choose by it. Absent on a combined form's. */
+  onIntake?: boolean;
   /** An admin is looking at this as the member: the card's answers are drawn and cannot be pressed. */
   viewAs?: boolean;
   /** The session's own uid, from the server gate: the ticks' row, and "(you)" in the group. */
@@ -568,6 +570,7 @@ export default function RunHomeView({
   changeGroup = null,
   fourChoices = null,
   acceptGroupFirst = null,
+  onIntake = false,
   viewAs = false,
   guide = null,
   facilitatorGuide = null,
@@ -691,15 +694,15 @@ export default function RunHomeView({
     <NextSessionCards
       runId={runId}
       data={data}
-      answers={{ cantMakeIt, joiningOnline, excused, anotherSession, changeGroup, fourChoices, acceptGroupFirst }}
+      answers={{ cantMakeIt, joiningOnline, excused, anotherSession, changeGroup, fourChoices, acceptGroupFirst, onIntake }}
       locked={viewAs || sessionCardsLocked}
       calendar={learnerGroup !== null || access.isFacilitator}
       wrapClass={order.ticket}
       stackClass={styles.stack}
     />
   );
-  // The last session, once it has ended, while there is something to say about it.
-  const lastSession = entry === "ask" && !fourChoices && !acceptGroupFirst ? lastSessionOf(excused, nextKey) : null;
+  // The last session, once it has ended, while there is something to say about it: never on an intake's course, where nobody asks.
+  const lastSession = entry === "ask" && !onIntake ? lastSessionOf(excused, nextKey) : null;
   const lastSessionCard =
     lastSession && excused ? (
       <div className={order.ticket}>

@@ -33,8 +33,10 @@ import { after, beforeEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { SPRING, TERM, INTAKE, TUESDAYS, intakeHubSeed } from "./lib/intakeHubWorld.mjs";
-import { makeWeeksTabWorld, RUN } from "./lib/weeksTabWorld.mjs";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { SPRING, TERM, INTAKE, TUESDAYS, THURSDAYS, intakeHubSeed } from "./lib/intakeHubWorld.mjs";
+import { makeWeeksTabWorld, NOW, RUN, textOf } from "./lib/weeksTabWorld.mjs";
 import { FIELD_VALUE_STUB } from "./lib/applicationsStore.mjs";
 
 /** Mon 8 Feb 2027, noon in London: the first day of the Spring run's first week. */
@@ -61,6 +63,15 @@ const { normalizeCourseGroup } = await loadTs(join("lib", "firestore", "courseGr
 const { normalizeCourseEnrolment } = await loadTs(join("lib", "firestore", "courseEnrolments.ts"));
 const words = await loadTs(join("lib", "courses", "fourChoices", "pageWords.ts"));
 const { ACCEPT_GROUP_FIRST } = await loadTs(join("lib", "courses", "fourChoices", "words.ts"));
+const LearnHome = (await loadTs(join(LEARN, "page.tsx"))).default;
+const RunHomeView = (await loadTs(join("features", "courses", "RunHomeView.tsx"))).default;
+const NextSessionCards = (await loadTs(join("features", "courses", "nextSession", "NextSessionCards.tsx"))).default;
+const { lastSessionOf } = await loadTs(join("lib", "courses", "excused", "card.ts"));
+const { MISSED_IT } = await loadTs(join("lib", "courses", "excused", "ownWords.ts"));
+const routes = {
+  overview: await w.courseRoute("runs", "[runId]", "overview"),
+  nextSession: await w.courseRoute("runs", "[runId]", "next-session"),
+};
 
 const placePath = (uid, runId = SPRING) => `courseEnrolments/${runId}__${uid}`;
 const home = (runId = SPRING) => `/learn/${encodeURIComponent(runId)}`;
@@ -74,6 +85,36 @@ beforeEach(() => {
   world.viewAs = false;
 });
 after(() => mock.timers.reset());
+
+/** A register its facilitator finished, with these lines. */
+const registerPath = (groupId, week) => `courseAttendance/${SPRING}__${groupId}__w0${week}`;
+function finished(groupId, week, records, pushedAt) {
+  world.db.seed(registerPath(groupId, week), { runId: SPRING, groupId, weekNumber: week, occurrence: 1, records, held: true, markedByUid: "fern", pushedAt, pushedByUid: "fern" });
+}
+const at = (iso) => mock.timers.setTime(new Date(iso).getTime());
+
+const NOTHING = () => null;
+const CARDS = { RunUpdates: NOTHING, ThisWeekCard: NOTHING, YourGroup: NOTHING, FacilitatorGroupPanel: NOTHING };
+const TICKS = { isDone: () => false, tick: async () => ({ saved: false }), toggle: async () => false, byItemId: new Map(), canTick: false, loading: false, error: null };
+
+/** The course home as `who` is drawn it: the server page's props, and the view drawn with the overview its client part reads. */
+async function courseHome(who, runId = SPRING) {
+  const page = await draw(who, LearnHome, { runId });
+  assert.equal(page.to, null, page.to);
+  const overview = await w.call(who, routes.overview.GET, { runId }, { course: true });
+  assert.equal(overview.status, 200, JSON.stringify(overview.body));
+  const html = renderToStaticMarkup(createElement(RunHomeView, { ...page.element.props, data: overview.body, ticks: TICKS, readingCards: CARDS }));
+  return { props: page.element.props, data: overview.body, html, text: textOf(html) };
+}
+
+/** Home's card as `who` is drawn it: the overview and the next-session route's answers, as Home reads both. */
+async function homeCard(who, { runId = SPRING, answers = null } = {}) {
+  const overview = await w.call(who, routes.overview.GET, { runId }, { course: true });
+  assert.equal(overview.status, 200, JSON.stringify(overview.body));
+  const read = answers ?? (await w.call(who, routes.nextSession.GET, { runId }, { course: true })).body;
+  const html = renderToStaticMarkup(createElement(NextSessionCards, { runId, data: overview.body, answers: read, home: true, locked: read?.viewAs ?? true }));
+  return { answers: read, data: overview.body, html, text: textOf(html) };
+}
 
 /** The card's answers for Mo, read the way both card pages ask them. */
 async function answersFor(uid) {
@@ -237,5 +278,63 @@ describe("4. the guards", () => {
     for (const value of Object.values(words)) {
       if (typeof value === "string") assert.doesNotMatch(value, /[–—]/, value);
     }
+  });
+});
+
+describe("5. the card chooses by the course's kind, never by whether the four choices came back", () => {
+  test("after the course's last session, an absent participant is drawn no request to be excused and no reason box", async () => {
+    finished(TUESDAYS, 2, { mo: "absent" }, new Date("2027-02-16T20:40:00Z"));
+    // Fri 19 Feb: every session of the course's last week is over.
+    at("2027-02-19T13:00:00Z");
+    const answers = await answersFor("mo");
+    assert.equal(answers.onIntake, true);
+    assert.equal(answers.fourChoices, null, "no week of theirs is left to say anything about");
+    const home = await courseHome("mo");
+    assert.notEqual(lastSessionOf(home.props.excused, null), null, "the older card would be drawn if the card chose by the answer's presence");
+    assert.equal(home.props.onIntake, true);
+    assert.ok(!home.text.includes(MISSED_IT), home.text);
+    assert.doesNotMatch(home.html, /<textarea/);
+    assert.doesNotMatch(home.text, /Ask to be excused|Send the request|Change group for good/);
+  });
+
+  test("when the four choices could not be read, nothing is offered: no request, no reason box, nothing to press", async () => {
+    const read = await answersFor("mo");
+    assert.notEqual(read.fourChoices, null);
+    const failed = { ...read, fourChoices: null, viewAs: false };
+    const card = await homeCard("mo", { answers: failed });
+    assert.match(card.text, /Spring Tuesdays/, "the session itself is still drawn");
+    assert.doesNotMatch(card.text, /Can’t make it|Ask to be excused|Go to another session this week|Change group for good/);
+    assert.doesNotMatch(card.html, /<textarea|<button/);
+  });
+
+  test("a combined form's course is drawn today's card: its request to be excused, and the route says it is not an intake's", async () => {
+    mock.timers.setTime(NOW.getTime());
+    const read = await w.call("chloe", routes.nextSession.GET, { runId: RUN.agi }, { course: true });
+    assert.equal(read.status, 200, JSON.stringify(read.body));
+    assert.equal(read.body.onIntake, false);
+    assert.equal(read.body.fourChoices, null);
+    const card = await homeCard("chloe", { runId: RUN.agi, answers: read.body });
+    assert.match(card.html, /data-testid="excuse-open"/, "today's request to be excused");
+    assert.doesNotMatch(card.html, /data-four-choices/);
+  });
+
+  test("the kind itself unread: every answer is nothing, so neither the four choices nor a request is offered on a guess", async () => {
+    const { nextSessionAnswersFor: answer, NO_ANSWERS } = await loadTs(join("lib", "courses", "nextSession", "answers.ts"));
+    const run = normalizeCourseRun(SPRING, world.db.read(`courseRuns/${SPRING}`));
+    const snap = await world.db.collection("courseEnrolments").doc(`${SPRING}__mo`).get();
+    const enrolment = normalizeCourseEnrolment(snap.id, snap.data());
+    const groups = [TUESDAYS, THURSDAYS].map((id) => normalizeCourseGroup(id, world.db.read(`courseGroups/${id}`)));
+    // A store whose terms cannot be read, and everything else as it is.
+    const broken = new Proxy(world.db, {
+      get(target, key) {
+        if (key !== "collection") return Reflect.get(target, key);
+        return (name) => {
+          if (name === "admissionRounds" || name === "applicationForms") throw new Error("the terms cannot be read");
+          return target.collection(name);
+        };
+      },
+    });
+    const answers = await answer(broken, { user: w.sessionFor("mo"), run, enrolment, groups, takesPart: true, now: new Date() });
+    assert.deepEqual(answers, NO_ANSWERS);
   });
 });

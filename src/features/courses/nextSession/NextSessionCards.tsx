@@ -71,17 +71,21 @@ import NextSessionCard from "./NextSessionCard";
  * `locked` (an admin looking as the member) draws them and lets nothing be
  * pressed.
  *
- * ON AN INTAKE'S COURSE (`fourChoices`, the server's answer for somebody
- * with the four choices), the card carries one button, "Can’t make it",
- * opening the four choices (`../fourChoices/`), in place of the request to be
+ * ON AN INTAKE'S COURSE (`onIntake`, the server's answer of the course's
+ * kind, never whether the four choices came back), the card carries one
+ * button, "Can’t make it", opening the four choices (`fourChoices`, drawn
+ * by `../fourChoices/`), in place of the request to be
  * excused, "I’m joining online" and the two request buttons; once they have
  * said they will miss it, today's "I can make it after all"; once they have
  * said they are joining online, today's way back. After a swap the visit's
  * card is the swap's (`SwapDoneCard`), and after an absence the answer's card
- * for it comes first (`AbsenceCard`), next week's card under it. Requests
- * stored before keep their states. Somebody asked to accept their group who
- * has not (`acceptGroupFirst`) is offered none of these, only the sentence.
- * A combined form's card is exactly as above.
+ * for it comes first (`AbsenceCard`), next week's card under it, or alone in
+ * the course's last week. Requests stored before keep their states. Somebody
+ * asked to accept their group who has not (`acceptGroupFirst`) is offered none
+ * of these, only the sentence. With no four choices to draw (after the
+ * course's last session, or when they could not be read) nothing is offered:
+ * never the older request, whose routes refuse them there. A combined form's
+ * card is exactly as above.
  */
 
 export type CardAnswers = {
@@ -99,6 +103,8 @@ export type CardAnswers = {
   fourChoices?: FourChoicesView | null;
   /** On an intake's course, for somebody asked to accept their group who has not: the routes' own sentence. */
   acceptGroupFirst?: string | null;
+  /** Whether the course is an intake's (`nextSessionAnswersFor`): every choice between the four choices and the older requests keys on it. */
+  onIntake?: boolean;
 };
 
 /** The session the next session's card is about: the first visit when it comes first, else their own group's next. */
@@ -140,10 +146,11 @@ export default function NextSessionCards({
   const another = answers?.anotherSession ?? null;
   // Never on Home, whatever it is handed.
   const change = home ? null : (answers?.changeGroup ?? null);
-  // An intake's course: the four choices, or the group answer first. Neither on a combined form's.
-  const choices = answers?.fourChoices ?? null;
-  const acceptFirst = choices ? null : (answers?.acceptGroupFirst ?? null);
-  const intake = choices !== null || acceptFirst !== null;
+  // The course's kind, as the server answered it. An intake's course: the four
+  // choices, or the group answer first, or nothing. Neither on a combined form's.
+  const intake = answers?.onIntake === true;
+  const choices = intake ? (answers?.fourChoices ?? null) : null;
+  const acceptFirst = intake && !choices ? (answers?.acceptGroupFirst ?? null) : null;
   // What a certificate needs, as the run home says it, for the four choices' sheet and cards.
   const ruleSentence = data.certificateNeeds ?? null;
   // What they said about joining a session online, as each press saved it.
