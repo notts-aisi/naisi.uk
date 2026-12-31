@@ -18,6 +18,8 @@ import type { FacilitatorDecision } from "./application";
 // ---------------------------------------------------------------------------
 
 export const BACK_TO_FACILITATORS = "Back to facilitators";
+/** A reviewer's way back: the intake's Review tab, their own page (the Facilitators view is the lead's and an admin's). */
+export const BACK_TO_REVIEW = "Back to review";
 export const TO_DECIDE = "To decide";
 /** In place of "To decide", to a decider, for an undecided application whose person holds a standing on the run. */
 export const ALREADY_A_FACILITATOR = "Already a facilitator";

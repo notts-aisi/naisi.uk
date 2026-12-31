@@ -221,6 +221,8 @@ export type FacilitatorApplicationView = {
   name: string;
   /** The first name the buttons and the note's label use. */
   first: string;
+  /** The way back, from the caller's role: a reviewer to the Review tab, an admin and the lead to the Facilitators view. */
+  backTo: "review" | "facilitators";
   appliedOn: string;
   /** "Decided: Facilitator, by {name}, {day}.", or null while it is to decide. */
   decided: string | null;
@@ -355,6 +357,7 @@ export async function readFacilitatorApplicationForStaff(
       courseName: gate.entry.name,
       name,
       first,
+      backTo: gate.role === "reviewer" ? "review" : "facilitators",
       appliedOn: D.appliedToFacilitateOn(londonDayLabel(application.sentAt)),
       decided,
       already: alreadyFacilitates ? alreadyAFacilitator(first) : null,

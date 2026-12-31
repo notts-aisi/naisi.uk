@@ -87,6 +87,7 @@ const w = await makeWeeksTabWorld("__intakeHubLinks", [
 ]);
 const { world, draw, loadTs } = w;
 const { INTAKE_HUB_PAGES } = await loadTs(join("lib", "applications", "intakes", "hubPages.ts"));
+const DECIDE_WORDS = await loadTs(join("lib", "courses", "facilitating", "decideWords.ts"));
 
 /** A group of the Spring run with no day or time yet. */
 const NO_TIME = "agi-spring-2027-no-time__grp00012";
@@ -191,6 +192,13 @@ function seed() {
   }
   for (const [uid, [name]] of Object.entries(SPRING_PEOPLE)) s[`intakeApplications/${TERM}__${INTAKE}__${uid}`] = placeSent(uid, name);
   s[`courseGroups/${NO_TIME}`] = { ...groupDoc({ runId: SPRING, name: "Spring Fridays", facilitatorUids: [] }), session: null };
+  // ADDED (December 2026): an application to facilitate the course, sent, so its page is drawn for what it is (as the
+  // reviewer reads it too) and the Facilitators view lists it.
+  const sentAt = new Date("2027-01-20T10:00:00Z");
+  s[`courseFacilitating/${SPRING}__facapply__mo`] = {
+    kind: "application", runId: SPRING, termId: TERM, intakeId: INTAKE, uid: "mo", startedAt: sentAt, answers: {}, questions: [], sentAt,
+    decision: null, byUid: "", decidedAt: null, toldAt: null, message: "",
+  };
   return s;
 }
 
@@ -425,6 +433,7 @@ describe("2. the intake's reviewer", () => {
     const noProgramme = [];
     const refused = [];
     const elsewhere = [];
+    let facilitate = 0;
     for (const [key, entry] of seen) {
       if (!entry || entry.drawn.to) continue;
       const path = entry.resolved.matched.path;
@@ -433,9 +442,21 @@ describe("2. the intake's reviewer", () => {
         noProgramme.push(path);
         continue;
       }
-      // Their own: the Review tab and an application on it, and an application to facilitate the course (reviewers read
-      // every one, the owner, 26 Dec 2026; only the decision panel is not theirs).
-      if (path === "review" || path === "review/applications/[uid]" || path === "people/facilitate/[uid]") continue;
+      // Their own: the Review tab and an application on it.
+      if (path === "review" || path === "review/applications/[uid]") continue;
+      // An application to facilitate the course is theirs to read too (the owner, 26 Dec 2026; only the decision panel is
+      // not), so it is checked, never skipped: its way back is Review, and its only other way into the hub is the next
+      // application to facilitate.
+      if (path === "people/facilitate/[uid]") {
+        facilitate += 1;
+        assert.ok(entry.drawn.text.includes(DECIDE_WORDS.THEIR_ANSWERS), `${key} is not drawn as the application`);
+        assert.match(entry.drawn.html, new RegExp(`href="${INTAKE_PATH}/review"[^>]*>${DECIDE_WORDS.BACK_TO_REVIEW}<`), `${key}: the way back is not Review`);
+        assert.ok(!entry.drawn.text.includes(DECIDE_WORDS.BACK_TO_FACILITATORS), `${key}: a reviewer is sent back to a tab that turns them away`);
+        for (const href of linksIn(entry.drawn.html).filter((link) => resolve(link))) {
+          if (href !== `${INTAKE_PATH}/review` && pathOf(href) !== "people/facilitate/[uid]") elsewhere.push(`${key} -> ${href}`);
+        }
+        continue;
+      }
       refused.push(path);
       const hub = linksIn(entry.drawn.html).filter((href) => resolve(href));
       for (const href of hub) if (href !== `${INTAKE_PATH}/review`) elsewhere.push(`${key} -> ${href}`);
@@ -450,6 +471,7 @@ describe("2. the intake's reviewer", () => {
     assert.deepEqual(links.filter((link) => pathOf(link.href) === "ready").map((link) => link.from), []);
     assert.deepEqual([...new Set(termLinks.map((link) => `${pathOf(link.from)} -> ${link.href}`))], []);
     assert.deepEqual(elsewhere, [], "a reviewer is offered a way into the hub other than Review");
+    assert.ok(facilitate > 0, "no application to facilitate was drawn for the reviewer");
     // Every other page on the list turns them away: Home by sending them to Review, the rest with the one refusal.
     const turnedAway = [...INTAKE_HUB_PAGES].filter((path) => !["home", "review", "review/applications/[uid]", "people/facilitate/[uid]"].includes(path)).sort();
     assert.ok(turnedAway.includes("ready"));

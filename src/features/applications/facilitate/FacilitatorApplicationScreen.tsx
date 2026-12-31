@@ -2,15 +2,15 @@ import Link from "next/link";
 import Card from "@/components/ui/Card";
 import Chip from "@/components/ui/Chip";
 import ReadOnlyAnswers from "@/features/applications/applyIntake/ReadOnlyAnswers";
-import { facilitatorApplicationPath, facilitatorsViewPath } from "@/lib/courses/facilitating/application";
+import { facilitatorApplicationPath, facilitatorsViewPath, reviewTabPath } from "@/lib/courses/facilitating/application";
 import type { FacilitatorApplicationView } from "@/lib/courses/facilitating/applicationRead";
 import * as D from "@/lib/courses/facilitating/decideWords";
 import FacilitatorDecidePanel, { FacilitatorEmailAgain } from "./FacilitatorDecidePanel";
 import styles from "./facilitatorDecide.module.css";
 
 /**
- * ONE SENT APPLICATION TO FACILITATE, as its staff read it: the way back to
- * the facilitators, the person's name with "To decide" until it is decided,
+ * ONE SENT APPLICATION TO FACILITATE, as its staff read it: the way back (to
+ * the facilitators, or for a reviewer to Review), the person's name with "To decide" until it is decided,
  * when they applied, where it stands among those still to decide with
  * "Next", "About them" (what they study, whether they have done the course,
  * their main campus, when they are free and which groups they can make),
@@ -34,9 +34,15 @@ export default function FacilitatorApplicationScreen({ view }: { view: Facilitat
   ];
   return (
     <div className={styles.page}>
-      <Link href={facilitatorsViewPath(view.termId, view.intakeId)} className={styles.back}>
-        {D.BACK_TO_FACILITATORS}
-      </Link>
+      {view.backTo === "review" ? (
+        <Link href={reviewTabPath(view.termId, view.intakeId)} className={styles.back}>
+          {D.BACK_TO_REVIEW}
+        </Link>
+      ) : (
+        <Link href={facilitatorsViewPath(view.termId, view.intakeId)} className={styles.back}>
+          {D.BACK_TO_FACILITATORS}
+        </Link>
+      )}
       <div className={styles.head}>
         <div className={styles.who}>
           <h2 className={styles.name}>{view.name}</h2>

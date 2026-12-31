@@ -250,6 +250,8 @@ describe("1. who reads an application to facilitate", () => {
     const asReviewer = await look("lloyd", "pia");
     assert.equal(asReviewer.status, 200);
     assert.equal(asReviewer.body.application.decide, null, "a reviewer reads everything but the decision");
+    assert.equal(asReviewer.body.application.backTo, "review", "a reviewer's way back is their own Review tab");
+    assert.equal((await look("tess", "pia")).body.application.backTo, "facilitators");
     assert.equal(asReviewer.body.application.answers.length, 2);
     assert.ok(!JSON.stringify(asReviewer.body).includes("pia@example.com"), "no address is sent");
     assert.equal(everything(), before, "reading writes nothing");

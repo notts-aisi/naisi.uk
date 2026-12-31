@@ -1894,8 +1894,12 @@ const BUILT = new Map([
   [
     "src/features/applications/facilitate/FacilitatorApplicationScreen.tsx",
     {
-      built: ["facilitatorApplicationPath(view.termId, view.intakeId, view.walk.nextUid)", "facilitatorsViewPath(view.termId, view.intakeId)"],
-      from: "the page one application to facilitate is read on: Next and Back to facilitators, the site's own staff pages built from the term's and the intake's ids and the next applicant's uid (encoded), never from stored text",
+      built: [
+        "facilitatorApplicationPath(view.termId, view.intakeId, view.walk.nextUid)",
+        "facilitatorsViewPath(view.termId, view.intakeId)",
+        "reviewTabPath(view.termId, view.intakeId)",
+      ],
+      from: "the page one application to facilitate is read on: Next, Back to facilitators and a reviewer's Back to review, the site's own staff pages built from the term's and the intake's ids and the next applicant's uid (encoded), never from stored text",
     },
   ],
   [
