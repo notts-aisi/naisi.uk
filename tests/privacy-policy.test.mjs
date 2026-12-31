@@ -5462,18 +5462,20 @@ describe("the course hub passage", () => {
       "the policy no longer says a deletion removes the notes somebody wrote for a group's other facilitators",
     );
     assertHubSays("notes facilitators and admins wrote, session reports, ratings, and your conduct record.");
-    // The one reader, and the two pages that call it, each after its own
+    // The one reader, and the three pages that call it, each after its own
     // gate: the group's page lets in the group's live facilitators and
-    // admins, the programme's Attendance tab its lead and admins.
+    // admins, the programme's Attendance tab and an intake's Sessions tab
+    // their lead and admins.
     const groupPage = "src/app/(app)/learn/[runId]/group/[groupId]/page.tsx";
     const attendanceTab = "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/attendance/page.tsx";
+    const sessionsTab = "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/sessions/page.tsx";
     assertExactlyTheseFiles(
       sourceFilesNaming(/\b(?:readGroupNotes|readRunGroupNotes)\(/),
       new Map([
         ["src/lib/courses/groupNotes/readers.ts", "the one reader, which asks nobody who is reading, so each caller decides that first"],
         [groupPage, "the group's page, which sends away everybody but the group's live facilitators and admins first"],
         [attendanceTab, "the programme's Attendance tab, for its lead and admins (loadHubProgrammeRun: a programme or an intake, its own lead)"],
-        ["src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/sessions/page.tsx", "an intake's Sessions tab, in Attendance's place, for its lead and admins (loadSessionsTab asks loadHubProgrammeRun: the intake's own lead), its cards read after that gate"],
+        [sessionsTab, "an intake's Sessions tab, in Attendance's place, for its lead and admins (loadSessionsTab asks loadHubProgrammeRun: the intake's own lead), its cards read after that gate"],
       ]),
       "reading the notes a group's facilitators share",
       "The policy says the group's facilitators, the programme's lead and " +
@@ -5499,6 +5501,24 @@ describe("the course hub passage", () => {
     assert.ok(
       notYours !== -1 && readOnTab !== -1 && notYours < readOnTab,
       "the Attendance tab reads the facilitators' notes before it asks whether the caller leads the programme",
+    );
+    // The Sessions tab the same: its loader asks the programme's gate before it reads the run, and the page reads
+    // the notes only once that gate has answered.
+    const sessions = read(sessionsTab);
+    assert.match(sessions, /const outcome = db \? await loadSessionsTab\(db, user, roundId, programmeId, now\) : null;/);
+    const sessionsNotYours = sessions.indexOf('if (outcome.status === "not-yours")');
+    const readOnSessions = sessions.indexOf("readRunGroupNotes(db, records.run.id, user)");
+    assert.ok(
+      sessionsNotYours !== -1 && readOnSessions !== -1 && sessionsNotYours < readOnSessions,
+      "the Sessions tab reads the facilitators' notes before it asks whether the caller leads the intake",
+    );
+    const sessionsLoader = read("src/lib/courses/sessionsTab/load.ts");
+    const gateInLoader = sessionsLoader.indexOf("const outcome = await loadHubProgrammeRun(db, user, roundId, programmeId);");
+    const refusedInLoader = sessionsLoader.indexOf('if (outcome.status === "not-yours") return');
+    const runReadInLoader = sessionsLoader.indexOf("await readRunRecords(db, view.run.id)");
+    assert.ok(
+      gateInLoader !== -1 && gateInLoader < refusedInLoader && refusedInLoader < runReadInLoader,
+      "the Sessions tab's loader reads the intake's run before it asks whether the caller leads the intake",
     );
     assert.equal(applicationAccess.opensProgrammeGroups("reviewer"), false, "a programme's reviewer now opens its Attendance tab, and the notes its groups' facilitators share");
     // Nothing hands a note to a browser: the one writer answers no GET, and

@@ -55,7 +55,9 @@ import {
  * ── THE COLUMNS ─────────────────────────────────────────────────────────────
  * Every taught week of the run's plan, and of a group's own calendar. Weeks
  * the plan says have no session (`weekHasSession`), where no group meets
- * either, are project weeks, and weeks of them side by side are one column.
+ * either, are project weeks, and weeks of them side by side are one column
+ * on By session. By person draws no column for them (`personColumnsOf`): a
+ * person has no word for a week with no session.
  *
  * ── A REGISTER NOT OWED ──────────────────────────────────────────────────────
  * A session that ended with no finished register is "Not finished" only when
@@ -143,6 +145,7 @@ export type SessionsPersonRow = {
   name: string;
   groupId: string;
   group: string;
+  /** One a column of `personColumnsOf(columns)`: no project weeks. */
   weeks: SessionsPersonWeek[];
   soFar: string;
   inPerson: number;
@@ -188,6 +191,11 @@ export function sessionsColumns(run: CourseRunDoc, groups: readonly CourseGroupD
     columns.push({ key: `w${weekNumber}`, head: weekHeadWords(weekNumber, weekNumber === thisWeek), now: weekNumber === thisWeek, project: false, weeks: [weekNumber] });
   }
   return { columns, projectWeeks: [...none].sort((a, b) => a - b) };
+}
+
+/** By person's columns: the taught weeks with a session, never a column of project weeks. */
+export function personColumnsOf<T extends Pick<SessionsColumn, "project">>(columns: readonly T[]): T[] {
+  return columns.filter((column) => !column.project);
 }
 
 function minutesOf(clock: string): number {
@@ -347,8 +355,7 @@ export function buildSessionsTab(input: SessionsTabInput, now: Date): SessionsTa
       let came = 0;
       let of = 0;
       let inPerson = 0;
-      const weeks = columns.map((column): SessionsPersonWeek => {
-        if (column.project) return { word: noSessionCellWords(column.weeks), tone: "quiet", href: null };
+      const weeks = personColumnsOf(columns).map((column): SessionsPersonWeek => {
         const weekNumber = column.weeks[0];
         const line = lineOf(place, weekNumber);
         if (countsInFigures(line.kind)) {

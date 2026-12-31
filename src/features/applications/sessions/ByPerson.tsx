@@ -7,6 +7,7 @@ import { HydratedButton } from "@/components/ui/Hydrated";
 import Select from "@/components/ui/Select";
 import type { SessionsPersonRow } from "@/lib/courses/sessionsTab/build";
 import {
+  BY_PERSON,
   EVERY_GROUP,
   EVERYBODY,
   FIND_A_PERSON,
@@ -16,6 +17,7 @@ import {
   NOBODY_HERE_YET,
   NOBODY_MATCHES,
   PERSON_FOOT,
+  SESSIONS_TITLE,
   SO_FAR_HEAD,
   showAllWords,
   showingWords,
@@ -76,7 +78,7 @@ export default function ByPerson({
       {matching.length === 0 ? (
         <p className={styles.empty}>{NOBODY_MATCHES}</p>
       ) : (
-        <div className={styles.scroll} tabIndex={0} role="region" aria-label={NAME_HEAD}>
+        <div className={styles.scroll} tabIndex={0} role="region" aria-label={`${SESSIONS_TITLE}, ${BY_PERSON.toLowerCase()}`}>
           <table className={styles.table}>
             <thead>
               <tr>

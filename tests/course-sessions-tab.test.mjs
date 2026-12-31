@@ -53,7 +53,8 @@ const { normalizeCourseEnrolment } = await loadTs("lib/firestore/courseEnrolment
 const { normalizeCourseRun } = await loadTs("lib/firestore/courses.ts");
 const { normalizeCourseGroup } = await loadTs("lib/firestore/courseGroups.ts");
 const { normalizeCourseAttendance, attendanceDocId } = await loadTs("lib/firestore/courseAttendance.ts");
-const { buildSessionsTab, sessionsColumns } = await loadTs("lib/courses/sessionsTab/build.ts");
+const sessionsTabBuild = await loadTs("lib/courses/sessionsTab/build.ts");
+const { buildSessionsTab, sessionsColumns } = sessionsTabBuild;
 const words = await loadTs("lib/courses/sessionsTab/words.ts");
 const tabList = await loadTs("features/applications/editor/programmeTabList.ts");
 const hubPages = await loadTs("lib/applications/intakes/hubPages.ts");
@@ -267,19 +268,19 @@ describe("1. the model, by the one rule", () => {
     const row = (uid) => model.people.find((each) => each.uid === uid);
     const wordsOf = (uid) => row(uid).weeks.map((week) => week.word);
     // A mark set on a register not finished counts nothing yet.
-    assert.deepEqual(wordsOf("p1"), ["Here", "Here", "Not finished", "Project weeks", "To come"]);
+    assert.deepEqual(wordsOf("p1"), ["Here", "Here", "Not finished", "To come"]);
     assert.deepEqual([row("p1").soFar, row("p1").inPerson], ["2 of 2", 2]);
     // Told us beforehand, on a register not finished; online counts as came and not in person.
-    assert.deepEqual(wordsOf("p2"), ["Not here", "Online", "Not coming", "Project weeks", "To come"]);
+    assert.deepEqual(wordsOf("p2"), ["Not here", "Online", "Not coming", "To come"]);
     assert.deepEqual([row("p2").soFar, row("p2").inPerson], ["1 of 2", 0]);
-    assert.deepEqual(wordsOf("p3"), ["Joined later", "Here", "Not finished", "Project weeks", "To come"]);
+    assert.deepEqual(wordsOf("p3"), ["Joined later", "Here", "Not finished", "To come"]);
     assert.equal(row("p3").soFar, "1 of 1");
     // Moved from Oak to Elm from week 2: week 1 off Oak's register, a session that did not happen counts for nobody.
-    assert.deepEqual(wordsOf("p4"), ["Here", "Not held", "Tonight", "Project weeks", "To come"]);
+    assert.deepEqual(wordsOf("p4"), ["Here", "Not held", "Tonight", "To come"]);
     assert.deepEqual([row("p4").group, row("p4").soFar], ["Elm", "1 of 1"]);
     assert.deepEqual(row("p4").weeks.slice(0, 3).map((week) => week.href), [reg("oak", 1), reg("elm", 2), reg("elm", 3)]);
     // Due at Ash's session this week: its word, and its register.
-    assert.deepEqual(wordsOf("p8"), ["Here", "Not finished", "At Ash, Thu", "Project weeks", "To come"]);
+    assert.deepEqual(wordsOf("p8"), ["Here", "Not finished", "At Ash, Thu", "To come"]);
     assert.equal(row("p8").swap, true);
     assert.equal(row("p8").weeks[2].href, reg("ash", 3));
     assert.deepEqual(wordsOf("p9").slice(2, 3), ["Fri"]);
@@ -290,6 +291,9 @@ describe("1. the model, by the one rule", () => {
     assert.ok(!model.people.some((each) => each.uid === "p10"));
     assert.ok(build(ADMIN).people.some((each) => each.uid === "p10"));
     assert.deepEqual(model.groupChoices.map((group) => group.name), ["Oak", "Elm", "Ash", "Yew"]);
+    // By person draws no column for project weeks: one word a week with a session, and its own heads.
+    assert.deepEqual(sessionsTabBuild.personColumnsOf(model.columns).map((column) => column.head), ["Week 1", "Week 2", "Week 3 · now", "Week 6"]);
+    for (const each of model.people) assert.equal(each.weeks.length, 4, each.uid);
   });
 
   test("a week spent in a group archived since reads as its finished register says, and counts; one it would not count still does not", () => {
@@ -328,9 +332,9 @@ describe("1. the model, by the one rule", () => {
       NOW,
     );
     const row = (uid) => model.people.find((each) => each.uid === uid);
-    assert.deepEqual(row("p12").weeks.map((week) => week.word), ["Here", "No session", "Tonight", "Project weeks", "To come"]);
+    assert.deepEqual(row("p12").weeks.map((week) => week.word), ["Here", "No session", "Tonight", "To come"]);
     assert.deepEqual([row("p12").soFar, row("p12").inPerson], ["1 of 1", 1]);
-    assert.deepEqual(row("p13").weeks.map((week) => week.word), ["Not here", "No session", "Tonight", "Project weeks", "To come"]);
+    assert.deepEqual(row("p13").weeks.map((week) => week.word), ["Not here", "No session", "Tonight", "To come"]);
     assert.deepEqual([row("p13").soFar, row("p13").inPerson], ["0 of 1", 0]);
     // The register page refuses an archived group, so its weeks open nothing; Elm's week 3 opens Elm's.
     assert.deepEqual(row("p12").weeks.slice(0, 3).map((week) => week.href), [null, null, reg("elm", 3)]);
@@ -483,6 +487,10 @@ describe("4. the page, as each reader", () => {
     }
     const person = await w.draw("tess", SessionsPage, PARAMS, { searchParams: { view: "person" } });
     assert.ok(person.text.includes("A person has one word a week, wherever they went."), person.text.slice(0, 300));
+    // Its table's region is named by the view's own heading words, as By session's is.
+    assert.ok(person.html.includes('aria-label="Every session, by person"'), person.html.slice(0, 600));
+    const bySession = await w.draw("tess", SessionsPage, PARAMS);
+    assert.ok(bySession.html.includes('aria-label="Every session, by session"'));
   });
 
   test("the intake's lead reads that somebody placed is not told yet, and when nobody in a group is, the intake's own sentence; an admin reads neither", async () => {

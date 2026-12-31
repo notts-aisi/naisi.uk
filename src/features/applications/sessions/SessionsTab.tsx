@@ -1,7 +1,7 @@
 import Link from "next/link";
 import Chip from "@/components/ui/Chip";
 import ViewLinks from "@/components/ui/ViewLinks";
-import type { SessionsCell, SessionsTabModel } from "@/lib/courses/sessionsTab/build";
+import { personColumnsOf, type SessionsCell, type SessionsTabModel } from "@/lib/courses/sessionsTab/build";
 import {
   BY_PERSON,
   BY_SESSION,
@@ -93,7 +93,7 @@ export default function SessionsTab({
           <BySession model={model} />
         ) : (
           <ByPerson
-            columns={model.columns.map((column) => ({ key: column.key, head: column.head, now: column.now }))}
+            columns={personColumnsOf(model.columns).map((column) => ({ key: column.key, head: column.head, now: column.now }))}
             rows={model.people}
             groups={model.groupChoices}
             initialGroup={initialGroup}
