@@ -6,6 +6,7 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 import Button from "@/components/ui/Button";
 import ChoiceSheet, { type ChoiceGroup } from "@/components/ui/ChoiceSheet";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
+import EmptyState from "@/components/ui/EmptyState";
 import MayReadLine from "@/components/ui/MayReadLine";
 import Notice from "@/components/ui/Notice";
 import { TRY_AGAIN_WORDS } from "@/components/ui/SavedFlash";
@@ -183,7 +184,7 @@ export default function SessionRegister(props: SessionRegisterProps) {
   if (!data) {
     return store.error ? (
       <Notice tone="warning" title={store.error}>
-        <Button variant="secondary" size="sm" onClick={reload} disabled={!hydrated}>
+        <Button variant="secondary" onClick={reload} disabled={!hydrated}>
           {TRY_AGAIN_WORDS}
         </Button>
       </Notice>
@@ -191,7 +192,8 @@ export default function SessionRegister(props: SessionRegisterProps) {
       <div className={styles.loading} aria-busy="true" aria-label="Loading the attendance register…" />
     );
   }
-  if (!session) return null;
+  // No session to show yet: the grid's own words for the same case.
+  if (!session) return <EmptyState title={W.NO_SESSIONS_TITLE} body={W.NO_SESSIONS_BODY} />;
   // The GET could not say which kind this session takes: try again, never the older grid.
   if (kindUnread(data, session)) {
     return (
@@ -226,26 +228,33 @@ export default function SessionRegister(props: SessionRegisterProps) {
   const reports = data.caller?.sessions[view.key]?.reports === true;
   const corrects = data.caller?.corrects === true;
   const asks = !corrects && data.caller?.standing === "facilitator";
-  const live = hydrated && busy === null;
+  // While a press is saving, the presses say so (aria-disabled) and ignore a
+  // second press; none is disabled for it, so the one that has focus keeps it.
+  const saving = busy !== null;
+  const notHeld = !session.held;
+  const writes = view.writes && !notHeld;
   const groupName = data.group.name;
   const saved = savedAt > lastSavedAt(data, view.key) ? savedAt : lastSavedAt(data, view.key);
-  const headRight = view.finished ? "" : counts.due > 0 && counts.toSet === 0 ? W.EVERY_LINE_IS_SET : saved ? W.savedAtWords(saved) : W.SAVES_AS_YOU_GO;
+  const headRight = notHeld ? W.NOT_HELD : view.finished ? "" : counts.due > 0 && counts.toSet === 0 ? W.EVERY_LINE_IS_SET : saved ? W.savedAtWords(saved) : W.SAVES_AS_YOU_GO;
   const sheetLine = sheetFor ? (view.lines.find((line) => line.uid === sheetFor) ?? null) : null;
   const correctionLine = correctionFor ? (view.lines.find((line) => line.uid === correctionFor) ?? null) : null;
 
   const open = (line: RegisterLineView, target: HTMLElement) => {
+    if (saving) return;
     anchorRef.current = target;
     if (view.finished) setCorrectionFor(line.uid);
     else setSheetFor(line.uid);
   };
 
   const pressHere = (line: RegisterLineView, target: HTMLElement) => {
+    if (saving) return;
     if (view.finished) return open(line, target);
     if (line.answer === "here" && line.counted === null) return;
     void savePress(line, "here", null);
   };
 
   const pressOnce = async (press: () => Promise<{ ok: boolean; error?: string }>) => {
+    if (saving) return;
     setBusy("");
     setProblem(null);
     const answered = await press();
@@ -314,44 +323,41 @@ export default function SessionRegister(props: SessionRegisterProps) {
         <div className={styles.countsRow}>
           <p className={styles.counts}>
             {W.countWords(counts).map((words, index) => (
-              <span key={words} className={index === 4 ? styles.countStrong : undefined}>
-                {words}
+              // "4 due · 3 here · …": the dot is drawn and not read; the spaces keep the counts apart when read or copied.
+              <span key={words} className={styles.count}>
+                {index > 0 && (
+                  <>
+                    <span className={styles.countGap} aria-hidden="true">
+                      ·
+                    </span>{" "}
+                  </>
+                )}
+                <span className={index === 4 ? styles.countStrong : undefined}>{words}</span>{" "}
               </span>
             ))}
           </p>
-          {!view.finished && view.writes && (
+          {!view.finished && writes && (
             <div className={styles.heldSwitch}>
               <Switch
                 checked={view.heldOnline}
                 onChange={(on) => void pressOnce(() => saveHeldOnline(groupId, view.key, on))}
-                disabled={!live}
+                disabled={!hydrated}
                 label={W.HELD_ONLINE_FOR_EVERYBODY}
               />
             </div>
           )}
         </div>
 
-        {problem && (
-          <p className={styles.problem} role="alert">
-            {problem}
-          </p>
-        )}
-        {said && (
-          <p className={styles.said} role="status">
-            {said}
-          </p>
-        )}
-        {said && finishedHere === view.key && reports && <ReportLink href={props.reportHref} sessionKey={view.key} />}
 
         <ul className={styles.lines}>
           {view.lines.map((line) => {
-            const pressable = view.finished || (view.writes && line.kind !== "went" && line.kind !== "running");
-            const showButtons = line.kind === "running" ? view.finished : line.kind !== "went";
+            const pressable = view.finished || (writes && line.kind !== "went" && line.kind !== "running");
+            const showButtons = notHeld ? false : line.kind === "running" ? view.finished : line.kind !== "went";
             const herePressed = line.answer === "here";
             const second = secondButton(line.answer);
             const noteWords = line.noteBox && line.note ? line.note : "";
             // A set line's quiet way to its note, for a reader of notes (a laptop's: a phone opens the answer instead).
-            const addNote = line.noteBox && !noteWords && !view.finished && view.writes && line.answer !== null && line.kind !== "running";
+            const addNote = line.noteBox && !noteWords && !view.finished && writes && line.answer !== null && line.kind !== "running";
             return (
               <li key={line.uid} className={styles.line}>
                 <div className={styles.who}>
@@ -365,7 +371,8 @@ export default function SessionRegister(props: SessionRegisterProps) {
                           <button
                             type="button"
                             className={styles.addNote}
-                            disabled={!live}
+                            disabled={!hydrated}
+                            aria-disabled={saving || undefined}
                             aria-haspopup="dialog"
                             onClick={(event) => open(line, event.currentTarget)}
                           >
@@ -383,7 +390,8 @@ export default function SessionRegister(props: SessionRegisterProps) {
                       type="button"
                       className={`${styles.answer} ${herePressed ? styles.hereOn : second ? styles.quiet : ""}`}
                       aria-pressed={herePressed}
-                      disabled={!live || !pressable}
+                      disabled={!hydrated || !pressable}
+                      aria-disabled={saving || undefined}
                       onClick={(event) => pressHere(line, event.currentTarget)}
                     >
                       {herePressed && (
@@ -399,7 +407,8 @@ export default function SessionRegister(props: SessionRegisterProps) {
                       aria-haspopup="dialog"
                       aria-expanded={sheetFor === line.uid || correctionFor === line.uid}
                       aria-label={second ? `${line.name}: ${second.words}` : `${line.name}: ${W.SOMETHING_ELSE}`}
-                      disabled={!live || !pressable}
+                      disabled={!hydrated || !pressable}
+                      aria-disabled={saving || undefined}
                       onClick={(event) => open(line, event.currentTarget)}
                     >
                       <span>{second ? second.words : W.SOMETHING_ELSE}</span>
@@ -414,39 +423,8 @@ export default function SessionRegister(props: SessionRegisterProps) {
         {view.lines.some((line) => line.kind === "away" || line.kind === "went") && <p className={styles.footLine}>{W.NOBODY_ELSE_AWAY}</p>}
         {/* "Add somebody who turned up" mounts its sheet in this row (the turn-up's own step). */}
 
-        {view.finished ? (
-          <p className={styles.footLine}>{LINE_REFUSAL.finished}</p>
-        ) : (
-          view.writes && (
-            <div className={styles.bar}>
-              {(sets > 0 || (!stored && counts.due > 0 && counts.toSet === 0)) && (
-                <button
-                  type="button"
-                  className={`${styles.barButton} ${ready ? styles.barQuiet : styles.barMain}`}
-                  disabled={!live}
-                  onClick={() => void pressOnce(() => saveEveryoneElse(groupId, view.key))}
-                >
-                  <span>{W.EVERYONE_ELSE_IS_HERE}</span>
-                  {sets > 0 && <span className={styles.barSub}>{W.setsTheRestWords(sets)}</span>}
-                </button>
-              )}
-              <button
-                type="button"
-                className={`${styles.barButton} ${ready ? styles.barMain : styles.barQuiet}`}
-                disabled={!live || !ready}
-                onClick={() => {
-                  setFinishProblem(null);
-                  setFinishOpen(true);
-                }}
-              >
-                <span>{W.FINISH_THE_REGISTER}</span>
-                {counts.toSet > 0 && <span className={styles.barSub}>{W.linesLeftWords(counts.toSet)}</span>}
-              </button>
-            </div>
-          )
-        )}
-
-        {!view.finished && view.writes && data.caller?.standing !== "facilitator" && data.caller?.standing !== "given" && (
+        {view.finished && <p className={styles.footLine}>{LINE_REFUSAL.finished}</p>}
+        {!view.finished && writes && data.caller?.standing !== "facilitator" && data.caller?.standing !== "given" && (
           <p className={styles.footLine}>{pushLine && !emailsNobody ? pushEmailSentence(groupName, pushLine) : W.FINISHING_LOCKS_NOBODY_EMAILED}</p>
         )}
         {!view.finished && props.didntHappen && data.caller?.standing !== "given" && (
@@ -456,6 +434,53 @@ export default function SessionRegister(props: SessionRegisterProps) {
               {OPEN_THE_GROUPS_PAGE}
             </Link>
           </p>
+        )}
+
+        {/* The foot, last in the card: a refusal or a sentence has its own place here, under the lines, so no line moves under a finger. */}
+        {(problem || said || (!view.finished && writes)) && (
+          <div className={styles.foot}>
+            {problem && (
+              <p className={styles.problem} role="alert">
+                {problem}
+              </p>
+            )}
+            {said && (
+              <p className={styles.said} role="status">
+                {said}
+              </p>
+            )}
+            {said && finishedHere === view.key && reports && <ReportLink href={props.reportHref} sessionKey={view.key} />}
+            {!view.finished && writes && (
+            <div className={styles.bar}>
+              {(sets > 0 || (!stored && counts.due > 0 && counts.toSet === 0)) && (
+                <button
+                  type="button"
+                  className={`${styles.barButton} ${ready ? styles.barQuiet : styles.barMain}`}
+                  disabled={!hydrated}
+                  aria-disabled={saving || undefined}
+                  onClick={() => void pressOnce(() => saveEveryoneElse(groupId, view.key))}
+                >
+                  <span>{W.EVERYONE_ELSE_IS_HERE}</span>
+                  {sets > 0 && <span className={styles.barSub}>{W.setsTheRestWords(sets)}</span>}
+                </button>
+              )}
+              <button
+                type="button"
+                className={`${styles.barButton} ${ready ? styles.barMain : styles.barQuiet}`}
+                disabled={!hydrated || !ready}
+                aria-disabled={saving || undefined}
+                onClick={() => {
+                  if (saving) return;
+                  setFinishProblem(null);
+                  setFinishOpen(true);
+                }}
+              >
+                <span>{W.FINISH_THE_REGISTER}</span>
+                {counts.toSet > 0 && <span className={styles.barSub}>{W.linesLeftWords(counts.toSet)}</span>}
+              </button>
+            </div>
+            )}
+          </div>
         )}
       </div>
 

@@ -29,6 +29,11 @@ export const SAVES_AS_YOU_GO = "Saves as you go";
 export const EVERYONE_ELSE_IS_HERE = "Everyone else is here";
 export const FINISH_THE_REGISTER = "Finish the register";
 export const NOBODY_ELSE_AWAY = "Nobody else is at another session this week.";
+/** A session that did not happen, as the grid heads its column. */
+export const NOT_HELD = "Not held";
+/** No session to show yet, in the grid's own words for the same case. */
+export const NO_SESSIONS_TITLE = "This run has no taught weeks yet.";
+export const NO_SESSIONS_BODY = "Add weeks to the run's plan and the register will follow the cohort.";
 /** When the GET could not say which kind of register this session takes. */
 export const REGISTER_UNREAD = "This register couldn’t be read just now. Try again in a moment.";
 

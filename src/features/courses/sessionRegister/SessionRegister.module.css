@@ -83,6 +83,16 @@
   color: var(--color-text-muted);
 }
 
+/* One count, and the dot before it: kept apart for the eye; the text keeps its spaces for a screen reader and a copy. */
+.count {
+  white-space: nowrap;
+}
+
+.countGap {
+  margin-right: var(--space-1);
+  color: var(--color-text-subtle);
+}
+
 .countStrong {
   font-weight: 600;
   color: var(--color-text);
@@ -90,6 +100,13 @@
 
 .heldSwitch {
   flex: none;
+}
+
+/* The foot, last in the card: a refusal or a sentence, then the bar. Under the lines, so a line never moves under a finger. */
+.foot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
 }
 
 .problem,
@@ -371,8 +388,10 @@
     display: none;
   }
 
-  /* The foot's bar stays in reach, above the phone's bottom bar. */
-  .bar {
+  /* The foot stays in reach, above the phone's bottom bar. It is the card's
+     last child, so its negative margin meets the card's own padding and
+     overlaps nothing above it. */
+  .foot {
     position: sticky;
     bottom: var(--app-bottom-inset, 0px);
     z-index: 2;

@@ -582,3 +582,69 @@ describe("6. the order of a read and a save", () => {
     assert.match(component, /if \(answered\.status === 409 && now && typeof now\.uid === "string"\) \{\s*order\.current\.saved\(\);[\s\S]{0,260}if \(line\.kind !== "due"\) reload\(\);/);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 7. The page under a thumb
+// ---------------------------------------------------------------------------
+
+describe("7. the page under a thumb", () => {
+  const component = () => stripSource(read("features", "courses", "sessionRegister", "SessionRegister.tsx"), { keepStrings: true });
+  const css = () => read("features", "courses", "sessionRegister", "SessionRegister.module.css");
+  const grid = read("features", "courses", "AttendanceGrid.tsx");
+
+  test("a press that is saving disables nothing, so the press that has focus keeps it; a second press is ignored", () => {
+    const code = component();
+    assert.doesNotMatch(code, /const live\b|!live\b/, "no press is disabled while another saves");
+    assert.equal((code.match(/aria-disabled=\{saving \|\| undefined\}/g) ?? []).length, 5, "the line's two buttons, Add a note and the foot's two presses");
+    for (const press of ["const open = (line: RegisterLineView, target: HTMLElement) => {", "const pressHere = (line: RegisterLineView, target: HTMLElement) => {", "const pressOnce = async ("]) {
+      const at = code.indexOf(press);
+      assert.ok(at > 0, press);
+      assert.match(code.slice(at, at + 200), /if \(saving\) return;/, `${press} ignores a press while one is saving`);
+    }
+  });
+
+  test("a refusal and a sentence have their own place in the foot, under the lines, which never move under a finger", () => {
+    const code = component();
+    const lines = code.indexOf("<ul className={styles.lines}>");
+    assert.ok(lines > 0);
+    for (const slot of ["className={styles.problem}", "className={styles.said}"]) {
+      assert.equal(code.indexOf(slot), code.lastIndexOf(slot), `${slot} is drawn in one place`);
+      assert.ok(code.indexOf(slot) > lines, `${slot} sits under the lines`);
+    }
+    const foot = code.indexOf("<div className={styles.foot}>");
+    assert.ok(foot > lines && foot < code.indexOf("className={styles.problem}"), "inside the foot");
+  });
+
+  test("the foot is the card's last child, sticky on a phone, so its bar overlaps no line above it", () => {
+    const code = component();
+    const foot = code.indexOf("<div className={styles.foot}>");
+    const cardEnd = code.indexOf("{props.handOut}");
+    assert.ok(foot > 0 && cardEnd > foot);
+    assert.doesNotMatch(code.slice(foot, cardEnd), /className=\{styles\.footLine\}/, "no line of the foot comes after it");
+    const sheet = css();
+    assert.match(sheet, /\.foot \{\s*position: sticky;\s*bottom: var\(--app-bottom-inset, 0px\);/);
+    assert.doesNotMatch(sheet, /\.bar \{[^}]*position: sticky/, "the bar alone no longer sticks");
+  });
+
+  test("the head's counts are kept apart: a dot drawn between them, and spaces for a screen reader and a copy", () => {
+    const code = component();
+    assert.match(code, /<span className=\{styles\.countGap\} aria-hidden="true">\s*·\s*<\/span>\{" "\}/);
+    assert.match(code, /\{words\}<\/span>\{" "\}/);
+  });
+
+  test("Try again is the kit's full-size button, 44px on a phone", () => {
+    const code = component();
+    assert.doesNotMatch(code, /size="sm"/);
+    assert.equal((code.match(/\{TRY_AGAIN_WORDS\}/g) ?? []).length, 2);
+  });
+
+  test("with no session to show, and on a session that did not happen, the page says what the grid says for the same case", () => {
+    const code = component();
+    assert.match(code, /if \(!session\) return <EmptyState title=\{W\.NO_SESSIONS_TITLE\} body=\{W\.NO_SESSIONS_BODY\} \/>;/);
+    assert.ok(grid.includes(`title="${W.NO_SESSIONS_TITLE}"`) && grid.includes(`body="${W.NO_SESSIONS_BODY}"`), "the grid's own empty state");
+    assert.ok(grid.includes(`>${W.NOT_HELD}<`), "the grid's own head for a session that did not happen");
+    assert.match(code, /const headRight = notHeld \? W\.NOT_HELD :/);
+    assert.match(code, /const writes = view\.writes && !notHeld;/);
+    assert.match(code, /const showButtons = notHeld \? false :/, "and nothing to press on it");
+  });
+});
