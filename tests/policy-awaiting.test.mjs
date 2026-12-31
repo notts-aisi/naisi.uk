@@ -7,26 +7,43 @@
  * somewhere adds an entry to a list kept outside this repository, and an entry
  * to `tests/policy-awaiting.registry.mjs` whose id names it. Before anything
  * is promoted to the live site, the next version is written from that list in
- * one pass and the registry is emptied.
+ * one pass.
  *
- * This file holds the registry four ways:
+ * This file holds the registry these ways:
  *
- *  1. THE POLICY TEST'S WALKS. A file a walk of `tests/privacy-policy.test.mjs`
- *     finds on none of its lists passes only when an entry holds it, and a
- *     file on a list and in an entry fails (`tests/lib/policyAwaiting.mjs`,
- *     run here over made-up lists, and held to the one helper every walk
- *     calls).
- *  2. EVERY COLLECTION. Every Firestore collection and subcollection the code
- *     under `src` names (`tests/lib/collectionNames.mjs`) is on exactly one
- *     list: the tree this guard starts from, an entry's `collections`, or
- *     `HOLDS_NOTHING_ABOUT_A_PERSON` with why. Both ways. A call whose name is
- *     decided at run time is on a list of its own, with a reason.
- *  3. NOTHING THAT WAITS IS PROMOTED. A pull request into main fails while the
- *     registry holds anything, and the workflow that runs this file runs it on
- *     such a pull request with the variable that says so.
- *  4. THE IDS. Each is well formed and unique, its files and labels exist, and
- *     no token shaped like an id in `tests`, `src` or `docs` names an id the
- *     registry does not have.
+ *  1. THE POLICY TEST'S WALKS. Every walk of `tests/privacy-policy.test.mjs`
+ *     that holds files to a list hands what it found to
+ *     `assertExactlyTheseFiles` or `assertWalkFinds`, which read the registry
+ *     by the walk's own description (`tests/lib/policyAwaiting.mjs`): a file
+ *     the walk finds on none of its lists passes only when an entry holds it
+ *     for that walk. A walk that holds a PROPERTY every file it finds must have
+ *     takes no entry, and is on STRICT_WALKS with why. Read both ways from the
+ *     test's own source (`tests/lib/policyWalks.mjs`), so a walk written either
+ *     way and not listed fails.
+ *  2. EVERY COLLECTION the code under `src` names
+ *     (`tests/lib/collectionNames.mjs`), 3. EVERY EMAIL KIND AND NOTICE
+ *     SURFACE the log can hold (`tests/lib/sendLogUnions.mjs`), and 4. EVERY
+ *     OUTSIDE HOST the code writes an address for and every package the site
+ *     runs on (`tests/lib/outsideHosts.mjs`): each name is on exactly one
+ *     list, the tree this guard starts from, an entry's own list, or a list of
+ *     things that hold nothing about a person, with why. Both ways. What a
+ *     walk cannot read is listed with a reason, never skipped.
+ *  5. PINNED TO THE POLICY VERSION. Each of those trees has a digest pinned to
+ *     the current version, and the ids entered while it is current are kept
+ *     beside it: adding a name to a tree, dropping an entry or emptying the
+ *     registry fails until the next version is written.
+ *  6. NOTHING THAT WAITS IS PROMOTED. A pull request into main fails while the
+ *     registry holds anything, saying what the promoter does, in order; the
+ *     workflow that runs this file runs it on such a pull request with the
+ *     variable that says so.
+ *  7. THE IDS. Each is `PL-` and three digits, unique, its files, walks and
+ *     labels exist, and no token shaped like an id in `tests`, `src` or `docs`
+ *     names an id the registry does not have.
+ *
+ * What it does NOT hold: a new field on a record that already exists, a new
+ * reader that no walk of the policy test looks for, a new path in Storage, and
+ * anything outside `src` but the site's packages. Those are held by each
+ * step's entry in the list and by review.
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";

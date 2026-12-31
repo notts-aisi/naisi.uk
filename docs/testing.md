@@ -733,42 +733,73 @@ The privacy policy is not written step by step. A change that newly stores
 something about a person, lets somebody new read it, or sends it somewhere
 adds an entry to a list kept outside this repository (what is stored, who
 reads it, how long it is kept, where it goes), and an entry to
-`tests/policy-awaiting.registry.mjs` whose id (`PL-` and three digits)
-names it.
-Before a promotion the next version is written from that list in one pass,
-and the registry is emptied. The registry holds ids, files, collections and
-labels, never a word of what is stored.
+`tests/policy-awaiting.registry.mjs` whose id (`PL-` and three digits) names
+it. Before a promotion the next version is written from that list in one
+pass. The registry holds ids, files, names and labels, never a word of what is
+stored.
 
-Three things hold it, in `tests/policy-awaiting.test.mjs`:
+`tests/policy-awaiting.test.mjs` holds it:
 
-- **The policy test's walks.** A file a walk of `tests/privacy-policy.test.mjs`
-  finds on none of its lists passes only when an entry holds it in `files`; a
-  file on a list and in an entry fails. Every walk goes through one helper,
-  `tests/lib/policyAwaiting.mjs`.
-- **Every collection.** `tests/lib/collectionNames.mjs` reads every Firestore
-  collection and subcollection the code under `src` names (the Admin SDK, the
-  client SDK, a document's path; through constants, imports and re-exports),
-  and each name is on exactly one list: `BASELINE_COLLECTIONS` (the tree the
-  guard starts from), an entry's `collections`, or
-  `HOLDS_NOTHING_ABOUT_A_PERSON` with why. Both ways. A call whose name is
-  decided at run time is in `UNRESOLVED_COLLECTION_SITES`, with where its
-  names come from.
+- **The policy test's walks.** A walk of `tests/privacy-policy.test.mjs` that
+  holds files to a list hands what it found to `assertExactlyTheseFiles` (a
+  list with a reason per file) or `assertWalkFinds` (a list compared
+  directly). Both read the registry by the walk's own description: an entry
+  holds a file `{ file, walk }` for one walk, a file a walk finds on none of
+  its lists passes only when it is held for that walk, a file on the walk's
+  list and held for it fails, and so does a held file the walk no longer
+  finds. With nothing held, each walk is exactly as strict as before. A walk
+  that holds a property every file it finds must have (every route that
+  reaches the access-requirements answer logs the opening, for example) takes
+  no entry and is on `STRICT_WALKS` with why. The guard reads the policy
+  test's own source (`tests/lib/policyWalks.mjs`), so a walk written either
+  way that is neither fails. Pins of the code (an `assert.match` on one
+  file's text) take no entry either: change one on purpose, with "CHANGED ON
+  PURPOSE" and the entry's id in its comment.
+- **Every collection, every email, every outside service.** Every Firestore
+  collection the code under `src` names (`tests/lib/collectionNames.mjs`),
+  every kind and notice surface the email log can hold
+  (`tests/lib/sendLogUnions.mjs`, read from the unions the log's writers
+  take), and every outside host the code writes an address for and every
+  package the site runs on (`tests/lib/outsideHosts.mjs`): each name is on
+  exactly one list, the tree the guard starts from, an entry's `collections`,
+  `emails` or `services`, or a list of things that hold or send nothing about
+  a person, with why. Both ways. What a walk cannot read (a collection named
+  at run time, a cast to a kind, an address taken from a setting) is listed
+  with a reason and counted.
+- **Pinned to the policy version.** Each of those trees has a digest pinned
+  to the current version (read from `src/content/legal/privacy`), and the ids
+  entered while it is current are kept beside it, in `PINNED`. Adding a name
+  to a tree, dropping an entry or emptying the registry fails until the next
+  version is written; a name the code drops goes on a list of its own.
 - **Nothing that waits is promoted.** A pull request into `main` fails while
-  the registry holds anything. The same file proves that the job that runs
-  the unit suite runs on such a pull request and hands the suite
-  `GITHUB_BASE_REF`, and that every id is `PL-` and three digits, unique and
-  written on its own `id:` line, that its files exist under `src`, that its labels are
-  `MUST_NAME` labels or test titles of the policy test, and that no token
-  shaped like an id in `tests`, `src` or `docs` names an id the registry
-  lacks.
+  the registry holds anything, and its failure says what the promoter does, in
+  order: write the next version from the list; resolve each entry against its
+  sentences (its files onto the lists of the walks they are held for, its
+  names into their trees); record the ids as resolved by that version; start
+  that version's empty set of ids and empty the registry; pin each tree's
+  digest for it. The same file proves that the job that runs the unit suite
+  runs on such a pull request and hands the suite `GITHUB_BASE_REF`.
+- **The ids.** Each is `PL-` and three digits, unique and written on its own
+  `id:` line; its files exist under `src` and are held for a walk the policy
+  test has; its labels are `MUST_NAME` labels or test titles of the policy
+  test; and no token shaped like an id in `tests`, `src` or `docs`, in any
+  form, names an id the registry lacks.
 
-To add an entry: add the step's entry to the list outside the repository;
-add `{ id, files, collections, labels }` to `AWAITING` with the same id; put
-in `files` each file a policy walk now finds on no list, in `collections`
-each new collection that keeps anything about a person (one that keeps
-nothing goes in `HOLDS_NOTHING_ABOUT_A_PERSON` instead), and in `labels` the
-policy test's labels for the sentences the step meets; then run the two
-files.
+What it does not hold: a new field on a record that already exists, a new
+reader that no walk of the policy test looks for, a new path in Storage, and
+anything outside `src` but the site's packages. Those are held by each step's
+entry in the list and by review.
+
+To add an entry: write the step's entry in the list outside the repository
+first (it is owed whether or not a test fails); add
+`{ id, files, collections, emails, services, labels }` to `AWAITING` with the
+next free id, and the id to the current version's `entered` in `PINNED`; put
+in `files` each file a walk now finds on no list, as `{ file, walk }` with the
+walk's description from its failure; put each new collection, kind or
+surface, host or package that is about a person in its list (one that is not
+goes on the list for things that hold nothing, with why; never into a tree);
+put in `labels` the policy test's labels for the sentences the step meets;
+then run the two files.
 
 ### The standing review
 
