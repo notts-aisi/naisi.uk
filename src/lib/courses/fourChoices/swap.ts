@@ -109,7 +109,7 @@ export async function swapSession(db: Firestore, input: SwapInput): Promise<Swap
       const { facts, plan } = checked;
       // The limit on how often a press emails, the person being the presser: read here and claimed with the writes.
       const limits = await visitLimitsIn(tx, db, input.runId, input.uid, input.uid);
-      // Refused in the person's own words: the limit's own sentence is written for staff about "this person".
+      // Refused in words true whoever made the changes (the count is shared with staff's for the person): the limit's own sentence is written for staff about "this person".
       if (limits.refusal) throw new Stop({ ok: false, status: 429, error: SWAP_REFUSAL.limit });
       // A visit to a session not happening that this one replaces: a request still waiting about its session goes with it, quietly.
       const replaced = plan.replaces;

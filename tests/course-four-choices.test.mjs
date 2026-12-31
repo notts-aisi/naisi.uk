@@ -49,6 +49,7 @@ const R = {
   push: await courseRoute("groups", "[groupId]", "attendance", "push"),
   online: await courseRoute("groups", "[groupId]", "joining-online"),
   cantMakeIt: await courseRoute("groups", "[groupId]", "cant-make-it"),
+  staffVisit: await loadTs(join("app", "api", "admissions", "forms", "[roundId]", "programmes", "[programmeId]", "people", "[uid]", "visit", "route.ts")),
 };
 const { SWAP_REFUSAL, ACCEPT_GROUP_FIRST, MEETS_IN_PERSON, FULL_THIS_WEEK, ALREADY_OVER } = await loadTs(join("lib", "courses", "fourChoices", "words.ts"));
 const { fourChoicesFor } = await loadTs(join("lib", "courses", "fourChoices", "load.ts"));
@@ -443,11 +444,43 @@ describe("3. missing a week needs nobody, and stores no reason", () => {
     assert.equal((await ask("kai", R.cancel.POST, { runId: SPRING }, { body: { weekNumber: 2 } })).status, 200);
   });
 
-  test("at the swap's limit the person is told in their own words", async () => {
-    const { SWAP_REFUSAL: words } = await loadTs(join("lib", "courses", "fourChoices", "words.ts"));
-    const swap = readFileSync(join(import.meta.dirname, "..", "src", "lib", "courses", "fourChoices", "swap.ts"), "utf8");
-    assert.match(swap, /status: 429, error: SWAP_REFUSAL\.limit/);
-    assert.doesNotMatch(words.limit, /This person/);
+  test("at the limit, counted with the changes staff make for them, the press is refused in words true whoever made them; their own cancel is never counted or refused", async () => {
+    assert.equal(SWAP_REFUSAL.limit, "Your sessions have been changed too many times today. Try again tomorrow.");
+    const press = (weekNumber) => ask("mo", R.swap.POST, { runId: SPRING }, { body: { weekNumber, groupId: THURSDAYS } });
+    const cancel = (weekNumber) => ask("mo", R.cancel.POST, { runId: SPRING }, { body: { weekNumber } });
+    // An admin arranges Mo's week 1 at Thursdays from the intake's People page: one change, on the same count.
+    const shown = await call("zach", R.staffVisit.POST, { roundId: TERM, programmeId: INTAKE, uid: "mo" }, { body: { weekNumber: 1, hostGroupId: THURSDAYS, preview: true }, course: true });
+    assert.equal(shown.status, 200, JSON.stringify(shown.body));
+    const arranged = await call(
+      "zach",
+      R.staffVisit.POST,
+      { roundId: TERM, programmeId: INTAKE, uid: "mo" },
+      { body: { weekNumber: 1, hostGroupId: THURSDAYS, emailCount: shown.body.preview.emails, overLimit: shown.body.preview.overLimit !== null }, course: true },
+    );
+    assert.equal(arranged.status, 200, JSON.stringify(arranged.body));
+    // Mo goes back, which is never counted, then swaps and goes back eight more times: nine changes in all.
+    assert.equal((await cancel(1)).status, 200);
+    for (let n = 0; n < 8; n += 1) {
+      assert.equal((await press(1)).status, 200, `swap ${n + 1}`);
+      assert.equal((await cancel(1)).status, 200, `cancel ${n + 1}`);
+    }
+    // The tenth stands; the eleventh is refused, writing and sending nothing.
+    assert.equal((await press(1)).status, 200, "the tenth change");
+    await settle();
+    world.mail.length = 0;
+    const before = everything();
+    const refused = await press(2);
+    await settle();
+    assert.deepEqual([refused.status, refused.body.error], [429, SWAP_REFUSAL.limit]);
+    assert.equal(everything(), before, "a refused press writes nothing");
+    assert.deepEqual(world.mail, []);
+    // Their own cancel at the limit: never refused.
+    const back = await cancel(1);
+    assert.equal(back.status, 200, JSON.stringify(back.body));
+    assert.equal(read(placePath("mo")).visits, undefined);
+    // Tomorrow, as the sentence says, the press works again.
+    at("2027-02-09T12:01:00Z");
+    assert.equal((await press(2)).status, 200, "a day later");
   });
 
   test("the Autumn course keeps today's: Can't make it is a facilitator's only, and the swap is not there", async () => {

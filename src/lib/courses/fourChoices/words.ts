@@ -25,8 +25,12 @@ export const SWAP_REFUSAL = {
   noOwnSession: "Your group has no session that week to swap.",
   /** An older request of theirs about that week still waits. */
   asked: "You asked about that week before, and it hasn’t been answered yet.",
-  /** The press is held to how often it emails (the visit's limit, ten a day on the course). */
-  limit: "You’ve changed your sessions too many times today. Try again tomorrow.",
+  /**
+   * The press is held to how often it emails (the visit's limit, ten a day on
+   * the course), a count shared with the changes staff make for the person,
+   * so the sentence says the sessions were changed, never who changed them.
+   */
+  limit: "Your sessions have been changed too many times today. Try again tomorrow.",
 } as const;
 
 /** Somebody asked to accept their group who has not yet: the group answer comes first. */
