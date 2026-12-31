@@ -296,8 +296,9 @@ export async function saveFacilitatorForm(
  * over questions already there. `cut` says a question's text was cut to fit.
  *
  * ONLY A TERM THE CARD OFFERS (`earlierFacilitatingTerms` for this term) is
- * copied from: any other id, a later term's or a draft's included, is refused
- * as having nothing to start from, and nothing of it is read beyond that list.
+ * copied from: any other id, a later term's included, is refused as having
+ * nothing to start from, and nothing of it is read beyond that list. (A
+ * combined form with no opening day is offered and copied.)
  */
 export async function startFacilitatorFormFrom(
   db: Firestore,

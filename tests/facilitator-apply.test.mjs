@@ -855,6 +855,16 @@ describe("5. one writer", () => {
     for (const field of read) assert.ok(asked.includes(field), `the step reads ${field} and does not select it`);
   });
 
+  test("what the comments and the docs say of the refusals is what the code does", () => {
+    // Start from: a combined form with no opening day passes the offered list's test and is copied; nothing claims otherwise.
+    const formStoreSource = readFileSync(join(SRC, "lib", "courses", "facilitating", "formStore.ts"), "utf8");
+    assert.doesNotMatch(formStoreSource, /a draft's included, is refused/);
+    // An archived or destroying term refuses a draft and a send with its own sentence, not as "not open".
+    const docs = readFileSync(join(ROOT, "docs", "applications.md"), "utf8").replace(/\s+/g, " ");
+    assert.ok(!docs.includes("a draft and a send are refused as not open"), "the docs say an archived term's refusal is the form not being open");
+    assert.ok(docs.includes("a draft and a send are refused (a course taken off as not open, a term with its own sentence;"));
+  });
+
   test("the run's destroy takes the record, by the step that drains every document of the run", () => {
     const destroy = stripSource(readFileSync(join(SRC, "lib", "firestore", "courseDeletion.ts"), "utf8"), { keepStrings: true });
     assert.match(destroy, /drainQuery\(db, FACILITATING_COLLECTION, byRunId\(FACILITATING_COLLECTION\)/);

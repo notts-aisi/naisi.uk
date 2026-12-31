@@ -4195,7 +4195,7 @@ least one question. Nothing else opens it: not the course's own application date
 lock** at the first application to facilitate sent (`lockedAt`, stamped in that send's transaction), because answers
 are keyed by question id; the closing day still changes after that. A course TAKEN OFF its term, and a term archived
 or being destroyed, takes none whatever its form says: the page says the form is closed, a draft and a send are
-refused as not open (a sent application still reads back), the form's writes are refused with the sentence every
+refused (a course taken off as not open, a term with its own sentence; a sent application still reads back), the form's writes are refused with the sentence every
 other Settings write answers, and the card is drawn read only, saying why.
 
 **The address** people apply at is `/applications/<term>/<course>/facilitate`, built from the ids
