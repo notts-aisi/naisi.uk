@@ -5,6 +5,8 @@ export type ViewLink = {
   /** What `current` names this view by. */
   key: string;
   label: string;
+  /** A shorter label drawn in its place on a phone, when the full ones do not fit in a row. */
+  short?: string;
   /** Every view is its own address. */
   href: string;
   /** A number in a pill after the label. Nothing is drawn when it is left out. */
@@ -19,7 +21,9 @@ export type ViewLink = {
  * tabs across a page's sections are `SectionTabs`.
  *
  * On a narrow screen the row wraps inside its own width, never the page's,
- * and every link keeps a 44px target.
+ * and every link keeps a 44px target. A view given a `short` label draws it
+ * in place of its label on a phone (the label stays in the page for a
+ * screen reader, as the link's name).
  */
 export default function ViewLinks({
   views,
@@ -39,7 +43,16 @@ export default function ViewLinks({
         const here = view.key === current;
         return (
           <Link key={view.key} href={view.href} className={here ? `${styles.view} ${styles.current}` : styles.view} aria-current={here ? "page" : undefined}>
-            {view.label}
+            {view.short ? (
+              <>
+                <span className={styles.full}>{view.label}</span>
+                <span className={styles.short} aria-hidden="true">
+                  {view.short}
+                </span>
+              </>
+            ) : (
+              view.label
+            )}
             {view.count !== undefined ? <span className={styles.count}>{view.count}</span> : null}
           </Link>
         );

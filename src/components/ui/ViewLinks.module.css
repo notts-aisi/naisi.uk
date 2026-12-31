@@ -58,6 +58,11 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* A shorter label for a phone: hidden until the row is narrow. */
+.short {
+  display: none;
+}
+
 /* === Mobile === */
 @media (max-width: 48rem) { /* --bp-md */
   /* The row takes the page's width and wraps inside it; every link keeps a 44px target. */
@@ -70,5 +75,17 @@
     justify-content: center;
     min-height: 2.75rem;
     padding: 0 var(--space-2);
+  }
+  /* The full label stays for a screen reader, out of sight. */
+  .full {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .short {
+    display: inline;
   }
 }

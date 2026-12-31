@@ -1,0 +1,176 @@
+/*
+  An intake's Feedback tab: the switch, the line of weeks, a week's check-in
+  as bars, its comments, and the facilitators' reports as cards. Cards are the
+  kit's Card; pills the kit's Chip; the switch the kit's ViewLinks. Every
+  colour, radius and size is a theme token.
+*/
+
+.tab {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-width: 0;
+}
+
+/* === The line of weeks === */
+
+.weeks {
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.weekRow {
+  display: grid;
+  grid-auto-columns: minmax(9.5rem, 1fr);
+  grid-auto-flow: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 2px;
+  list-style: none;
+}
+
+.weekItem {
+  min-width: 0;
+}
+
+.week {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  height: 100%;
+  min-height: 2.75rem;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  text-decoration: none;
+  box-sizing: border-box;
+}
+
+.week:hover {
+  border-color: var(--color-border-strong);
+}
+
+.week:focus-visible {
+  outline: 2px solid var(--color-live);
+  outline-offset: 2px;
+}
+
+.weekOpen {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+.weekTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-2);
+}
+
+.weekName {
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.weekLine {
+  overflow-wrap: anywhere;
+}
+
+/* === A week === */
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-4);
+}
+
+.headMain {
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.line {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.line--phone {
+  display: none;
+}
+
+.press {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.press:hover {
+  background: var(--color-surface-hover);
+}
+
+.press:focus-visible {
+  outline: 2px solid var(--color-live);
+  outline-offset: 2px;
+}
+
+.empty {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.foot {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.foot--phone {
+  display: none;
+}
+
+/* === Mobile === */
+@media (max-width: 48rem) { /* --bp-md */
+  .tab {
+    gap: var(--space-4);
+  }
+  /* The row of weeks scrolls inside itself: each tile keeps its width. */
+  .weekRow {
+    grid-auto-columns: minmax(10rem, 42%);
+  }
+  .head {
+    flex-direction: column;
+  }
+  .line--wide,
+  .foot--wide {
+    display: none;
+  }
+  .line--phone,
+  .foot--phone {
+    display: block;
+  }
+}

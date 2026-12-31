@@ -304,7 +304,6 @@ const OPENED = [
   ["End", PAGES.end, at(), LEAD_TAB_WORDS.refusalTitle],
   ["Follow-ups", PAGES.followUps, at(), LEAD_TAB_WORDS.refusalTitle],
   ["one survey's results", PAGES.results, at({ surveyId: AFTER }), LEAD_RESULTS_WORDS.notYours],
-  ["the facilitators' reports", PAGES.reports, at(), RUN_REPORTS_WORDS.refusalTitle],
   ["Ratings", PAGES.ratings, at(), "Only the programme’s lead and admins can open Ratings"],
   ["the anonymous answers", PAGES.anonymous, at(), "Only the programme’s lead and admins can read the anonymous answers"],
 ];
@@ -365,12 +364,44 @@ describe("1. the Surveys tab's views, for an intake", () => {
     });
   }
 
-  test("the tab's own address sends an intake's lead and admins on to Before, reading nothing; its reviewer is refused; everybody else as before", async () => {
+  // CHANGED ON PURPOSE (Thu 31 Dec 2026): an intake's Feedback tab is in its Surveys tab's place, so the tab's own
+  // address forwards to Feedback (From participants) and the reports' address to From facilitators. What those
+  // views hand each reader is held by tests/feedback-tab.test.mjs.
+  test("the tab's own address and the reports' forward an intake's lead and admins to Feedback, reading nothing; its reviewer is refused; everybody else as before", async () => {
+    const before = everything();
+    for (const [who, what] of PERSONAS) {
+      for (const [Page, to, refusal] of [
+        [PAGES.overview, `${INTAKE_PATH}/feedback`, LEAD_TAB_WORDS.refusalTitle],
+        [PAGES.reports, `${INTAKE_PATH}/feedback/facilitators`, RUN_REPORTS_WORDS.refusalTitle],
+      ]) {
+        const page = await draw(who, Page, at());
+        if (who === "zach" || who === "tess") {
+          assert.equal(page.to, to, what);
+        } else if (who === "lloyd") {
+          assert.ok(page.text.includes(refusal), `${what}: ${page.text}`);
+          assert.ok(!page.text.includes(SAID.report), what);
+        } else if (who === "nadia" || who === "claudia") {
+          assert.match(page.text, /There is no programme here/, what);
+        } else {
+          assert.equal(page.to, "/dashboard", what);
+        }
+      }
+    }
+    assert.equal(everything(), before);
+    // A combined form's reports page draws its own reports as before.
+    for (const who of ["claudia", "zach"]) {
+      const autumn = await draw(who, PAGES.reports, { roundId: ROUND, programmeId: AGI });
+      assert.equal(autumn.to, null, who);
+      assert.ok(!autumn.text.includes("There is no programme here"), autumn.text);
+    }
+  });
+
+  test("the tab's own address: its reviewer is refused; everybody else as before", async () => {
     const before = everything();
     for (const [who, what] of PERSONAS) {
       const page = await draw(who, PAGES.overview, at());
       if (who === "zach" || who === "tess") {
-        assert.equal(page.to, `${INTAKE_PATH}/surveys/before`, what);
+        assert.equal(page.to, `${INTAKE_PATH}/feedback`, what);
       } else if (who === "lloyd") {
         assert.ok(page.text.includes(LEAD_TAB_WORDS.refusalTitle), `${what}: ${page.text}`);
       } else if (who === "nadia" || who === "claudia") {
@@ -411,7 +442,6 @@ describe("1. the Surveys tab's views, for an intake", () => {
         ["Follow-ups", PAGES.followUps, at()],
         ["one survey's results", PAGES.results, at({ surveyId: AFTER })],
         ["a survey that is not the intake's", PAGES.results, at({ surveyId: AUTUMN_AFTER })],
-        ["the facilitators' reports", PAGES.reports, at()],
       ]) {
         const page = await draw(who, Page, params);
         assert.deepEqual(rowOf(page.html), intakeRow, `${who}, ${label}`);
@@ -494,13 +524,13 @@ describe("2. what each opened view hands the intake's lead", () => {
     }
   });
 
-  test("the facilitators' reports: the intake's run's, whole, named as an Autumn lead reads them, and nothing of a survey", async () => {
+  // CHANGED ON PURPOSE (Thu 31 Dec 2026): an intake's reports are read on its Feedback tab (tests/feedback-tab.test.mjs);
+  // their old address forwards there and reads no report.
+  test("the facilitators' reports: the intake's address forwards to Feedback and hands over nothing of a report or a survey", async () => {
     for (const who of ["tess", "zach"]) {
       const page = await draw(who, PAGES.reports, at());
-      assert.ok(page.text.includes(SAID.report), page.text);
-      // A report names the people it picks, for the lead and admins (privacy policy, "Session reports").
-      assert.ok(page.text.includes("Mo Lindgren"), page.text);
-      assert.ok(!page.text.includes(SAID.checkIn) && !page.text.includes(SAID.spring), who);
+      assert.equal(page.to, `${INTAKE_PATH}/feedback/facilitators`, who);
+      assert.ok(!page.html.includes(SAID.report) && !page.html.includes(SAID.checkIn), who);
     }
     // Autumn's reports page lists none of the intake's.
     const autumn = await draw("claudia", PAGES.reports, { roundId: ROUND, programmeId: AGI });

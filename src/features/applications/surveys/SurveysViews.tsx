@@ -19,12 +19,12 @@ import styles from "./SurveysViews.module.css";
  * reviewer told the tab is not theirs is never shown its views. The team's
  * ratings of written work have no view until they exist.
  *
- * AN INTAKE of a term whose courses each take their own applications has four
- * of them (`perCourse`): its Overview and Check-ins are not drawn for one
- * yet, though its check-ins open and a scheduled job fixes their weeks as a
- * programme's. So the row draws Before,
- * Facilitators' reports, End and Follow-ups, and the tab's own address opens
- * on the first of them (`surveysLandingFor`). A combined form's row is all six.
+ * AN INTAKE of a term whose courses each take their own applications reads
+ * its check-ins and its reports on its Feedback tab, which is in this tab's
+ * place on its bar: the tab's own address and Facilitators' reports forward
+ * an intake there. Its Before, End and Follow-ups still open here, and their
+ * row draws the four views that open for an intake (`perCourse`); a
+ * combined form's row is all six.
  */
 
 export type SurveysView = "overview" | "before" | "check-ins" | "reports" | "end" | "follow-ups";
@@ -43,7 +43,7 @@ export function surveysViewsFor(perCourse: boolean): SurveysView[] {
   return VIEWS.filter((entry) => !perCourse || entry.perCourse).map((entry) => entry.view);
 }
 
-/** The view the tab's own address opens on: the Overview, or for an intake the first view its row draws. */
+/** The first view a row draws: the Overview, or for an intake Before. */
 export function surveysLandingFor(perCourse: boolean): SurveysView {
   return surveysViewsFor(perCourse)[0];
 }

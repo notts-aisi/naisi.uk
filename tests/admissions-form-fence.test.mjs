@@ -692,13 +692,35 @@ const ROUND_SURFACES = {
       "through loadHubProgrammeRun, which reads a combined form as the form's own loader does and answers 'none' " +
       "for a round of the older kind",
   },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/feedback": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "an intake's Feedback tab, From participants, through openFeedbackTab and loadHubProgrammeRun, which read a term " +
+      "of either kind and serve an intake alone: the check-ins whose audience names the term and the intake, a week at " +
+      "a time once fixed; a combined form's programme is drawn as no programme here, its Surveys tab unchanged",
+    why:
+      "one intake's Feedback tab, From participants. It reaches the round only through loadHubProgrammeRun, which reads a " +
+      "combined form as the form's own loader does and answers 'none' for a round of the older kind",
+  },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/feedback/facilitators": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "an intake's Feedback tab, From facilitators, through openFeedbackTab and loadHubProgrammeRun, which read a term " +
+      "of either kind and serve an intake alone: the session reports on the run the intake names; a combined form's " +
+      "programme is drawn as no programme here, its Surveys tab unchanged",
+    why:
+      "one intake's Feedback tab, From facilitators. It reaches the round only through loadHubProgrammeRun, which reads a " +
+      "combined form as the form's own loader does and answers 'none' for a round of the older kind",
+  },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys": {
     kind: "form",
     perCourse: "serves",
     perCourseWhy:
       "the Surveys tab's own address for an intake of a per-course term too, through loadHubProgrammeRun, which " +
-      "reads a term of either kind; for an intake it sends the lead and admins on to the first view that opens " +
-      "for one, and reads nothing of its surveys, check-ins or reports",
+      "reads a term of either kind; for an intake it forwards the lead and admins to its Feedback tab, and reads " +
+      "nothing of its surveys, check-ins or reports",
     why:
       "a programme's Surveys tab, for its lead and admins. It reaches the round only through loadHubProgrammeRun, " +
       "which reads a combined form as the form's own loader does and answers 'none' for a round of the older kind",
@@ -760,8 +782,9 @@ const ROUND_SURFACES = {
     kind: "form",
     perCourse: "serves",
     perCourseWhy:
-      "the session reports for an intake of a per-course term too, through loadHubProgrammeRun, which reads a " +
-      "term of either kind; the reports are the run's own, read as for a programme",
+      "the session reports' address for an intake of a per-course term too, through loadHubProgrammeRun, which " +
+      "reads a term of either kind; for an intake it forwards the lead and admins to its Feedback tab's From " +
+      "facilitators view, and reads no report",
     why:
       "a programme's session reports, for its lead and admins. It reaches the round only through " +
       "loadHubProgrammeRun, which reads a combined form as the form's own loader does and answers 'none' for a " +
@@ -7746,6 +7769,16 @@ const PER_COURSE_READERS = new Map([
     },
   ],
   [
+    "src/lib/surveys/feedbackTab/frame.ts",
+    {
+      doors: ["openFeedbackTab"],
+      why:
+        "an intake's Feedback tab's gate: loadHubProgrammeRun, a term of either kind, then an intake alone (a combined form's " +
+        "programme is answered `combined`, and its page draws no programme here); the run's check-ins whose audience names the " +
+        "term and the intake, and its reports; hands on the run's id and what the tab reads of it, never the term",
+    },
+  ],
+  [
     "src/lib/surveys/courseLeaving.ts",
     {
       doors: [],
@@ -8048,9 +8081,18 @@ const PER_COURSE_READERS = new Map([
   // intake on to the first of them. Check-ins is not here: a week of check-ins
   // shows only once the scheduler's job has fixed it, and that job reads the
   // combined forms alone.
+  // An intake's Feedback tab, in the place of a combined form's Surveys, through its own gate (openFeedbackTab).
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/feedback/page.tsx",
+    { doors: [], why: "an intake's Feedback tab, From participants: its check-ins a week at a time once fixed, with the lead's floors, never a name; a combined form's programme is drawn as no programme here" },
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/feedback/facilitators/page.tsx",
+    { doors: [], why: "an intake's Feedback tab, From facilitators: the session reports on the run the intake names, a week at a time; a combined form's programme is drawn as no programme here" },
+  ],
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/page.tsx",
-    { doors: [], why: "the Surveys tab's own address: for an intake, after the gate, it sends the lead and admins on to the first view the row draws for one, and reads nothing of the intake's surveys, check-ins or reports" },
+    { doors: [], why: "the Surveys tab's own address: for an intake, after the gate, it forwards the lead and admins to its Feedback tab, and reads nothing of the intake's surveys, check-ins or reports" },
   ],
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/before/page.tsx",
@@ -8070,7 +8112,7 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/reports/page.tsx",
-    { doors: [], why: "the session reports, for an intake as for a programme: the reports on the run the intake names" },
+    { doors: [], why: "the session reports' address: for an intake, after the gate, it forwards the lead and admins to its Feedback tab's From facilitators view, and reads no report" },
   ],
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/ratings/page.tsx",
