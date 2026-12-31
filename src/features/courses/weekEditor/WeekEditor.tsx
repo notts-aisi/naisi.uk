@@ -95,6 +95,19 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
   const [leaving, setLeaving] = useState<{ go: () => void } | null>(null);
   // Leaving on purpose, after the page asked: the browser's own warning has nothing left to say.
   const onPurpose = useRef(false);
+  // The rail and the panel stick just under the top bar at its height as drawn (`--editor-top`), which grows with its
+  // line and with its tools wrapping, so neither starts under it when the page is scrolled.
+  const frame = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const editor = frame.current;
+    const bar = editor?.querySelector(":scope > header");
+    if (!editor || !bar || typeof ResizeObserver === "undefined") return;
+    const follow = () => editor.style.setProperty("--editor-top", `${bar.getBoundingClientRect().height}px`);
+    follow();
+    const watch = new ResizeObserver(follow);
+    watch.observe(bar);
+    return () => watch.disconnect();
+  }, []);
   const heldElsewhere = lock.heldBy !== null;
   // Nothing is typed while somebody else holds the week, or while a Save is on its way: the Save's answer
   // replaces the week as typed, and words typed in between would be lost under it.
@@ -316,6 +329,7 @@ export default function WeekEditor({ data }: { data: WeekEditorData }) {
       copy={{ runId, weekId, weekNumber, weeks: data.weeks ?? [], unsaved, leave }}
     >
     <div
+      ref={frame}
       className={styles.editor}
       onKeyDown={(event) => {
         if (event.key === "Escape" && !asking && !leaving) dispatch({ type: "select", id: null });

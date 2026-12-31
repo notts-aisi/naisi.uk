@@ -65,6 +65,7 @@ title), the week as a participant reads it, and a panel.
   Mark as ready is off, its email line) is drawn on a line of its own under
   the bar's row, and when the tools no longer fit beside the week's title
   they take a row of their own at the right, so Save stays in the window.
+  The rail and the panel stick just under the bar, at its height as drawn.
 
 ## What can be typed, and Save
 

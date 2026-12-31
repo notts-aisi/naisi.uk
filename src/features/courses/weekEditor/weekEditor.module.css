@@ -4,6 +4,7 @@
    page; nothing scrolls sideways. */
 
 .editor {
+  /* The top bar's height: the page sets it to the bar's height as drawn (WeekEditor.tsx), this is before it does. */
   --editor-top: 3.5rem;
   /* The top bar's where you are (the week's number, its state and title) keeps this much before the tools give way. */
   --top-where-least: 15rem;

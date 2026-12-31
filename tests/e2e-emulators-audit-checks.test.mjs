@@ -115,7 +115,7 @@ test("every step of every spec that runs is named by at least one row, so no ste
     // and decide journey covers.
     "lead:an approved member on nothing applies to facilitate: answers, confirms their week, sends, reloads, sees it sent, no email",
     // The week editor's top bar measured in a real browser at one width: the course editor's own, which no audit covers.
-    "editor:at a window 1,050 px wide, with a title typed, what is missing said and an empty line of the outcomes refused, the top bar keeps Save in the window, See it as no narrower than its label and clear of the week's menu, and the title at least its least width",
+    "editor:at a window 1,050 px wide, with a title typed, what is missing said and an empty line of the outcomes refused, the top bar keeps Save in the window, See it as no narrower than its label and clear of the week's menu, and the title at least its least width, and scrolled, the rail and the panel start under it",
   ]);
   for (const [spec, list] of Object.entries(STEPS)) {
     for (const step of list) {

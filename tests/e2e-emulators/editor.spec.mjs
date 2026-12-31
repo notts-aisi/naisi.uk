@@ -68,7 +68,8 @@
  * a reading's minutes taken out and then an empty line of the outcomes
  * refused by See it as, the top bar's own boxes keep Save in the window, See
  * it as no narrower than its label and clear of the week's menu, and the
- * title at least its least width.
+ * title at least its least width; and, scrolled, the rail and the panel start
+ * under the bar.
  *
  * The seeded lead leads the Policy Fellowship's intake, whose run the seed
  * makes with a plan of two weeks and no week written. This spec writes week 1
@@ -542,6 +543,16 @@ function barFacts(check) {
       title.width >= least,
   );
   return check ? ok : { ok, width, save, see: seeBox, label, menu, ready, title, least };
+}
+
+/** Scrolled, the rail and the panel start under the top bar, however tall it is. Given `true`, whether they do; given `false`, the boxes. */
+function underBarFacts(check) {
+  const header = [...document.querySelectorAll("header")].find((el) => [...el.querySelectorAll("button")].some((b) => b.textContent.trim() === "Save"));
+  const bar = header?.getBoundingClientRect().toJSON() ?? null;
+  const rail = document.querySelector('nav[aria-label="What is in week 1"]')?.getBoundingClientRect().toJSON() ?? null;
+  const panel = document.querySelector('[aria-label="Settings"]')?.getBoundingClientRect().toJSON() ?? null;
+  const ok = Boolean(window.scrollY > 0 && bar && rail && panel && rail.top >= bar.bottom - 1 && panel.top >= bar.bottom - 1);
+  return check ? ok : { ok, scrolled: window.scrollY, bar, rail, panel };
 }
 
 test("editor: the intake's lead opens a week from Edit, retitles a section, saves, and finds it after a reload", async (t) => {
@@ -1576,6 +1587,13 @@ test("editor: the intake's lead opens a week from Edit, retitles a section, save
         await own.getByText("Line 2 of the outcomes is empty. Write it, or take it out.", { exact: true }).waitFor({ timeout: WAIT });
         await barHolds("with the empty line's refusal said as well");
         assert.equal(await own.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true, "nothing runs past the window's side");
+        // Scrolled, with the bar at its tallest here: the rail and the panel start under it, not behind it.
+        await own.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+        try {
+          await own.waitForFunction(underBarFacts, true, { timeout: WAIT });
+        } catch {
+          assert.fail(`scrolled, under the top bar: ${JSON.stringify(await own.evaluate(underBarFacts, false))}`);
+        }
       } finally {
         await own.close();
         await seedDb().doc(WEEK_PATH).set(found);
