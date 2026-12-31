@@ -71,6 +71,7 @@ const LearnHome = (await loadTs(join(LEARN, "page.tsx"))).default;
 const RunHomeView = (await loadTs(join("features", "courses", "RunHomeView.tsx"))).default;
 const NextSessionCards = (await loadTs(join("features", "courses", "nextSession", "NextSessionCards.tsx"))).default;
 const { lastSessionOf } = await loadTs(join("lib", "courses", "excused", "card.ts"));
+const { choicesOf } = await loadTs(join("features", "courses", "fourChoices", "FourChoicesSheet.tsx"));
 const { MISSED_IT } = await loadTs(join("lib", "courses", "excused", "ownWords.ts"));
 const routes = {
   overview: await w.courseRoute("runs", "[runId]", "overview"),
@@ -543,5 +544,38 @@ describe("11. the terms unread: no page offers the request on a guess", () => {
   test("Miss this week and Your sessions send them to the course's home", async () => {
     termsUnreadable();
     for (const page of [pages.miss, pages.sessions]) assert.equal((await draw("mo", page)).to, home());
+  });
+});
+
+describe("12. the sheet's rows: only what the answer offers, each with its line", () => {
+  const rows = (view) => choicesOf(view).map((each) => [each.value, each.label, each.detail]);
+
+  test("Mo with nothing said: another session, joining online, missing the week and moving for good", async () => {
+    const { fourChoices: view } = await answersFor("mo");
+    assert.deepEqual(rows(view), [
+      ["swap", "Go to another session this week", "1 has room. It counts just as yours would."],
+      ["online", "Join online", "Counts as coming, but not as in person."],
+      ["miss", "Miss this week", view.miss.words],
+      ["move", "Move to another group for good", view.move.words],
+    ]);
+    assert.match(view.miss.words, /^Fern( \w+)? is told\. Nobody has to approve it\.$/);
+  });
+
+  test("a course that meets in person: no joining online", async () => {
+    world.db.seed(`intakeSettings/${TERM}__${INTAKE}`, { termId: TERM, intakeId: INTAKE, sessionsMode: "in-person" });
+    assert.deepEqual(rows((await answersFor("mo")).fourChoices).map(([value]) => value), ["swap", "miss", "move"]);
+  });
+
+  test("the only other session full: no row to go to another session", async () => {
+    world.db.poke(`courseGroups/${THURSDAYS}`, { capacity: 1 });
+    assert.deepEqual(rows((await answersFor("mo")).fourChoices).map(([value]) => value), ["online", "miss", "move"]);
+  });
+
+  test("a week they swapped: no other session, no joining online their own group's way and nothing to miss", async () => {
+    const swapped = await w.call("mo", routes.swap.POST, { runId: SPRING }, { body: { weekNumber: 1, groupId: THURSDAYS }, course: true });
+    assert.equal(swapped.status, 200, JSON.stringify(swapped.body));
+    const { fourChoices: view } = await answersFor("mo");
+    assert.equal(view.visiting.groupId, THURSDAYS);
+    assert.deepEqual(rows(view).map(([value]) => value), ["move"]);
   });
 });
