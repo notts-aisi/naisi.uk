@@ -539,7 +539,7 @@ export default function ReadingView({ view, beside = null }: { view: PersonWeekV
                   <div className={styles.side}>
                     {feedback && (feedback.open || feedback.own) && (
                       <FeedbackWriter
-                        key={record}
+                        key={`answer writer ${record}`}
                         runId={view.runId}
                         uid={person.uid}
                         firstName={person.firstName}
@@ -553,7 +553,7 @@ export default function ReadingView({ view, beside = null }: { view: PersonWeekV
                       />
                     )}
                     <StaffFeedbackCards
-                      key={record}
+                      key={`answer cards ${record}`}
                       cards={sideCards}
                       runId={view.runId}
                       firstName={person.firstName}
@@ -563,7 +563,7 @@ export default function ReadingView({ view, beside = null }: { view: PersonWeekV
                     />
                     {view.reportLines && <SessionReportLines view={view.reportLines} firstName={person.firstName} />}
                     {view.team && (
-                      <RatingForTheTeam key={record} runId={view.runId} uid={person.uid} firstName={person.firstName} weekNumber={view.weekNumber} team={view.team} />
+                      <RatingForTheTeam key={`rating ${record}`} runId={view.runId} uid={person.uid} firstName={person.firstName} weekNumber={view.weekNumber} team={view.team} />
                     )}
                     {view.draftGrade && (
                       <div className={styles.draft}>
@@ -589,10 +589,10 @@ export default function ReadingView({ view, beside = null }: { view: PersonWeekV
           <h2 id="reading-week-feedback" className={styles.cardTitle}>
             {FEEDBACK_ON_THE_WEEK}
           </h2>
-          <StaffFeedbackCards key={record} cards={weekFeedback.cards} runId={view.runId} firstName={person.firstName} weekNumber={view.weekNumber} programme={view.programmeName} />
+          <StaffFeedbackCards key={`week cards ${record}`} cards={weekFeedback.cards} runId={view.runId} firstName={person.firstName} weekNumber={view.weekNumber} programme={view.programmeName} />
           {(weekFeedback.open || weekFeedback.own) && (
             <FeedbackWriter
-              key={record}
+              key={`week writer ${record}`}
               runId={view.runId}
               uid={person.uid}
               firstName={person.firstName}

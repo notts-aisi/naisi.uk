@@ -450,7 +450,7 @@ export default function DeskView({ desk, beside = null }: { desk: DeskModel; bes
 
       <div className={`${styles.columns} ${panel ? "" : styles.noPanel}`}>
         <DeskPeople
-          key={record}
+          key={`people ${record}`}
           sections={desk.list.sections}
           order={DESK_WORDS.order}
           notAnsweredYet={desk.list.notAnsweredYet}
@@ -463,7 +463,7 @@ export default function DeskView({ desk, beside = null }: { desk: DeskModel; bes
         <Middle desk={desk} />
         {panel && (
           <DeskPanel
-            key={record}
+            key={`panel ${record}`}
             runId={view.runId}
             uid={view.person.uid}
             weekId={weekDocId(view.weekNumber)}

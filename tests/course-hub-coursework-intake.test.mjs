@@ -2200,7 +2200,10 @@ describe("14. another week of the same person opens the desk afresh", () => {
     const source = readFileSync(join(process.cwd(), "src", "features", "courses", "coursework", "desk", "DeskView.tsx"), "utf8");
     assert.match(source, /function recordOf\(view: DeskModel\["week"\]\): string \{\s*return `\$\{view\.person\.uid\} week \$\{view\.weekNumber\}`;\s*\}/);
     assert.match(source, /const record = recordOf\(view\);/);
-    for (const name of ["DeskPeople", "DeskPanel"]) assert.match(source, new RegExp(`<${name}\\s+key=\\{record\\}`), `${name} is not keyed by the person and the week`);
+    // Side by side in one column, so each names itself as well as the record: one key between two siblings is one child to React.
+    for (const [name, own] of [["DeskPeople", "people"], ["DeskPanel", "panel"]]) {
+      assert.match(source, new RegExp(`<${name}\\s+key=\\{\`${own} \\$\\{record\\}\`\\}`), `${name} is not keyed by its own name, the person and the week`);
+    }
     assert.match(source, /<RemindOne key=\{recordOf\(view\)\}/);
   });
 
