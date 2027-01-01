@@ -16,7 +16,9 @@ import styles from "./feedback.module.css";
  * until it is opened.
  *
  * A server component: the comments' card is the one part that runs in the
- * browser, to switch between All and New, and it is handed words alone.
+ * browser, to switch between All and New, and it is handed words alone. It
+ * is keyed by the week, because a press of another week changes only
+ * `?week=` and the router keeps the page's components mounted through it.
  */
 export default function ParticipantsWeek({ heading, week, phoneReports = null }: { heading: string | null; week: ParticipantsWeekView; phoneReports?: ReactNode }) {
   return (
@@ -53,7 +55,10 @@ export default function ParticipantsWeek({ heading, week, phoneReports = null }:
           </Card>
         </>
       )}
-      {week.comments && <CommentsCard total={week.comments.total} fresh={week.comments.fresh} questions={week.comments.questions} />}
+      {week.comments && (
+        // Keyed by the week: a press of another week (only `?week=` changes) starts its card afresh, on All.
+        <CommentsCard key={`week-${week.weekNumber}`} total={week.comments.total} fresh={week.comments.fresh} questions={week.comments.questions} />
+      )}
       {phoneReports}
       {week.groups && week.groups.length > 0 && (
         <details className={styles.groups}>

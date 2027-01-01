@@ -377,6 +377,31 @@ describe("2. From participants: a fixed week as totals and comments, one set of 
     assert.deepEqual(section("What was the most useful thing?"), [...SAID.most, ...SAID.most].sort((a, b) => a.localeCompare(b, "en-GB")));
   });
 
+  test("the comments card is keyed by its week, a key of its own among what the week draws, so a press of another week starts it on All; its filter shows only the new while there are any", async () => {
+    const ParticipantsWeek = (await loadTs(join("features", "applications", "feedback", "ParticipantsWeek.tsx"))).default;
+    const { participantsPage: weekPage } = await loadTs(join("lib", "surveys", "feedbackTab", "pages.ts"));
+    const { openFeedbackTab: open } = await loadTs(join("lib", "surveys", "feedbackTab", "frame.ts"));
+    for (const who of ["tess", "zach"]) {
+      const user = w.sessionFor(who);
+      const { week } = await weekPage(world.db, await open(world.db, user, TERM, INTAKE, NOW), user, 1);
+      assert.ok(week?.comments, who);
+      for (const weekNumber of [1, 2, 7]) {
+        const drawn = ParticipantsWeek({ heading: null, week: { ...week, weekNumber } });
+        const siblings = [drawn.props.children].flat(Infinity).filter((child) => child && typeof child === "object" && "type" in child);
+        const cards = siblings.filter((child) => child.type?.name === "CommentsCard");
+        assert.equal(cards.length, 1, `${who}, week ${weekNumber}`);
+        assert.equal(cards[0].key, `week-${weekNumber}`, `${who}, week ${weekNumber}`);
+        const keys = siblings.map((child) => child.key).filter((key) => key !== null && key !== undefined);
+        assert.equal(new Set(keys).size, keys.length, `${who}, week ${weekNumber}: two of the week's children share a key`);
+      }
+    }
+    // The filter applies only while the card has something new, and its switch is drawn only then.
+    const card = readFileSync(join(REPO_ROOT, "src", "features", "applications", "feedback", "CommentsCard.tsx"), "utf8");
+    assert.match(card, /const newOnly = onlyNew && fresh > 0;/);
+    assert.match(card, /\(newOnly \? question\.comments\.filter\(\(comment\) => comment\.isNew\) : question\.comments\)/);
+    assert.match(card, /\{fresh > 0 && \(/);
+  });
+
   test("an admin alone has each group's check-in one press away; the lead never has it", async () => {
     const admin = await draw("zach", PAGES.participants, at());
     assert.ok(admin.text.includes("Each group’s check-in"), admin.text);

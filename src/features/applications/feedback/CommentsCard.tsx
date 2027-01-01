@@ -21,7 +21,9 @@ import styles from "./feedback.module.css";
  */
 export default function CommentsCard({ total, fresh, questions }: { total: number; fresh: number; questions: CommentsQuestionView[] }) {
   const [onlyNew, setOnlyNew] = useState(false);
-  const shown = (question: CommentsQuestionView) => (onlyNew ? question.comments.filter((comment) => comment.isNew) : question.comments);
+  // Only while there is something new to show: the switch is drawn only then, so the list is never emptied with no way back.
+  const newOnly = onlyNew && fresh > 0;
+  const shown = (question: CommentsQuestionView) => (newOnly ? question.comments.filter((comment) => comment.isNew) : question.comments);
   const list = (question: CommentsQuestionView) => (
     <ul className={styles.quotes}>
       {shown(question).map((comment, at) => (
@@ -44,10 +46,10 @@ export default function CommentsCard({ total, fresh, questions }: { total: numbe
         </h3>
         {fresh > 0 && (
           <div className={styles.filters} role="group" aria-label={FEEDBACK_WORDS.inTheirWords}>
-            <HydratedButton type="button" className={styles.filter} aria-pressed={!onlyNew} onClick={() => setOnlyNew(false)}>
+            <HydratedButton type="button" className={styles.filter} aria-pressed={!newOnly} onClick={() => setOnlyNew(false)}>
               {FEEDBACK_WORDS.all} <span className={styles.filterCount}>{total}</span>
             </HydratedButton>
-            <HydratedButton type="button" className={styles.filter} aria-pressed={onlyNew} onClick={() => setOnlyNew(true)}>
+            <HydratedButton type="button" className={styles.filter} aria-pressed={newOnly} onClick={() => setOnlyNew(true)}>
               {FEEDBACK_WORDS.newSince} <span className={styles.filterCount}>{fresh}</span>
             </HydratedButton>
           </div>
