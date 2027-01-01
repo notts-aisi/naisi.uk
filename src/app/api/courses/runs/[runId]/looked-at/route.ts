@@ -12,10 +12,10 @@ import { isFeedbackView } from "@/lib/surveys/feedbackTab/paths";
  * "NEW SINCE YOU LAST LOOKED" ON A COURSE'S FEEDBACK TAB:
  * `POST /api/courses/runs/[runId]/looked-at` with
  * `{ view: "participants" | "facilitators" | "course" }`, sent by the view's
- * page once it has shown (`LookedAtBeacon`). It records, on the caller's OWN
- * record (`courseLookedAt/{runId}__{uid}`), that they looked at that view
- * now, by the server's clock. Nothing else is written, nobody is emailed, and
- * nothing is answered but `{ ok: true }`.
+ * page when the reader leaves the view (`LookedAtBeacon`). It records, on the
+ * caller's OWN record (`courseLookedAt/{runId}__{uid}`), that they looked at
+ * that view now, by the server's clock. Nothing else is written, nobody is
+ * emailed, and nothing is answered but `{ ok: true }`.
  *
  * IN ORDER: a view-as session is refused first (`assertNotImpersonating`),
  * then the session (401), then the body before anything is read (400); then

@@ -22,7 +22,7 @@ import { FEEDBACK_WORDS, weekHeadingWords } from "./words";
  * part hold no role on the term, so the admissions pages' gate has sent them
  * away before this is asked. The admin area is closed during a view-as
  * session (`(app)/admin/layout.tsx`). Nothing here writes: a view is marked
- * seen by its page's beacon, after it has shown
+ * seen by its page's beacon, when the reader leaves it
  * (`POST /api/courses/runs/[runId]/looked-at`).
  */
 

@@ -13,7 +13,9 @@ import type { FacilitatorsWeekView, ParticipantsWeekView } from "./types";
  * week's view, and nothing else of the tab's source. What is new is worked
  * out against the reader's OWN record of when they last looked at the view
  * (`courseLookedAt/{runId}__{uid}`, read by its id for the signed-in uid
- * alone); the page's beacon records this look after the view has shown.
+ * alone); the page's beacon records this look when the reader leaves the
+ * view, so drawing it, and drawing it again at another `?week=`, moves
+ * nothing and what is new stays new for the whole visit.
  */
 
 type Opened = Extract<FeedbackOpening, { status: "ok" }>;

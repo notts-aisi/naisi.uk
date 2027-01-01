@@ -31,7 +31,7 @@
  */
 import { beforeEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { AGI, INTAKE, INTAKE_PATH, PERSONAS, PROGRAMME_PATH, ROUND, RUN, SPRING, TERM, THURSDAYS, TUESDAYS, intakeHubSeed } from "./lib/intakeHubWorld.mjs";
 import { account } from "./lib/hubAttendanceWorld.mjs";
@@ -514,6 +514,60 @@ describe("3. From facilitators: a card a report, part two alone, then the groups
 const lookedAt = await w.courseRoute("runs", "[runId]", "looked-at");
 const store = await loadTs(join("lib", "firestore", "courseLookedAt.ts"));
 const look = (who, body, { viewAs = false, runId = SPRING } = {}) => w.call(who, lookedAt.POST, { runId }, { body, course: true, viewAs });
+const { lookedAtWatch: watchOf } = await loadTs(join("features", "applications", "feedback", "lookedAtWatch.ts"));
+
+/** A page the beacon's watch can be driven on: its visibility, its two events and a turn of the timer. */
+function fakePage(visible) {
+  const handlers = { visibilitychange: new Set(), pagehide: new Set() };
+  const timers = new Map();
+  let next = 1;
+  const page = {
+    visible,
+    env: {
+      visible: () => page.visible,
+      on: (event, handler) => handlers[event].add(handler),
+      off: (event, handler) => handlers[event].delete(handler),
+      later: (task) => {
+        timers.set(next, task);
+        return next++;
+      },
+      cancel: (timer) => timers.delete(timer),
+    },
+    show: () => {
+      page.visible = true;
+      for (const handler of [...handlers.visibilitychange]) handler();
+    },
+    hide: () => {
+      page.visible = false;
+      for (const handler of [...handlers.visibilitychange]) handler();
+    },
+    pagehide: () => {
+      for (const handler of [...handlers.pagehide]) handler();
+    },
+    turn: () => {
+      const due = [...timers.values()];
+      timers.clear();
+      for (const task of due) task();
+    },
+    listening: () => handlers.visibilitychange.size + handlers.pagehide.size,
+  };
+  return page;
+}
+
+/** Where each beacon sits in a drawn page: every element from the page's root to it, with its key, and each child's place. */
+function beaconPlaces(element) {
+  const nameOf = (type) => (typeof type === "string" ? type : (type?.name ?? String(type)));
+  const places = [];
+  const visit = (node, trail) => {
+    if (Array.isArray(node)) return node.forEach((child, index) => visit(child, [...trail, `[${index}]`]));
+    if (!node || typeof node !== "object" || !("props" in node)) return;
+    const here = [...trail, `${nameOf(node.type)}${node.key === null || node.key === undefined ? "" : `#${node.key}`}`];
+    if (nameOf(node.type) === "LookedAtBeacon") places.push(here.join(" > "));
+    visit(node.props?.children, here);
+  };
+  visit(element, []);
+  return places;
+}
 
 describe("4. the record of when a reader last looked, and its beacon", () => {
   test("the beacon writes the caller's own record of the view they looked at, by the server's clock, for the intake's lead and an admin alone; everybody else is refused and nothing is written", async () => {
@@ -582,6 +636,100 @@ describe("4. the record of when a reader last looked, and its beacon", () => {
       assert.deepEqual(beacons, [{ runId: SPRING, view }], view);
       const refused = await draw("lloyd", Page, at());
       assert.ok(!JSON.stringify(refused.element ?? {}).includes("LookedAtBeacon"), view);
+    }
+  });
+
+  test("the look is posted when the reader leaves the view, once for each mount, and never for a view that was not in front of its reader", () => {
+    const run = (visible, steps) => {
+      const page = fakePage(visible);
+      const mount = watchOf(page.env);
+      let posts = 0;
+      let cleanUp = null;
+      for (const step of steps) {
+        if (step === "mount") cleanUp = mount(() => (posts += 1));
+        else if (step === "unmount") cleanUp();
+        else page[step]();
+      }
+      return { posts, listening: page.listening() };
+    };
+    // Shown, and the reader opens week after week: the beacon stays mounted, so nothing is posted.
+    assert.deepEqual(run(true, ["mount", "turn", "turn"]), { posts: 0, listening: 2 });
+    // A move to another page or to the tab's other view: posted on the turn after the clean-up, and nothing left listening.
+    assert.deepEqual(run(true, ["mount", "unmount"]), { posts: 0, listening: 0 });
+    assert.deepEqual(run(true, ["mount", "unmount", "turn"]), { posts: 1, listening: 0 });
+    // The browser tab goes hidden: posted at once, and once for the mount whatever follows.
+    assert.deepEqual(run(true, ["mount", "hide"]), { posts: 1, listening: 2 });
+    assert.deepEqual(run(true, ["mount", "hide", "show", "hide", "pagehide", "unmount", "turn"]), { posts: 1, listening: 0 });
+    // The page goes away.
+    assert.deepEqual(run(true, ["mount", "pagehide", "unmount", "turn"]), { posts: 1, listening: 0 });
+    // A tab opened behind another and closed unseen marks nothing; once it is shown, leaving it does.
+    assert.deepEqual(run(false, ["mount", "pagehide", "unmount", "turn"]), { posts: 0, listening: 0 });
+    assert.deepEqual(run(false, ["mount", "show", "unmount", "turn"]), { posts: 1, listening: 0 });
+    // React's development check (a clean-up and a mount at once) posts nothing; the real leaving posts once.
+    assert.deepEqual(run(true, ["mount", "unmount", "mount", "turn"]), { posts: 0, listening: 2 });
+    assert.deepEqual(run(true, ["mount", "unmount", "mount", "turn", "unmount", "turn"]), { posts: 1, listening: 0 });
+    // Back to the view later: a new mount, and a new look when it is left again.
+    assert.deepEqual(run(true, ["mount", "unmount", "turn", "mount", "unmount", "turn"]), { posts: 2, listening: 0 });
+    // The beacon posts only through the watch: its one request is the post the watch is handed.
+    const beacon = readFileSync(join(REPO_ROOT, "src", "features", "applications", "feedback", "LookedAtBeacon.tsx"), "utf8");
+    assert.equal((beacon.match(/\bfetch\(/g) ?? []).length, 1);
+    assert.ok(beacon.indexOf("return watch.current(() => {") !== -1 && beacon.indexOf("return watch.current(() => {") < beacon.indexOf("fetch("));
+  });
+
+  test("the beacon stays mounted across a change of week: the same element in the same place on every week, with no key on it or above it, and the week is never a part of the address's path", async () => {
+    for (const [Page, view] of [[PAGES.participants, "participants"], [PAGES.facilitators, "facilitators"]]) {
+      for (const who of ["tess", "zach"]) {
+        const places = [];
+        for (const week of [null, "1", "2", "3", "9"]) {
+          const page = await draw(who, Page, at(), { searchParams: week === null ? {} : { week } });
+          const found = beaconPlaces(page.element);
+          assert.equal(found.length, 1, `${who}, ${view}, ?week=${week}: ${found.join(" | ")}`);
+          places.push(found[0]);
+        }
+        assert.deepEqual(new Set(places).size, 1, `${who}, ${view}: ${places.join(" | ")}`);
+        assert.equal(places[0], "FeedbackFrame > [0] > LookedAtBeacon", `${who}, ${view}`);
+      }
+    }
+    // The week is a query value, never a folder of its own, so a press of a week is the same page segment.
+    const feedbackDir = join(REPO_ROOT, "src", w.TABS, "feedback");
+    const segments = (dir) => readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory()).flatMap((entry) => [entry.name, ...segments(join(dir, entry.name))]);
+    assert.deepEqual(segments(feedbackDir).filter((name) => name.startsWith("[")), []);
+  });
+
+  test("drawing a view moves nothing: what is new on another week is drawn, week after week, until the look is posted, and not after", async () => {
+    // From participants: week 1 is new to a reader who never looked, on whichever week the view is opened.
+    for (const who of ["tess", "zach"]) {
+      const weekOneNew = who === "zach" ? /Week 1 9 new/ : /Week 1 New /;
+      for (const week of [null, "2", "3", "1"]) {
+        const page = await draw(who, PAGES.participants, at(), { searchParams: week === null ? {} : { week } });
+        assert.match(linksIn(navOf(page.html, "Weeks"))[0].text, weekOneNew, `${who}, ?week=${week}`);
+      }
+      if (who === "zach") assert.ok((await draw(who, PAGES.participants, at(), { searchParams: { week: "1" } })).text.includes("New since you last looked 9"), who);
+      assert.equal((await look(who, { view: "participants" })).status, 200);
+      const after = await draw(who, PAGES.participants, at(), { searchParams: { week: "1" } });
+      assert.ok(!/\bnew\b/i.test(navOf(after.html, "Weeks")) && !after.text.includes("New since you last looked"), `${who}: ${after.text}`);
+    }
+    // From facilitators: a report on week 2, which is not the week the view opens on.
+    world.db.seed(`courseSessionReports/${SPRING}__${TUESDAYS}__w02__fern`, twoPartReport({
+      groupId: TUESDAYS,
+      writerUid: "fern",
+      week: 2,
+      sentAt: new Date("2027-02-16T21:00:00Z"),
+      howWord: "mixed",
+      forLead: SAID.forLead,
+      wantsHand: false,
+      handNote: "",
+    }));
+    for (const who of ["tess", "zach"]) {
+      const opened = await draw(who, PAGES.facilitators, at());
+      assert.match(linksIn(navOf(opened.html, "Weeks"))[1].text, /Week 2 .*1 new/, who);
+      const second = await draw(who, PAGES.facilitators, at(), { searchParams: { week: "2" } });
+      assert.ok(second.text.includes("Spring Tuesdays · Sent Tue 16 Feb, 9pm New"), `${who}: ${second.text}`);
+      assert.match(linksIn(navOf(second.html, "Weeks"))[1].text, /Week 2 .*1 new/, who);
+      assert.equal((await look(who, { view: "facilitators" })).status, 200);
+      const after = await draw(who, PAGES.facilitators, at(), { searchParams: { week: "2" } });
+      assert.ok(after.text.includes("Spring Tuesdays · Sent Tue 16 Feb, 9pm") && !after.text.includes("Sent Tue 16 Feb, 9pm New"), `${who}: ${after.text}`);
+      assert.ok(!/\bnew\b/i.test(navOf(after.html, "Weeks")), `${who}: ${navOf(after.html, "Weeks")}`);
     }
   });
 

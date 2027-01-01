@@ -14,8 +14,8 @@ import type { Firestore } from "firebase-admin/firestore";
  * what they read, and nothing about anybody else.
  *
  * WRITTEN ONLY BY THE BEACON ROUTE (`POST /api/courses/runs/[runId]/looked-at`),
- * after a view has shown, for a reader the tab admits (an admin, or the lead
- * of the intake that names the run), with the server's own time, and never
+ * when the reader leaves a view, for a reader the tab admits (an admin, or
+ * the lead of the intake that names the run), with the server's own time, and never
  * by a GET (`tests/get-handlers-readonly.test.mjs`). READ only on the server,
  * by the tab's pages, for the reader's own record alone. The rules block is
  * deny-all, admins included.

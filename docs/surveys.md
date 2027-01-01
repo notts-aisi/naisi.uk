@@ -1501,11 +1501,18 @@ to" on a card: Messages does not open with one person chosen.
 `courseLookedAt/{runId}__{uid}` (`src/lib/firestore/courseLookedAt.ts`):
 `{ runId, uid, feedback: { participants, facilitators, course }, updatedAt }`,
 when that reader last looked at each view, and nothing else. Each view's page
-draws a beacon (`LookedAtBeacon`) that, once the view has shown in the
-browser, sends `POST /api/courses/runs/[runId]/looked-at` with `{ view }`:
-view-as refused first, then the session, then the body, then the tab's gate
-(every refusal the same 404), and the server's own time on the caller's own
-record. No GET writes it. What is new: for the lead, a week fixed after their
+draws a beacon (`LookedAtBeacon`, its timing in `lookedAtWatch.ts`) that,
+when the reader LEAVES the view, sends
+`POST /api/courses/runs/[runId]/looked-at` with `{ view }`: on a move to
+another page or to the tab's other view, on the page going away, or on the
+browser tab going hidden; once for each mount, and only after the view was in
+front of its reader, so a link preview, a prefetch or a tab never shown marks
+nothing. A press of a week changes only `?week=`, and the beacon stays mounted
+through it, so what is new stays new for the whole visit, whichever week is
+opened. If the post never arrives, what was new is new again next time. The
+route refuses view-as first, then checks the session, then the body, then the
+tab's gate (every refusal the same 404), and keeps the server's own time on
+the caller's own record. No GET writes it. What is new: for the lead, a week fixed after their
 last look at From participants (the week alone, never a comment, since a
 lead's week arrives whole and marking one comment would hint at its group);
 for an admin, each comment whose answer came after their last look, and the

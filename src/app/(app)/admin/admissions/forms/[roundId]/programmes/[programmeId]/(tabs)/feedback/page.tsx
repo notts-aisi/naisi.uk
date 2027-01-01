@@ -24,8 +24,10 @@ export const dynamic = "force-dynamic";
  * intake's reviewer is told the tab is the lead's and admins', anybody with
  * no role on it, and a programme of a combined form, that there is no
  * programme here. The admin area is closed during a view-as session
- * (`(app)/admin/layout.tsx`). The page writes nothing: once the view has
- * shown, its beacon records the reader's look (`LookedAtBeacon`).
+ * (`(app)/admin/layout.tsx`). The page writes nothing: when the reader
+ * leaves the view, its beacon records the look (`LookedAtBeacon`). The
+ * beacon is the frame's first child on every week, so a press of a week
+ * (only `?week=` changes) keeps it mounted.
  */
 export default async function IntakeFeedbackPage({
   params,
