@@ -665,6 +665,13 @@ const RIGHTLY_KEPT = new Map([
     ]),
   ],
   [
+    "src/app/(app)/admin/admissions/forms/[roundId]/rooms/page.tsx",
+    new Map([
+      ["WeekRoomsBoard", { outlives: ["programme", "week"], why: "what is typed, each preview and each outcome are held by the row's own key (a group's session, whose key names its week), and Save sends only the rows drawn, so nothing typed for one week or one course goes with another's press; a link to another week or course keeps the rooms typed and not yet saved" }],
+      ["WeekRoomsBoard > PasteRooms", { outlives: ["programme", "week"], why: "the paste box matches what is pasted against the rows drawn, as props, and puts what it matches into those rows' own fields in the table, where the reader sees it, before anything is saved; Save is the table's own press" }],
+    ]),
+  ],
+  [
     "src/app/(app)/learn/[runId]/group/[groupId]/coursework/[uid]/page.tsx",
     new Map([
       ["DeskView > ProgressBar", { outlives: ["week"], why: "its one piece of state is whether its first drawing has animated; the value and its line are props" }],

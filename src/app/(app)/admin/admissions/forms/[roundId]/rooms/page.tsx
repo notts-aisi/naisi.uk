@@ -139,10 +139,7 @@ export default async function WeekRoomsPage({
                 <li key={at}>{words}</li>
               ))}
             </ul>
-            {/* Keyed by the week and the course chosen: the router keeps the page mounted when only the query
-                changes, so drafts typed for another week, or for a course now filtered out, would otherwise go
-                with the next press. */}
-            <WeekRoomsBoard key={`${one(query.week) ?? ""} ${one(query.programme) ?? ""}`} roundId={reader.roundId} monday={view.monday} weekLabel={view.weekLabel} rows={view.rows} />
+            <WeekRoomsBoard roundId={reader.roundId} monday={view.monday} weekLabel={view.weekLabel} rows={view.rows} />
           </>
         )}
       </div>
