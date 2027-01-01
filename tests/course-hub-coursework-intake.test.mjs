@@ -2478,6 +2478,49 @@ describe("18. the sent line and the list's end say only what is so", () => {
     assert.equal(deskOf(await programmeDesk("zach", "mo", { week: "1", group: SPRING_GROUP })).list.everybodyRead, end);
   });
 
+  test("a link handed in that is not a web address is drawn as nothing, and one that is, as its parsed host under the page's scheme", async () => {
+    /** Mo's link box holding `stored`, drawn for an admin: the desk's new-tab links, as [href, words]. */
+    const drawnWith = async (stored) => {
+      reset();
+      const week = springWeekOne();
+      week.blocks[week.blocks.length - 1].blocks.push({ id: "k1-lb", type: "linkBox", label: "Your map", hint: "", driveOnly: false, minutes: null });
+      world.db.poke(`courseRuns/${SPRING}/weeks/w01`, week);
+      world.db.seed(`courseExerciseResponses/${rowId("mo", "k1-lb")}`, {
+        runId: SPRING, uid: "mo", weekId: "w01", weekNumber: 1, exerciseId: "k1-lb", kind: "linkBox", linkUrl: stored, updatedAt: SUBMITTED, createdAt: SUBMITTED,
+      });
+      const drawn = await programmeDesk("zach", "mo");
+      assert.deepEqual(deskOf(drawn).linkBoxes.map((box) => box.url), [stored], "the box is not handed what was stored");
+      return { drawn, links: [...drawn.html.matchAll(/<a\b[^>]*href="([^"]*)"[^>]*target="_blank"[^>]*>([^<]*)<\/a>/g)].map((match) => [match[1], match[2]]) };
+    };
+    for (const stored of ["javascript:alert(1)", "data:text/html,made-up", "mailto:someone@example.org", "not an address at all"]) {
+      const { drawn, links } = await drawnWith(stored);
+      assert.deepEqual(links, [], `${stored} is drawn as a link`);
+      assert.ok(!drawn.html.includes(stored.split(":")[0] + ":") || stored === "not an address at all", `${stored} reaches the page`);
+    }
+    // Somebody's name before an @ is dropped: the host drawn and opened is the one after it.
+    const userinfo = await drawnWith("https://docs.google.com@made-up-host.example/notes");
+    assert.deepEqual(userinfo.links, [["https://made-up-host.example/notes", "Open"]]);
+    assert.ok(!userinfo.drawn.html.includes("docs.google.com@"), "the part before the @ is drawn");
+    // A host that only looks like Google's is opened as itself, never as Google Docs.
+    assert.deepEqual((await drawnWith("https://docs.google.com.made-up-host.example/d/1")).links, [["https://docs.google.com.made-up-host.example/d/1", "Open"]]);
+    // A host in another script is drawn in the parser's own ASCII form, so it never reads as the host it imitates.
+    const mixed = await drawnWith("https://d\u043Ecs.google.com/d/1");
+    assert.equal(mixed.links.length, 1);
+    assert.match(mixed.links[0][0], /^https:\/\/xn--/);
+    assert.equal(mixed.links[0][1], "Open");
+    assert.ok(!mixed.drawn.html.includes("\u043E"), "the host is drawn in the script it imitates");
+  });
+
+  test("a participant is sent away from another participant's week in their own group, before anything of it is read", async () => {
+    reset();
+    const before = everything();
+    // Dev holds a place in Spring Mondays, as Rahul does; Dev is no facilitator there.
+    const drawn = await groupDesk("dev", "rahul", MONDAYS);
+    assert.notEqual(drawn.to, null, "Dev reads Rahul's week");
+    assert.ok(!drawn.html.includes(RAHUL_ANSWER), "Dev is served Rahul's answer");
+    assert.equal(everything(), before, "the refusal wrote something");
+  });
+
   test("the last press of the list draws the line it is handed, and nothing when it is handed none", async () => {
     const pressLast = async (desk) => {
       globalThis.fetch = async (url, init) => {
