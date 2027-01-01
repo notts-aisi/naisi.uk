@@ -1,9 +1,7 @@
 import "server-only";
 import { own } from "@/lib/applications/keys";
 import { londonDayLabel } from "@/lib/courses/londonLabels";
-import type { SurveyAnswerDoc } from "@/lib/firestore/surveys";
 import { surveyQuestionsOf, type SurveyChoiceQuestion } from "../items";
-import { surveyResults } from "../results";
 import { CHECK_IN_QUESTION_IDS, READING_OPTIONS, UNCLEAR_ELSE, UNCLEAR_NOTHING } from "../checkIns/template";
 import { feedbackViewPath } from "./paths";
 import type { FeedbackReader, FeedbackSource, WeekSource } from "./source";
@@ -42,27 +40,19 @@ import {
  *    only among the answers of a check-in that offered it, a section one
  *    section across groups by its id).
  *  - NEVER WHO, AND NEVER WHEN ONE ANSWER CAME. What is handed over is
- *    numbers, the questions' and options' own words, the comments' words and,
- *    for an admin alone, whether each comment came after the admin last
- *    looked at this view. For the lead only the week is ever new: marking one
- *    comment would hint at which group wrote it, since a lead's week arrives
- *    whole.
+ *    numbers, the questions' and options' own words, the comments' words and
+ *    whether they are new.
+ *  - NEW IS THE WEEK'S, ONE RULE FOR EVERY READER, admin or lead: a week's
+ *    comments are new to a reader when the week was fixed after that
+ *    reader's last look at this view, all of them or none. Nothing here is
+ *    worked out from when one answer came: a week is drawn only once fixed,
+ *    and no answer reaches a week after it is fixed, so the time of one
+ *    answer could never say what the reader has not seen; and marking one
+ *    comment would hint at which group wrote it.
  *  - AN ADMIN ALSO HAS EACH GROUP'S CHECK-IN, one press away: its group, how
  *    many answered of how many it reached once the week is fixed, and the
  *    way to its results on the admins' own pages.
  */
-
-/** When one person last sent anything to a check-in: their first send, or a later one of questions left blank. */
-function sentLast(answer: SurveyAnswerDoc): number {
-  let latest = answer.sentAt?.getTime() ?? 0;
-  for (const fill of answer.fills) latest = Math.max(latest, fill.sentAt?.getTime() ?? 0);
-  return latest;
-}
-
-/** Whether something sent at `time` came after the reader's last look (never looked: everything). */
-function after(time: number, lastLook: Date | null): boolean {
-  return lastLook === null || time > lastLook.getTime();
-}
 
 const share = (count: number, of: number) => (of > 0 ? count / of : 0);
 
@@ -164,28 +154,6 @@ function unclearView(week: WeekSource): QuestionView | null {
   };
 }
 
-/**
- * Which of the week's comments came after the reader last looked, question by
- * question, as a count of each comment's words: read through the same
- * results the week's comments were (`surveyResults`, answer by answer), so a
- * comment is counted exactly as it is listed.
- */
-function freshComments(week: WeekSource, lastLook: Date | null): Map<string, Map<string, number>> {
-  const out = new Map<string, Map<string, number>>();
-  for (const { survey, answers } of week.sets) {
-    for (const answer of answers) {
-      if (!after(sentLast(answer), lastLook)) continue;
-      for (const result of surveyResults(survey.items, [answer])) {
-        if (result.kind !== "comments") continue;
-        const counts = out.get(result.id) ?? new Map<string, number>();
-        for (const text of result.comments) counts.set(text, (counts.get(text) ?? 0) + 1);
-        out.set(result.id, counts);
-      }
-    }
-  }
-  return out;
-}
-
 /** Whether the week as a whole is new to the reader: fixed after their last look at this view. */
 export function weekIsNew(week: Pick<WeekSource, "fixed" | "frozenAt">, lastLook: Date | null): boolean {
   return week.fixed && (lastLook === null || (week.frozenAt !== null && week.frozenAt.getTime() > lastLook.getTime()));
@@ -227,36 +195,25 @@ export function participantsWeekOf(
 
   let comments: ParticipantsWeekView["comments"] = null;
   if (lead.comments) {
-    // An admin alone is told which comments are new; the lead's week arrives whole.
-    const fresh = reader === "admin" ? freshComments(week, lastLook) : new Map<string, Map<string, number>>();
-    let freshCount = 0;
-    const listed = lead.comments.map((question) => {
-      const left = new Map(fresh.get(question.id) ?? []);
-      return {
-        id: question.id,
-        title: question.title,
-        comments: question.comments.map((text) => {
-          const n = left.get(text) ?? 0;
-          if (n > 0) left.set(text, n - 1);
-          if (n > 0) freshCount += 1;
-          return { text, isNew: n > 0 };
-        }),
-      };
-    });
-    comments = { total: listed.reduce((sum, question) => sum + question.comments.length, 0), fresh: freshCount, questions: listed };
+    // The week's comments are new, all of them, when the week is: the same rule for an admin and the lead.
+    const isNew = weekIsNew(week, lastLook);
+    const listed = lead.comments.map((question) => ({ id: question.id, title: question.title, comments: question.comments.map((text) => ({ text, isNew })) }));
+    const total = listed.reduce((sum, question) => sum + question.comments.length, 0);
+    comments = { total, fresh: isNew ? total : 0, questions: listed };
   }
   return { ...base, state: "shown", line, phoneLine, questions, comments };
 }
 
-/** What is new in each week on this view, for the line of weeks: an admin's count of new comments, else the week (0). */
+/**
+ * What is new in each week on this view, for the line of weeks, the same for
+ * every reader: a week fixed after the reader's last look, as how many
+ * comments it draws, or the week alone (0) where it draws none.
+ */
 export function participantsNews(source: FeedbackSource, input: { roundId: string; programmeId: string; reader: FeedbackReader; lastLook: Date | null }): Map<number, number> {
   const out = new Map<number, number>();
   for (const week of source.weeks) {
-    if (!weekIsNew(week, input.lastLook) && input.reader !== "admin") continue;
-    const view = input.reader === "admin" ? participantsWeekOf(week, input) : null;
-    const fresh = view?.comments?.fresh ?? 0;
-    if (fresh > 0) out.set(week.weekNumber, fresh);
-    else if (weekIsNew(week, input.lastLook)) out.set(week.weekNumber, 0);
+    if (!weekIsNew(week, input.lastLook)) continue;
+    out.set(week.weekNumber, participantsWeekOf(week, input).comments?.fresh ?? 0);
   }
   return out;
 }

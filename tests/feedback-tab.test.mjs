@@ -411,33 +411,36 @@ describe("2. From participants: a fixed week as totals and comments, one set of 
     }
   });
 
-  test("New since you last looked: for an admin each comment that came after their last look, and the week; for the lead the week alone", async () => {
-    // Never looked: everything is new.
-    const zach = await draw("zach", PAGES.participants, at());
-    assert.match(linksIn(navOf(zach.html, "Weeks"))[0].text, /Week 1 9 new/);
-    assert.ok(zach.text.includes("New since you last looked 9"), zach.text);
-    const tess = await draw("tess", PAGES.participants, at());
-    assert.match(linksIn(navOf(tess.html, "Weeks"))[0].text, /Week 1 New /);
-    assert.ok(!tess.text.includes("New since you last looked") && !tess.html.includes("9 new"), tess.text);
-    // Looked between Tuesday's answers and Thursday's: Thursday's three comments are new for the admin.
+  test("New since you last looked: one rule for the lead and an admin, a week's comments new, all of them, when the week was fixed after the reader's last look; never from when one answer came", async () => {
+    // Never looked: the week is new, and so are all nine of its comments, for either reader.
+    for (const who of ["zach", "tess"]) {
+      const page = await draw(who, PAGES.participants, at());
+      assert.match(linksIn(navOf(page.html, "Weeks"))[0].text, /Week 1 9 new/, who);
+      assert.ok(page.text.includes("New since you last looked 9"), `${who}: ${page.text}`);
+      assert.equal((page.html.match(/>New</g) ?? []).length, 9 * 2, `${who}: each comment marked, on the laptop's list and the phone's`);
+    }
+    // CHANGED ON PURPOSE (Fri 1 Jan 2027): a look between Tuesday's answers and Thursday's, before the week was fixed.
+    // Was: the admin was told "Week 1 3 new" and "New since you last looked 3" (the three comments sent after the
+    // look), and the lead "Week 1 New" with no comment marked. Now the week was fixed after that look, so all nine
+    // of its comments are new to both, and nothing is counted from when one answer came.
     const between = new Date("2027-02-10T12:00:00Z");
     for (const uid of ["zach", "tess"]) {
       world.db.seed(`courseLookedAt/${SPRING}__${uid}`, { runId: SPRING, uid, feedback: { participants: between }, updatedAt: between });
     }
-    const later = await draw("zach", PAGES.participants, at());
-    assert.match(linksIn(navOf(later.html, "Weeks"))[0].text, /Week 1 3 new/);
-    assert.ok(later.text.includes("New since you last looked 3"), later.text);
-    assert.equal((later.html.match(/>New</g) ?? []).length, 3 * 2, "each new comment marked, on the laptop's list and the phone's");
-    const leadLater = await draw("tess", PAGES.participants, at());
-    assert.match(linksIn(navOf(leadLater.html, "Weeks"))[0].text, /Week 1 New /);
-    assert.ok(!/>New</.test(leadLater.html.slice(leadLater.html.indexOf("In their words"))), "no comment marked for the lead");
-    // Looked after the week was fixed: nothing is new for either.
+    for (const who of ["zach", "tess"]) {
+      const later = await draw(who, PAGES.participants, at());
+      assert.match(linksIn(navOf(later.html, "Weeks"))[0].text, /Week 1 9 new/, who);
+      assert.ok(later.text.includes("New since you last looked 9"), `${who}: ${later.text}`);
+      assert.equal((later.html.match(/>New</g) ?? []).length, 9 * 2, `${who}: every comment marked, on the laptop's list and the phone's`);
+    }
+    // Looked after the week was fixed: nothing is new for either, even with one answer's own time moved past the look.
     const after = new Date("2027-02-13T09:00:00Z");
     for (const uid of ["zach", "tess"]) world.db.seed(`courseLookedAt/${SPRING}__${uid}`, { runId: SPRING, uid, feedback: { participants: after }, updatedAt: after });
+    world.db.poke(`surveyAnswers/${CI.thu1}__bram`, { sentAt: new Date("2027-02-14T09:00:00Z") });
     for (const who of ["zach", "tess"]) {
       const page = await draw(who, PAGES.participants, at());
       assert.ok(!/\bnew\b|>New</i.test(navOf(page.html, "Weeks")), `${who}: ${navOf(page.html, "Weeks")}`);
-      assert.ok(!page.text.includes("New since you last looked"), who);
+      assert.ok(!page.text.includes("New since you last looked") && !/>New</.test(page.html.slice(page.html.indexOf("In their words"))), who);
     }
     // Another reader's record is never read for this one.
     await remove(`courseLookedAt/${SPRING}__zach`);
@@ -699,12 +702,11 @@ describe("4. the record of when a reader last looked, and its beacon", () => {
   test("drawing a view moves nothing: what is new on another week is drawn, week after week, until the look is posted, and not after", async () => {
     // From participants: week 1 is new to a reader who never looked, on whichever week the view is opened.
     for (const who of ["tess", "zach"]) {
-      const weekOneNew = who === "zach" ? /Week 1 9 new/ : /Week 1 New /;
       for (const week of [null, "2", "3", "1"]) {
         const page = await draw(who, PAGES.participants, at(), { searchParams: week === null ? {} : { week } });
-        assert.match(linksIn(navOf(page.html, "Weeks"))[0].text, weekOneNew, `${who}, ?week=${week}`);
+        assert.match(linksIn(navOf(page.html, "Weeks"))[0].text, /Week 1 9 new/, `${who}, ?week=${week}`);
       }
-      if (who === "zach") assert.ok((await draw(who, PAGES.participants, at(), { searchParams: { week: "1" } })).text.includes("New since you last looked 9"), who);
+      assert.ok((await draw(who, PAGES.participants, at(), { searchParams: { week: "1" } })).text.includes("New since you last looked 9"), who);
       assert.equal((await look(who, { view: "participants" })).status, 200);
       const after = await draw(who, PAGES.participants, at(), { searchParams: { week: "1" } });
       assert.ok(!/\bnew\b/i.test(navOf(after.html, "Weeks")) && !after.text.includes("New since you last looked"), `${who}: ${after.text}`);
@@ -803,7 +805,7 @@ const PARTICIPANT_KEYS = {
   frame: "the switch and the line of weeks",
   week: "the week open below the line",
   runId: "the course run's id: the beacon's address",
-  reader: "admin or lead: which marks of what is new the reader is given",
+  reader: "admin or lead, as the tab's gate answered: nothing of what is new depends on it",
   view: "which of the three views is on screen",
   views: "the switch's three views",
   key: "a view's name",
@@ -836,9 +838,9 @@ const PARTICIPANT_KEYS = {
   bars: "a question's bars",
   comments: "the comments, every group's together, in the order of their words",
   total: "how many comments",
-  fresh: "how many comments are new to the admin (0 for the lead)",
+  fresh: "how many comments are new to the reader: all of the week's when the week is new, else 0",
   text: "a comment's words",
-  isNew: "whether a comment came after the admin last looked (never true for the lead)",
+  isNew: "whether the comment's week is new to the reader: the same for every comment of the week",
   groups: "an admin's way to each group's check-in",
   groupName: "a group's name",
 };

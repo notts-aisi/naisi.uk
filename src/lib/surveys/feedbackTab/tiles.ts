@@ -15,8 +15,9 @@ import { FEEDBACK_WORDS, answeredWords, newCountWords, opensWords, reportsInWord
  *  - HOW MANY REPORTS from the day a session of the week has started.
  *  - OPENS, for a week none of whose sessions has started: the day of its
  *    first session.
- *  - NEW is the view's own: on From participants, for the lead the week
- *    alone ("New"), for an admin how many comments are new, or the week; on
+ *  - NEW is the view's own, the same for every reader: on From
+ *    participants, a week fixed after the reader's last look, as how many
+ *    comments it draws, or the week alone ("New") where it draws none; on
  *    From facilitators how many reports are new.
  */
 

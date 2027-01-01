@@ -10,10 +10,11 @@ import styles from "./feedback.module.css";
 
 /**
  * "IN THEIR WORDS": a week's comments, question by question, in the order of
- * their words, never who wrote them. Where some came after the reader last
- * looked (an admin's alone: the server marks none for the lead), each is
- * marked New and the card can show only those ("New since you last looked").
- * On a phone the first question shows and the rest are folded.
+ * their words, never who wrote them. Where the week is new to the reader
+ * (fixed after their last look, the same rule for an admin and the lead),
+ * every comment is marked New and the card can show only those ("New since
+ * you last looked"). On a phone the first question shows and the rest are
+ * folded.
  *
  * Handed words and marks alone (`participantsWeekOf`); the switch is the only
  * thing that runs here, and it reads and writes nothing.

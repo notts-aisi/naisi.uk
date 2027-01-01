@@ -1512,12 +1512,14 @@ through it, so what is new stays new for the whole visit, whichever week is
 opened. If the post never arrives, what was new is new again next time. The
 route refuses view-as first, then checks the session, then the body, then the
 tab's gate (every refusal the same 404), and keeps the server's own time on
-the caller's own record. No GET writes it. What is new: for the lead, a week fixed after their
-last look at From participants (the week alone, never a comment, since a
-lead's week arrives whole and marking one comment would hint at its group);
-for an admin, each comment whose answer came after their last look, and the
-week; on From facilitators, each report sent after the reader's last look
-there. The record is closed to every browser (`firestore.rules`), deleted
+the caller's own record. No GET writes it. What is new, ONE RULE FOR EVERY READER, an admin
+or a lead: on From participants, a week fixed after the reader's last look
+there, with all of its comments or none (its tile says how many comments, or
+"New" where none are drawn). Nothing on the tab is worked out from when one
+answer came: a week is drawn only once fixed and no answer reaches it after
+that, so one answer's time could never say what the reader has not seen, and
+marking one comment would hint at its group. On From facilitators, each
+report sent after the reader's last look there. The record is closed to every browser (`firestore.rules`), deleted
 with its reader's account (`deleteCourseLookedAtOf`, one equality on `uid`)
 and with the run's destroy (by `runId`).
 
