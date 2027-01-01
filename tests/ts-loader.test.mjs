@@ -1975,6 +1975,13 @@ const USERS = new Map([
       "`firebase-admin/firestore` is stubbed with the cascade store's sentinels, and `server-only`, `next/server` and the " +
       "Firebase handles the cascade's graph imports are stubbed so that nothing reaches a project",
   ],
+  [
+    "course-hub-coursework-intake.test.mjs",
+    "besides the facilitator pages world's loader, it loads the reading view's desk and its panel (.tsx) on their own with " +
+      "React's hooks drawn by hand (tests/lib/handRenderer.mjs), Next's link and navigation, the phone's sheet and every " +
+      "stylesheet stood in, so the week is changed under a drawn panel and Save and next is pressed through the real " +
+      "feedback and rating routes, because which week's feedback a press writes is decided by the components as they run",
+  ],
 ]);
 
 /**
