@@ -2271,7 +2271,7 @@ describe("14. another week of the same person opens the desk afresh", () => {
       createElement(HandDeskPanel, {
         runId: desk.week.runId, uid: desk.week.person.uid, weekId: `w${String(desk.week.weekNumber).padStart(2, "0")}`, weekNumber: desk.week.weekNumber,
         firstName: desk.week.person.firstName, team: desk.panel.team, feedback: desk.panel.feedback, feedbackTitle: "Feedback", pointOut: desk.panel.pointOut,
-        ask: desk.panel.ask, read: desk.panel.read, next: desk.nav.next, previous: desk.nav.previous, groupLabel: desk.list.groupLabel,
+        ask: desk.panel.ask, read: desk.panel.read, next: desk.nav.next, previous: desk.nav.previous, everybodyRead: desk.list.everybodyRead,
         byQuestionHref: null, teamSaid: null, report: null, checks: null,
       });
     const { live, Holder } = holder(panelOf);
@@ -2435,5 +2435,75 @@ describe("17. every lead who stands reads and rates on the desk as the lead does
     assert.equal(world.db.read(`courseWorkRatings/${SPRING}__mo__w01__yusuf`).raterRole, "lead");
     // The group's side: the lead is sent to the course's own pages unless the run admits them otherwise, and so is a co-lead.
     assert.equal((await groupDesk("yusuf", "mo")).to !== null, (await groupDesk("tess", "mo")).to !== null);
+  });
+});
+
+describe("18. the sent line and the list's end say only what is so", () => {
+  /** Before Spring Tuesdays meets for week 1: Tue 9 Feb 2027 at noon. */
+  const TUESDAY_BEFORE = "2027-02-09T12:00:00Z";
+
+  test("'{group} met on {day} at {time}.' is said of a session that has started, never of one still to come or one cancelled", async () => {
+    reset();
+    const met = deskOf(await groupDesk("fern", "mo"));
+    assert.equal(met.week.due.by, "session");
+    assert.match(met.head.sentLine, /Spring Tuesdays met on Tue 9 Feb at 6pm\./);
+    // The same morning, before it meets: nothing said of a meeting.
+    w.at(TUESDAY_BEFORE);
+    const ahead = deskOf(await groupDesk("fern", "mo"));
+    assert.equal(ahead.week.due.by, "session");
+    assert.ok(ahead.week.due.at.getTime() > new Date(TUESDAY_BEFORE).getTime(), "the session is not still to come");
+    assert.doesNotMatch(ahead.head.sentLine, /met on/);
+    // That evening called off: the week's session is cancelled, and nothing says the group met.
+    reset();
+    world.db.poke(`courseGroups/${SPRING_GROUP}`, { sessionChanges: { w01: { kind: "cancelled", reason: "Room closed.", dateKey: "2027-02-09", byUid: "tess", at: new Date(TUESDAY_BEFORE) } } });
+    const off = deskOf(await groupDesk("fern", "mo"));
+    assert.equal(off.week.due.by, "cancelled");
+    assert.doesNotMatch(off.head.sentLine, /met on/);
+  });
+
+  test("the list's end is said only of one group, and only when nobody else in it is left to read", async () => {
+    reset();
+    const end = "That’s everybody in Spring Tuesdays for week 1.";
+    // Fern's list is Spring Tuesdays, Mo alone to read.
+    assert.equal(deskOf(await groupDesk("fern", "mo")).list.everybodyRead, end);
+    // Grace's is Spring Mondays, Dev alone (Rahul's own work is never Grace's to read).
+    assert.equal(deskOf(await groupDesk("grace", "dev", MONDAYS)).list.everybodyRead, "That’s everybody in Spring Mondays for week 1.");
+    // All groups: never said, whoever is drawn.
+    for (const uid of ["mo", "rahul", "dev"]) assert.equal(deskOf(await programmeDesk("zach", uid)).list.everybodyRead, null, `said on All groups, at ${uid}`);
+    // The menu the group is chosen by is named for what it chooses, as the grid's is, never by its first choice.
+    const menu = /<select\b[^>]*>/.exec((await programmeDesk("zach", "mo", { week: "1", group: MONDAYS })).html)?.[0] ?? "";
+    assert.match(menu, /aria-label="Group"/, `the group menu is named ${menu}`);
+    // One group chosen with somebody else still to read: Rahul and Dev are both to read in Spring Mondays.
+    assert.equal(deskOf(await programmeDesk("zach", "rahul", { week: "1", group: MONDAYS })).list.everybodyRead, null);
+    assert.equal(deskOf(await programmeDesk("zach", "mo", { week: "1", group: SPRING_GROUP })).list.everybodyRead, end);
+  });
+
+  test("the last press of the list draws the line it is handed, and nothing when it is handed none", async () => {
+    const pressLast = async (desk) => {
+      globalThis.fetch = async (url, init) => {
+        const body = JSON.parse(init.body);
+        const route = url.endsWith("/feedback") ? feedbackRoute : url.endsWith("/work-ratings") ? ratingsRoute : workRead;
+        const answer = await w.call("fern", route[init.method], { runId: SPRING }, { body });
+        return { ok: answer.status >= 200 && answer.status < 300, json: async () => answer.body };
+      };
+      const restore = withDocument();
+      try {
+        const r = makeHandRenderer(DESK_HAND);
+        await r.mount(createElement(HandDeskView, { desk }));
+        saveButton(r).props.onClick();
+        await r.settle();
+        return r.elements().filter((el) => el.props.role === "status").map((el) => el.children.join(""));
+      } finally {
+        restore();
+      }
+    };
+    reset();
+    const desk = deskOf(await groupDesk("fern", "mo"));
+    assert.equal(desk.nav.next, null, "Mo is not the last of Fern's list");
+    assert.ok((await pressLast(desk)).includes("That’s everybody in Spring Tuesdays for week 1."), "the last press says nothing of the list's end");
+    reset();
+    const silent = deskOf(await groupDesk("fern", "mo"));
+    const said = await pressLast({ ...silent, list: { ...silent.list, everybodyRead: null } });
+    assert.ok(!said.some((line) => line.startsWith("That’s everybody")), `the last press says ${JSON.stringify(said)}`);
   });
 });

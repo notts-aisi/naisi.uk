@@ -37,6 +37,7 @@ import {
   askPieceLineWords,
   askedOnWords,
   doneWords,
+  everybodyReadWords,
   groupWithWords,
   othersSeeWords,
   otherWeekWords,
@@ -167,9 +168,14 @@ export type DeskView = {
     sections: DeskListSection[];
     /** "1 more has been asked and hasn’t answered yet.", or "". */
     notAnsweredYet: string;
-    /** The group the list is of, for the phone's head and the list's end. */
+    /** The group the list is of, for the phone's head. */
     groupLabel: string;
     left: number;
+    /**
+     * What the last press of the list says: "That’s everybody in {group} for week {n}.", only
+     * when nobody else in the list is left to read and the list is of one group; null otherwise.
+     */
+    everybodyRead: string | null;
   };
   menu: { chosen: string; options: Array<{ value: string; label: string; href: string }> } | null;
   progress: { read: number; of: number; line: string };
@@ -328,6 +334,14 @@ export async function loadDesk(db: Firestore, actor: SessionUser, input: DeskInp
   const read = counts.filter((word) => word !== null && readingOf(word) === "read").length;
   const left = counts.filter((word) => word !== null && readingOf(word) === "to-read").length;
   const groupLabel = chosen === null ? (groupName(drawn?.groupId ?? null) ?? view.person.groupName ?? ALL_GROUPS) : chosen === "all" ? ALL_GROUPS : chosen === NO_GROUP ? NOT_IN_A_GROUP_YET : (groupName(chosen) ?? ALL_GROUPS);
+  // The list's end is said only when the press on this person leaves nobody in it to read, and only of one group:
+  // never "All groups" or those in no group, and never while somebody above is still to read.
+  const oneGroup = chosen === null ? (groupName(drawn?.groupId ?? null) ?? view.person.groupName) : chosen === "all" || chosen === NO_GROUP ? null : groupName(chosen);
+  const othersLeft = listed.filter((person) => {
+    const word = person.uid === uid ? null : wordOf(person.uid);
+    return word !== null && readingOf(word) === "to-read";
+  }).length;
+  const everybodyRead = othersLeft === 0 && oneGroup ? everybodyReadWords(oneGroup, n) : null;
 
   // ---- The menu of groups: the programme's side alone -----------------------
   const menu =
@@ -387,7 +401,8 @@ export async function loadDesk(db: Firestore, actor: SessionUser, input: DeskInp
   const askerUids = [...asks.values()].flatMap((list) => list.map((ask) => ask.byUid)).filter(Boolean);
   const staffNames = await namesOf(db, [...facilitatorUids, ...askerUids], actor);
   const answer = view.week.answer;
-  const due = view.due.by === "session" || view.due.by === "cancelled" ? view.due.at : null;
+  // "{group} met on {day} at {time}." only of a session that has started and was not cancelled.
+  const due = view.due.by === "session" && view.due.at !== null && view.due.at.getTime() <= now.getTime() ? view.due.at : null;
   const head = {
     groupWith: view.person.groupName ? groupWithWords(view.person.groupName, facilitatorUids.map((each) => staffNames.get(each) ?? "NAISI member")) : null,
     chip: word === "late" ? lateBy : word ? weekWordLabel(word) : null,
@@ -473,7 +488,7 @@ export async function loadDesk(db: Firestore, actor: SessionUser, input: DeskInp
 
   return {
     week: view,
-    list: { sections, notAnsweredYet: notAnsweredYetLine(input.notAnsweredYet), groupLabel, left },
+    list: { sections, notAnsweredYet: notAnsweredYetLine(input.notAnsweredYet), groupLabel, left, everybodyRead },
     menu,
     progress: { read, of: read + left, line: readCountWords(read, read + left) },
     head,

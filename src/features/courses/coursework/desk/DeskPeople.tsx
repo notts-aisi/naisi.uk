@@ -8,6 +8,7 @@ import Select from "@/components/ui/Select";
 import { useHydrated } from "@/hooks/useHydrated";
 import { DESK_WORDS, leftToReadWords } from "@/lib/courses/coursework/deskWords";
 import type { DeskListSection } from "@/lib/courses/coursework/deskLoad";
+import { GROUP } from "@/lib/courses/coursework/words";
 import styles from "./desk.module.css";
 
 /**
@@ -96,14 +97,17 @@ export default function DeskPeople({ sections, order, notAnsweredYet, groupLabel
   );
 }
 
-/** The group the list is of, on the programme's side: "All groups" or one group; choosing one opens the same person and week with it. */
+/**
+ * The group the list is of, on the programme's side: "All groups" or one group; choosing one opens the same person and
+ * week with it. Named for what it chooses, as the grid names the same choice.
+ */
 export function DeskGroupMenu({ chosen, options }: { chosen: string; options: Array<{ value: string; label: string; href: string }> }) {
   const router = useRouter();
   const hydrated = useHydrated();
   return (
     <Select
       className={styles.menu}
-      aria-label={options[0]?.label ?? ""}
+      aria-label={GROUP}
       value={chosen}
       disabled={!hydrated}
       onChange={(event) => {

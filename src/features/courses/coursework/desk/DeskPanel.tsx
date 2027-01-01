@@ -11,7 +11,7 @@ import { ASK_REASONS, type AskEntry, type AskReason } from "@/lib/courses/askAga
 import { askForThePerson } from "@/lib/courses/askAgain/person";
 import { ASK_NOT_SAVED, askEmailWords } from "@/lib/courses/askAgain/words";
 import type { DeskAsk, DeskPanel as DeskPanelModel } from "@/lib/courses/coursework/deskLoad";
-import { ASK_WHY_WORDS, DESK_WORDS, askButtonWords, everybodyReadWords, feedbackLineWords, modifierWords, ratingMenuWords, readsWords } from "@/lib/courses/coursework/deskWords";
+import { ASK_WHY_WORDS, DESK_WORDS, askButtonWords, feedbackLineWords, modifierWords, ratingMenuWords, readsWords } from "@/lib/courses/coursework/deskWords";
 import { POINT_OUT_WORDS, pieceNameWords } from "@/lib/courses/coursework/pieceStateWords";
 import { changedSinceRatingWords } from "@/lib/courses/workRatings/words";
 import type { HandedInKind } from "@/lib/courses/coursework/pieceState";
@@ -49,7 +49,8 @@ type Props = {
   read: DeskPanelModel["read"];
   next: string | null;
   previous: string | null;
-  groupLabel: string;
+  /** What the last press of the list says, or null to say nothing (`DeskView["list"]["everybodyRead"]`). */
+  everybodyRead: string | null;
   byQuestionHref: string | null;
   teamSaid: ReactNode;
   /** The feedback already given on the piece the box is about, drawn above the box. */
@@ -183,7 +184,7 @@ export default function DeskPanel(props: Props) {
   function moveOn() {
     if (next) router.push(next);
     else {
-      setDone(everybodyReadWords(props.groupLabel, weekNumber));
+      if (props.everybodyRead) setDone(props.everybodyRead);
       router.refresh();
     }
   }
