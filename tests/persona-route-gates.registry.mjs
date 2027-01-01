@@ -5846,7 +5846,7 @@ export const ROUTES = {
     POST: {
       expect: signedIn(400),
       why:
-        "Records that the caller looked at a view of a course's Feedback tab (the view's beacon, after it has shown): " +
+        "Records that the caller looked at a view of a course's Feedback tab (the view's beacon, when the reader leaves the view): " +
         "view-as is refused first, then the session, then the body (which view) is checked before anything is read, so " +
         "every signed-in persona meets the same 400 on an empty one. Once a valid body arrives the tab's own gate, every " +
         "refusal the same 404: the run must be one an intake of a per-course term names, and the caller that intake's " +
