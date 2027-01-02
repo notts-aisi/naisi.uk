@@ -360,7 +360,7 @@ export function newMessageEmailWords(input: { personName: string; topic: TeamTop
     quote: null,
     after: ["What they wrote is on the request’s page, and isn’t in this email."],
     button: "Open the request",
-    footnote: "You get this because you switched on emails about messages to the team. You can switch it off on the Requests page.",
+    footnote: "You get this because emails about messages to the team are on for you. You can switch it off on the Requests page.",
   };
 }
 
