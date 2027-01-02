@@ -147,7 +147,8 @@ export default function FacilitatorDecidePanel({ termId, intakeId, uid, first, t
             name={`${noteId}-decision`}
             legend={D.YOUR_DECISION}
             ariaLabel={D.YOUR_DECISION}
-            options={D.DECISION_CHOICES.map((each) => ({ value: each.decision, label: each.label, note: each.line(first) }))}
+            // A card's note is its own sentences, so a name that starts one starts it in capitals ("This person").
+            options={D.DECISION_CHOICES.map((each) => ({ value: each.decision, label: each.label, note: each.line(D.atSentenceStart(first)) }))}
             value={choice}
             onChange={(value) => {
               setChoice(value);

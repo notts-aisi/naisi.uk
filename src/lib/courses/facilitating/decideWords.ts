@@ -51,6 +51,8 @@ export const NOTHING_SAID = "Nothing said.";
  */
 export const THIS_PERSON_START = "This person";
 export const THIS_PERSON = "this person";
+/** A name handed in as it sits inside a sentence, as it starts one: "This person" for "this person", any other as it is. */
+export const atSentenceStart = (name: string) => (name === THIS_PERSON ? THIS_PERSON_START : name);
 
 /** Who decided, when their account has been deleted since. */
 export const DECIDER_GONE = "an account since deleted";
@@ -66,7 +68,7 @@ export const decidedLine = (decision: FacilitatorDecision, by: string, day: stri
 export type DecisionChoice = {
   decision: FacilitatorDecision;
   label: string;
-  /** What the card says under its word, naming the person: a line, or paragraphs. */
+  /** What the card says under its word, naming the person as a sentence starts with them: a line, or paragraphs. */
   line: (name: string) => string | readonly string[];
   /** The button once it is chosen, naming the person. */
   button: (name: string) => string;

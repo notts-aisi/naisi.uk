@@ -375,6 +375,37 @@ describe("1. the third outcome: an offer to co-facilitate", () => {
     }
   });
 
+  test("for an account with no name the card's sentence starts with This person, while the buttons say this person", async () => {
+    fresh();
+    const account = read("users/juno");
+    world.db.seed("users/juno", { ...account, displayName: "", profile: { ...account.profile, preferredName: "" } });
+    const { view } = await readLib.readFacilitatorApplicationForStaff(world.db, CAST.tess, TERM, INTAKE, "juno");
+    assert.equal(view.first, D.THIS_PERSON, "the page hands the panel the name as it sits inside a sentence");
+    browser.router = { refresh() {} };
+    try {
+      const page = makeHandRenderer(HAND);
+      const tested = { yes: true, no: true, "co-facilitator": true };
+      await page.mount(h(DecidePanel, { termId: TERM, intakeId: INTAKE, uid: "juno", first: view.first, tested, closed: null, offer: view.offer }));
+      const text = page.text();
+      assert.ok(text.includes("This is an offer. This person answers yes, or chooses to take part as a regular participant."), text);
+      assert.ok(!text.includes("This is an offer. this person"), "never a sentence started in lower case");
+      const find = (nodes, match) => {
+        for (const node of nodes) {
+          if (typeof node === "string") continue;
+          if (match(node)) return node;
+          const found = find(node.children, match);
+          if (found) return found;
+        }
+        return null;
+      };
+      find(page.elements(), (node) => node.type === "input" && node.props.value === "co-facilitator").props.onChange();
+      await page.settle();
+      assert.ok(page.text().includes(C.offerCoFacilitator(D.THIS_PERSON)), "inside a sentence it stays this person");
+    } finally {
+      browser.router = null;
+    }
+  });
+
   test("somebody who holds a place already is offered it, with the line that says so; each other record refuses in its sentence, writing nothing", async () => {
     fresh();
     world.db.seed(placePath("rowan"), handPlace("rowan"));
