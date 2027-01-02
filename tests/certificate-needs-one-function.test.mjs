@@ -197,7 +197,6 @@ const RULE_READERS = new Map([
   ["src/lib/applications/handover/finishingAct.ts", "the one writer: the Setup tab's save and the lead's switches, behind the lead's and admins' gate"],
   ["src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/setup/page.tsx", "the Setup tab's card, for the lead and admins of a combined form's programme; a per-course term is no programme here"],
   ["src/lib/courses/certificates/send.ts", "certificates at the end, sent to who finished; says no sentence of what a certificate needs"],
-  ["src/lib/kairos/file.ts", "the funder's file of who finished, for admins; says no sentence to anybody taking part"],
   ["src/lib/surveys/kairosReportLoad.ts", "the funder's report, for admins; says no sentence to anybody taking part"],
   ["src/lib/surveys/term/load.ts", "the term's survey report, for staff; says no sentence to anybody taking part"],
   ["src/lib/firestore/accountDeletion.ts", "a deletion takes the person's decisions out; reads no number to say"],

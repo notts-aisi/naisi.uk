@@ -429,8 +429,6 @@ describe("ratings reach no page or email a participant can reach", () => {
       ["src/app/api/courses/groups/[groupId]/ratings/route.ts", "the one writer of a rating, gated before anything of the run is read"],
       ["src/lib/firestore/accountDeletion.ts", "deleting an account deletes the ratings it gave and was given"],
       ["src/lib/scheduler/jobs/surveyNamesOff.ts", "the job that deletes a run's ratings two years after its last session"],
-      ["src/lib/kairos/file.ts", "the Kairos file, an admin's download: each person's ratings, never who gave them"],
-      ["src/lib/kairos/fileTable.ts", "the Kairos file's layout: a column per rating question"],
       ["src/lib/surveys/kairosReport.ts", "the Kairos report, an admin's page of totals: how many were rated among the strongest"],
       ["src/lib/surveys/kairosReportLoad.ts", "the Kairos report's reads: the run's ratings, counted and never named"],
       ["src/lib/firestore/courseDeletion.ts", "a run's destroy, which counts and deletes the run's ratings with it"],

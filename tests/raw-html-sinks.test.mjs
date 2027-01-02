@@ -265,7 +265,6 @@ const SINKS = [
   ...[
     "src/features/worksheets/circulation/ExportButton.tsx",
     "src/features/admin/MembershipConsole.tsx",
-    "src/features/kairos/KairosFileButton.tsx",
     "src/features/applications/groups/AttendanceCsvButton.tsx",
     "src/features/surveys/chart/DownloadPicture.tsx",
     "src/features/surveys/admin/ExportButton.tsx",

@@ -86,7 +86,7 @@ const POLL_MS = 500;
 // The pages' words, restated
 // ---------------------------------------------------------------------------
 
-/** Numbers › Reports and the three reports it holds (`REPORTS_WORDS`, `TERM_WORDS`, `PUBLIC_NUMBERS_WORDS`, `KAIROS_FILE_WORDS`). */
+/** Numbers › Reports and the three reports it holds (`REPORTS_WORDS`, `TERM_WORDS`, `PUBLIC_NUMBERS_WORDS`, `KAIROS_PAGE_WORDS`). */
 const REPORTS = Object.freeze({
   /** The menu's section that holds Reports (`APP_NAV` in src/layout/appNav.ts). */
   section: "Numbers",

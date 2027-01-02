@@ -5133,14 +5133,6 @@ export const ROUTES = {
         "missing, everyone else is forbidden before the read.",
     },
   },
-  "/api/kairos/export": {
-    POST: {
-      expect: adminOnly(400),
-      why:
-        "The Kairos file is an admin's alone, recorded before it is handed over: everybody else is refused before " +
-        "anything is read, and an admin is told the empty body names no programme. A file, not JSON, so no fields.",
-    },
-  },
   "/api/anonymous-feedback": {
     POST: {
       expect: everyone(400, { anonymous: 401, pending: 403, rejected: 403 }),
@@ -6295,7 +6287,7 @@ export const PAGES = {
     expect: everyone("dashboard", { anonymous: "login", pending: "pendingApproval", rejected: "home", admin: 200 }),
     why:
       "The (admin-only) tree: requireAdminPage sends every non-admin to the dashboard. The page lists each " +
-      "programme that names a run, with its Kairos file and report, all an admin's alone.",
+      "programme that names a run, with the way to its Kairos report of totals, all an admin's alone.",
   },
   "/(app)/admin/(admin-only)/surveys/kairos/[roundId]/[programmeId]": {
     expect: everyone("dashboard", { anonymous: "login", pending: "pendingApproval", rejected: "home", admin: 200 }),

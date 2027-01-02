@@ -43,29 +43,14 @@ export const KAIROS_REFUSAL = {
   notOnSurvey: "This survey doesn’t ask about sharing with Kairos.",
 } as const;
 
-/** The Kairos file: its page, its button and its route's refusals. */
-export const KAIROS_FILE_WORDS = {
+/**
+ * The Kairos page, and its card on Reports: the way to each programme's
+ * report of totals. No file with names is made.
+ */
+export const KAIROS_PAGE_WORDS = {
   title: "Kairos",
-  lede: "What goes to Kairos, our funder, programme by programme: the file with names, and the report of totals.",
-  download: "Download the Kairos file",
-  preparing: "Preparing it…",
-  recorded: "Each download is recorded. Delete your copy once it has gone to Kairos.",
-  holds:
-    "It holds everybody on the programme at its end who hasn’t said no to sharing: their name, the programme, the sessions they came to, whether they finished and the ratings they were given. Never an email address, who gave a rating or a survey answer.",
-  notOverLine: (day: string | null) =>
-    day ? `The file can be made once the last session is over, on ${day}.` : "The file can be made once the last session is over.",
-  leftOut: (n: number) =>
-    n === 0 ? "Nobody has said no to sharing." : n === 1 ? "1 person said no to sharing, so they are left out." : `${n} people said no to sharing, so they are left out.`,
+  lede: "What goes to Kairos, our funder, programme by programme: the report of totals.",
   none: "No programme names a course run yet.",
-  failed: "The download couldn’t be made. Try again in a minute.",
-  offline: "The download couldn’t be made. Check your connection and try again.",
-  notSignedIn: "Sign in to download the Kairos file.",
-  adminOnly: "Only an admin can download the Kairos file.",
-  body: "That request didn’t arrive in a shape this page understands. Reload the page and try again.",
-  noProgramme: "That programme isn’t here, or it names no course run.",
-  notOver: (day: string | null) =>
-    day ? `The programme’s last session is on ${day}. The file can be made once it is over.` : "The file can be made once the programme’s last session is over.",
-  notRecorded: "The download could not be recorded, so it was not made. Try again in a minute.",
 } as const;
 
 /** The Kairos report's page. */

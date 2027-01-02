@@ -468,7 +468,7 @@ describe("5. Reports holds This term in numbers, Public numbers and Kairos", () 
       "Reports The term’s numbers, what goes on a programme’s public page, and what goes to Kairos. For admins. " +
         "This term in numbers Each event’s check-ins and survey, how many different people came, and each programme’s before and after. Counts only, never a name. " +
         "Public numbers Pick what goes on a programme’s public page: numbers from its own surveys, each with how many answers it rests on, and only comments their writers ticked “You can quote this, without my name”. " +
-        "Kairos What goes to Kairos, our funder, programme by programme: the file with names, and the report of totals.",
+        "Kairos What goes to Kairos, our funder, programme by programme: the report of totals.",
     );
     for (const [href, name] of [
       ["/admin/surveys/term", "This term in numbers"],

@@ -59,8 +59,6 @@ export type ReportInput = {
   surveys: ReportSurvey[];
   /** Everybody on the programme at its end who was rated, with each rating they were given. */
   rated: { uid: string; ratings: RatingAnswers[] }[];
-  /** Of the people on the programme at its end, the ones who have not said no to sharing with Kairos. */
-  sharing: ReadonlySet<string>;
 };
 
 /** One number, with its n and response rate. */
@@ -103,7 +101,7 @@ export type MetricId =
 export type KairosReport = {
   programme: string;
   started: number;
-  /** Whether the run's last session is over, so the Kairos file can be made. */
+  /** Whether the run's last session is over. */
   over: boolean;
   /** The day of the run's last session, "Wed 9 Dec", or null. */
   lastDay: string | null;
@@ -437,7 +435,6 @@ function top(input: ReportInput): ReportMetric {
   const strongest = input.rated.filter(({ ratings }) =>
     ratings.some((rating) => rating.f5 === STRONGEST.nextStep || (rating.m1 !== undefined && rating.m1 >= STRONGEST.research)),
   );
-  const sharing = strongest.filter(({ uid }) => input.sharing.has(uid)).length;
   const label =
     input.kind === "incubator"
       ? "Rated strong yes for a more demanding next step, or 8 or more for their research continuing"
@@ -447,7 +444,6 @@ function top(input: ReportInput): ReportMetric {
     name: "Top participants",
     figures: [
       figure(label, ofWords(strongest.length, input.rated.length), `n = ${input.rated.length} rated of the ${input.atEnd} on it at the end`),
-      figure("Of those, sharing their details with Kairos", ofWords(sharing, strongest.length), `n = ${strongest.length}`),
     ],
     needs: null,
     note: "From the ratings their facilitators, the programme’s lead and admins gave at the end. Several ratings of one person count them once.",

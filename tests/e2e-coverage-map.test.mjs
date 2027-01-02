@@ -1760,12 +1760,6 @@ const NOT_COVERED = {
     coverWhen:
       "When the events authoring spec (scripts/e2e-fixtures/events-authoring.mjs, written when the editor was reshaped on 1 November 2026) is extended to it, in the pull request that next changes it.",
   },
-  "/api/kairos/export": {
-    reason:
-      "Surveys: the Kairos file; tests/kairos-file.test.mjs reads the file as an admin, its every refusal, the dataExports row written before it on each press, and the refusal when the row cannot be written.",
-    coverWhen:
-      "When an end-to-end spec downloads a file anywhere on the site, so the download path is driven in a browser once for all of them.",
-  },
   "/api/members/roster": {
     reason:
       "The members roster feeds a directory that is feature-flagged off, so nothing renders from it today.",
@@ -2171,15 +2165,15 @@ const NOT_COVERED = {
   },
   "/(app)/admin/(admin-only)/surveys/kairos": {
     reason:
-      "Surveys: the Kairos page, each programme with its file and report; tests/kairos-file.test.mjs renders it before and after a run's last session.",
+      "Surveys: the Kairos page, each programme with the way to its report of totals; tests/kairos-file.test.mjs renders it before and after a run's last session, with no button and no sentence about a file.",
     coverWhen:
-      "When the end-to-end fixtures seed a run whose last session is over, so a spec can open the file and the report.",
+      "When the end-to-end fixtures seed a run whose last session is over, so a spec can open the report.",
   },
   "/(app)/admin/(admin-only)/surveys/kairos/[roundId]/[programmeId]": {
     reason:
       "Surveys: the Kairos report, fourteen measures in totals; tests/kairos-report.test.mjs counts each on a made-up programme and renders the page over a programme's three surveys, its register and its ratings.",
     coverWhen:
-      "When the end-to-end fixtures seed a run whose last session is over, so a spec can open the file and the report.",
+      "When the end-to-end fixtures seed a run whose last session is over, so a spec can open the report.",
   },
   "/(app)/admin/(admin-only)/surveys/public-numbers": {
     reason:

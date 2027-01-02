@@ -1,13 +1,12 @@
 import Link from "next/link";
 import PageHead from "@/components/ui/PageHead";
 import { AdminPage } from "@/features/admin/adminList";
-import KairosFileButton from "@/features/kairos/KairosFileButton";
 import styles from "@/features/kairos/kairos.module.css";
 import { loadForm } from "@/lib/applications/repo";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { requireAdminPage } from "@/lib/firebase/pageGates";
 import { kairosProgrammeOf } from "@/lib/kairos/programmes";
-import { KAIROS_FILE_WORDS, KAIROS_REPORT_WORDS } from "@/lib/kairos/words";
+import { KAIROS_REPORT_WORDS } from "@/lib/kairos/words";
 import { loadKairosReport } from "@/lib/surveys/kairosReportLoad";
 
 export const dynamic = "force-dynamic";
@@ -20,7 +19,7 @@ const isPlainId = (value: string) => Boolean(value) && !value.includes("/") && v
  * each figure with its n and the response rate beside it, counterfactual
  * figures labelled self-reported, and a metric the site holds no data for
  * saying what it needs (`src/lib/surveys/kairosReport.ts`). Totals only:
- * never a name. The Kairos file, with names, is the button at the foot.
+ * never a name. No file with names is made, here or anywhere.
  *
  * The page asks `requireAdminPage()` itself before it reads, as the
  * `(admin-only)` group's layout does. Read on the server. An address that
@@ -86,11 +85,6 @@ export default async function KairosReportPage({ params }: { params: Promise<{ r
             </p>
           ))}
         </section>
-        {report.over ? (
-          <KairosFileButton roundId={programme.roundId} programmeId={programme.programmeId} />
-        ) : (
-          <p className={styles.muted}>{KAIROS_FILE_WORDS.notOverLine(report.lastDay)}</p>
-        )}
       </div>
     </AdminPage>
   );

@@ -331,8 +331,6 @@ describe("one record per person, read by one function and written by one", () =>
       ["src/lib/kairos/choice.ts", "the reader itself, and one person's answer built on it"],
       ["src/lib/surveys/answerView.ts", "where a person's own form starts, read for the person whose page it is"],
       ["src/app/(app)/profile/page.tsx", "the person's own profile, read for the person signed in"],
-      ["src/lib/kairos/file.ts", "the Kairos file, an admin's download, which leaves out everybody who said no"],
-      ["src/lib/surveys/kairosReportLoad.ts", "the Kairos report, an admin's page of totals: how many of the strongest share"],
     ]);
     const WRITERS = new Map([
       ["src/lib/kairos/choice.ts", "the writer itself"],
