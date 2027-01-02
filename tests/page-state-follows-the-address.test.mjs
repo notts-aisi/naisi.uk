@@ -687,6 +687,9 @@ const SEE_AS_GROUP =
 /** A person's week on the programme's side, as read. */
 const DESK_GROUP =
   "a change of `?group=` on the programme's side shows the same person's same week (the path names the person, the key the week): the same record; the list's links and menu are props";
+/** A page of a participant's four choices on an intake's course, as read. */
+const FOUR_CHOICES_WEEK =
+  "the key is `week`, what `weekAsked` reads from `?week=` (its first value when it is a week number of one to three digits a move can name, else none), the very value the page hands `intakePageData` and the only query value it reads: it changes exactly when the week the page is drawn for does";
 
 /**
  * THE ELEMENTS WHOSE STATE MAY RIGHTLY OUTLIVE A CHANGE OF QUERY, by page and
@@ -1066,6 +1069,12 @@ const KEYS_NOT_FOLLOWED = new Map([
     ]),
   ],
   [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/feedback/page.tsx",
+    new Map([
+      ["ParticipantsWeek > CommentsCard", { week: "the key is the number of the week `participantsPage` draws, the one `chosenWeekOf` chose: the week `?week=` asks for when it has a tile, else one the course's own weeks decide: it changes exactly when the week shown does" }],
+    ]),
+  ],
+  [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/coursework/[uid]/page.tsx",
     new Map([
       ["DeskView > StaffFeedbackCards", { week: DESK_WEEK }],
@@ -1100,6 +1109,12 @@ const KEYS_NOT_FOLLOWED = new Map([
     ]),
   ],
   [
+    "src/app/(app)/learn/[runId]/another-session/page.tsx",
+    new Map([
+      ["SwapList > SessionChoice", { week: FOUR_CHOICES_WEEK }],
+    ]),
+  ],
+  [
     "src/app/(app)/learn/[runId]/group/[groupId]/coursework/[uid]/page.tsx",
     new Map([
       ["DeskView > StaffFeedbackCards", { week: DESK_WEEK }],
@@ -1118,6 +1133,14 @@ const KEYS_NOT_FOLLOWED = new Map([
       ["QuestionView > StaffFeedbackCards", { week: QUESTION_KEY, question: QUESTION_KEY, first: QUESTION_KEY }],
       ["QuestionView > FeedbackWriter", { week: QUESTION_KEY, question: QUESTION_KEY, first: QUESTION_KEY }],
       ["QuestionView > RatingForTheTeam", { week: QUESTION_KEY, question: QUESTION_KEY, first: QUESTION_KEY }],
+    ]),
+  ],
+  [
+    "src/app/(app)/learn/[runId]/miss/page.tsx",
+    new Map([
+      ["MissForm", { week: FOUR_CHOICES_WEEK }],
+      ["MissForm > SessionChoice", { week: FOUR_CHOICES_WEEK }],
+      ["MissForm > CantMakeIt", { week: FOUR_CHOICES_WEEK }],
     ]),
   ],
   [
