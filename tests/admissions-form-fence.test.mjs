@@ -7488,7 +7488,7 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/lib/courses/moveRequest/ask.ts",
-    { doors: [], why: "stores the naming term's and programme's ids on the request it writes, for the Requests page to link to the programme's hub by; for an intake that is the intake's hub page" },
+    { doors: [], why: "stores the naming term's and programme's ids on the request it writes, for the Requests page to link to the programme's hub by; for an intake that is the intake's hub page; read once before its transaction (readCourse) and handed to the facts" },
   ],
   [
     "src/lib/courses/moveRequest/decider.ts",
@@ -7506,8 +7506,13 @@ const PER_COURSE_READERS = new Map([
       why:
         "readNamingProgramme for the programme's short name or whether it is an incubator, which an intake answers from its own entry; " +
         "on a run an intake names (intakeNamingRun) it reads that intake's settings by the two ids for its people in a group, so a full group " +
-        "means what it means on the placing board, and hands on only each group's count and size",
+        "means what it means on the placing board, and hands on only each group's count and size; or the same read handed in by a caller that " +
+        "made it before (readCourse)",
     },
+  ],
+  [
+    "src/lib/courses/moveRequest/own.ts",
+    { doors: [], why: "a person's own page and card to change group for good: the course's kind and naming programme read once (readCourse) and handed to the facts; hands nothing of the term on" },
   ],
   [
     "src/lib/courses/moveRequest/page.ts",

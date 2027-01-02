@@ -6,6 +6,7 @@ import { intakeNamingRun } from "@/lib/applications/intakes/placing/intakeRun";
 import { groupCountOf, groupSizeOf } from "@/lib/applications/intakes/placing/size";
 import { campusLabel } from "@/lib/courses/campus";
 import { MAX_OWN } from "@/lib/courses/excused/ask";
+import { intakeOf, type CourseRead } from "@/lib/courses/fourChoices/intake";
 import { firstNameOfUser, readNamingProgramme } from "@/lib/courses/programmeLead";
 import { courseEnrolmentId, normalizeCourseEnrolment, placementIsTold, type CourseEnrolmentDoc } from "@/lib/firestore/courseEnrolments";
 import { compareGroupsByMeeting, normalizeCourseGroup, type CourseGroupDoc } from "@/lib/firestore/courseGroups";
@@ -102,6 +103,14 @@ export async function readChangeFacts(
   uid: string,
   now: Date,
   opts: { names: boolean },
+  /**
+   * The course's kind and the programme naming the run, as a caller read them
+   * before (`readCourse`): a press hands the read it made before its
+   * transaction, so no term is read inside it, and a combined form's course
+   * is answered as it always was with the per-course terms unread. Absent,
+   * every term is read here.
+   */
+  course?: CourseRead,
 ): Promise<{ ok: true; facts: ChangeFacts } | { ok: false }> {
   const none = { ok: false } as const;
   if (!runId || runId.includes("/") || !uid || uid.includes("/")) return none;
@@ -122,7 +131,7 @@ export async function readChangeFacts(
   if (live.length < 2 || !placeTakesMove(place, live)) return none;
   const from = live.find((group) => group.id === place.groupId) ?? null;
   if (!from) return none;
-  const naming = await readNamingProgramme(db, run.id);
+  const naming = course ? course.naming : await readNamingProgramme(db, run.id);
   if (naming?.kind === "incubator") return none;
 
   const get = async (ref: DocumentReference): Promise<DocumentSnapshot> => (await reader.getAll([ref]))[0];
@@ -154,7 +163,7 @@ export async function readChangeFacts(
     for (const snap of snaps) if (snap.exists) firstNames.set(snap.id, firstNameOfUser(snap.data() ?? {}));
   }
   // Read as the run's naming programme is above: whether an intake names the run is no fact of this transaction.
-  const namedBy = await intakeNamingRun(db, run.id);
+  const namedBy = course ? intakeOf(course.kind) : await intakeNamingRun(db, run.id);
   const intake = namedBy ? { sizes: await intakeSizesOf(reader, db, namedBy, live.filter((group) => group.id !== from.id)) } : null;
   return { ok: true, facts: { run, destroying, groups, place, from, firstNames, visitRequests, moveRequests, visitStandings, moveStandings, movable, intake } };
 }

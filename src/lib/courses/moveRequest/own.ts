@@ -12,6 +12,7 @@ import { aRequestWaits } from "../requests/oneAtATime";
 import { dbReader } from "../visit/plan";
 import type { OwnVisitRow } from "../visitRequest/own";
 import { approvedByWords, replyLineWords, rowLineWords, sentWhenWords, type OwnVisitRowState } from "../visitRequest/words";
+import { KIND_UNKNOWN, readCourse, type CourseRead } from "../fourChoices/intake";
 import { groupsWithAPlace, readChangeFacts, type ChangeFacts, type ChangeGroupChoice } from "./facts";
 import type { MoveRequestStanding } from "./standing";
 import { GROUPS_WITH_A_PLACE, MOVE_TO, changeGroupIntroWords, moveDeclinedMessageWords, moveRowTitleWords, movedInWords, movingWaitingWords } from "./words";
@@ -152,13 +153,26 @@ export async function changeGroupOf(db: Firestore, facts: ChangeFacts, now: Date
   };
 }
 
+/**
+ * The course's kind for a page's read of the facts (`readCourse`, which never
+ * throws): a combined form's course is read as it always was with the
+ * per-course terms unread too, and so, with the combined forms unread as
+ * well, is a course whose kind cannot be known. A course none of the
+ * combined forms names whose kind is not known is read from every term, as
+ * it always was, so nothing is offered on a guess.
+ */
+async function courseForPage(db: Firestore, runId: string): Promise<CourseRead | undefined> {
+  const course = await readCourse(db, runId);
+  return course.kind === KIND_UNKNOWN && !course.unread ? undefined : course;
+}
+
 /** The view for the programme page's card, or null for anybody the staff move could not move (`readChangeFacts`). */
 export async function changeGroupFor(
   db: Firestore,
   input: { user: SessionUser; run: CourseRunDoc; enrolment: CourseEnrolmentDoc | null; now: Date },
 ): Promise<ChangeGroupView | null> {
   if (!input.enrolment?.groupId || input.enrolment.uid !== input.user.uid) return null;
-  const read = await readChangeFacts(dbReader(db), db, input.run.id, input.user.uid, input.now, { names: false });
+  const read = await readChangeFacts(dbReader(db), db, input.run.id, input.user.uid, input.now, { names: false }, await courseForPage(db, input.run.id));
   if (!read.ok) return null;
   return changeGroupOf(db, read.facts, input.now);
 }
@@ -193,7 +207,7 @@ export async function changeGroupPageFor(
   },
 ): Promise<ChangeGroupPageView | null> {
   if (!input.enrolment?.groupId || input.enrolment.uid !== input.user.uid) return null;
-  const read = await readChangeFacts(dbReader(db), db, input.run.id, input.user.uid, input.now, { names: true });
+  const read = await readChangeFacts(dbReader(db), db, input.run.id, input.user.uid, input.now, { names: true }, await courseForPage(db, input.run.id));
   if (!read.ok) return null;
   const card = await changeGroupOf(db, read.facts, input.now);
   if (!card.offer) return { runId: input.run.id, form: null, card };

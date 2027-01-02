@@ -1,6 +1,6 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
-import { readNamingProgramme } from "@/lib/courses/programmeLead";
+import { KIND_UNKNOWN, readCourse } from "@/lib/courses/fourChoices/intake";
 import { londonDateKey } from "@/lib/courses/weekPlan";
 import { excusedRequestUrl } from "@/lib/email/excusedEmail";
 import type { SessionUser } from "@/lib/firebase/session";
@@ -48,13 +48,21 @@ export type MoveAskOutcome =
 const refuse = (status: 404 | 409, error: string): MoveAskOutcome => ({ ok: false, status, error });
 
 export async function askToChangeGroup(db: Firestore, user: SessionUser, runId: string, press: MoveAskPress, now: Date): Promise<MoveAskOutcome> {
-  const naming = await readNamingProgramme(db, runId).catch(() => null);
+  // The course's kind, read ONCE and BEFORE the transaction (`readCourse`,
+  // which never throws) and handed to the facts, so no term is read inside
+  // it: the programme whose ids the request keeps, and whether it is an
+  // intake's course, as a combined form's course has always been answered,
+  // with the per-course terms unread too. When the kind cannot be known the
+  // request is written all the same, with no programme's ids, and the admins
+  // are not emailed: nothing is stamped that says they were.
+  const known = await readCourse(db, runId);
+  const naming = known.naming;
   const requestRef = db.collection(COURSE_REQUESTS_COLLECTION).doc();
   const todayKey = londonDateKey(now);
   let told: { fromName: string; toName: string } | null = null;
   const outcome = await db.runTransaction(async (tx): Promise<MoveAskOutcome> => {
     told = null;
-    const read = await readChangeFacts(txReader(tx), db, runId, user.uid, now, { names: false });
+    const read = await readChangeFacts(txReader(tx), db, runId, user.uid, now, { names: false }, known);
     // Nobody the staff move could move: one sentence, whatever the reason.
     if (!read.ok) return refuse(404, MOVE_ASK_REFUSAL.nothingToAsk);
     const { facts } = read;
@@ -69,7 +77,8 @@ export async function askToChangeGroup(db: Firestore, user: SessionUser, runId: 
     }
     const to = facts.groups.find((group) => group.id === press.toGroupId);
     const adminsToldToday = await adminsToldTodayIn(tx, db, user.uid, runId, todayKey);
-    const tellsAdmins = adminsToldToday < ADMIN_EMAILS_A_DAY;
+    // Not when the course's kind could not be known: the request waits on the Requests page all the same.
+    const tellsAdmins = known.kind !== KIND_UNKNOWN && adminsToldToday < ADMIN_EMAILS_A_DAY;
     tx.create(requestRef, {
       kind: MOVE_KIND,
       runId: facts.run.id,
