@@ -165,7 +165,12 @@ export async function answerCoFacilitatorOffer(
     let givesAPlace = false;
     if (place.kind === "none") {
       const plan = await planHandOver(db, tx, termId, intakeId, entry, uid, now);
-      if (!plan.ok) return refuse(409, I.CLOSED);
+      // The hand-over refused (a row on the run that is not a place, a draft run that cannot open): the course may well
+      // be running, so the person is told only to try again, the house's sentence; the reason is for the log alone.
+      if (!plan.ok) {
+        console.error("[co-facilitator answer] the hand-over refused the place", runId, plan.error);
+        return refuse(409, C.COULD_NOT_ANSWER);
+      }
       // An accepted row already on the run is a place held there by another door: nothing more is written.
       if (!plan.rowExists || plan.reopen) {
         const [settingsSnap, mine] = await Promise.all([

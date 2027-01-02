@@ -581,6 +581,20 @@ describe("2. the person's own answer", () => {
     assert.deepEqual([res.status, res.body.error], [409, C.PLACE_CHANGED]);
     assert.equal(everything(), before);
   });
+
+  test("a place the hand-over cannot give, on a course still running, is told to try again, never that the course has closed", async () => {
+    fresh();
+    assert.equal((await offer("tess", "rowan")).status, 200);
+    // A row of theirs on the run that is not a place, from another door: the hand-over refuses it.
+    world.db.seed(rowPath("rowan"), { runId: SPRING, uid: "rowan", status: "rejected" });
+    world.mail.length = 0;
+    const before = everything();
+    const res = await answer("rowan", "yes");
+    assert.deepEqual([res.status, res.body.error], [409, C.COULD_NOT_ANSWER]);
+    assert.notEqual(res.body.error, I.CLOSED);
+    assert.equal(everything(), before);
+    assert.equal(world.mail.length, 0);
+  });
 });
 
 describe("2b. an answer never gives a second place in the term that no admin gave", () => {
