@@ -217,6 +217,20 @@ describe("2. what an intake's Settings say", () => {
     assert.deepEqual(row.button.body, { applications: "open", rollingEndsAt: null }, "opening them again clears the day that closed them");
   });
 
+  test("switched off after the day rolling applications end: the same words, and the one press clears the passed day too; a day still ahead is kept", async () => {
+    fresh({ intake: { applications: "closed", applyBy: new Date("2027-01-08T23:59:00Z"), rollingEndsAt: new Date("2027-01-10T17:00:00Z") } });
+    const drawn = await draw("zach");
+    const view = viewOf(drawn);
+    assert.equal(model.byApplicationWords(view, NOW), "Closed");
+    const row = model.applicationsRow(view, NOW);
+    assert.equal(row.sentence, "Closed, so nobody new can apply. Opening them again puts the Apply button back. Nobody is emailed.");
+    assert.ok(drawn.text.includes(row.sentence), "the Settings tab draws it");
+    assert.deepEqual(row.button, { label: "Open applications again", body: { applications: "open", rollingEndsAt: null } }, "one press makes the sentence true");
+    const ahead = { ...view, rollingEndsAt: "2027-01-20T17:00:00.000Z" };
+    assert.equal(model.applicationsRow(ahead, NOW).sentence, row.sentence);
+    assert.deepEqual(model.applicationsRow(ahead, NOW).button.body, { applications: "open" }, "a closing day still ahead is kept");
+  });
+
   test("places held are counted, and nothing the server hands over is an address", async () => {
     fresh();
     const view = viewOf(await draw("tess"));

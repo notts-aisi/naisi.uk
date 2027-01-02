@@ -36,9 +36,10 @@
  *    sends) is read from the same function as the Settings tab, at the same
  *    instant, and held equal to it through both tabs' real loaders in every
  *    state: taking, rolling, closed by its closing time (no Close, and its
- *    reopening clears the day), switched off after that time, a draft, one
- *    opening on a day ahead, one joined by invitation and a combined form's
- *    programme. Each press goes through the real intake route, and the note
+ *    reopening clears the day), switched off after that time (one press turns
+ *    it on and clears the day), switched off before it (the day is kept), a
+ *    draft, one opening on a day ahead, one joined by invitation and a
+ *    combined form's programme. Each press goes through the real intake route, and the note
  *    drawn after it is where the intake stands in the route's answer.
  */
 import { describe, test, mock } from "node:test";
@@ -77,6 +78,7 @@ for (const [uid, name] of [
   ["wyck", "Wyck Oddleigh"],
   ["xand", "Xand Pelling"],
   ["yost", "Yost Carrow"],
+  ["zane", "Zane Orrick"],
 ]) {
   CAST[uid] = session(uid, "member", false, name);
 }
@@ -589,7 +591,7 @@ describe("4. the admin's intake tab says about applications what the Settings ta
     assert.deepEqual(world.mail, [], "nobody is emailed by the press");
   });
 
-  test("the switch off with the closing time passed: each press sends what Settings sends, the note is true, and the second press takes again", async () => {
+  test("the switch off with the closing time passed: one press turns it on and clears the day, on both tabs, and a new person starts, saves and sends", async () => {
     fresh({ intake: { ...rolling.intake, applications: "closed" } });
     plantCurrentTest();
     at(new Date(CLOSES.getTime() + MINUTE));
@@ -597,21 +599,43 @@ describe("4. the admin's intake tab says about applications what the Settings ta
     assert.deepEqual(off.card, {
       stat: "Closed",
       sentence: "Closed, so nobody new can apply. Opening them again puts the Apply button back. Nobody is emailed.",
+      button: { label: "Open applications again", body: { applications: "open", rollingEndsAt: null } },
+    });
+    assert.equal(off.panel.statusWords, "Applications closed");
+    const saved = await configure(off.card.button.body);
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    const stored = world.db.read(`admissionRounds/${TERM}`).programmes[INTAKE];
+    assert.deepEqual([stored.applications, stored.rollingEndsAt], ["open", null], "the switch is on and the passed day is cleared, in one press");
+    // The note drawn after the press is the route's own words for what was saved: taking, late.
+    assert.deepEqual([saved.body.intake.status, saved.body.intake.statusWords], ["past-deadline", "Rolling applications"]);
+    assert.deepEqual((await bothTabs()).card, OPEN_CARD);
+    // Taking: a new person starts, saves and sends through the real routes, with the clock pinned.
+    assert.equal(world.db.read(appPath("yost")), undefined, "yost has nothing started");
+    await startAndFill("yost");
+    const sent = await send("yost");
+    assert.equal(sent.status, 200, JSON.stringify(sent.body));
+    assert.deepEqual([world.db.read(appPath("yost")).stage, world.db.read(appPath("yost")).afterDeadline], ["sent", true]);
+    assert.deepEqual(world.mail.map((mail) => mail.to), [CAST.yost.email], "only the receipt to the new person: nobody is emailed by the press");
+  });
+
+  test("the switch off with the closing time still ahead: the press turns it on and keeps the day", async () => {
+    fresh({ intake: { ...rolling.intake, applications: "closed" } });
+    plantCurrentTest();
+    at(new Date(APPLY_BY.getTime() + MINUTE));
+    const off = await bothTabs();
+    assert.deepEqual(off.card, {
+      stat: "Closed",
+      sentence: "Closed, so nobody new can apply. Opening them again puts the Apply button back. Nobody is emailed.",
       button: { label: "Open applications again", body: { applications: "open" } },
     });
-    const first = await configure(off.card.button.body);
-    assert.equal(first.status, 200, JSON.stringify(first.body));
-    // The switch is on, and the passed day still closes it: the note never says open for a course nobody can apply to.
-    assert.deepEqual([first.body.intake.applications, first.body.intake.status, first.body.intake.statusWords], ["open", "closed", "Applications closed"]);
-    assert.equal((await put("yost", { kind: "start" })).status, 403, "still closed by its day");
-    const then = await bothTabs();
-    assert.deepEqual(then.card, CLOSED_BY_THE_DAY, "both tabs now offer the press that clears the day");
-    const second = await configure(then.card.button.body);
-    assert.equal(second.status, 200, JSON.stringify(second.body));
-    assert.deepEqual([second.body.intake.status, second.body.intake.statusWords], ["past-deadline", "Rolling applications"]);
-    assert.equal(world.db.read(`admissionRounds/${TERM}`).programmes[INTAKE].rollingEndsAt, null);
+    const saved = await configure(off.card.button.body);
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    const stored = world.db.read(`admissionRounds/${TERM}`).programmes[INTAKE];
+    assert.equal(stored.applications, "open");
+    assert.equal(new Date(stored.rollingEndsAt).getTime(), CLOSES.getTime(), "a closing day still ahead is kept");
+    assert.deepEqual([saved.body.intake.status, saved.body.intake.statusWords, saved.body.intake.rollingEndsAt], ["past-deadline", "Rolling applications", CLOSES.toISOString()]);
     assert.deepEqual((await bothTabs()).card, OPEN_CARD);
-    await takes("yost");
+    await takes("zane");
   });
 
   test("a draft, a course opening on a day ahead, one joined by invitation and a combined form's programme, each as Settings says", async () => {
