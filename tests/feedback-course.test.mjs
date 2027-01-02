@@ -349,9 +349,9 @@ describe("2. the cards", () => {
 
   test("why people gave a place back or left: an admin reads the words from the first, with Whose is this?; the lead reads them from the first too, without a way to a name; both in the order of their words", async () => {
     const admin = await draw("zach", PAGES.course, at());
-    assert.ok(admin.text.includes(`${COURSE_WORDS.leaving} 1 From the leaving survey. Only NAISI’s admins can see who said what, and each opening is recorded. Tess, who leads the course, sees the same answers without them. The survey says so.`), admin.text);
+    assert.ok(admin.text.includes(`${COURSE_WORDS.leaving} 1 From the leaving survey. Only NAISI’s admins can see who said what. Tess, who leads the course, sees the same answers without names. The survey says so. Each opening is recorded.`), admin.text);
     assert.ok(admin.text.includes(`“${SAID.leaving[0]}”`) && admin.text.includes("Whose is this?"), admin.text);
-    assert.ok(admin.text.includes("1 person gave a place back before the course began. What they said is on Applications."), admin.text);
+    assert.ok(admin.text.includes("1 person gave a place back before the course began. What they said is on their page under People."), admin.text);
     const lead = await draw("tess", PAGES.course, at());
     assert.ok(lead.text.includes(`${COURSE_WORDS.leaving} 1 ${COURSE_WORDS.leadLeavingLine}`), lead.text);
     assert.ok(lead.text.includes(`“${SAID.leaving[0]}”`), "the lead reads the first answer's words");
@@ -379,12 +379,12 @@ describe("2. the cards", () => {
 
   test("every lead who stands is named in the admin's line, the verbs agreeing; none, and the sentence is left out", async () => {
     coLeads("yusuf");
-    assert.ok((await draw("zach", PAGES.course, at())).text.includes("Tess and Yusuf, who lead the course, see the same answers without them."));
+    assert.ok((await draw("zach", PAGES.course, at())).text.includes("Tess and Yusuf, who lead the course, see the same answers without names."));
     world.db.poke("users/yusuf", { suRecognised: false });
-    assert.ok((await draw("zach", PAGES.course, at())).text.includes("Tess, who leads the course, sees the same answers without them."));
+    assert.ok((await draw("zach", PAGES.course, at())).text.includes("Tess, who leads the course, sees the same answers without names."));
     world.db.poke("users/tess", { suRecognised: false, role: "member" });
     const none = await draw("zach", PAGES.course, at());
-    assert.ok(none.text.includes("From the leaving survey. Only NAISI’s admins can see who said what, and each opening is recorded. The survey says so."), none.text);
+    assert.ok(none.text.includes("From the leaving survey. Only NAISI’s admins can see who said what. The survey says so. Each opening is recorded."), none.text);
   });
 });
 
@@ -399,7 +399,7 @@ describe("3. who receives what", () => {
       for (const who of ["tess", "yusuf"]) {
         if (who === "yusuf") coLeads("yusuf");
         const all = handed(await draw(who, PAGES.course, at()));
-        for (const words of [...SAID.anonymous, SAID.elsewhere, COURSE_WORDS.onlyAdmins, "Whose is this?", "SeeWho", "and each opening is recorded. Tess", "The survey says so."]) assert.ok(!all.includes(words), `${who}: ${words}`);
+        for (const words of [...SAID.anonymous, SAID.elsewhere, COURSE_WORDS.onlyAdmins, "Whose is this?", "SeeWho", "Tess, who leads the course, sees", "Each opening is recorded.", "The survey says so."]) assert.ok(!all.includes(words), `${who}: ${words}`);
         assert.ok(all.includes(SAID.leaving[0]), `${who}: the first leaving answer's words`);
         assert.ok(!all.includes(LEAVING), `${who}: the leaving survey's id`);
         for (const [uid, name] of Object.entries({ ...ANSWERED, ...LEAVERS, ruth: "Ruth Calder" })) {
@@ -425,7 +425,7 @@ describe("3. who receives what", () => {
       // The card, word for word: its heading and count, the lead's line, the question, the one answer's words, the count who gave a place back.
       assert.equal(
         cardText(page.html, "whole-course-leaving"),
-        `${COURSE_WORDS.leaving} 1 ${COURSE_WORDS.leadLeavingLine} ${question.title} “${SAID.leaving[0]}” 1 person gave a place back before the course began. What they said is on Applications.`,
+        `${COURSE_WORDS.leaving} 1 ${COURSE_WORDS.leadLeavingLine} ${question.title} “${SAID.leaving[0]}” 1 person gave a place back before the course began. What they said is on their page under People.`,
         who,
       );
       const all = handed(page);

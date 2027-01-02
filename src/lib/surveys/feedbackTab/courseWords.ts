@@ -54,20 +54,27 @@ export function soFarWords(ratings: number): string {
 /**
  * What an admin reads over the leaving survey's answers, where a name comes
  * only through "Whose is this?", which records the opening first: "From the
- * leaving survey. Only NAISI’s admins can see who said what, and each opening
- * is recorded. Ada, who leads the course, sees the same answers without them.
- * The survey says so." Every lead who stands is named, the verbs agreeing;
- * with none, that sentence is left out.
+ * leaving survey. Only NAISI’s admins can see who said what. Ada, who leads
+ * the course, sees the same answers without names. The survey says so. Each
+ * opening is recorded." Every lead who stands is named, the verbs agreeing;
+ * with none, that sentence is left out. "The survey says so" stands after who
+ * reads, which is what the survey tells the person; it says nothing of the
+ * record of openings, so that comes last, by itself.
  */
 export function adminLeavingLine(leads: LeadNames): string {
   const named = leadsInWords(leads);
   const lead = named
-    ? ` ${named}, who ${leadsVerb(leads, "leads", "lead")} the course, ${leadsVerb(leads, "sees", "see")} the same answers without them.`
+    ? ` ${named}, who ${leadsVerb(leads, "leads", "lead")} the course, ${leadsVerb(leads, "sees", "see")} the same answers without names.`
     : "";
-  return `From the leaving survey. Only NAISI’s admins can see who said what, and each opening is recorded.${lead} The survey says so.`;
+  return `From the leaving survey. Only NAISI’s admins can see who said what.${lead} The survey says so. Each opening is recorded.`;
 }
 
-/** "{n} people gave a place back before the course began. What they said is on Applications.", "person" for one. */
+/**
+ * "{n} people gave a place back before the course began. What they said is on
+ * each one’s page under People.", and for one, "1 person … What they said is
+ * on their page under People.": a reply's reason is read on the person's own
+ * page there, and nowhere on Applications.
+ */
 export function gaveBackWords(count: number): string {
-  return `${count} ${count === 1 ? "person" : "people"} gave a place back before the course began. What they said is on Applications.`;
+  return `${count} ${count === 1 ? "person" : "people"} gave a place back before the course began. What they said is on ${count === 1 ? "their page" : "each one’s page"} under People.`;
 }
