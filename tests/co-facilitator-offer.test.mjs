@@ -156,9 +156,9 @@ const rowPath = (uid) => `courseApplications/${SPRING}__${uid}`;
 const seatPath = (uid) => `courseEnrolments/${SPRING}__${uid}`;
 const read = (path) => world.db.read(path);
 const QUESTIONS = [q("why", "What would you bring to a group?", { type: "long", minWords: null, maxWords: null })];
-/** Sat 30 Jan 2027: a day to answer by, after today. */
-const ANSWER_BY = "2027-01-30";
-const ANSWER_BY_DAY = "Sat 30 Jan";
+/** A day to answer by, after today: a day of this suite's own. */
+const ANSWER_BY = "2027-03-24";
+const ANSWER_BY_DAY = "Wed 24 Mar";
 const PAGE = `${SITE}/applications/${encodeURIComponent(TERM)}/${encodeURIComponent(INTAKE)}/facilitate`;
 
 function sentApplication(uid, over = {}) {
@@ -515,6 +515,22 @@ describe("1. the third outcome: an offer to co-facilitate", () => {
     const again = await call("tess", R.again.POST, { ...P, uid: "rowan" }, {});
     assert.equal(again.status, 200, JSON.stringify(again.body));
     assert.ok((await emailText(world.mail.at(-1))).includes(`Please answer by ${ANSWER_BY_DAY}.`));
+
+    // Its email never went, and then they answered: nothing is asked of them any more, so nothing is sent again.
+    fresh();
+    world.mailFate = () => "held";
+    assert.equal((await offer("tess", "rowan")).status, 200);
+    world.mailFate = null;
+    assert.equal(read(facPath("rowan")).toldAt, null, "the offer's email did not go");
+    assert.equal((await answer("rowan", "participant")).status, 200);
+    const staff = await readLib.readFacilitatorApplicationForStaff(world.db, CAST.tess, TERM, INTAKE, "rowan");
+    assert.equal(staff.view.email, null, "no line about the offer's email, and no press to send it again");
+    world.mail.length = 0;
+    const before = everything();
+    const answered = await call("tess", R.again.POST, { ...P, uid: "rowan" }, {});
+    assert.deepEqual([answered.status, answered.body.error], [409, decideModel.NOTHING_TO_SEND_AGAIN]);
+    assert.equal(everything(), before, "nothing written");
+    assert.equal(world.mail.length, 0, "nobody emailed");
   });
 });
 
@@ -592,7 +608,7 @@ describe("2. the person's own answer", () => {
   test("a second answer is told it is answered; somebody with no offer, a bad body, a view-as session and a combined form are refused; after the day is taken", async () => {
     fresh();
     assert.equal((await offer("tess", "rowan")).status, 200);
-    mock.timers.setTime(new Date("2027-02-03T10:00:00Z").getTime());
+    mock.timers.setTime(new Date("2027-03-26T10:00:00Z").getTime());
     assert.equal((await answer("rowan", "participant")).status, 200, "after the day: nothing lapses");
     const before = everything();
     const second = await answer("rowan", "yes");
@@ -906,10 +922,11 @@ describe("5. one writer of a place given by hand; each client component keyed", 
     assert.match(screen, /key=\{`\$\{view\.termId\}\/\$\{view\.intakeId\}\/\$\{view\.uid\}`\}\s+termId=\{view\.termId\}\s+intakeId=\{view\.intakeId\}\s+uid=\{view\.uid\}/);
   });
 
-  test("the offer's words are the board's and the owner's", () => {
+  test("the offer's words are the ones approved, word for word", () => {
     assert.equal(C.offerCoFacilitator("Rowan"), "Offer Rowan co-facilitator and email them");
     assert.equal(C.isAnOffer("Rowan"), "This is an offer. Rowan answers yes, or chooses to take part as a regular participant.");
-    assert.equal(C.takesAPlace("Rowan", 8), "Rowan takes 1 of the 8 places left on the course.");
+    assert.equal(C.takesAPlace("Rowan", 13), "Rowan takes 1 of the 13 places left on the course.");
+    assert.equal(C.takesAPlace("Rowan", 1), "Rowan takes the 1 place left on the course.");
     assert.equal(C.putBackButton("Rowan"), "Put Rowan back to a participant and email them");
     assert.equal(D.noteLabel("Rowan"), "Your note to Rowan (optional)");
     assert.equal(I.ANSWER_BY, C.ANSWER_BY);
