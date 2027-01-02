@@ -317,10 +317,10 @@ describe("the parts are level, at the count the workflow runs", () => {
   const work = (part) => part.reduce((sum, name) => sum + secondsFor(name), 0);
   const parts = () => Array.from({ length: count }, (_, i) => namesInShard(NAMES, i + 1, count));
 
-  // Nine, from the times in SPEC_SECONDS: the longest spec then has a part to
-  // itself and that part is about as long as the rest, so a tenth part would
-  // be shorter than that one spec and gain almost nothing. A change of count
-  // is made here on purpose, with the times read off a run's log again.
+  // Nine, from the times in SPEC_SECONDS: it is the fewest parts at which the
+  // longest spec, on a part of its own, is the slowest part; a tenth would
+  // leave it the slowest and gain nothing. A change of count is made here on
+  // purpose, with the times read off a run's log again.
   test("the workflow splits the specs nine ways, and every part names the same count", () => {
     assert.equal(count, 9);
     assert.equal(COUNT.length, count);

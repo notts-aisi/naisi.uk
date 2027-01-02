@@ -60,9 +60,10 @@ export function parseShard(raw) {
 /**
  * How long each spec takes, in seconds, to seed, to drive and to clear up
  * after itself, to the nearest ten: the median of three whole runs of the
- * suite in CI, in six parts (31 December 2026 to 2 January 2027), each spec's
- * time read off its part's log from the start of its seed to the end of its
- * teardown. Only the proportions matter, so a number here is right
+ * suite in CI, in six parts (31 December 2026 to 2 January 2027). Each spec's
+ * time is the sum of its seed, its spec file's run and its teardown, each
+ * read off its part's log (a part seeds every spec first and tears every
+ * spec down last). Only the proportions matter, so a number here is right
  * for as long as it is roughly right; refresh the table from a run's log when
  * the parts drift apart. A spec that is not listed is taken as
  * `DEFAULT_SPEC_SECONDS`, so a new spec needs no entry to be placed.
