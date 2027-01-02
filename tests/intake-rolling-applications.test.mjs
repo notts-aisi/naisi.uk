@@ -20,6 +20,17 @@
  *    instant the course page tells a visitor no day, and a person who sends
  *    late reads no day on the apply page, their own application's page, the
  *    Home line or the receipt.
+ * 3. THE ROUTES, WITH THE CLOCK. A NEW person (nothing started before the
+ *    apply-by instant) starts, saves and sends through the real routes one
+ *    minute after the apply-by instant and one minute before the closing
+ *    time, and each is marked late; one minute after the closing time the
+ *    start, a save and a send are each refused with the sentence the routes
+ *    already say, and nothing is written or emailed; with no closing time set
+ *    one is still taken long after the apply-by instant. And what is sent late
+ *    IS what reviewers are given: the review queue's reader returns it to a
+ *    reviewer of the intake and to its lead, marked late, after the ones sent
+ *    on time, and it counts in their numbers; in batches it waits in no batch
+ *    until a decider splits again, which deals it to a reviewer.
  */
 import { describe, test, mock } from "node:test";
 import assert from "node:assert/strict";
@@ -28,7 +39,7 @@ import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { INTAKE, OWN_A, SHARED_A, TERM, applySeed, words as wordsOf } from "./lib/intakeApplyWorld.mjs";
+import { INTAKE, OWN_A, SHARED_A, TERM, appPath, applySeed, settingsPath, words as wordsOf } from "./lib/intakeApplyWorld.mjs";
 import { AGI, ROUND } from "./lib/perCourseTermWorld.mjs";
 import { CAST, makeWorld } from "./lib/handoverWorld.mjs";
 import { session } from "./lib/applicationsSmallTerm.mjs";
@@ -65,7 +76,7 @@ const made = makeWorld("__intakeRolling", [
   ...["./apply.module.css", "./Chip.module.css", "@/features/programmes/programme.module.css"].map((name) => [name, "export default new Proxy({}, { get: (_, key) => String(key) });"]),
   ["next/link", 'export default function Link({ href, children, ...rest }) { return globalThis.__intakeRollingH("a", { href, ...rest }, children); }'],
 ]);
-const { world, reset, call, formRoute, lib, loadTs } = made;
+const { world, reset, call, everything, formRoute, lib, loadTs, sessionOf } = made;
 
 const words = await lib("applications", "intakes", "words.ts");
 const model = await lib("applications", "intakes", "model.ts");
@@ -105,6 +116,17 @@ async function startAndFill(who) {
 
 /** The account a page loader is handed, as the session names it. */
 const applicant = (uid) => ({ uid, email: CAST[uid].email, role: CAST[uid].role, displayName: CAST[uid].displayName });
+
+const applyModel = await lib("applications", "intakes", "apply", "model.ts");
+const reviewRead = await lib("applications", "intakes", "review", "read.ts");
+const earlyRound = await lib("applications", "intakes", "review", "earlyRound.ts");
+const listRoute = await formRoute("programmes", "[programmeId]", "review");
+const oneRoute = await formRoute("programmes", "[programmeId]", "review", "applications", "[uid]");
+const setupRoute = await formRoute("programmes", "[programmeId]", "review", "setup");
+const STAFF = { roundId: TERM, programmeId: INTAKE };
+const list = (who, query = "") => call(who, listRoute.GET, STAFF, { query });
+const one = (who, uid) => call(who, oneRoute.GET, { ...STAFF, uid });
+const rowsOf = (answer) => answer.body.view.rows.map((row) => row.uid);
 
 /** The world's stores stamp the pinned clock, as a real server stamps its own. */
 const fresh = (options) => reset(applySeed(options), { now: () => new Date() });
@@ -332,5 +354,137 @@ describe("2. Hear back by a day is told only where it is true for the reader", (
     assert.equal(world.mail.length, 1, "one receipt");
     const receipt = renderToStaticMarkup(world.mail[0].react);
     assert.doesNotMatch(`${world.mail[0].subject} ${receipt}`, dayWords, "the receipt tells no day");
+  });
+});
+
+// ---------------------------------------------------------------------------
+describe("3. a new person can start, save and send after the apply-by day, up to the closing time and not after, and reviewers get it", () => {
+  const rolling = { intake: { opensAt: OPENS, applyBy: APPLY_BY, rollingEndsAt: CLOSES } };
+
+  /** Start, save and send as a new person at this instant, and what was stored. */
+  async function applyAt(instant, who) {
+    at(instant);
+    assert.equal(world.db.read(appPath(who)), undefined, `${who} has nothing started`);
+    await startAndFill(who);
+    const mailBefore = world.mail.length;
+    const sent = await send(who);
+    assert.equal(sent.status, 200, JSON.stringify(sent.body));
+    const stored = world.db.read(appPath(who));
+    assert.equal(stored.stage, "sent");
+    assert.equal(new Date(stored.sentAt).getTime(), instant.getTime(), "sent at the pinned instant");
+    assert.equal(world.mail.length, mailBefore + 1, "one receipt");
+    assert.equal(world.mail.at(-1).to, CAST[who].email);
+    return stored;
+  }
+
+  test("one minute after the apply-by instant: started, saved and sent, marked late", async () => {
+    fresh(rolling);
+    const stored = await applyAt(new Date(APPLY_BY.getTime() + MINUTE), "quon");
+    assert.equal(stored.afterDeadline, true);
+  });
+
+  test("one minute before the closing time: started, saved and sent, marked late", async () => {
+    fresh(rolling);
+    const stored = await applyAt(new Date(CLOSES.getTime() - MINUTE), "rusk");
+    assert.equal(stored.afterDeadline, true);
+  });
+
+  test("one minute after the closing time: the start, a save and a send are each refused, and nothing is written or emailed", async () => {
+    fresh(rolling);
+    // Somebody who started late and had not sent by the close.
+    at(new Date(CLOSES.getTime() - 2 * MINUTE));
+    await startAndFill("teel");
+    at(new Date(CLOSES.getTime() + MINUTE));
+    const before = everything();
+    const mailBefore = world.mail.length;
+    const tries = [
+      ["a new person starts", () => put("soma", { kind: "start" })],
+      ["a new person saves an answer", () => put("soma", { kind: "answers", setId: OWN_A, answers: { explain: wordsOf(4) } })],
+      ["a draft is saved", () => put("teel", { kind: "answers", setId: OWN_A, answers: { explain: wordsOf(7) } })],
+      ["a draft is sent", () => send("teel")],
+    ];
+    for (const [what, attempt] of tries) {
+      const refused = await attempt();
+      assert.equal(refused.status, 403, `${what}: ${JSON.stringify(refused.body)}`);
+      assert.equal(refused.body.error, applyModel.HAVE_CLOSED, what);
+      assert.equal(refused.body.error, "Applications for this course have closed.");
+    }
+    assert.equal(everything(), before, "nothing was written");
+    assert.equal(world.mail.length, mailBefore, "nobody was emailed");
+    assert.equal(world.db.read(appPath("soma")), undefined);
+    assert.equal(world.db.read(appPath("teel")).stage, "started");
+  });
+
+  test("with no closing time set, one is still taken long after the apply-by instant", async () => {
+    fresh({ intake: { opensAt: OPENS, applyBy: APPLY_BY, rollingEndsAt: null } });
+    const stored = await applyAt(new Date(APPLY_BY.getTime() + 40 * DAY), "ulla");
+    assert.equal(stored.afterDeadline, true);
+  });
+
+  /** One sent on time and one sent late, both new people, through the routes. */
+  async function onTimeAndLate(options = rolling) {
+    fresh(options);
+    const onTime = await applyAt(new Date(APPLY_BY.getTime() - MINUTE), "vane");
+    assert.equal(onTime.afterDeadline, false, "sent before the apply-by instant");
+    const late = await applyAt(new Date(APPLY_BY.getTime() + MINUTE), "wyck");
+    assert.equal(late.afterDeadline, true);
+    at(new Date(APPLY_BY.getTime() + 2 * MINUTE));
+  }
+
+  test("what is sent late is in the reviewer's queue and the lead's list, marked late, after the ones sent on time", async () => {
+    await onTimeAndLate();
+    // The intake's reviewer.
+    const queue = await list("lloyd");
+    assert.equal(queue.status, 200, JSON.stringify(queue.body));
+    assert.equal(queue.body.role, "reviewer");
+    assert.equal(queue.body.view.kind, "queue");
+    assert.deepEqual(rowsOf(queue), ["vane", "wyck"], "on time first, then after the deadline");
+    const byUid = Object.fromEntries(queue.body.view.rows.map((row) => [row.uid, row]));
+    assert.equal(byUid.wyck.afterDeadline, true);
+    assert.equal(byUid.vane.afterDeadline, false);
+    assert.deepEqual([queue.body.view.left, queue.body.view.total, queue.body.view.next], [2, 2, "vane"]);
+    const opened = await one("lloyd", "wyck");
+    assert.equal(opened.status, 200, JSON.stringify(opened.body));
+    assert.equal(opened.body.application.afterDeadline, true);
+    assert.equal(opened.body.application.sentLine, "Sent 22 Jan 2027 · after the deadline");
+    assert.equal((await one("lloyd", "vane")).body.application.sentLine, "Sent 22 Jan 2027");
+    // The intake's lead, and an admin, on the deciders' list.
+    for (const who of ["tess", "zach"]) {
+      const all = await list(who, "?view=all");
+      assert.equal(all.status, 200, `${who}: ${JSON.stringify(all.body)}`);
+      const rows = Object.fromEntries(all.body.view.rows.map((row) => [row.uid, row]));
+      assert.ok(rows.wyck && rows.vane, `${who} lists both`);
+      assert.ok(rows.wyck.tags.includes("After the deadline"), who);
+      assert.ok(!rows.vane.tags.includes("After the deadline"), who);
+      assert.equal(rows.wyck.sentLine, "Sent 22 Jan 2027 · after the deadline", who);
+      assert.deepEqual(rowsOf(await list(who, "?view=all&late=1")), ["wyck"], `${who}: Only after the deadline`);
+    }
+    // Nobody else is given it: the lead of another intake and a member on nothing read "Not found".
+    for (const who of ["nadia", "nobody"]) assert.equal((await one(who, "wyck")).status, 404, who);
+  });
+
+  test("it counts in the numbers: Review N for the reviewer and the lead, and the early round's line says it came since", async () => {
+    await onTimeAndLate();
+    const now = new Date();
+    assert.equal(await reviewRead.readIntakeWaiting(world.db, sessionOf("lloyd"), TERM, INTAKE), 2);
+    assert.equal(await reviewRead.readIntakeWaiting(world.db, sessionOf("tess"), TERM, INTAKE), 2);
+    assert.deepEqual(await earlyRound.readEarlyRound(world.db, sessionOf("tess"), TERM, INTAKE, now), {
+      early: "Early round: 1 sent by Fri 22 Jan. Decisions by Sat 6 Feb.",
+      rolling: "Rolling: 1 since.",
+    });
+  });
+
+  test("in batches, what is sent late waits in no batch, the lead reads it, and Split deals it to a reviewer", async () => {
+    const batched = structuredClone(rolling);
+    await onTimeAndLate(batched);
+    world.db.poke(settingsPath(INTAKE), { reviewMode: "batches", batches: [{ id: "batch-a", label: "Batch A", reviewerUids: ["lloyd"], applicantUids: ["vane"] }] });
+    assert.deepEqual(rowsOf(await list("lloyd")), ["vane"], "a reviewer reads only their batch");
+    assert.equal((await one("lloyd", "wyck")).status, 404);
+    assert.deepEqual(rowsOf(await list("tess", "?view=all")).sort(), ["vane", "wyck"], "the lead reads it at once");
+    const split = await call("tess", setupRoute.PUT, STAFF, { body: { kind: "split" } });
+    assert.equal(split.status, 200, JSON.stringify(split.body));
+    assert.deepEqual(world.db.read(settingsPath(INTAKE)).batches[0].applicantUids, ["vane", "wyck"], "dealt into the batch there is, moving nothing");
+    assert.deepEqual(rowsOf(await list("lloyd")), ["vane", "wyck"]);
+    assert.equal((await one("lloyd", "wyck")).body.application.afterDeadline, true);
   });
 });
