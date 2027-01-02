@@ -2626,6 +2626,16 @@ const ROUND_SURFACES = {
       "the per-course term's own page for applying to facilitate. It reaches the round only through loadApplyContext, which answers a " +
       "combined form and a round of the older kind as no form, and reads nothing the committee wrote",
   },
+  "/api/admissions/forms/[roundId]/intakes/[intakeId]/facilitate/answer": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "records a person's own answer to an offer to co-facilitate one course of a per-course term, through answerCoFacilitatorOffer, which " +
+      "reads the round as a per-course term and answers a combined form and a round of the older kind as \"There is no offer here.\"",
+    why:
+      "the caller's own answer to an offer to co-facilitate. It reaches the round only through the answer's own writer, which answers " +
+      "anything but a per-course term as no offer before anything about the person is read",
+  },
   "/api/admissions/forms/[roundId]/intakes/[intakeId]/facilitate/send": {
     kind: "form",
     perCourse: "serves",
@@ -2707,6 +2717,16 @@ const ROUND_SURFACES = {
     why:
       "a test of an email a decision on an application to facilitate sends. It reaches the round only through the staff reader's gate and the test's own " +
       "record, which answer anything but a per-course term as \"Not found\"",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/co-facilitators/[uid]/put-back": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "puts a co-facilitator of one course of a per-course term back to a participant, through readFacilitatorGate and putBackCoFacilitator, which " +
+      "read the round as a per-course term and answer a combined form and a round of the older kind as the one \"Not found\"",
+    why:
+      "ends one co-facilitator's standing and emails them. It reaches the round only through the one staff reader's gate, which answers anything but a " +
+      "per-course term as \"Not found\" before anything about a person is read",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/applications/[uid]/resend": {
     kind: "form",
@@ -4241,6 +4261,20 @@ const ROUND_READERS = new Map([
     },
   ],
   [
+    "src/lib/courses/facilitating/coFacilitatorAnswer.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "the answer to an offer to co-facilitate reads the term the intake is on, asks that it is a per-course term (an offer is made only on one), and whether it takes writes",
+      asks: 1,
+      asksPerCourse: 2,
+      proof: ["if (!firstStored || isApplicationForm(firstStored) || !isPerCourseTerm(firstStored)) return refuse(404, C.NO_OFFER);", "const closed = termRefusesWrites(stored);"],
+      why:
+        "records the answer to an offer to co-facilitate. It reads the round to ask isApplicationForm, isPerCourseTerm and termRefusesWrites; anything but a per-course term is no offer, writing nothing",
+    },
+  ],
+  [
     "src/lib/courses/facilitating/invitationAnswer.ts",
     {
       kind: "form",
@@ -4268,6 +4302,21 @@ const ROUND_READERS = new Map([
       why:
         "the one staff reader of an application to facilitate. Its read of the round asks what it is first: a combined form and a round of the older kind " +
         "are no intake, answered as the one \"Not found\" before anything about a person is read",
+    },
+  ],
+  [
+    "src/lib/courses/facilitating/coFacilitatorPutBack.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "puts a co-facilitator of one intake of a per-course term back: its transaction reads the term again and asks the reader's gate (gateOfTerm) who may, " +
+        "whether the course is still on it and whether it takes writes, before it ends the standing",
+      asks: 0,
+      proof: ["const again = termSnap.exists ? gateOfTerm(actor, termId, intakeId, termSnap.data(), termSnap.id) : null;"],
+      why:
+        "the one writer that puts a co-facilitator back. It reads the round only to hand it to the reader's gate, which asks what it is: a combined form and a " +
+        "round of the older kind are the one \"Not found\"",
     },
   ],
   [
@@ -8239,6 +8288,19 @@ const PER_COURSE_READERS = new Map([
     { doors: [], why: "sending a person's own application to facilitate, through sendFacilitatorApplication; answers when it was sent" },
   ],
   [
+    "src/app/api/admissions/forms/[roundId]/intakes/[intakeId]/facilitate/answer/route.ts",
+    { doors: [], why: "a person's own answer to an offer to co-facilitate, through answerCoFacilitatorOffer; answers which answer it recorded and its sentence" },
+  ],
+  [
+    "src/lib/courses/facilitating/coFacilitatorAnswer.ts",
+    {
+      doors: ["answerCoFacilitatorOffer"],
+      why:
+        "the answer to an offer to co-facilitate, through normalisePerCourseTerm inside its transaction: whether the intake is still on the " +
+        "term and still names the offer's run, else closed; hands on only the answer it recorded and the course's name, never the term",
+    },
+  ],
+  [
     "src/lib/courses/facilitating/applyPage.ts",
     { doors: ["loadFacilitatePage"], why: "the page a person applies to facilitate on, read by the session's uid: the course's name, term and crest, its form's questions as fields and the person's own draft" },
   ],
@@ -8384,6 +8446,17 @@ const PER_COURSE_READERS = new Map([
   [
     "src/lib/courses/facilitating/applicationDecide.ts",
     { doors: [], why: "deciding an application to facilitate: asks who may again of the term its transaction reads (gateOfTerm); hands on only the decision and a sentence" },
+  ],
+  [
+    "src/lib/courses/facilitating/coFacilitatorPutBack.ts",
+    {
+      doors: [],
+      why: "putting a co-facilitator back and the list it is pressed on, through readFacilitatorGate and gateOfTerm; hands on only names, whether the email is tested, and a sentence",
+    },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/co-facilitators/[uid]/put-back/route.ts",
+    { doors: [], why: "putting a co-facilitator back, through readFacilitatorGate and putBackCoFacilitator; answers whether the email went and a sentence" },
   ],
   [
     "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/applications/[uid]/route.ts",

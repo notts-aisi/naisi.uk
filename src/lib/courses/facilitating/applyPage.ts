@@ -24,6 +24,9 @@ import { firstWord } from "@/lib/firestore/applicationEmails";
 import { goByNameOf } from "@/lib/names/staffName";
 import { isNamedWithStanding } from "@/lib/firebase/eligibility";
 import { isCollaboratorSession, readFacilitatorApplication, mayApplyToFacilitate } from "./applicationStore";
+import * as C from "./coFacilitatorWords";
+import type { SentOffer } from "./coFacilitatorWords";
+import { dayLabel } from "./invitation";
 import { facilitatorFormIsOpen } from "./form";
 import { readFacilitatorForm } from "./formStore";
 import { standingHolds } from "./standing";
@@ -44,6 +47,10 @@ import { readStanding } from "./standingStore";
  *
  * Every field is written out one by one: what leaves this file is what the
  * page may hand its client part, and nothing else of any record does.
+ *
+ * Once sent, an offer to co-facilitate on it (`offer`) is theirs to answer on
+ * this page: the offer's words while it is open, and once answered, the
+ * sentence their answer's email says.
  */
 
 type Course = { courseName: string; term: string; shownCrest: ShownCrest };
@@ -61,7 +68,7 @@ export type FacilitatePage =
    * it (the course taken off its term, a term that takes no writes, or a
    * standing of theirs on the run that holds: they already facilitate it).
    */
-  | ({ state: "sent"; leadFirstName: LeadNames; waiting: boolean; answers: ReadOnlyQuestion[] } & Course)
+  | ({ state: "sent"; leadFirstName: LeadNames; waiting: boolean; offer: SentOffer | null; answers: ReadOnlyQuestion[] } & Course)
   | ({
       state: "open";
       /** The closing day as the site says a day (`londonDayLabel`). */
@@ -141,11 +148,20 @@ export async function loadFacilitatePage(db: Firestore, user: SessionUser, termI
       return name ? [name] : [];
     });
     const leadFirstName = leadNames.length > 1 ? leadNames : (leadNames[0] ?? null);
+    // An offer to co-facilitate is theirs to answer here: its email's words until they do, then what they chose.
+    const title = C.offerTitle(course.courseName);
+    const offer: SentOffer | null =
+      application.decision !== "co-facilitator"
+        ? null
+        : application.answer === null
+          ? { state: "open", title, paragraphs: C.offerMiddle(dayLabel(application.answerBy)) }
+          : { state: "answered", title, line: C.ANSWER_LINE[application.answer](course.courseName) };
     return {
       state: "sent",
       ...course,
       leadFirstName,
       waiting: application.decision === null && !takesNone && !facilitates,
+      offer,
       answers: application.questions.map((question) => ({
         id: question.id,
         segments: questionSegments(question.text),

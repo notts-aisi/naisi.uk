@@ -64,7 +64,7 @@ export const offerMiddle = (answerBy: string) => [
   "We'd like to offer you something a little different: to co-facilitate.",
   "You'd take part in a group like everybody else, with the same sessions, work and certificate, and you'd also see the facilitators' plan for each week and help an experienced facilitator run the session.",
   "If you'd rather simply take part, you can choose that and you'll have an ordinary place.",
-  `Please answer by ${answerBy}.`,
+  ...(answerBy ? [`Please answer by ${answerBy}.`] : []),
 ];
 export const offerSubject = (courseName: string) => `An offer for ${courseName}`;
 
@@ -83,6 +83,12 @@ export function coFacilitatorOfferEmail(values: { firstName: string; courseName:
 // ---------------------------------------------------------------------------
 
 export type CoFacilitatorAnswer = "yes" | "participant";
+
+/**
+ * An offer to co-facilitate as the person's own page draws it: open, with its title and the words of its email between
+ * the greeting and the buttons, or answered, with the sentence their answer's email says.
+ */
+export type SentOffer = { state: "open"; title: string; paragraphs: string[] } | { state: "answered"; title: string; line: string };
 export const CO_FACILITATOR_ANSWERS: readonly CoFacilitatorAnswer[] = ["yes", "participant"];
 
 /** The card's title: the email's subject. */
@@ -122,6 +128,8 @@ export function answerEmail(answer: CoFacilitatorAnswer, values: { firstName: st
 // ---------------------------------------------------------------------------
 
 export const CO_FACILITATORS = "Co-facilitators";
+/** One co-facilitator on the list: their name as the reader may see it, and the first name the button says. */
+export type CoFacilitatorRow = { uid: string; name: string; first: string };
 export const putBackButton = (name: string) => `Put ${name} back to a participant and email them`;
 export const putBackDone = (first: string) => `Put ${first} back to a participant and emailed them.`;
 export const putBackNotEmailed = (first: string) => `Put ${first} back to a participant, but the email to them didn’t go.`;

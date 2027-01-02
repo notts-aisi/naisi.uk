@@ -1045,7 +1045,17 @@ const REGISTRY = {
     "The one call site of a decision's email, shared by the decision and by Send the email again: after the transaction that claimed it on the application's record commits, to the one person whose application it is, at their account's own address. Send the email again sends the same email for the decision on the record, only while it has not gone and no claim on it stands.",
   ),
   "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/applications/test/route.ts#sendFacilitatorDecisionTest": T(
-    "The call site of \"Send a test to yourself\" on the decision panel: once per press, after who may, to the caller's own session address alone.",
+    "The call site of \"Send a test to yourself\" on the decision panel and the list of co-facilitators: once per press, after who may, to the caller's own session address alone.",
+  ),
+  "src/lib/courses/facilitating/coFacilitatorEmails.ts#sendEmail": T(
+    "A co-facilitator's own two emails, each to that one person at their account's address: the confirmation of their own answer to an offer to co-facilitate (\"You’re co-facilitating …\" or \"Your place on …\"), sent by their own press; and \"Your part in …\" when an admin or the course's lead puts them back to a participant, always sent, once its test for the intake is on record. About their own place. Two calls.",
+    2,
+  ),
+  "src/lib/courses/facilitating/coFacilitatorAnswer.ts#sendCoFacilitatorAnswerEmail": T(
+    "The one call site of the confirmation of an answer to an offer to co-facilitate: after the transaction that wrote the answer commits, to the person who answered, at their account's own address, once, since a second answer is refused.",
+  ),
+  "src/lib/courses/facilitating/coFacilitatorPutBack.ts#sendPutBackEmail": T(
+    "The one call site of \"Your part in …\": after the transaction that ended the co-facilitator's standing commits, to that one person at their account's own address, once per press, and a second press is refused as put back already.",
   ),
 };
 

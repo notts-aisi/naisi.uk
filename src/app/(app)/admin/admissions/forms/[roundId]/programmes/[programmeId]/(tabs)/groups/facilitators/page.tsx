@@ -7,7 +7,9 @@ import RunBlank from "@/features/applications/groups/RunBlank";
 import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
 import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
 import ApplicationsToFacilitate from "@/features/applications/groups/facilitators/ApplicationsToFacilitate";
+import CoFacilitators from "@/features/applications/groups/facilitators/CoFacilitators";
 import { listFacilitatorApplications } from "@/lib/courses/facilitating/applicationRead";
+import { listCoFacilitators } from "@/lib/courses/facilitating/coFacilitatorPutBack";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
 
@@ -29,7 +31,8 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  * is Add a facilitator and the list of facilitators with no group drawn
  * (`intake`), so a combined form's view reads nothing more than it did.
  * Only there, too, are its applications to facilitate read and listed
- * (`listFacilitatorApplications`, the one reader), each with a way to read it.
+ * (`listFacilitatorApplications`, the one reader), each with a way to read it,
+ * and its co-facilitators (`listCoFacilitators`), each with Put back.
  */
 export default async function ProgrammeFacilitatorsPage({
   params,
@@ -54,9 +57,22 @@ export default async function ProgrammeFacilitatorsPage({
       show={boardShowOf(query?.show)}
     />
   );
-  // On an intake's course alone: its applications to facilitate, read for this admin or lead by the one reader.
-  const rows = db && view.run && isPerCourseReading(outcome.form) ? await listFacilitatorApplications(db, user, roundId, programmeId) : null;
-  const applications = rows ? <ApplicationsToFacilitate termId={roundId} intakeId={programmeId} rows={rows} /> : null;
+  // On an intake's course alone: its applications to facilitate, read for this admin or lead by the one reader, and
+  // its co-facilitators, each with Put back, read the same way.
+  const onIntake = db && view.run && isPerCourseReading(outcome.form);
+  const [rows, co] = onIntake
+    ? await Promise.all([listFacilitatorApplications(db, user, roundId, programmeId), listCoFacilitators(db, user, roundId, programmeId)])
+    : [null, null];
+  const applications =
+    rows || co ? (
+      <>
+        {rows ? <ApplicationsToFacilitate termId={roundId} intakeId={programmeId} rows={rows} /> : null}
+        {co ? (
+          // One intake's list: made afresh for another term or course.
+          <CoFacilitators key={`${roundId}/${programmeId}`} termId={roundId} intakeId={programmeId} rows={co.rows} tested={co.tested} closed={co.closed} />
+        ) : null}
+      </>
+    ) : null;
   return (
     <GroupsFrame views={views}>
       {view.run ? (

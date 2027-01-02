@@ -232,6 +232,8 @@ const WRITE_STANDING_CALLERS = {
     "adding a facilitator by hand on an intake: an admin or the intake's lead, in the transaction that reads the term again and refuses somebody whose standing holds",
   "src/lib/courses/facilitating/invitationAnswer.ts":
     "the person's own yes to an invitation to facilitate (`how: \"invitation\"`, by whoever invited them): in the one transaction that records the answer, after their main campus and a week confirmed since the invitation, and only when no standing of theirs holds",
+  "src/lib/courses/facilitating/coFacilitatorAnswer.ts":
+    "the person's own yes to an offer to co-facilitate (`role: \"co-facilitator\"`, `how: \"application\"`, by whoever made the offer): in the one transaction that records the answer and any place it gives, and only when no standing of theirs holds",
   "src/lib/courses/facilitating/applicationDecide.ts":
     "deciding Facilitator on somebody's sent application to facilitate: an admin or the intake's lead, in the transaction that reads the term again, writes the decision once and refuses somebody whose standing holds",
 };

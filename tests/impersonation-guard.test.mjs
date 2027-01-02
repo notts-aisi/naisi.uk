@@ -1025,6 +1025,10 @@ const MUST_GUARD = [
     "sends a person's own application to facilitate an intake and locks the form's questions, through the intake applicant's gate, which refuses a view-as session first",
   ],
   [
+    "src/app/api/admissions/forms/[roundId]/intakes/[intakeId]/facilitate/answer/route.ts",
+    "records a person's own answer to an offer to co-facilitate, with the place and the standing it gives, and emails them, through the intake applicant's gate, which refuses a view-as session first",
+  ],
+  [
     "src/app/api/courses/runs/[runId]/swap/route.ts",
     "writes a one-week visit to another group's session on the caller's own place, at once and in their name, and emails both groups' facilitators",
   ],
@@ -1071,6 +1075,10 @@ const MUST_GUARD = [
   [
     "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/applications/[uid]/resend/route.ts",
     "sends a decision's email that did not go to the person it is about, in the caller's name, after claiming it on the application's record",
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/co-facilitators/[uid]/put-back/route.ts",
+    "puts a co-facilitator back to a participant, ending their standing in the caller's name, and emails them",
   ],
 ];
 

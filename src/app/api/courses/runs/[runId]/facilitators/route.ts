@@ -195,7 +195,8 @@ export async function GET(_req: Request, ctx: Ctx) {
   // On a run an intake names, for an admin and the intake's lead: who facilitates the course with no group yet.
   if ((staffing.isAdmin || staffing.leadOf !== null) && (await intakeNamingRun(db, runId)) !== null) {
     const grouped = new Set(groups.flatMap((group) => group.facilitators.map((each) => each.uid)));
-    const standings = (await readStandingsOfRun(db, runId)).filter((each) => standingHolds(each) && !grouped.has(each.uid));
+    // A co-facilitator is a participant who also reads the facilitators' side: never a facilitator waiting for a group.
+    const standings = (await readStandingsOfRun(db, runId)).filter((each) => standingHolds(each) && each.role === "facilitator" && !grouped.has(each.uid));
     const weeks = await readAvailabilitiesOf(db, standings.map((each) => each.uid));
     const day = (at: Date | null) => (at ? londonDayLabel(at) : null);
     payload.waiting = standings

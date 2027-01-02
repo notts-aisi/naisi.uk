@@ -65,6 +65,8 @@ const STYLESHEETS = [
   "./facilitators.module.css",
   // The applications to facilitate, mounted on an intake's Facilitators view.
   "./applicationsToFacilitate.module.css",
+  // The co-facilitators with Put back, mounted on an intake's Facilitators view.
+  "./coFacilitators.module.css",
   "./ProgrammeAttendance.module.css",
   // The facilitator's pages: their own sheet and the
   // member's pages' shared one, since the group page and the Attendance tab draw their cards.

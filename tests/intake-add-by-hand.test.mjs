@@ -179,6 +179,7 @@ const outcomeLib = await w.lib("applications", "intakes", "apply", "outcome.ts")
 const everybodyModel = await w.lib("applications", "intakes", "everybody", "model.ts");
 const offerStands = await w.lib("applications", "intakes", "decide", "offerStands.ts");
 const chaseLib = await w.lib("applications", "intakes", "decide", "chase.ts");
+const coFacilitatorPlace = await w.lib("courses", "facilitating", "coFacilitatorPlace.ts");
 const chaseRead = await w.lib("applications", "intakes", "decide", "chaseRead.ts");
 const chaseWords = await w.lib("applications", "intakes", "decide", "chaseWords.ts");
 const decideStore = await w.lib("applications", "intakes", "decide", "store.ts");
@@ -557,6 +558,10 @@ describe("2. every reader of a place given by hand", () => {
     acceptedNoReply: ({ read, raw }) => stageGroups.inGroup("accepted-no-reply", stageGroups.stageFactOf(read, raw, null), true),
     // A place held that was reached in none of the three ways is an offer not taken up yet.
     placeReachedOf: ({ read }) => replyRules.holdsAPlace(read) && placeCardLib.placeReachedOf(read) === null,
+    placeOnIntake: ({ raw }) => {
+      const place = coFacilitatorPlace.placeOnIntake({ id: `${TERM}__${INTAKE}__ines`, raw }, null);
+      return place.kind === "refused" && place.why === "offer-waiting";
+    },
   };
 
   /**
@@ -574,6 +579,8 @@ describe("2. every reader of a place given by hand", () => {
     "src/lib/applications/intakes/stageEmail/groups.ts#stageFactOf": { asks: "acceptedNoReply" },
     "src/lib/applications/intakes/stageEmail/groups.ts#inGroup": { asks: "acceptedNoReply" },
     "src/lib/applications/intakes/apply/placeCard.ts#placeReachedOf": { asks: "placeReachedOf" },
+    // ADDED: where somebody stands for an offer to co-facilitate, which refuses one whose offer of a place waits.
+    "src/lib/courses/facilitating/coFacilitatorPlace.ts#placeOnIntake": { asks: "placeOnIntake" },
     "src/lib/applications/intakes/apply/view.ts#loadApplyPage": { why: "the apply page's card for the person's own place given back or ended, which asks placeGoneOf first: the day they said they couldn't make it, for the sentence their own page says" },
     "src/lib/applications/intakes/apply/groupAnswer.ts#groupAnswerStateOf": { why: "whether a person's own seat asks them to accept their group: only an offer said yes to and still held is ever asked, and it asks `via` first, so a place given by hand is never an offer; never whether an offer waits for an answer" },
     "src/lib/applications/intakes/apply/groupAnswerStore.ts#recordGroupAnswer": { why: "a person accepting their group: refuses a place given back or ended and reads their seat through groupAnswerStateOf, which asks `via` first; it never asks whether an offer waits for an answer" },

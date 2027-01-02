@@ -6051,6 +6051,27 @@ export const ROUTES = {
         "signed-in persona is told \"Not found\". The real answers are executed by tests/facilitator-decide.test.mjs.",
     },
   },
+  "/api/admissions/forms/[roundId]/intakes/[intakeId]/facilitate/answer": {
+    POST: {
+      expect: signedIn(400, { rejected: 403 }),
+      why:
+        "A person's own answer to an offer to co-facilitate, through the applicant lane for an intake (requireIntakeApplicant): " +
+        "a view-as session is refused first, then a signed-out caller (401) and a rejected account (403). The body is read " +
+        "before anything else, so every other session meets the same 400 on an empty one (no answer). With an answer, the " +
+        "term is read before anything of the person, and anything but the caller's own offer is \"There is no offer here.\" " +
+        "(404), writing nothing. The real answers are executed by tests/co-facilitator-offer.test.mjs.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/co-facilitators/[uid]/put-back": {
+    POST: {
+      expect: signedIn(404),
+      why:
+        "Put a co-facilitator back to a participant, on an intake's list of co-facilitators. A view-as session is refused " +
+        "first, then the session (401). Who may (an admin or the intake's lead) is read from the term before the body, and " +
+        "the battery's ids name no per-course term, so every signed-in persona is told \"Not found\". Nothing is written " +
+        "and nobody is emailed. The real answers are executed by tests/co-facilitator-offer.test.mjs.",
+    },
+  },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/applications/[uid]/resend": {
     POST: {
       expect: signedIn(404),
@@ -10702,6 +10723,16 @@ export const REAL_ROUTES = {
     POST: (() => {
       const why =
         "A test of an email a decision on an application to facilitate sends: the world's programmes are sections of a combined form, which hold no per-course intake, so every signed-in persona gets the one \"Not found\" before the body is read, and the real answers are executed by tests/facilitator-decide.test.mjs.";
+      return {
+        another: { anonymous: c(401, NO_SESSION), "*": c(404, why) },
+        theirs: { lead: c(404, why), facilitator: c(404, why), participant: c(404, why) },
+      };
+    })(),
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/co-facilitators/[uid]/put-back": {
+    POST: (() => {
+      const why =
+        "Put a co-facilitator back to a participant: the world's programmes are sections of a combined form, which hold no per-course intake, so every signed-in persona gets the one \"Not found\" before anything is read of a standing, and the real answers are executed by tests/co-facilitator-offer.test.mjs.";
       return {
         another: { anonymous: c(401, NO_SESSION), "*": c(404, why) },
         theirs: { lead: c(404, why), facilitator: c(404, why), participant: c(404, why) },

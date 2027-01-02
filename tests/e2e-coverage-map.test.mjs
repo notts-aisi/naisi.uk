@@ -884,6 +884,17 @@ const NOT_COVERED = {
     coverWhen:
       "With the spec for the press above, because the test is the press's first step.",
   },
+  "/api/admissions/forms/[roundId]/intakes/[intakeId]/facilitate/answer": {
+    reason:
+      "A person's own answer to an offer to co-facilitate, on their own page of an application to facilitate. tests/co-facilitator-offer.test.mjs executes it as the person and as everybody else: yes and participant, with a place and without, the place it writes as a place given by hand, the standing, the one email, a second answer and a view-as session.",
+    coverWhen:
+      "When the lead's journey offers co-facilitator to an applicant of its own: the applicant then answers on their page and reads the email in Mailpit.",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/co-facilitators/[uid]/put-back": {
+    reason:
+      "Putting a co-facilitator back to a participant from the Co-facilitators list on an intake's Facilitators view, an admin's or the intake's lead's. tests/co-facilitator-offer.test.mjs executes it as every kind of caller, with the email it always sends read word for word.",
+    coverWhen: "With the journey step for the answer above, once somebody has said yes to the offer.",
+  },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/ask": {
     reason:
       "Course hub: asking one person to facilitate one group, pressed by a programme's lead or an admin on the Groups tab's Facilitators view. tests/course-hub-facilitator-asks.test.mjs executes it as every kind of caller, with the email it sends read word for word and counted against the button.",
