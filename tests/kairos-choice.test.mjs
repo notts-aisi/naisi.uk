@@ -1,6 +1,7 @@
 /**
  * THE KAIROS CHOICE IS NO LONGER ASKED, READ OR WRITTEN (src/lib/kairos/).
- * No survey's form draws the box, no answer keeps a choice, Profile has no
+ * No survey's form draws the box, no answer keeps a choice (one from a form
+ * left open is dropped, and the answer kept without it), Profile has no
  * section and its route is gone. The documents written before then are kept
  * only until they are deleted: with the person's account, which still deletes
  * one, or by the script an admin runs by hand (tests/delete-kairos-choices.test.mjs).
@@ -38,7 +39,6 @@ const PROFILE_NEIGHBOURS = [
 const w = await makeSurveyWorld("__kairosChoice", PROFILE_NEIGHBOURS);
 const { routes, call } = w;
 const profilePage = (await w.loadTs(join("app", "(app)", "profile", "page.tsx"))).default;
-const { KAIROS_REFUSAL } = await w.loadTs(join("lib", "kairos", "words.ts"));
 
 /** Every source file under src, by its path from the repository's root. */
 const files = [...walkSource(join(REPO_ROOT, "src"))].map((file) => file.slice(REPO_ROOT.length + 1));
@@ -159,6 +159,17 @@ describe("no survey draws the Kairos box, and no answer keeps a Kairos choice", 
     const page = await linkPage(id, "amara");
     // The before survey has its follow-ups box, so the line still says the boxes are up to the person.
     assert.ok(page.text.includes(w.lib.words.ANSWER_WORDS.permission));
+    // The same survey with its consent box and its long answers (each drawn
+    // with the quote tick) taken out asks nobody's permission: the line says
+    // only that every question needs an answer.
+    const all = w.survey(id).items;
+    const bare = all.filter((item) => item.kind !== "consent" && !(item.kind === "question" && item.type === "longText"));
+    assert.ok(bare.length < all.length && bare.some((item) => item.kind === "question"), "the before survey has no box or long answer to take out, or nothing is left");
+    await w.world.db.collection("surveys").doc(id).update({ items: bare });
+    const without = await linkPage(id, "dev");
+    assert.ok(without.html.includes("Send my answers"), without.text.slice(0, 200));
+    assert.ok(without.text.includes(w.lib.words.ANSWER_WORDS.required), "the line under the intro is gone");
+    assert.ok(!without.text.includes(w.lib.words.ANSWER_WORDS.permission), "a survey with no box and no tick still says the boxes are up to the person");
   });
 
   test("a whole answer to a combined form's programme survey stores exactly what it stored before, less the choice", async (t) => {
@@ -178,26 +189,76 @@ describe("no survey draws the Kairos box, and no answer keeps a Kairos choice", 
     assert.equal(choiceOf("amara"), undefined, "an answer kept a Kairos choice");
   });
 
-  test("an answer that carries a choice, from a form left open since the box came out, is refused whole and stores nothing", async (t) => {
+  /**
+   * One answer, sent in a world of its own (the before survey, sent to the
+   * four holding a place, with `seed` laid over), and what it changed: the
+   * records as data, and as the exact text each now holds, less the row's
+   * secret and its press, which every world draws afresh.
+   */
+  async function answerAlone(send, seed = {}) {
+    w.reset(surveySeed(seed));
+    const id = await sentSurvey();
+    const choices = Object.keys(seed).map((path) => {
+      assert.ok(w.world.db.read(path), `the world lost ${path}`);
+      return [path, JSON.stringify(w.world.db.read(path))];
+    });
+    const { result, changed } = await changedBy(() => send(id));
+    const bytes = JSON.stringify(
+      Object.entries(changed).map(([path, record]) => {
+        if (!path.startsWith("surveyPeople/")) return [path, record];
+        const { token, pressId, ...row } = record;
+        assert.ok(token && pressId, `${path} lost its secret or its press`);
+        return [path.replace(id, "(survey)"), row];
+      }),
+    );
+    // A choice stored before is just as it was: nothing of the one sent reached it.
+    for (const [path, was] of choices) assert.equal(JSON.stringify(w.world.db.read(path)), was, `${path} was changed by an answer`);
+    return { id, result, changed, bytes };
+  }
+
+  const byLink = (over) => (id) =>
+    call(null, routes.answerByLink.POST, {}, { body: { token: w.tokenOf(id, "amara"), answers: w.everyRequired(id), consents: { followUps: true }, ...over } });
+  const signedIn = (over) => (id) => call("bea", routes.answerSignedIn.POST, { surveyId: id }, { body: { answers: w.everyRequired(id), ...over } });
+
+  test("an answer that carries a yes or a no, from a form left open since the box came out, is kept exactly as the same answer without it, and nothing of the choice is stored", async (t) => {
+    clock(t);
+    const plainLink = await answerAlone(byLink({}));
+    const plainSignedIn = await answerAlone(signedIn({}));
+    for (const kairos of [false, true]) {
+      // Each person once said the other way, so a choice kept from this answer would show.
+      const seed = { "kairosChoices/amara": said("amara", !kairos), "kairosChoices/bea": said("bea", !kairos) };
+      const link = await answerAlone(byLink({ kairos }), seed);
+      assert.deepEqual([link.result.status, link.result.body], [200, { ok: true }], `by a link, ${kairos}`);
+      assert.deepEqual(Object.keys(link.changed).sort(), ["surveyAnswers/(new)", `surveyPeople/${link.id}__amara`], `by a link, ${kairos}: wrote somewhere else`);
+      assert.deepEqual(link.changed["surveyAnswers/(new)"], STORED_ANSWER, `by a link, ${kairos}: not the recorded answer`);
+      const { token, pressId, ...row } = link.changed[`surveyPeople/${link.id}__amara`];
+      assert.ok(token && pressId, `by a link, ${kairos}: the row lost its secret or its press`);
+      assert.deepEqual(row, STORED_ROW, `by a link, ${kairos}: not the recorded row`);
+      assert.equal(link.bytes, plainLink.bytes, `by a link, ${kairos}: stored other than the same answer without it`);
+      const signed = await answerAlone(signedIn({ kairos }), seed);
+      assert.deepEqual([signed.result.status, signed.result.body], [200, { ok: true }], `signed in, ${kairos}`);
+      assert.deepEqual(Object.keys(signed.changed).sort(), ["surveyAnswers/(new)", `surveyPeople/${signed.id}__bea`], `signed in, ${kairos}: wrote somewhere else`);
+      assert.equal(signed.bytes, plainSignedIn.bytes, `signed in, ${kairos}: stored other than the same answer without it`);
+    }
+  });
+
+  test("a Kairos value that is neither a yes nor a no is refused, as a body the route cannot read, and nothing is written", async (t) => {
     clock(t);
     w.reset(surveySeed({ "kairosChoices/amara": said("amara", false) }));
     const id = await sentSurvey();
-    const stored = choiceOf("amara");
-    for (const kairos of [false, true]) {
-      const byLink = await changedBy(() => call(null, routes.answerByLink.POST, {}, { body: { token: w.tokenOf(id, "amara"), answers: w.everyRequired(id), kairos } }));
-      assert.deepEqual(short(byLink.result), [400, KAIROS_REFUSAL.notOnSurvey], `by a link, ${kairos}`);
-      assert.deepEqual(byLink.changed, {}, `by a link, ${kairos}: something was stored`);
-      const signedIn = await changedBy(() => call("bea", routes.answerSignedIn.POST, { surveyId: id }, { body: { answers: w.everyRequired(id), kairos } }));
-      assert.deepEqual(short(signedIn.result), [400, KAIROS_REFUSAL.notOnSurvey], `signed in, ${kairos}`);
-      assert.deepEqual(signedIn.changed, {}, `signed in, ${kairos}: something was stored`);
+    const before = w.everything();
+    for (const kairos of ["no", 0, null, {}, []]) {
+      const link = await changedBy(() => byLink({ kairos })(id));
+      assert.deepEqual(short(link.result), [400, w.lib.words.REFUSAL.body], `by a link, ${JSON.stringify(kairos)}`);
+      assert.deepEqual(link.changed, {}, `by a link, ${JSON.stringify(kairos)}: something was stored`);
+      const signed = await changedBy(() => signedIn({ kairos })(id));
+      assert.deepEqual(short(signed.result), [400, w.lib.words.REFUSAL.body], `signed in, ${JSON.stringify(kairos)}`);
+      assert.deepEqual(signed.changed, {}, `signed in, ${JSON.stringify(kairos)}: something was stored`);
     }
-    // A choice that is not a yes or a no is refused as before, in the words for a body it cannot read.
-    const odd = await changedBy(() => call(null, routes.answerByLink.POST, {}, { body: { token: w.tokenOf(id, "amara"), answers: w.everyRequired(id), kairos: "no" } }));
-    assert.equal(odd.result.status, 400);
-    assert.deepEqual(odd.changed, {});
-    assert.deepEqual(choiceOf("amara"), stored, "a stored choice was changed by an answer");
-    // The same person, sending again without the old box, is answered as anybody is.
-    assert.equal((await call(null, routes.answerByLink.POST, {}, { body: { token: w.tokenOf(id, "amara"), answers: w.everyRequired(id) } })).status, 200);
+    assert.equal(w.everything(), before, "a refused answer wrote something");
+    // The same person, sending again without it, is answered as anybody is, and the stored choice stays as it was.
+    const stored = choiceOf("amara");
+    assert.equal((await byLink({})(id)).status, 200);
     assert.deepEqual(choiceOf("amara"), stored);
   });
 

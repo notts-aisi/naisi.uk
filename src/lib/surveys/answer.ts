@@ -12,7 +12,6 @@ import {
   type SurveyDoc,
   type SurveyPersonDoc,
 } from "@/lib/firestore/surveys";
-import { KAIROS_REFUSAL } from "@/lib/kairos/words";
 import { consentsAskedOf } from "./consent";
 import { blankRefusal } from "./blank";
 import { readSurveyAnswers, readSurveyConsents, withoutLines, type SurveyConsentPurpose } from "./items";
@@ -46,10 +45,12 @@ import { REFUSAL } from "./words";
  * change once sent.
  *
  * NO SURVEY ASKS ABOUT SHARING WITH KAIROS, and nothing an answer carries is
- * kept as a Kairos choice. An answer that carries one (`kairos`, from a form
- * drawn while surveys still asked it, left open in a tab) is refused whole,
- * as an answer to a survey that never asked it always was, so the person is
- * told in a sentence and nothing is stored.
+ * kept as a Kairos choice. An answer that carries one as a yes or a no
+ * (`kairos`, from a form drawn while surveys still asked it, left open in a
+ * tab) is kept: the choice is dropped, so nothing of it is stored, logged or
+ * counted, and the rest is kept exactly as the same answer without it, so
+ * nobody loses what they typed. A `kairos` that is neither is a body this
+ * cannot read, refused as one always was.
  */
 
 /**
@@ -98,8 +99,8 @@ export async function recordAnswer(
   if (blank) return blank;
   const kairos = input.kairos;
   if (kairos !== undefined && typeof kairos !== "boolean") return { ok: false, status: 400, error: REFUSAL.body };
-  // No survey asks it, so an answer that carries a choice is refused whole.
-  if (kairos !== undefined) return { ok: false, status: 400, error: KAIROS_REFUSAL.notOnSurvey };
+  // A yes or a no is dropped here: nothing below reads it, so the answer is
+  // kept exactly as the same answer without it, and nothing of the choice is.
 
   // Whether their group had met: worked out now, kept with the answers.
   const afterFirstSession = groupHasMet(await toldGroupOf(db, survey.runId, person.respondent.uid), now);

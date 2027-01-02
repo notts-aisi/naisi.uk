@@ -432,68 +432,95 @@ async function sentTo(roundId, programmeId) {
   return id;
 }
 
+/**
+ * What one answer by the person's own link wrote, in a fresh world, with
+ * `extra` in its body: every record it changed, as the text each now holds,
+ * with the new answer's id, the survey's id and the row's secret and press
+ * set aside (each world draws them afresh). `prepare` makes and sends the
+ * survey and names who answers. The person's Kairos choice is as it was.
+ */
+async function writesOfAnswer(prepare, extra) {
+  at(EARLY);
+  w.reset(intakeHubSeed());
+  const { id, uid } = await prepare();
+  const row = world.db.read(`surveyPeople/${id}__${uid}`);
+  const answers = withEveryRequired(lib.items, world.db.read(`surveys/${id}`).items, {});
+  const choice = JSON.stringify(world.db.read(`kairosChoices/${uid}`) ?? null);
+  const before = new Map(world.db.paths().map((path) => [path, JSON.stringify(world.db.read(path))]));
+  const sent = await call(null, R.answer.POST, {}, { body: { token: row.token, answers, ...extra } });
+  const wrote = world.db
+    .paths()
+    .filter((path) => before.get(path) !== JSON.stringify(world.db.read(path)))
+    .map((path) => {
+      const { token: _token, pressId: _pressId, ...rest } = world.db.read(path);
+      return [path.startsWith("surveyAnswers/") ? "surveyAnswers/(new)" : path, path.startsWith("surveyPeople/") ? rest : world.db.read(path)];
+    });
+  assert.equal(JSON.stringify(world.db.read(`kairosChoices/${uid}`) ?? null), choice, "an answer changed the Kairos choice");
+  return { status: sent.status, body: sent.body, wrote: JSON.stringify(wrote).replaceAll(id, "(survey)") };
+}
+
+/**
+ * A crafted yes or no (what a form drawn while surveys still asked about
+ * Kairos sends) is dropped: the answer is kept, and it writes exactly what
+ * the same answer without it writes, nothing of the choice among it.
+ */
+async function assertChoiceDropped(prepare, what) {
+  const plain = await writesOfAnswer(prepare, {});
+  assert.deepEqual([plain.status, plain.body], [200, { ok: true }], `${what}: a plain answer`);
+  assert.ok(plain.wrote.includes("surveyAnswers/(new)") && !plain.wrote.includes("kairosChoices/"), `${what}: ${plain.wrote.slice(0, 300)}`);
+  for (const kairos of [false, true]) {
+    const crafted = await writesOfAnswer(prepare, { kairos });
+    assert.deepEqual([crafted.status, crafted.body], [200, { ok: true }], `${what}: ${kairos}`);
+    assert.equal(crafted.wrote, plain.wrote, `${what}: an answer carrying ${kairos} stored other than the same answer without it`);
+  }
+}
+
 describe("6. no survey draws a Kairos box, and an answer to one never sets a Kairos choice", () => {
-  test("the intake's survey: no box on its page, a crafted choice refused with nothing kept, a plain answer keeps no choice", async () => {
+  test("the intake's survey: no box on its page, a crafted choice dropped and the answer kept as a plain one, no choice kept", async () => {
     const id = await sentTo(TERM, INTAKE);
     const screen = await screenOf(id, "mo");
     assert.equal(screen.state, "open", JSON.stringify(screen));
     assert.ok(!("kairos" in screen.survey), "a course's own survey drew the Kairos box");
-    const row = world.db.read(`surveyPeople/${id}__mo`);
-    const answers = withEveryRequired(lib.items, world.db.read(`surveys/${id}`).items, {});
-    const before = everything();
-    for (const kairos of [false, true]) {
-      const crafted = await call(null, R.answer.POST, {}, { body: { token: row.token, answers, kairos } });
-      assert.deepEqual(short(crafted), [400, lib.kairosWords.KAIROS_REFUSAL.notOnSurvey], String(kairos));
-    }
-    assert.equal(everything(), before, "a refused answer wrote something");
-    assert.equal((await call(null, R.answer.POST, {}, { body: { token: row.token, answers } })).status, 200);
+    await assertChoiceDropped(async () => ({ id: await sentTo(TERM, INTAKE), uid: "mo" }), "the intake's survey");
     assert.equal(world.db.read("kairosChoices/mo"), undefined, "an answer to a course's own survey set the Kairos choice");
   });
 
-  test("a combined form's survey: no box either, a crafted choice refused with nothing kept, a plain answer keeps no choice", async () => {
+  const firstOf = (id) => world.db.paths().filter((path) => path.startsWith(`surveyPeople/${id}__`)).map((path) => world.db.read(path).respondent.uid).sort()[0];
+
+  test("a combined form's survey: no box either, a crafted choice dropped and the answer kept as a plain one, no choice kept", async () => {
     const id = await sentTo(ROUND, AGI);
-    const uid = world.db.paths().filter((path) => path.startsWith(`surveyPeople/${id}__`)).map((path) => world.db.read(path).respondent.uid).sort()[0];
+    const uid = firstOf(id);
     assert.ok(uid, "Autumn's survey reached nobody");
     const screen = await screenOf(id, uid);
     assert.equal(screen.state, "open", JSON.stringify(screen));
     assert.ok(!("kairos" in screen.survey), "a combined form's survey drew the Kairos box");
-    const row = world.db.read(`surveyPeople/${id}__${uid}`);
-    const answers = withEveryRequired(lib.items, world.db.read(`surveys/${id}`).items, {});
-    const before = everything();
-    for (const kairos of [false, true]) {
-      const crafted = await call(null, R.answer.POST, {}, { body: { token: row.token, answers, kairos } });
-      assert.deepEqual(short(crafted), [400, lib.kairosWords.KAIROS_REFUSAL.notOnSurvey], String(kairos));
-    }
-    assert.equal(everything(), before, "a refused answer wrote something");
-    assert.equal((await call(null, R.answer.POST, {}, { body: { token: row.token, answers } })).status, 200);
+    await assertChoiceDropped(async () => {
+      const made = await sentTo(ROUND, AGI);
+      return { id: made, uid: firstOf(made) };
+    }, "a combined form's survey");
     assert.equal(world.db.read(`kairosChoices/${uid}`), undefined, "an answer to a combined form's survey set the Kairos choice");
   });
 
   // A survey left open after its term is destroyed, of either kind, draws no box and takes no choice either.
   for (const [kind, roundId, programmeId, first] of [
     ["a per-course term", TERM, INTAKE, () => "mo"],
-    ["a combined form", ROUND, AGI, (id) => world.db.paths().filter((path) => path.startsWith(`surveyPeople/${id}__`)).map((path) => world.db.read(path).respondent.uid).sort()[0]],
+    ["a combined form", ROUND, AGI, firstOf],
   ]) {
-    test(`a survey of ${kind} since destroyed: no box on its page, a crafted choice refused with nothing kept, a plain answer keeps no choice`, async () => {
-      const id = await sentTo(roundId, programmeId);
-      const uid = first(id);
-      assert.ok(uid, "the survey reached nobody");
-      await world.db.collection("admissionRounds").doc(roundId).delete();
-      assert.equal(world.db.read(`admissionRounds/${roundId}`), undefined, "the term is still there");
+    test(`a survey of ${kind} since destroyed: no box on its page, a crafted choice dropped and the answer kept as a plain one, no choice changed`, async () => {
+      /** The survey made and sent, then its term destroyed; who answers it. */
+      const destroyed = async () => {
+        const id = await sentTo(roundId, programmeId);
+        const uid = first(id);
+        assert.ok(uid, "the survey reached nobody");
+        await world.db.collection("admissionRounds").doc(roundId).delete();
+        assert.equal(world.db.read(`admissionRounds/${roundId}`), undefined, "the term is still there");
+        return { id, uid };
+      };
+      const { id, uid } = await destroyed();
       const screen = await screenOf(id, uid);
       assert.equal(screen.state, "open", JSON.stringify(screen));
       assert.ok(!("kairos" in screen.survey), "a survey whose term is gone drew the Kairos box");
-      const row = world.db.read(`surveyPeople/${id}__${uid}`);
-      const answers = withEveryRequired(lib.items, world.db.read(`surveys/${id}`).items, {});
-      const choice = world.db.read(`kairosChoices/${uid}`);
-      const before = everything();
-      for (const kairos of [false, true]) {
-        const crafted = await call(null, R.answer.POST, {}, { body: { token: row.token, answers, kairos } });
-        assert.deepEqual(short(crafted), [400, lib.kairosWords.KAIROS_REFUSAL.notOnSurvey], String(kairos));
-      }
-      assert.equal(everything(), before, "a refused answer wrote something");
-      assert.equal((await call(null, R.answer.POST, {}, { body: { token: row.token, answers } })).status, 200);
-      assert.deepEqual(world.db.read(`kairosChoices/${uid}`), choice, "an answer to a survey whose term is gone changed the Kairos choice");
+      await assertChoiceDropped(destroyed, `a survey of ${kind} since destroyed`);
     });
   }
 });

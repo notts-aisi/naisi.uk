@@ -8121,13 +8121,17 @@ describe("the course hub passage", () => {
     // "Every programme survey ends with a box to say no": the site does less
     // than this until the next version, which the registry of what waits
     // names. No survey draws the box, since nothing with a name goes to
-    // Kairos, and an answer that carries a choice is refused whole, so no
-    // answer keeps one.
+    // Kairos, and an answer that carries a yes or a no (a form left open) is
+    // kept with the choice dropped: the one line that reads it refuses only
+    // a value that is neither, and nothing after it reads it, so no answer
+    // keeps one.
     const form = withoutComments(read("src/features/surveys/answer/SurveyForm.tsx"));
     assert.doesNotMatch(form, /kairos/i, "a survey's form draws the Kairos box again");
     assert.ok(!("KAIROS_FORM_WORDS" in kairosWords), "the words of the survey's Kairos box are back");
     const answering = withoutComments(read("src/lib/surveys/answer.ts"));
-    assert.match(answering, /if \(kairos !== undefined\) return \{ ok: false, status: 400, error: KAIROS_REFUSAL\.notOnSurvey \};/, "an answer that carries a Kairos choice is no longer refused whole");
+    const dropped = 'if (kairos !== undefined && typeof kairos !== "boolean") return { ok: false, status: 400, error: REFUSAL.body };';
+    assert.ok(answering.includes(dropped), "an answer's Kairos choice is read other than to refuse a value that is neither a yes nor a no");
+    assert.doesNotMatch(answering.slice(answering.indexOf(dropped) + dropped.length), /kairos/i, "an answer that carries a Kairos choice keeps something of it again");
     assert.doesNotMatch(answering, /writeKairosChoice/, "an answer keeps a Kairos choice again");
     // "And the same choice is on your profile": the site does less than this
     // too until the next version. Profile draws no Kairos section and its

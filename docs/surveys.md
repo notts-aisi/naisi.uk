@@ -361,9 +361,11 @@ are gone.
   docs/courses-ops.md). `tests/kairos-choice.test.mjs` walks the tree for
   anything else that names it.
 - **No survey draws the box**, of either kind of term. An answer that still
-  carries a choice (`kairos` in the body, from a form left open in a tab) is
-  refused whole, with "This survey doesn’t ask about sharing with Kairos.",
-  and nothing is kept; a whole answer stores exactly what it always did.
+  carries a choice as a yes or a no (`kairos` in the body, from a form left
+  open in a tab) is kept with the choice dropped: nothing of it is stored,
+  logged or counted, and the answer stores exactly what the same answer
+  without it stores, so nobody loses what they typed. A `kairos` that is
+  neither is refused as a body the route cannot read, and nothing is kept.
 - **Profile has no Kairos section**, and `POST /api/account/kairos` is gone.
 - **The download log keeps its past**: `kairos` stays a known kind of
   `dataExports` row, so a row written when the file was made still reads and

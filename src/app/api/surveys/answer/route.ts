@@ -16,9 +16,9 @@ import { REFUSAL } from "@/lib/surveys/words";
  * Body `{ token, answers, consents? }`, `consents` being what the survey's
  * consent boxes say, kept on the person's row. A `kairos` in the body, sent
  * by a form drawn while surveys still asked about sharing with Kairos, is
- * handed on so the answer is refused whole. A link that opens nothing is
- * answered with one sentence whatever the reason; a survey's test link keeps
- * nothing.
+ * handed on so a yes or a no is dropped and the answer kept without it. A
+ * link that opens nothing is answered with one sentence whatever the reason;
+ * a survey's test link keeps nothing.
  *
  * NO IP ADDRESS IS KEPT. The address is read for one thing only, a count in
  * this server's memory that slows down somebody trying secrets, and it is

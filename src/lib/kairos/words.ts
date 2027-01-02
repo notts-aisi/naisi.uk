@@ -1,21 +1,12 @@
 /**
- * KAIROS, IN WORDS: the Kairos page and its card on Reports, each
- * programme's report of totals, and the answer routes' one refusal of an
- * answer that still carries a Kairos choice. Nothing here asks a person about
- * sharing their details: no survey or page does any more.
+ * KAIROS, IN WORDS: the Kairos page and its card on Reports, and each
+ * programme's report of totals. Nothing here asks a person about sharing
+ * their details: no survey or page does any more, and an answer that still
+ * carries a choice is kept without it (src/lib/surveys/answer.ts), so no
+ * sentence answers it.
  *
  * Pure: words only.
  */
-
-/**
- * The answer routes' refusal of an answer that carries a Kairos choice: a
- * form drawn while surveys still asked it, left open in a tab. No survey asks
- * it, so the answer is refused whole, in the sentence a survey that never
- * asked it always gave.
- */
-export const KAIROS_REFUSAL = {
-  notOnSurvey: "This survey doesn’t ask about sharing with Kairos.",
-} as const;
 
 /**
  * The Kairos page, and its card on Reports: the way to each programme's

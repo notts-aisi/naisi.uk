@@ -22,7 +22,8 @@ type Ctx = { params: Promise<{ surveyId: string }> };
  * member can never answer as them. Body `{ answers, consents? }`:
  * `consents` is what the survey's consent boxes say, kept on the caller's own
  * row. A `kairos` in the body, sent by a form drawn while surveys still asked
- * about sharing with Kairos, is handed on so the answer is refused whole.
+ * about sharing with Kairos, is handed on so a yes or a no is dropped and the
+ * answer kept without it.
  */
 export async function POST(req: Request, ctx: Ctx) {
   const blocked = await assertNotImpersonating();
