@@ -1623,6 +1623,43 @@ describe("20. the one page Can’t make it opens, in the owner's order, and noth
     assert.match(page.text, /Miss this week/);
   });
 
+  test("a week they go to another group's session, their own swap or a visit staff arranged: no sessions' part at all, and joining online and the quiet link as before", async () => {
+    /** The page for week 1 while Mo goes to Spring Wednesdays: nothing of the week's sessions, the rest drawn. */
+    const sessionsLeftOut = async (where) => {
+      const { fourChoices: view } = await answersFor("mo");
+      assert.equal(view.visiting?.groupId, WEDNESDAYS, where);
+      const page = await draw("mo", pages.miss, { searchParams: { week: "1" } });
+      assert.equal(page.to, null, `${where}: ${page.to}`);
+      const { text, html } = page;
+      assert.ok(text.includes("Week 1 · Spring Wednesdays"), `${where}: the session they are due at\n${text}`);
+      for (const gone of [words.GOING_COUNTS_IN_PERSON, words.NO_OTHER_SESSION_HAS_ROOM, words.HELD_ONLINE_COUNTS_ONLINE, "Go to this one", "Full this week", "Spring Thursdays", "Spring Saturdays"]) {
+        assert.ok(!text.includes(gone), `${where}: ${gone}\n${text}`);
+      }
+      assert.equal(text.split("Spring Wednesdays").length - 1, 1, `${where}: the host's session is named once, in the line about the session they are due at`);
+      assert.ok(!html.includes(`aria-label="${words.GO_TO_ANOTHER_SESSION}"`), `${where}: no sessions' part`);
+      const drawn = buttons(html);
+      const join = drawn.find((each) => each.text === "Join online");
+      assert.ok(join && /\bsecondary\b/.test(classOf(join)), `${where}: Join online, a secondary press\n${text}`);
+      assert.ok(text.indexOf("Join online") < text.indexOf(words.JOIN_ONLINE_LINE), `${where}: its line under it`);
+      assert.deepEqual(drawn.filter((each) => /\bprimary\b/.test(classOf(each))), [], `${where}: nothing primary`);
+      assert.match(html, /href="\/learn\/[^"]*\/change-group"/, `${where}: the quiet link`);
+    };
+    // Their own swap.
+    threeOthers();
+    assert.equal((await w.call("mo", routes.swap.POST, { runId: SPRING }, { body: { weekNumber: 1, groupId: WEDNESDAYS }, course: true })).status, 200);
+    await sessionsLeftOut("their own swap");
+    // A visit the intake's lead arranged.
+    w.reset(Object.assign(intakeHubSeed(), { [`courseRuns/${SPRING}`]: { ...intakeHubSeed()[`courseRuns/${SPRING}`], status: "applications-open" } }));
+    threeOthers();
+    const params = { roundId: TERM, programmeId: INTAKE, uid: "mo" };
+    const shown = await w.call("tess", routes.staffVisit.POST, params, { body: { weekNumber: 1, hostGroupId: WEDNESDAYS, preview: true }, course: true });
+    assert.equal(shown.status, 200, JSON.stringify(shown.body));
+    const arranged = await w.call("tess", routes.staffVisit.POST, params, { body: { weekNumber: 1, hostGroupId: WEDNESDAYS, emailCount: shown.body.preview.emails, overLimit: shown.body.preview.overLimit !== null }, course: true });
+    assert.equal(arranged.status, 200, JSON.stringify(arranged.body));
+    assert.equal((await answersFor("mo")).fourChoices.visiting.theirOwn, false, "arranged by staff");
+    await sessionsLeftOut("a visit staff arranged");
+  });
+
   test("the page's two presses write where the sheet's wrote: joining online on the session they are due at, the miss on their own", async () => {
     // Their own week: their own group's session, as the sheet wrote it (`view.own`).
     const own = (await answersFor("mo")).fourChoices;
