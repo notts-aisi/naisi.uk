@@ -58,6 +58,15 @@
  * combined form's. Its `byUid`, who last saved it, is cleared with that
  * account as a decision's is.
  *
+ * A fourth kind, `"intake-presenting"`, is one person's presenting record on
+ * such a course (`src/lib/courses/certificateRule/presenting.ts`), at
+ * `courseFinishing/{runId}__{uid}__presenting`: how they said they would
+ * present, a line of why, and whether a lead or an admin recorded that they
+ * did (`byUid`). No reader in this folder reads it (`normalizeFinishDecision`
+ * answers null for any kind but `"person"`). It goes with the person's
+ * account (`uid`) and with the run, and its `byUid` is cleared as a
+ * decision's is.
+ *
  * Every document goes with the run when it is destroyed (`runId`), and a
  * person's decision goes with their account (`uid`).
  *

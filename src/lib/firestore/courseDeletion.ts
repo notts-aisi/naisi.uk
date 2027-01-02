@@ -224,9 +224,11 @@ export type RunDestroyCounts = {
   teamEntries: number;
   /**
    * `courseFinishing` rows: the run's rule for who finished and the lead's
-   * decisions about who did (`src/lib/courses/finishing/`). Keyed by `runId`
-   * on the row like every other leaf here, and it dies with the run: a
-   * decision names a person's place on a run this cascade deletes.
+   * decisions about who did (`src/lib/courses/finishing/`), an intake's
+   * certificate rule, and each person's presenting record
+   * (`src/lib/courses/certificateRule/`). Keyed by `runId` on the row like
+   * every other leaf here, and it dies with the run: a decision or a record
+   * names a person's place on a run this cascade deletes.
    */
   finishing: number;
   /**

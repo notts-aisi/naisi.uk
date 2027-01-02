@@ -277,8 +277,9 @@ const RUN_COUNT_KEYS = [
   // manifest because the cascade has a stage for it.
   "teamEntries",
   // `courseFinishing`, who finished: the run's rule and the lead's decisions
-  // (src/lib/courses/finishing/). Keyed by `runId`, and on the manifest
-  // because the cascade has a stage for it.
+  // (src/lib/courses/finishing/), and an intake's certificate rule and each
+  // person's presenting record (src/lib/courses/certificateRule/). Keyed by
+  // `runId`, and on the manifest because the cascade has a stage for it.
   "finishing",
   // `courseFacilitating`, the asks to facilitate the run's groups, each
   // person's answer, the training and the test record

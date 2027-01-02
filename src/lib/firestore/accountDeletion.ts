@@ -984,7 +984,12 @@ export async function clearCourseTeamEntries(db: Firestore, uid: string): Promis
  * account made about somebody else carries it as `byUid`, found by that one
  * equality, and keeps its finished or not with `byUid` cleared: it is about
  * the other person, and their record must not change because whoever pressed
- * the switch has gone. The run's rule names nobody. Counted once per document.
+ * the switch has gone. The run's rule names nobody; an intake's rule keeps
+ * who last saved it as `byUid`, cleared the same way. A person's presenting
+ * record (how they said they would present, their line of why, and whether
+ * they presented) carries their `uid` and goes with them; one this account
+ * recorded for somebody else keeps its way with `byUid` cleared. Counted once
+ * per document.
  */
 export async function clearCourseFinishing(db: Firestore, uid: string): Promise<number> {
   const rows = db.collection(FINISHING_COLLECTION);
