@@ -61,6 +61,12 @@ export type IntakePanel = {
   /** The instants as ISO strings, for the form to read back in London time. */
   opensAt: string | null;
   applyBy: string | null;
+  /**
+   * When rolling applications end, as an ISO string, for the Applications card to say what the Settings tab says
+   * (`applicationsCardOf` in `./setUp/model.ts`); null for none, for a date nobody can read and for a combined
+   * form's programme.
+   */
+  rollingEndsAt: string | null;
   opensAtWords: string | null;
   applyByWords: string | null;
   resultsBy: string | null;
@@ -106,6 +112,7 @@ export function intakePanelOf(
     applications: perCourse ? extra.applications : null,
     opensAt: view.opensAt ? view.opensAt.toISOString() : null,
     applyBy: view.applyBy ? view.applyBy.toISOString() : null,
+    rollingEndsAt: view.rollingEndsAt ? view.rollingEndsAt.toISOString() : null,
     opensAtWords: instantWords(view.opensAt),
     applyByWords: instantWords(view.applyBy),
     resultsBy: view.resultsBy,

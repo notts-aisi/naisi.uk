@@ -9,7 +9,7 @@ import Card from "@/components/ui/Card";
 import type { LeadChoice } from "@/lib/applications/intakes/adminLoad";
 import { bodyOfForm, fieldOfError, formStateOf, inTheseFieldsWords, type IntakeFormState } from "@/lib/applications/intakes/formState";
 import type { IntakePanel } from "@/lib/applications/intakes/panel";
-import { SWITCH_WORDS } from "@/lib/applications/intakes/words";
+import { applicationsCardOf } from "@/lib/applications/intakes/setUp/model";
 import IntakeFields from "./IntakeFields";
 import TimelineEditor from "./TimelineEditor";
 import { saveIntakeRequest, sendConfirmationTestRequest, type IntakeBody } from "./intakeMutations";
@@ -28,6 +28,11 @@ import { HydratedUiButton } from "@/components/ui/Hydrated";
  *
  * Every save goes through the intake's own admin route and shows the
  * server's sentence when it refuses.
+ *
+ * The Applications card and stat say what the Settings tab says, in its own
+ * words and with its own press (`applicationsCardOf`), read at `now`, the
+ * moment the page was read; after a press, the note is where the intake
+ * stands as the route's answer says.
  */
 
 export const OPEN_BLOCKED_NO_TEST =
@@ -66,10 +71,13 @@ export default function IntakeTab({
   leads,
   unsaved,
   sharedInbox = null,
+  now,
 }: {
   panel: IntakePanel;
   leads: LeadChoice[];
   unsaved?: boolean;
+  /** The moment the page was read, as an ISO string: the clock the Applications card is read at, as Settings is. */
+  now: string;
   /** The society's shared inbox, which the test can go to beside the caller's own address; null when none is set. */
   sharedInbox?: string | null;
 }) {
@@ -87,7 +95,8 @@ export default function IntakeTab({
   // The server's own sentence about why the details did not save when the intake was made.
   const reason = useSyncExternalStore(subscribeNothing, () => (unsaved ? readReason() : null), () => null);
 
-  async function save(kind: Area, body: IntakeBody, done: string) {
+  /** `done` is the note once it lands: a sentence, or one read from the intake as the route answers with it. */
+  async function save(kind: Area, body: IntakeBody, done: string | ((intake: IntakePanel) => string)) {
     setBusy(kind);
     setError(null);
     setSaved(null);
@@ -103,7 +112,7 @@ export default function IntakeTab({
       const next = formStateOf(intake);
       setBase(next);
       setState(next);
-      setSaved(done);
+      setSaved(typeof done === "string" ? done : done(intake));
     } catch (err) {
       // The route's sentence, in this tab's own labels.
       setError({ area: kind, text: err instanceof Error ? inTheseFieldsWords(err.message) : "That did not save. Try again." });
@@ -152,8 +161,12 @@ export default function IntakeTab({
   const perCourse = current.termKind === "per-course";
   const links = current.links;
   const switchState = current.applications;
-  const blockedSentence =
-    current.confirmation !== "fresh" && switchState !== "open" ? OPEN_BLOCKED_NO_TEST : null;
+  // What the Settings tab says and offers about this intake's applications, at the moment the page was read.
+  const card = perCourse ? applicationsCardOf(current, new Date(now)) : null;
+  const press = card?.button ?? null;
+  // A press that opens them waits for the details to be saved, and, from a switch not on, for a current test.
+  const opens = press !== null && press.body.applications === "open";
+  const blockedSentence = opens && switchState !== "open" && current.confirmation !== "fresh" ? OPEN_BLOCKED_NO_TEST : null;
 
   return (
     <div className={styles.panel}>
@@ -171,7 +184,7 @@ export default function IntakeTab({
         <Stat label="How people join">{current.joinWords}</Stat>
         <Stat label="Results by" mono>{current.resultsByWords ?? "Not set"}</Stat>
         <Stat label="Week 1 starts" mono>{current.week1Words ?? "Not set"}</Stat>
-        {perCourse && <Stat label="Applications">{SWITCH_WORDS[switchState ?? "draft"]}</Stat>}
+        {card && <Stat label="Applications">{card.stat}</Stat>}
       </dl>
 
       <nav className={styles.links} aria-label={`${current.tabName} in the course hub`}>
@@ -200,52 +213,49 @@ export default function IntakeTab({
 
       {perCourse && (
         <>
-          <Card padding="lg">
-            <div className={styles.panel}>
-              <h2 className={styles.dialogTitle}>Applications</h2>
-              <p className={styles.quietNote}>
-                {switchState === "open"
-                  ? "Applications are open. Closing them stops new ones; people who have sent one keep it."
-                  : switchState === "closed"
-                    ? "Applications are closed. You can open them again."
-                    : "Applications are not open yet. They open when you press the button, if the intake has an apply-by date and its confirmation email has been tested."}
-              </p>
-              {blockedSentence && <p className={styles.sentence}>{blockedSentence}</p>}
-              <div className={styles.actions}>
-                <TestToChoice id="confirmation-test-to" value={testTo} onChange={setTestTo} sharedInbox={sharedInbox} disabled={testing || busy !== null} />
-                <HydratedUiButton variant="secondary" onClick={() => void sendTest()} disabled={testing || busy !== null}>
-                  {testing ? "Sending…" : "Send me a test"}
-                </HydratedUiButton>
-                {current.confirmation === "fresh" && !testNote && (
-                  <span role="status" className={styles.quietNote}>
-                    The confirmation email has been tested as it is worded now.
-                  </span>
+          {card && (
+            <Card padding="lg">
+              <div className={styles.panel}>
+                <h2 className={styles.dialogTitle}>Applications</h2>
+                <p className={styles.quietNote}>{card.sentence}</p>
+                {blockedSentence && <p className={styles.sentence}>{blockedSentence}</p>}
+                <div className={styles.actions}>
+                  <TestToChoice id="confirmation-test-to" value={testTo} onChange={setTestTo} sharedInbox={sharedInbox} disabled={testing || busy !== null} />
+                  <HydratedUiButton variant="secondary" onClick={() => void sendTest()} disabled={testing || busy !== null}>
+                    {testing ? "Sending…" : "Send me a test"}
+                  </HydratedUiButton>
+                  {current.confirmation === "fresh" && !testNote && (
+                    <span role="status" className={styles.quietNote}>
+                      The confirmation email has been tested as it is worded now.
+                    </span>
+                  )}
+                  {testNote && (
+                    <span role={testNote.ok ? "status" : "alert"} className={testNote.ok ? styles.quietNote : styles.error}>
+                      {testNote.text}
+                    </span>
+                  )}
+                </div>
+                {opens && dirty && <p className={styles.sentence}>{SAVE_FIRST}</p>}
+                {press && (
+                  <div className={styles.actions}>
+                    <HydratedUiButton
+                      variant={opens ? "primary" : "secondary"}
+                      // The note says where the intake stands once the press lands, as the route's answer says it.
+                      onClick={() => save("switch", press.body, (saved) => saved.statusWords)}
+                      disabled={busy !== null || (opens && dirty)}
+                    >
+                      {press.label}
+                    </HydratedUiButton>
+                  </div>
                 )}
-                {testNote && (
-                  <span role={testNote.ok ? "status" : "alert"} className={testNote.ok ? styles.quietNote : styles.error}>
-                    {testNote.text}
-                  </span>
+                {error?.area === "switch" && (
+                  <p role="alert" className={styles.error}>
+                    {error.text}
+                  </p>
                 )}
               </div>
-              {switchState !== "open" && dirty && <p className={styles.sentence}>{SAVE_FIRST}</p>}
-              <div className={styles.actions}>
-                {switchState === "open" ? (
-                  <HydratedUiButton variant="secondary" onClick={() => save("switch", { applications: "closed" }, "Applications closed")} disabled={busy !== null}>
-                    Close applications
-                  </HydratedUiButton>
-                ) : (
-                  <HydratedUiButton onClick={() => save("switch", { applications: "open" }, "Applications open")} disabled={busy !== null || dirty}>
-                    {switchState === "closed" ? "Open applications again" : "Open applications"}
-                  </HydratedUiButton>
-                )}
-              </div>
-              {error?.area === "switch" && (
-                <p role="alert" className={styles.error}>
-                  {error.text}
-                </p>
-              )}
-            </div>
-          </Card>
+            </Card>
+          )}
 
           <Card padding="lg">
             <div className={styles.panel}>

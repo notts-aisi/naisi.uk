@@ -372,6 +372,29 @@ export function applicationsRow(
   };
 }
 
+/** What the intake's tab on a course's page says about its applications: the stat, the sentence and the one press, if any. */
+export type ApplicationsCard = ReturnType<typeof applicationsRow> & { stat: string };
+
+/**
+ * THE APPLICATIONS CARD on an intake's tab on a course's page, said exactly
+ * as the Settings tab says it, read at the moment the page was read: its
+ * "Applications" stat is the "By application" word (`byApplicationWords`),
+ * and its sentence, its button and what the button sends are
+ * `applicationsRow`'s. So the two tabs never say different things about one
+ * course: one closed by its closing time reads closed on both, and reopening
+ * it sends what Settings sends. Null for a combined form's programme, which
+ * has no switch of its own.
+ */
+export function applicationsCardOf(
+  intake: Pick<SetUpView, "joinMode" | "status" | "rollingEndsAt" | "opensAt"> & { applications: IntakeApplications | null },
+  now: Date,
+): ApplicationsCard | null {
+  const { applications } = intake;
+  if (applications === null) return null;
+  const facts = { ...intake, applications };
+  return { stat: byApplicationWords(facts, now), ...applicationsRow(facts, now) };
+}
+
 /** Applications switched on to open on a day still ahead: switched, and not open yet. */
 export function opensLater(view: Pick<SetUpView, "applications" | "status">): boolean {
   return view.applications === "open" && view.status === "draft";

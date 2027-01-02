@@ -1,5 +1,5 @@
 import { formatSiteDate } from "@/lib/datetime/siteTime";
-import type { IntakeApplications, IntakeStatus, IntakeTermKind, JoinMode } from "./model";
+import type { IntakeStatus, IntakeTermKind, JoinMode } from "./model";
 
 /**
  * The words an admin reads about an intake: where it stands, how people join
@@ -43,12 +43,6 @@ export function statusWordsOf(view: { status: IntakeStatus; termKind: IntakeTerm
 export const JOIN_WORDS: Record<JoinMode, string> = {
   form: "Application form",
   invitation: "By invitation (no Apply button)",
-};
-
-export const SWITCH_WORDS: Record<IntakeApplications, string> = {
-  draft: "Not opened",
-  open: "Open",
-  closed: "Closed",
 };
 
 /** A tab's name for an intake: "Spring 2027 intake" for a per-course term, "Autumn 2026" for a combined form's programme. */

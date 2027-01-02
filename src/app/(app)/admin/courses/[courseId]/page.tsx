@@ -47,8 +47,10 @@ export default async function AdminCourseEditorPage({
   const programmes = db ? await readRunProgrammes(db, user, courseId) : null;
   if (!db || !canRunTerm(user)) return <CourseEditor courseId={courseId} programmes={programmes} />;
 
+  // One clock for the intakes as they are read and for what their Applications card says, as Settings has.
+  const now = new Date();
   const [panels, leads, courseSnap] = await Promise.all([
-    loadCoursePanels(db, courseId),
+    loadCoursePanels(db, courseId, now),
     listLeadChoices(db),
     db.collection("courses").doc(courseId).get(),
   ]);
@@ -91,6 +93,7 @@ export default async function AdminCourseEditorPage({
         leads={leads}
         unsaved={query.unsaved === "1"}
         sharedInbox={sharedInboxAddress()}
+        now={now.toISOString()}
       />
     ) : null,
     testimonialsPanel: testimonials ? (
