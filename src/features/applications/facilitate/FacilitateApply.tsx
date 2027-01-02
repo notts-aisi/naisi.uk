@@ -116,11 +116,14 @@ export default function FacilitateApply(props: Props) {
    * Before "Yes, this is right" posts: what is waiting is saved and the record
    * started (the queue's own start when nothing is waiting), and only then is
    * the week confirmed, so the confirmation is after the record's start. A
-   * start the server refused stops the press with its sentence.
+   * start the server refused stops the press with its sentence. Once the
+   * record has started, an answer the server refused (still on the screen,
+   * with its own sentence) does not stop the week being confirmed: the start
+   * is all the confirmation waits for.
    */
   const startBeforeConfirm = useCallback(async (): Promise<string | null> => {
     const saved = (await queue.current?.flush(false, true)) ?? false;
-    if (saved) return null;
+    if (saved || queue.current?.started) return null;
     const refused = queue.current?.failure();
     return refused?.final ? refused.message : A.NOT_SAVED_KEEP;
   }, []);

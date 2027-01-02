@@ -714,9 +714,14 @@ export function waitingChip(count: number): string {
   return `${count} waiting`;
 }
 
-/** The line under the Requests page's title, by who is reading. */
+/**
+ * The line under the Requests page's title, by who is reading. A lead's says
+ * what their list holds, of more than one kind: register corrections,
+ * requests to change group, and messages from an "asked again" card about
+ * the courses they lead.
+ */
 export function requestsLede(viewer: "admin" | "lead"): string {
-  return viewer === "admin" ? "Every programme’s register corrections." : "Register corrections for the programmes you lead.";
+  return viewer === "admin" ? "Every programme’s register corrections." : "Requests for the programmes you lead.";
 }
 
 /** "Group F, week 1: Kwame Asante, Arrived late to In the room" */

@@ -37,9 +37,13 @@ export function paintedWeekOfAvailability(record: AvailabilityRecord | null, mon
  * copy's `availability`); with neither, `not-on-file`.
  *
  * The same reading as every other screen (`paintedWeekOf`): a predicate and
- * each day's first mark, never the week. Its one caller is the placing
+ * each day's first mark, never the week. Its two callers are the placing
  * reader (`src/lib/applications/intakes/whenFree/read.ts`), behind its own
- * gate (an admin, or the intake's lead).
+ * gate (an admin, or the intake's lead), and the staff reader of an
+ * application to facilitate (`src/lib/courses/facilitating/applicationRead.ts`),
+ * which asks it of the applicant's own record alone, behind its gate (an
+ * admin, the intake's lead or its reviewer), to say which groups they can
+ * make.
  */
 export function placingWeekOf(record: AvailabilityRecord | null, sent: AvailabilityMask | null): PaintedWeek {
   if (record) {

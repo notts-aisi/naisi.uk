@@ -565,7 +565,7 @@ const READERS = new Map([
   ["src/lib/courses/teamAsk/page.ts", {
     who: "rule",
     proof: ['names.set(snap.id, nameForViewer(viewer, accountNamesOf(data), "NAISI member"));'],
-    why: "a message to the team, for admins alone (both loaders answer anybody else nothing): the sender, who has it and who replied, named for the reader",
+    why: "a message to the team, for admins, and a message an asked-again card sent for that course's standing lead too (both loaders answer anybody else nothing): the sender, who has it and who replied, named for the reader",
   }],
   ["src/lib/courses/moveRequest/page.ts", {
     who: "rule",
@@ -817,6 +817,16 @@ const READERS = new Map([
     who: "rule",
     proof: ["const name = nameForViewer(actor, accountNamesOf(data), W.NO_NAME);"],
     why: "the person invited to facilitate, in the sentences of the invitation and its reminder and the name the invitation keeps as sent to, through `nameForViewer` for the session's own viewer, an admin or an intake's lead (the committee or an admin), who already read the member roster",
+  }],
+  ["src/lib/courses/facilitating/applicationRead.ts", {
+    who: "rule",
+    proof: ["nameForViewer(actor, accountNamesOf(account?.exists ? account.data() : {}), fallback);"],
+    why: "the applicant and the decider on an application to facilitate, and each applicant on the Facilitators view's list, named through `nameForViewer` for the session's own viewer: an admin, the intake's lead or its reviewer (the committee or an admin, each held to their bar), who already read the member roster",
+  }],
+  ["src/lib/courses/facilitating/applicationDecide.ts", {
+    who: "rule",
+    proof: ['firstWord(nameForViewer(actor, accountNamesOf(account), ""))'],
+    why: "the first name a decision's sentences, and Send the email again's, say of the person decided on, through `nameForViewer` for the session's own viewer: an admin or the intake's lead, who already read the member roster",
   }],
 ]);
 

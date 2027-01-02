@@ -156,20 +156,20 @@ const DOORS = [
   {
     file: "src/lib/courses/courseOwnPages/paths.ts",
     line: "/page`;",
-    why: "the helper that builds the older public page editor's address, for an admin's Edit on the Weeks tab's card for the course's own pages; its importers are held as doors too",
-    step: "step 8, when a course's public page is changed in the editor",
+    why: "the helper that builds the older public page editor's address, for an admin's link from the public page in the editor to where the pitch and the cover picture are changed; its importers are held as doors too",
+    step: "step 8, when a course's pitch and cover picture are changed in the editor",
+  },
+  {
+    file: "src/features/courses/weekEditor/courseDetails/open.ts",
+    line: "olderHref: access.who === \"admin\" ? olderPublicPagePath(course.id) : null,",
+    why: "the public page in the editor: an admin's link, in the line that says the pitch and the cover picture are changed in the older course page, into the older public page editor, where they are changed for now",
+    step: "step 8, when a course's pitch and cover picture are changed in the editor",
   },
   {
     file: "src/lib/courses/courseOwnPages/paths.ts",
     line: "?tab=settings#",
     why: "the helper that builds the older course page's address for its rubric, routes and predictions cards, for an admin's Edit on the Weeks tab's card for the course's own pages; its importers are held as doors too",
     step: "step 8, when the rubric, the routes and the predictions have forms in the editor",
-  },
-  {
-    file: "src/lib/courses/courseOwnPages/card.ts",
-    line: "publicPage: olderPublicPagePath(",
-    why: "the card for the course's own pages: an admin's Edit on its public page row, into the older public page editor, where it is changed for now",
-    step: "step 8, when a course's public page is changed in the editor",
   },
   {
     file: "src/lib/courses/courseOwnPages/card.ts",

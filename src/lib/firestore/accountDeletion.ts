@@ -45,6 +45,7 @@ import {
 import { ASSESSMENTS_COLLECTION } from "./admissionAssessments";
 import { CORRECTED, EXCUSAL_KEPT, EXCUSED_IN_ADVANCE, FACILITATOR_RECORD, LATE_BY, LINE_NOTES, MISSED_EMAILED, ONLINE, ONLINE_EMAILED, ONLINE_SAID, SET_BY } from "./courseAttendance";
 import { normalizeCourseEnrolment } from "./courseEnrolments";
+import { visitPersonKey } from "@/lib/courses/visit/personCounter";
 import { COURSE_GROUP_NOTES_COLLECTION } from "./courseGroupNotes";
 import { COURSE_GROUP_SHARED_NOTES_COLLECTION } from "./courseGroupSharedNotes";
 import { COURSE_PACKS_AND_CASES_COLLECTION } from "./coursePacksAndCases";
@@ -163,6 +164,7 @@ export type AccountDeletionSummary = {
   userDocDeleted: boolean;
   emailVerificationsDeleted: number;
   courseApplicationsDeleted: number;
+  /** With them, in their batch and not counted: the person's own counter of changes to their sessions on each run (`courseNudges`, `emailrate__visitperson__<run>__<uid>`). */
   courseEnrolmentsDeleted: number;
   courseProgressDeleted: number;
   courseExerciseResponsesDeleted: number;
@@ -1019,15 +1021,21 @@ export async function clearCourseFinishing(db: Firestore, uid: string): Promise<
  * equality and keeps everything but who did it, which is cleared, because it
  * is about somebody else or about the run. An invitation to facilitate this
  * account sent carries it as `byUid` too, and is cleared of their name
- * (`senderName`) with it. Counted once per document.
+ * (`senderName`) with it. A claim this account held on the email of a
+ * decision on an application to facilitate (`sending.byUid`, left on the
+ * record only by a send that never finished) is let go (`sending: null`),
+ * found by its one equality, by an update of its own, so a record they also
+ * decided loses both; a record deleted above is not written again. Counted
+ * once per document.
  */
 export async function clearFacilitatorAsks(db: Firestore, uid: string): Promise<number> {
   const rows = db.collection(FACILITATING_COLLECTION);
-  const [about, asked, trained, tested] = await Promise.all([
+  const [about, asked, trained, tested, claimed] = await Promise.all([
     rows.where("uid", "==", uid).get(),
     rows.where("askedByUid", "==", uid).get(),
     rows.where("setByUid", "==", uid).get(),
     rows.where("byUid", "==", uid).get(),
+    rows.where("sending.byUid", "==", uid).get(),
   ]);
   const writes: Array<(batch: ReturnType<Firestore["batch"]>) => void> = [];
   const touched = new Set<string>();
@@ -1049,6 +1057,12 @@ export async function clearFacilitatorAsks(db: Firestore, uid: string): Promise<
       const sentAnInvitation = field === "byUid" && doc.get("kind") === "invitation";
       writes.push((batch) => batch.update(doc.ref, sentAnInvitation ? { byUid: "", senderName: "" } : { [field]: "" }));
     }
+  }
+  const deleted = new Set(about.docs.map((doc) => doc.id));
+  for (const doc of claimed.docs) {
+    if (deleted.has(doc.id)) continue;
+    touched.add(doc.id);
+    writes.push((batch) => batch.update(doc.ref, { sending: null }));
   }
   for (let at = 0; at < writes.length; at += 400) {
     const batch = db.batch();
@@ -2952,6 +2966,12 @@ export async function deleteAccountCascade(
         if (enrolSnap.size > 0) {
           const batch = db.batch();
           for (const d of enrolSnap.docs) batch.delete(d.ref);
+          // The person's own counter of changes to their sessions on each run they hold a place on (`courseNudges`,
+          // `emailrate__<visitPersonKey>`): it carries no uid field to be found by, so these places are the way to it,
+          // and it goes in the same batch. A counter never claimed deletes nothing.
+          for (const runId of new Set(enrolments.map((e) => e.runId).filter(Boolean))) {
+            batch.delete(db.collection("courseNudges").doc(`emailrate__${visitPersonKey(runId, uid)}`));
+          }
           for (const [groupId, count] of seats) {
             if (!liveGroupIds.has(groupId)) continue;
             batch.update(db.collection("courseGroups").doc(groupId), {

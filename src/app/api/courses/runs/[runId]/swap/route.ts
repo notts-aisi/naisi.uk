@@ -24,9 +24,11 @@ import { getCurrentUser } from "@/lib/firebase/session";
  * is the one 404, never a word about the run; what the save checks and
  * writes is `src/lib/courses/fourChoices/swap.ts`'s.
  *
- * Answers `{ ok: true, visit: { weekNumber, groupId, until } }`. After the
- * write the host group's facilitators and the home group's are emailed in
- * the visit's own emails; never the person.
+ * Answers `{ ok: true, visit: { weekNumber, groupId, until, told }, emailed }`.
+ * After the write the host group's facilitators and the home group's are
+ * emailed in the visit's own emails; never the person. `told` names them as
+ * the person is shown names, and `emailed` says whether every one of those
+ * emails went, so the page says "have been told" only when it is true.
  */
 
 type Ctx = { params: Promise<{ runId: string }> };
@@ -62,6 +64,6 @@ export async function POST(req: Request, ctx: Ctx) {
 
   const outcome = await swapSession(db, { runId, uid: user.uid, weekNumber: body.weekNumber, groupId: body.groupId, actor: user, now: new Date() });
   if (!outcome.ok) return NextResponse.json({ error: outcome.error }, { status: outcome.status });
-  const reply: SwapReply = { ok: true, visit: outcome.visit };
+  const reply: SwapReply = { ok: true, visit: outcome.visit, emailed: outcome.emailed };
   return NextResponse.json(reply);
 }

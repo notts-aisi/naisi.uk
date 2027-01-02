@@ -66,6 +66,12 @@ const TOAST_AFTER_ITS_ANSWER =
 /** Waits picked out by fixed words, and why each cannot end before the write its step depends on has landed. `wait` is the waited-on expression as written. */
 const ALLOWED = [
   {
+    file: "tests/e2e-emulators/lead.spec.mjs",
+    wait: "line",
+    count: 1,
+    reason: "The decided card's line that the email to the person did not go, which the server draws from the application's record and no press changes (Send the email again's own words are on its button and its status line, never this one): it goes only when the page is read again after the send has answered and written when they were told, and the step has already waited for that answer.",
+  },
+  {
     file: "tests/e2e-emulators/editor.spec.mjs",
     wait: "view",
     count: 3,

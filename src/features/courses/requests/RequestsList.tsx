@@ -46,11 +46,13 @@ import styles from "./Requests.module.css";
  * those rows alone; who, "Change group for good", from which group to which,
  * when, who has it), each row its own kind's.
  *
- * MESSAGES TO THE TEAM are an admin's alone too, in their own section after
- * requests to be excused ("Something’s wrong, something else"): who, the
- * topic, the start of what they wrote, when, who has it or who replied. An
- * admin also has a second switch, "Email me about messages to the team",
- * off unless they switch it on.
+ * MESSAGES TO THE TEAM are an admin's, in their own section after requests
+ * to be excused ("Something’s wrong, something else"): who, the topic, the
+ * start of what they wrote, when, who has it or who replied. A lead is sent
+ * the rows of the one kind of message they read, those an "asked again" card
+ * sent about a course they lead, and the section is drawn for them with
+ * those rows alone. An admin also has a second switch, "Email me about
+ * messages to the team", off unless they switch it on.
  *
  * ACCESS NEEDS are an admin's alone, in their own section before messages,
  * tagged "Admins only": who, "Access needs", when, who has it or who
@@ -156,7 +158,8 @@ export default function RequestsList({
   const accessShown = rowsOfKind(inTab, REQUEST_KINDS.access);
   const anyAccess = view.viewer === "admin" && rowsOfKind(view.rows, REQUEST_KINDS.access).length > 0;
   const messagesShown = rowsOfKind(inTab, REQUEST_KINDS.messages);
-  const anyMessages = view.viewer === "admin" && rowsOfKind(view.rows, REQUEST_KINDS.messages).length > 0;
+  // An admin's every message; a lead is sent only those an "asked again" card sent about a course they lead.
+  const anyMessages = rowsOfKind(view.rows, REQUEST_KINDS.messages).length > 0;
   // Over every row of the programme chosen, whatever its kind.
   const counts = tabCounts(inProgramme);
   const nothing = view.counts.waiting === 0 && view.counts.handling === 0;

@@ -111,6 +111,7 @@ test("every step of every spec that runs is named by at least one row, so no ste
     "editor:Start here takes First day from Date from the course, stored as its name and read as a date; the Glossary takes a term",
     "editor:Course details opened from the Weeks tab takes a new tagline, saved, and the course's public page shows it",
     "editor:the lead replaces week 2, holding a reading somebody ticked, from another term after its question; its History lists it",
+    "editor:the public page from the Weeks tab takes a journey step's day from its date field, saved, and the course page shows it",
     "editor:Mark as ready is off while the week lacks minutes, then marks the week ready through its route, which publishes it",
     // Adding a facilitator by hand belongs to the course's facilitators, which no audit of the apply, review and decide
     // journey covers.
@@ -146,6 +147,9 @@ test("every step of every spec that runs is named by at least one row, so no ste
     "session:the three questions are answered and Send my report sends it, saying all done for the week",
     "session:the intake's lead reads on the reports page how it went, the hand asked for and the note with the person's name",
     "session:the person noted finds nothing of the note on any of their course pages, and the mailbox did not grow",
+    // Deciding an application to facilitate belongs to the course's facilitators as well, which no audit of the apply,
+    // review and decide journey covers.
+    "lead:the lead reads an application to facilitate, says no with a note, is told its email did not go, sends it again once",
   ]);
   for (const [spec, list] of Object.entries(STEPS)) {
     for (const step of list) {

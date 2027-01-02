@@ -51,10 +51,16 @@ import {
  * EACH FUNCTION TAKES A READER MINTED BY ITS OWN GATE, here, and refuses
  * anything else, so a caller cannot ask before deciding who is reading:
  *
- *  - `forLeadOrAdmin(db, user, runId)`: an admin, or the lead of the
+ *  - `forLeadOrAdmin(db, user, runId)`: an admin, or a lead of the
  *    programme or intake that names the run (`programmeLedBy`, held to the bar
- *    a lead is appointed behind). One course's notes: `notesAbout` and
- *    `secondNotesOn`, each held to the run the reader was minted for.
+ *    a lead is appointed behind: every co-lead who stands). One course's
+ *    notes: `notesAbout` and `secondNotesOn`, each held to the run the reader
+ *    was minted for, never about the reader. Read by the card "From
+ *    facilitators" on a person's panel and page
+ *    (`src/lib/courses/personPage/fromFacilitators.ts`) and by an intake's
+ *    Home (`src/lib/applications/intakes/home/noteLines.ts`); the talk marked
+ *    and the hand followed up are written by `./leadLines.ts`, the module's
+ *    writer of `spokenTo` and `followUp`, through the store's patches.
  *  - `forAdmin(user)`: an admin alone. The list across every course
  *    (`suggestedForCommittee`), and through it the admins' view of that list
  *    and how an admin settles a line on it (`./committee.ts`, the module's
@@ -184,13 +190,23 @@ function writerNameOf(names: ReadonlyMap<string, string>, writerUid: string | nu
 
 export type PersonNotes = { uid: string; name: string; notes: NamedNoteView[]; second: SecondNote | null };
 
-/** EVERY NOTE ABOUT ONE PERSON ON ONE COURSE, oldest session first, for the course's lead or an admin. */
+/**
+ * EVERY NOTE ABOUT ONE PERSON ON ONE COURSE, oldest session first, for the
+ * course's lead or an admin. Never about the reader: the person a note is
+ * about never reads it, a lead or an admin included. Only a note the
+ * session's register still supports (`cameAtOf`, the rule the list for the
+ * committee and part two keep): a register corrected to not having come
+ * takes the note out of the list and out of the second note while it says
+ * so, and puts it back when it is put right. Nothing is written.
+ */
 export async function notesAbout(reader: NotesReader, runId: string, uid: string): Promise<PersonNotes> {
   held(reader);
-  if (runId !== reader.runId) return { uid, name: "", notes: [], second: null };
+  if (runId !== reader.runId || uid === reader.uid) return { uid, name: "", notes: [], second: null };
   const [reports, placeOf] = await Promise.all([sentReportsOfRun(reader.db, runId), runSessionPlaces(reader.db, runId)]);
   const byId = new Map(reports.map((report) => [report.id, report]));
-  const rows = noteRowsOf(reports, uid);
+  const about = noteRowsOf(reports, uid);
+  const cameAt = await cameAtOf(reader.db, about);
+  const rows = about.filter(cameAt);
   const names = await namesOf(reader.db, reader.viewer, [uid, ...rows.flatMap((row) => (row.writerUid ? [row.writerUid] : []))]);
   return {
     uid,
@@ -199,17 +215,31 @@ export async function notesAbout(reader: NotesReader, runId: string, uid: string
       ...noteViewFor(reader.kind, row, byId.get(row.reportId) ?? { spokenTo: {}, committeeSettled: {} }, placeOf(row.groupId, row.sessionKey)),
       writerName: writerNameOf(names, row.writerUid),
     })),
-    second: secondNotesIn(reports).find((each) => each.uid === uid) ?? null,
+    second: secondNotesIn(reports, cameAt).find((each) => each.uid === uid) ?? null,
   };
 }
 
-/** EVERYBODY WITH A SECOND NOTE ON ONE COURSE, named, for the course's lead or an admin. */
-export async function secondNotesOn(reader: NotesReader, runId: string): Promise<Array<SecondNote & { name: string }>> {
+/**
+ * EVERYBODY WITH A SECOND NOTE ON ONE COURSE, named, for the course's lead or
+ * an admin, with the names of who wrote the notes it counts (by the names
+ * rule for the reader, in `writerUids`' order). Never the reader themselves,
+ * and only notes the sessions' registers still support, as `notesAbout`.
+ */
+export async function secondNotesOn(reader: NotesReader, runId: string): Promise<Array<SecondNote & { name: string; writerNames: string[] }>> {
   held(reader);
   if (runId !== reader.runId) return [];
-  const seconds = secondNotesIn(await sentReportsOfRun(reader.db, runId));
-  const names = await namesOf(reader.db, reader.viewer, seconds.map((each) => each.uid));
-  return seconds.map((each) => ({ ...each, name: names.get(each.uid) ?? "NAISI member" }));
+  const reports = await sentReportsOfRun(reader.db, runId);
+  const cameAt = await cameAtOf(
+    reader.db,
+    noteRowsOf(reports).filter((row) => row.mention.notRead && row.mention.uid !== reader.uid),
+  );
+  const seconds = secondNotesIn(reports, cameAt).filter((each) => each.uid !== reader.uid);
+  const names = await namesOf(reader.db, reader.viewer, seconds.flatMap((each) => [each.uid, ...each.writerUids]));
+  return seconds.map((each) => ({
+    ...each,
+    name: names.get(each.uid) ?? "NAISI member",
+    writerNames: each.writerUids.map((writerUid) => writerNameOf(names, writerUid)),
+  }));
 }
 
 /** One person suggested for the committee, across every course, with each suggestion and who wrote it. */

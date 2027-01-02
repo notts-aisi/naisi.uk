@@ -32,6 +32,8 @@ export type PersonPanelView = {
   work?: { lines: PanelLine[]; read: string | null };
   joined?: { lines: PanelLine[]; application: { href: string | null; label: string } | null };
   notes?: NonNullable<TeamPersonView["notes"]>;
+  /** "From facilitators", for an admin and the course's leads, as their page's view holds it. */
+  fromFacilitators?: NonNullable<TeamPersonView["fromFacilitators"]>;
   visit?: string;
   move?: string;
   takeOff?: NonNullable<TeamPersonView["takeOff"]>;
@@ -117,6 +119,7 @@ export function personPanelOf(input: {
     : null;
   if (lines.length > 0 || application) out.joined = { lines, application };
   if (view.notes) out.notes = view.notes;
+  if (view.fromFacilitators) out.fromFacilitators = view.fromFacilitators;
   if (view.visit) out.visit = view.visit.href;
   if (view.move) out.move = view.move.href;
   if (view.takeOff) out.takeOff = view.takeOff;

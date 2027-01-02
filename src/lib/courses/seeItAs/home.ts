@@ -1,6 +1,7 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import type { OverviewPayload } from "@/app/api/courses/runs/[runId]/overview/route";
+import { firstName } from "@/app/(app)/dashboard/homeWords";
 import type { RunHomeProps } from "@/features/courses/RunHomeView";
 import { sessionDay, stillToCome } from "@/lib/courses/cantMakeIt/ahead";
 import { EMPTY_LINE, cantMakeItState } from "@/lib/courses/cantMakeIt/model";
@@ -8,15 +9,21 @@ import { facilitatorGuideReaderForGroup } from "@/lib/courses/facilitatorGuide/a
 import { GUIDE_READ_FAILED, facilitatorGuideProp, guideReadOfIndex, type FacilitatorGuideProp, type GuideRead } from "@/lib/courses/facilitatorGuide/links";
 import { readGuideIndex } from "@/lib/courses/facilitatorGuide/store";
 import { liveGroupsOf } from "@/lib/courses/finishing/runEnd";
+import { joiningOnlineOffered, readIntakeOfRun, readSessionsMode } from "@/lib/courses/fourChoices/intake";
+import { hasStarted, roomOf, sessionTag, weekSessionOf, whenOf, type FourChoicesView, type SwapSessionView } from "@/lib/courses/fourChoices/model";
+import { MEETS_IN_PERSON, toldNobodyApprovesWords, youAskDecidesWords } from "@/lib/courses/fourChoices/words";
+import type { SessionsMode } from "@/lib/applications/intakes/model";
+import type { JoiningOnlineView } from "@/lib/courses/joiningOnline/model";
 import { resolveWeekDoc } from "@/lib/courses/groupResolve";
 import { leaveClosedOf } from "@/lib/courses/leaving";
 import type { ChangeGroupView } from "@/lib/courses/moveRequest/own";
 import { nothingSaidAnswers } from "@/lib/courses/nextSession/nothingSaid";
 import type { AnotherSessionView } from "@/lib/courses/visitRequest/own";
 import { sessionWhenLabel } from "@/lib/courses/londonLabels";
+import { clockWords, dayWords } from "@/lib/courses/sessionChange/words";
 import { resolveSessions, sessionInstants } from "@/lib/courses/sessions";
 import type { TimeQuestionView } from "@/lib/courses/timeAnswer/model";
-import type { CourseGroupDoc } from "@/lib/firestore/courseGroups";
+import { compareGroupsByMeeting, type CourseGroupDoc } from "@/lib/firestore/courseGroups";
 import { weekDocId, type CourseRunDoc, type CourseWeekDoc } from "@/lib/firestore/courses";
 import { seeAsPayload } from "./payload";
 import { seeAsAccess, type SeeAsPlace } from "./reader";
@@ -50,7 +57,11 @@ import { seeAsPlainWeekOf } from "./week";
  *    (`nothingSaidAnswers`, on no register and no request), and the offers of
  *    another session and of changing group as the run's own groups allow
  *    them. "See it as" draws the card locked, so each is drawn and none can
- *    be pressed;
+ *    be pressed. On an intake's course (the terms, read, say an intake names
+ *    the run: `namedForCertain`) the card is the four choices', as such a
+ *    person is answered them (`nobodysFourChoices`), never the older requests;
+ *    when the terms could not be read and no combined form names the run, the
+ *    card has nothing to press;
  *  - pitching, the team, certificates, the survey at the end, Messages and
  *    the next event after the end: none. Each is one person's, or (the next
  *    event) read beside one person's in Home's own reader;
@@ -164,12 +175,24 @@ export async function seeAsHome(
   // Nobody chose their own time on a course that places people, so they are asked it.
   const timeQuestion = placed && group && run.enrolMode !== "open" ? unansweredTimeQuestion(run, group, now) : null;
 
-  // The session card as somebody placed in the group who has said and asked nothing is told it.
+  // The session card as somebody placed in the group who has said and asked nothing is told it. When See it as's own
+  // read of the terms failed and no combined form names the run, the course's kind is not known: nothing to press, as a
+  // participant there is offered nothing, never the older requests on a guess (a combined form's run is answered as
+  // always: `perCourse` is false for it).
   const live = liveGroupsOf(run.id, seeAs.groups);
-  const said = placed && group ? nothingSaidAnswers(run, live, group, now) : null;
+  const kindUnknown = placed && group !== null && !seeAs.namedForCertain && seeAs.perCourse;
+  const offers = placed && !kindUnknown;
+  const said = offers && group ? nothingSaidAnswers(run, live, group, now) : null;
   const incubator = seeAs.programme?.kind === "incubator";
-  const anotherSession = placed && group ? anotherSessionOffered(run, live, group, incubator, now) : null;
-  const changeGroup = placed && group ? changeGroupOffered(run, live, incubator) : null;
+  const anotherSession = offers && group ? anotherSessionOffered(run, live, group, incubator, now) : null;
+  const changeGroup = offers && group ? changeGroupOffered(run, live, incubator) : null;
+  // On an intake's course, the four choices in their place: where the course's sessions are held is its settings' (a
+  // read of the intake, not of a person); unread, joining online is not offered.
+  const onIntake = placed && group !== null && seeAs.namedForCertain;
+  const intake = onIntake ? await readIntakeOfRun(db, run.id).catch(() => null) : null;
+  const mode = intake ? await readSessionsMode(db, intake).catch(() => null) : null;
+  const fourChoices =
+    onIntake && group ? nobodysFourChoices(seeAs, live, group, { mode, online: said?.joiningOnline ?? null, move: changeGroup !== null }, now) : null;
 
   const [facilitatorGuide, firstWeek] = await Promise.all([
     role === "facilitator" && group ? guideForGroup(db, group, run.courseId) : Promise.resolve(null),
@@ -191,6 +214,7 @@ export async function seeAsHome(
     excused: said?.excused ?? null,
     anotherSession,
     changeGroup,
+    ...(onIntake ? { onIntake: true, ...(fourChoices ? { fourChoices } : {}) } : {}),
     viewAs: false,
     uid: "",
     ...(seeAs.guide ? { guide: seeAs.guide } : {}),
@@ -198,6 +222,87 @@ export async function seeAsHome(
     data: placed ? { ...payload, ownAttendance: NO_MARKS_YET } : payload,
   };
   return { view, firstWeek };
+}
+
+/**
+ * THE FOUR CHOICES OF AN INTAKE'S COURSE, AS SOMEBODY IN `group` WHO HAS SAID
+ * AND ASKED NOTHING IS ANSWERED THEM (`fourChoicesFor`'s shape), from the run's
+ * own documents: the week of the group's next session still to come, the
+ * week's other sessions of the run's live groups, joining online where the
+ * course allows it and the card's own "Joining online" answer is about that
+ * session, missing the week, and moving for good where the run allows a
+ * request. Names are the facilitators' as a member's own pages name them
+ * (`namesByUid`); who covers a session is never named (no register is read).
+ * No place is read either, so no session is drawn as full: each one still to
+ * come is drawn with room. Null with no session still to come. "See it as"
+ * draws the card locked, so nothing can be pressed.
+ */
+function nobodysFourChoices(
+  seeAs: SeeAsRun,
+  live: readonly CourseGroupDoc[],
+  group: CourseGroupDoc,
+  facts: { mode: SessionsMode | null; online: JoiningOnlineView | null; move: boolean },
+  now: Date,
+): FourChoicesView | null {
+  const { run } = seeAs;
+  const next = resolveSessions(run, group).find((session) => session.weekNumber >= 1 && session.dateKey !== "" && !session.cancelled && !hasStarted(session, now));
+  const week = next?.weekNumber ?? null;
+  const ownSession = week !== null ? weekSessionOf(run, group, week) : null;
+  if (week === null || !ownSession) return null;
+  const namesOf = (each: CourseGroupDoc) => each.facilitatorUids.map((uid) => seeAs.namesByUid.get(uid) ?? "").filter(Boolean);
+  const firstNamesOf = (names: readonly string[]) => names.map((name) => firstName(name) || name);
+  const ownNames = namesOf(group);
+  const sessions = live
+    .filter((each) => each.id !== group.id)
+    .sort(compareGroupsByMeeting)
+    .flatMap((each) => {
+      const session = weekSessionOf(run, each, week);
+      if (!session || session.cancelled) return [];
+      const over = hasStarted(session, now);
+      const names = namesOf(each);
+      const view: SwapSessionView = {
+        groupId: each.id,
+        groupName: each.name.trim() || "Untitled group",
+        ...whenOf(session),
+        day: dayWords(session.dateKey),
+        time: clockWords(session.session.startTimeLocal),
+        room: roomOf(each, session),
+        facilitators: names,
+        covering: null,
+        placesLeft: null,
+        full: false,
+        over,
+        tag: sessionTag({ placesLeft: null, over }),
+        offered: !over,
+        told: over ? "" : toldNobodyApprovesWords(firstNamesOf([...names, ...ownNames])),
+      };
+      return [view];
+    })
+    .sort((a, b) => (a.startsAt ?? "").localeCompare(b.startsAt ?? ""));
+  const online = facts.online && facts.online.groupId === group.id && facts.online.sessionKey === ownSession.sessionKey;
+  const offersOnline = facts.mode !== null && joiningOnlineOffered(facts.mode);
+  return {
+    weekNumber: week,
+    own: {
+      groupId: group.id,
+      groupName: group.name.trim() || "Untitled group",
+      sessionKey: ownSession.sessionKey,
+      ...whenOf(ownSession),
+      day: dayWords(ownSession.dateKey),
+      started: false,
+      time: clockWords(ownSession.session.startTimeLocal),
+      room: roomOf(group, ownSession),
+      facilitators: ownNames,
+      covering: null,
+    },
+    afterAbsence: null,
+    visiting: null,
+    swap: { offered: sessions.some((each) => each.offered), sessions },
+    online: { offered: offersOnline && Boolean(online), said: false, refusal: facts.mode !== null && !offersOnline ? MEETS_IN_PERSON : null },
+    miss: { offered: true, told: false, words: toldNobodyApprovesWords(firstNamesOf(ownNames)), facilitators: ownNames },
+    // Every lead who stands decides a move for good, so the line names each of them, as the participant's own card does.
+    move: { offered: facts.move, words: facts.move ? youAskDecidesWords(seeAs.leadFirstNames) : "" },
+  };
 }
 
 /**

@@ -869,7 +869,7 @@ const REGISTRY = {
     "The door of the team's reply to a message somebody sent from Ask the team (\"About your message to the team\"), with its own kind in the log (`team-reply`): one email to the person who sent it, with the reply. It answers something the person did, so no row of the grid switches it off; the suppression list still holds it back. Never their own message, and the one link is their own page on this site.",
   ),
   "src/lib/courses/teamAsk/decide.ts#sendTeamReplyEmail": T(
-    "An admin replying to a message to the team, through its door (`src/lib/email/teamAskEmail.ts`): once the reply is stored and the message closed, one email to the person who sent it, at their own account's address, with the reply. It answers something the person did, so no row of the profile grid gates it; the suppression list still holds it back. Taking a message emails nobody; sending one emails the admins who switched it on (`src/lib/courses/excused/alert.ts`). Never their own message, never a link the site did not build.",
+    "An admin replying to a message to the team, or that course's standing lead replying to one an asked-again card sent, through its door (`src/lib/email/teamAskEmail.ts`): once the reply is stored and the message closed, one email to the person who sent it, at their own account's address, with the reply. It answers something the person did, so no row of the profile grid gates it; the suppression list still holds it back. Taking a message emails nobody; sending one emails the admins who switched it on (`src/lib/courses/excused/alert.ts`). Never their own message, never a link the site did not build.",
   ),
   "src/lib/email/joiningOnlineEmail.ts#sendEmail": T(
     "The door of the email that tells a group's facilitators somebody in the group is joining a session online (\"Daniel Kim is joining week 2 online\"), with its own kind in the log (`course-joining-online`). It is about a session its reader runs, so no row of the grid switches it off; the suppression list still holds it back. Never a meeting link: the one link is the group's page on this site.",
@@ -1036,6 +1036,16 @@ const REGISTRY = {
   ),
   "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/invite/test/route.ts#sendInvitationTest": T(
     "The call site of \"Send me the “Would you facilitate” test\" in Invite somebody to facilitate: once per press, after who may, to the caller's own session address alone.",
+  ),
+  "src/lib/courses/facilitating/applicationEmails.ts#sendEmail": T(
+    "A decision on somebody's application to facilitate an intake's course: one email to that person, \"You're facilitating …\" (made a facilitator, with a button to their own Home) or \"Your application to facilitate …\" (told no, with the decider's note when there is one), about their own application, once, from the press that wrote the decision, and only once a test of its words for that intake is on record. And its test: to the caller's own address alone, its subject marked as a test. Two calls.",
+    2,
+  ),
+  "src/lib/courses/facilitating/applicationDecide.ts#sendFacilitatorDecisionEmail": T(
+    "The one call site of a decision's email, shared by the decision and by Send the email again: after the transaction that claimed it on the application's record commits, to the one person whose application it is, at their account's own address. Send the email again sends the same email for the decision on the record, only while it has not gone and no claim on it stands.",
+  ),
+  "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/applications/test/route.ts#sendFacilitatorDecisionTest": T(
+    "The call site of \"Send a test to yourself\" on the decision panel: once per press, after who may, to the caller's own session address alone.",
   ),
 };
 

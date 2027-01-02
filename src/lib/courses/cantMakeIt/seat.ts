@@ -40,7 +40,7 @@ import {
 import { excuseHoldsIn } from "@/lib/courses/excused/standing";
 import { differsByWeek, everInGroup, sessionsWithGroup } from "@/lib/courses/groupsByWeek";
 import { CANT_MAKE_IT_REFUSAL } from "./words";
-import { readIntakeOfRun } from "@/lib/courses/fourChoices/intake";
+import { KIND_UNKNOWN, readCourseKindOfGroup, type CourseKind } from "@/lib/courses/fourChoices/intake";
 import { tellFacilitatorsMissedWeek, type MissedWeekTell } from "@/lib/courses/fourChoices/missedWeekTell";
 import { ACCEPT_GROUP_FIRST } from "@/lib/courses/fourChoices/words";
 import { sessionDay, stillToCome } from "./ahead";
@@ -458,21 +458,43 @@ export function closedWords(state: Extract<CantMakeItState, { kind: "closed" }>)
  * the session's register. Saying it twice, or taking back what is not there,
  * changes nothing on the register and answers where they stand.
  */
+/**
+ * A saved press, and, only when this press had the group's facilitators to
+ * email, whether every one of those emails went (`emailed`). Absent when it
+ * emailed nobody: always on a combined form's course (whose answer is what
+ * it always was), and on an intake's for taking it back, saying it again
+ * after taking it back, and nobody to tell. False, too, when the press would
+ * have emailed them on an intake's course and the course's kind could not be
+ * known, so nobody was. Kept nowhere.
+ */
+export type CantMakeItSaved = { ok: true; told: boolean; emailed?: boolean } | Extract<CantMakeItOutcome, { ok: false }>;
+
+/** What a saved press leaves to do after its transaction: whom to tell, or that it would have told them and the course's kind could not be known. Reset by every attempt of the transaction. */
+type AfterPress = { tell: MissedWeekTell | null; untold: boolean };
+
 export async function recordCantMakeIt(
   db: Firestore,
   user: SessionUser,
   groupId: string,
   request: CantMakeItRequest,
   now: Date,
-): Promise<CantMakeItOutcome> {
-  let tell: MissedWeekTell | null = null;
-  const outcome = await writeCantMakeIt(db, user, groupId, request, now, (said) => {
-    tell = said;
-  });
-  // After the write and outside its transaction. It never throws, and what it sends never changes the answer.
-  const told = tell as MissedWeekTell | null;
-  if (outcome.ok && told) await tellFacilitatorsMissedWeek(db, told);
-  return outcome;
+): Promise<CantMakeItSaved> {
+  // The course's kind, read ONCE and BEFORE the transaction, only for a press
+  // that says it (taking a line back asks no kind). It never throws: a
+  // combined form's course is answered as it always was with the per-course
+  // terms unread too, and when the kind cannot be known at all the press is
+  // taken all the same and nobody is emailed. A failed read of the terms
+  // never refuses it.
+  const known = request.cantMakeIt ? await readCourseKindOfGroup(db, groupId) : null;
+  const after: AfterPress = { tell: null, untold: false };
+  const outcome = await writeCantMakeIt(db, user, groupId, request, now, known, after);
+  if (!outcome.ok) return outcome;
+  // The line stands and nobody was emailed: the answer says the email did not go.
+  if (after.untold) return { ...outcome, emailed: false };
+  // After the write and outside its transaction. It never throws, and what it sends never changes what was written.
+  const sent = after.tell ? await tellFacilitatorsMissedWeek(db, after.tell) : null;
+  if (!sent || sent.sent + sent.suppressed + sent.failed === 0) return outcome;
+  return { ...outcome, emailed: sent.failed === 0 && sent.suppressed === 0 };
 }
 
 async function writeCantMakeIt(
@@ -481,12 +503,15 @@ async function writeCantMakeIt(
   groupId: string,
   request: CantMakeItRequest,
   now: Date,
-  /** Called with whom to tell when this press writes the line on an intake's course; the last call wins (a retried transaction calls it again). */
-  toTell: (said: MissedWeekTell | null) => void,
+  /** The course's kind as read before the transaction, with the run it was read for; null when it was not read. */
+  known: { runId: string; kind: CourseKind } | null,
+  /** Filled when this press writes the line: whom to tell on an intake's course, or that the kind was not known. */
+  after: AfterPress,
 ): Promise<CantMakeItOutcome> {
   const groupRef = db.collection("courseGroups").doc(groupId);
   return db.runTransaction(async (tx) => {
-    toTell(null);
+    after.tell = null;
+    after.untold = false;
     const groupSnap = await tx.get(groupRef);
     // A group that is not there is answered as one that is not theirs, so
     // probing ids says nothing about which groups exist.
@@ -501,6 +526,8 @@ async function writeCantMakeIt(
     if (!runSnap.exists || runSnap.data()?.destroying === true || !seatSnap.exists) return refuse(404, CANT_MAKE_IT_REFUSAL.notYours);
     const run = normalizeCourseRun(runSnap.id, runSnap.data() ?? {});
     const seat = normalizeCourseEnrolment(seatSnap.id, seatSnap.data() ?? {});
+    // The kind read before the transaction, for this run; not known when that read named another run or none.
+    const kind: CourseKind = known !== null && known.runId === run.id ? known.kind : KIND_UNKNOWN;
     // A week of theirs was spent in this group: asked before the session is
     // known, so the refusals come in the order they always have.
     if (!takesPartInWeek(user, seat, group, run.id, null)) return refuse(404, CANT_MAKE_IT_REFUSAL.notYours);
@@ -510,8 +537,9 @@ async function writeCantMakeIt(
     // so nobody is left with a word they gave before requests. On an intake's
     // course missing a week needs nobody: everybody named in the group says it
     // themselves, and somebody asked to accept their group answers that first.
+    // A course whose kind cannot be known refuses nobody for that.
     if (request.cantMakeIt && !facilitatesGroup(user, group)) {
-      if ((await readIntakeOfRun(db, run.id)) === null) return refuse(403, CANT_MAKE_IT_REFUSAL.askInstead);
+      if (kind === null) return refuse(403, CANT_MAKE_IT_REFUSAL.askInstead);
       if (!placementIsNamedTo(seat, { staff: false })) return refuse(403, ACCEPT_GROUP_FIRST);
     }
 
@@ -538,13 +566,19 @@ async function writeCantMakeIt(
       // the register (`missedEmailed`); taking it back leaves the stamp, so
       // saying it again emails nobody. Asked before the write.
       const emailedBefore = Object.hasOwn((line.data?.[MISSED_EMAILED] ?? {}) as Record<string, unknown>, user.uid);
-      const tells = state.kind === "open" && !emailedBefore && placementIsNamedTo(seat, { staff: false }) && (await readIntakeOfRun(db, run.id)) !== null;
+      const wouldTell = state.kind === "open" && !emailedBefore && placementIsNamedTo(seat, { staff: false });
+      const tells = wouldTell && kind !== null && kind !== KIND_UNKNOWN;
       if (state.kind === "open") {
         if (!registerHasRoom(line)) return refuse(409, CANT_MAKE_IT_REFUSAL.full);
         writeExcusedInAdvance(tx, line, { run, group, uid: user.uid, told: FieldValue.serverTimestamp() });
         if (tells) {
           tx.set(line.ref, { [MISSED_EMAILED]: { [user.uid]: FieldValue.serverTimestamp() } }, { merge: true });
-          toTell({ runId: run.id, group: { id: group.id, name: group.name, facilitatorUids: group.facilitatorUids }, uid: user.uid, weekNumber: session.weekNumber, dateKey: session.dateKey });
+          after.tell = { runId: run.id, group: { id: group.id, name: group.name, facilitatorUids: group.facilitatorUids }, uid: user.uid, weekNumber: session.weekNumber, dateKey: session.dateKey };
+        } else if (wouldTell && kind === KIND_UNKNOWN) {
+          // The kind could not be known: the line is written as on either
+          // kind of course, nobody is emailed and nothing is stamped, so a
+          // later press that writes the line tells them as this one would have.
+          after.untold = true;
         }
       }
       keepListInStep(tx, seatSnap.ref, seat, group.id, session.sessionKey, true);

@@ -125,14 +125,18 @@ export function sessionsOfRows(rows: readonly NoteRow[]): NotedSession[] {
  * each report counted, so another such note, on a report not yet marked,
  * opens it again. `spokenTo` is the latest such line, or null. `writerUids`
  * is who wrote the notes it counts, once each, sorted (a writer whose account
- * has gone is not among them).
+ * has gone is not among them: `writerGone` says whether one of the notes it
+ * counts has such a writer).
+ *
+ * `keep` leaves a row out of everything here (the reader keeps only a note
+ * the session's register still supports); every row by default.
  */
-export type SecondNote = { uid: string; sessions: NotedSession[]; writerUids: string[]; open: boolean; spokenTo: SpokenTo | null };
+export type SecondNote = { uid: string; sessions: NotedSession[]; writerUids: string[]; writerGone: boolean; open: boolean; spokenTo: SpokenTo | null };
 
-export function secondNotesIn(reports: readonly CourseSessionReportDoc[]): SecondNote[] {
+export function secondNotesIn(reports: readonly CourseSessionReportDoc[], keep: (row: NoteRow) => boolean = () => true): SecondNote[] {
   const byPerson = new Map<string, NoteRow[]>();
   for (const row of noteRowsOf(reports)) {
-    if (!row.mention.notRead) continue;
+    if (!row.mention.notRead || !keep(row)) continue;
     byPerson.set(row.mention.uid, [...(byPerson.get(row.mention.uid) ?? []), row]);
   }
   const reportsById = new Map(reports.map((report) => [report.id, report]));
@@ -143,7 +147,8 @@ export function secondNotesIn(reports: readonly CourseSessionReportDoc[]): Secon
     const lines = rows.map((row) => reportsById.get(row.reportId)?.spokenTo[uid] ?? null);
     const marked = lines.filter((line): line is SpokenTo => line !== null).sort((a, b) => (b.at?.getTime() ?? 0) - (a.at?.getTime() ?? 0));
     const writerUids = [...new Set(rows.flatMap((row) => (row.writerUid ? [row.writerUid] : [])))].sort();
-    out.push({ uid, sessions, writerUids, open: lines.some((line) => line === null), spokenTo: marked[0] ?? null });
+    const writerGone = rows.some((row) => row.writerUid === null);
+    out.push({ uid, sessions, writerUids, writerGone, open: lines.some((line) => line === null), spokenTo: marked[0] ?? null });
   }
   return out.sort((a, b) => a.uid.localeCompare(b.uid));
 }
@@ -195,13 +200,16 @@ export type NoteReaderKind = "lead" | "admin";
  * which says whether the Prioritise flag was set): the key is absent for the
  * lead. `groupName` and `sessionAt` (when the session starts, for the
  * house's own formatter to say the day) come from where the reader read the
- * run's sessions (`sessionPlacesOf`).
+ * run's sessions (`sessionPlacesOf`). `covering` is whether the writer took
+ * the session's register in a facilitator's place (so is no facilitator of
+ * the group).
  */
 export type NoteView = NotedSession & {
   reportId: string;
   groupName: string;
   sessionAt: Date | null;
   writerUid: string | null;
+  covering: boolean;
   notRead: boolean;
   stoodOut: boolean;
   committee: boolean;
@@ -214,7 +222,7 @@ export type NoteView = NotedSession & {
 export function noteViewFor(
   kind: NoteReaderKind,
   row: NoteRow,
-  report: Pick<CourseSessionReportDoc, "spokenTo" | "committeeSettled">,
+  report: Pick<CourseSessionReportDoc, "spokenTo" | "committeeSettled"> & { coveringFor?: readonly string[] },
   place: { groupName: string; sessionAt: Date | null },
 ): NoteView {
   const { mention } = row;
@@ -227,6 +235,7 @@ export function noteViewFor(
     weekNumber: row.weekNumber,
     occurrence: row.occurrence,
     writerUid: row.writerUid,
+    covering: (report.coveringFor?.length ?? 0) > 0,
     notRead: mention.notRead,
     stoodOut: mention.stoodOut,
     committee: mention.committee,

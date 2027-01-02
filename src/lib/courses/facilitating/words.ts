@@ -123,6 +123,15 @@ export const addedMayHaveGone = (first: string) => `Added ${first}. Nobody can s
 export const addedNoAddress = (first: string) => `Added ${first}. There’s no email address on their account, so nobody was emailed.`;
 
 // ---------------------------------------------------------------------------
+// A facilitator's own Home before they have a group (one card a course)
+// ---------------------------------------------------------------------------
+
+/** While Availability needed: the email's second sentence, on screen, then `TELL_US_WHEN` to their own free page. */
+export const TELL_US_FOR_A_GROUP = "Tell us when you’re free and which campuses you can get to, so we can give you a group.";
+/** Once it is given (or never needed): the words the yes to an application to facilitate says. */
+export const GROUP_ONCE_WE_HAVE_TIMES = "We’ll give you a group once we have the groups’ times, and tell you its day, time and campus then.";
+
+// ---------------------------------------------------------------------------
 // The list "Facilitators with no group yet"
 // ---------------------------------------------------------------------------
 

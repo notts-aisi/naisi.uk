@@ -1,4 +1,5 @@
 import { CONTACT_EMAIL } from "@/content/socials";
+import { leadsInWords, leadsVerb } from "@/lib/courses/leadNames";
 import { londonClockLabel, londonDayLabel } from "@/lib/courses/londonLabels";
 import type { ExcusedEmailWords } from "@/lib/courses/excused/words";
 import type { TeamTopic } from "@/lib/firestore/courseTeamAsks";
@@ -19,6 +20,15 @@ import type { TeamTopic } from "@/lib/firestore/courseTeamAsks";
 
 /** The page's address. */
 export const ASK_THE_TEAM_PATH = "/ask-the-team";
+
+/**
+ * The page's address from an "asked again" card: the course (its run's id)
+ * rides along, and the page and the send route decide on it again
+ * (`./course.ts`), so the address alone lets nobody reach a lead.
+ */
+export function askTheTeamAboutHref(runId: string): string {
+  return `${ASK_THE_TEAM_PATH}?course=${encodeURIComponent(runId)}`;
+}
 
 /** The foot of every signed-in page, before "Anonymous feedback". */
 export const ASK_THE_TEAM = "Ask the team";
@@ -52,6 +62,32 @@ export const PAGE_WORDS = {
   programmePageLine: "Requests about your sessions and your group are on your programme page.",
   openProgrammePage: "Open your programme page",
 } as const;
+
+/** The intro's second sentence, said wherever the form was opened from. */
+const REPLY_HERE_AND_BY_EMAIL = "You’ll get a reply here and by email.";
+
+/**
+ * WHO A MESSAGE SENT FROM AN "ASKED AGAIN" CARD GOES TO, as the form opened
+ * from the card says it, true of who reads it (`./course.ts`): NAISI's
+ * admins and every standing lead of the course, the lead first. "Goes to
+ * NAISI’s admins and Ines, who leads {course}."; with no lead standing,
+ * "Goes to NAISI’s admins." A lead whose account holds no name is "the lead
+ * of {course}". Several leads (an intake's co-leads beside its lead) are
+ * named together through the one words helper (`leadsInWords`,
+ * `src/lib/courses/leadNames.ts`), and the verb agrees: "lead".
+ */
+export function goesToWords(input: { leadFirstNames: readonly string[]; courseName: string }): string {
+  const course = input.courseName.trim() || "the course";
+  const leads = input.leadFirstNames.map((name) => name.trim());
+  if (leads.length === 0) return "Goes to NAISI’s admins.";
+  if (leads.some((name) => name === "")) return `Goes to NAISI’s admins and the ${leads.length === 1 ? "lead" : "leads"} of ${course}.`;
+  return `Goes to NAISI’s admins and ${leadsInWords(leads)}, who ${leadsVerb(leads, "leads", "lead")} ${course}.`;
+}
+
+/** The form's intro when it was opened from an "asked again" card: who it goes to, then where the reply comes. */
+export function cardIntroWords(goesTo: string): string {
+  return `${goesTo} ${REPLY_HERE_AND_BY_EMAIL}`;
+}
 
 /** Each written topic, as the form offers it. */
 export const TOPIC_WORDS: Record<TeamTopic, string> = {
@@ -128,9 +164,19 @@ export function ownSentWords(askedAt: Date | null): string {
   return askedAt ? `Sent ${londonDayLabel(askedAt)}` : "";
 }
 
+/**
+ * Who replied, when their account holds no name: the person's list always
+ * (admin or lead), and the reply email when a course's lead replied, who is
+ * not an admin.
+ */
+const REPLIER_WITH_NO_NAME = "The team";
+
+/** An admin with no name on their account, as the reply email has always signed them. */
+const ADMIN_WITH_NO_NAME = "An admin";
+
 /** "Lloyd replied Sat 7 Nov: “Yes, socials are open to anyone.”" */
 export function ownRepliedWords(replierFirstName: string, at: Date | null, reply: string): string {
-  const who = replierFirstName.trim() || "The team";
+  const who = replierFirstName.trim() || REPLIER_WITH_NO_NAME;
   const when = at ? ` ${londonDayLabel(at)}` : "";
   return `${who} replied${when}: “${reply.replace(/\s+/g, " ").trim()}”`;
 }
@@ -156,9 +202,13 @@ export const ASK_REFUSAL = {
 /** The section of the Requests page. */
 export const MESSAGES_SECTION = "Something’s wrong, something else";
 
-/** The section's line in "Who sees what". */
+/**
+ * The section's line in "Who sees what". True of `./course.ts`: a message
+ * sent from an "asked again" card, and only that, also reaches the lead of
+ * the course it names; an access ask never does.
+ */
 export const MESSAGES_WHO_SEES =
-  "Messages to the team, access needs among them, are for admins only: no programme’s lead or facilitator sees them. A new one emails an admin only if they switch it on above. Replying emails the person and closes the message.";
+  "Messages to the team are for admins only, access needs among them. One exception: a message sent from an “asked again” card also reaches that course’s lead. No facilitator sees any. A new one emails an admin only if they switch it on above. Replying emails the person and closes the message.";
 
 /** The access section of the Requests page, and its tag. Its rows never carry what was written. */
 export const ACCESS_SECTION = "Access needs";
@@ -326,13 +376,16 @@ export function accessNeedsEmailWords(input: { askedAt: Date; now: Date }): Excu
 }
 
 /**
- * "About your message to the team": the reply, to the person who sent it.
+ * "About your message to the team": the reply, to the person who sent it,
+ * signed with the replier's first name. When their account has none, an
+ * admin is "An admin", as always, and a course's lead (`byAdmin` false) is
+ * signed as the person's list signs them, "The team", never as an admin.
  * The reply in quotes, never their own message. THE SAME WORDS FOR AN ACCESS
  * ASK, subject and body, so nothing in the email, its preview or its plain
  * text part says "access needs".
  */
-export function replyEmailWords(input: { replierFirstName: string; reply: string; askedAt: Date | null; now: Date }): ExcusedEmailWords {
-  const replier = input.replierFirstName.trim() || "An admin";
+export function replyEmailWords(input: { replierFirstName: string; byAdmin: boolean; reply: string; askedAt: Date | null; now: Date }): ExcusedEmailWords {
+  const replier = input.replierFirstName.trim() || (input.byAdmin ? ADMIN_WITH_NO_NAME : REPLIER_WITH_NO_NAME);
   const sameDay = input.askedAt !== null && londonDayLabel(input.askedAt) === londonDayLabel(input.now);
   const sent = input.askedAt === null ? "" : sameDay ? " today" : ` on ${londonDayLabel(input.askedAt)}`;
   return {

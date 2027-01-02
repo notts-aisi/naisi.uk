@@ -1004,6 +1004,7 @@ describe("6. nothing else writes a group's archived", () => {
     "src/lib/firestore/courseGroups.ts": "the group normaliser, reading the stored field",
     "src/lib/firestore/courses.ts": "a course status's label, and the run normaliser reading the stored field",
     "src/lib/scheduler/jobs/nextWeekEmail.ts": "archives a held next-week email's task",
+    "src/lib/courses/facilitating/noGroup.ts": "a run's archived, read into the menu's rule for which runs a facilitator's standing counts on; a read, never a write",
   };
 
   test("the backstop: every archived value beside a group, in a file the walk might not follow, is listed with what it is", () => {

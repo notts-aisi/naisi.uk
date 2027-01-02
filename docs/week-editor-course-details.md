@@ -9,18 +9,18 @@ certificate copies the line when it is issued,
 `src/lib/courses/certificates/snapshot.ts`). Nothing keeps a version of them
 yet, so a term that is over reads the current values too.
 
-Of the five, Course details is changed in the editor today, on a page of its
-own: `/edit/<run>/course/details`, reached by its **Edit** on the card. The
-public page, the rubric, the routes and the predictions are changed where
-they always were: an admin's **Edit** on each row leads to the older public
-page editor and to the older course page's cards (its Settings tab), and the
-lead reads "An admin changes this for now." and "Only an admin changes these
-for now."
+Of the five, Course details and the public page are changed in the editor
+today, each on a page of its own (`/edit/<run>/course/details`,
+`/edit/<run>/course/public-page`), reached by its **Edit** on the card, for an
+admin and the lead alike. The rubric, the routes and the predictions are
+changed where they always were: an admin's **Edit** on each row leads to the
+older course page's cards (its Settings tab), and the lead reads "Only an
+admin changes these for now."
 
 ## Who: the course's own gate
 
 `courseOwnPagesGate` (`src/lib/courses/courseOwnPages/gate.ts`) is the one
-gate, keyed by the course, that the card, the page and its Save ask:
+gate, keyed by the course, that the card, both pages and both Saves ask:
 
 - an admin; or
 - the lead of an intake of THIS course that is not over, while they stand as
@@ -62,12 +62,18 @@ save there from a tab opened before a Save here puts the older values back.
 table that it admits exactly whom `programmeIsOver` does not call over on a
 term neither cancelled nor archived, and a
 guard that every page under `/edit/<run>/course/` awaits one of the openers
-in `src/features/courses/weekEditor/courseDetails/open.ts` first and that
-every route of the course's own pages is listed there and asks the gate
-after the view-as guard and before its body. A route is found by its folder
-(`OWN_PAGES_ROUTE_FOLDERS`: anything later put under
-`src/app/api/courses/[courseId]/details/`), by importing anything of
+in `src/features/courses/weekEditor/courseDetails/open.ts` first
+(`requireCourseOwnPageEditor` in each layout, `openCourseOwnPage` in each
+page: one opening for every part) and that every route of the course's own
+pages is listed there and asks the gate after the view-as guard and before
+its body. A route is found by its folder (`OWN_PAGES_ROUTE_FOLDERS`: anything
+later put under `src/app/api/courses/[courseId]/details/` or
+`src/app/api/courses/[courseId]/public-page/`), by importing anything of
 `src/lib/courses/courseOwnPages/`, or by asking the gate.
+
+The opening sends anybody but an admin to My programmes on a run no intake
+names, and on a run another intake names that they do not lead (the page
+would be drawn as that intake's term, with its Weeks tab as the way back).
 
 ## The page
 
@@ -100,7 +106,7 @@ the older course page. A run copies the course's name when it is made, and
 renaming the course does not change that copy.
 
 THE NAME IS AN ADMIN'S. An admin is given its field, with "Shown on the
-course’s own pages. Each term keeps the name it was made with." (a run copies
+course’s public pages. Each term keeps the name it was made with." (a run copies
 the name when it is made, and so does an intake; the course's public page
 reads the course's own); anybody else is shown the name with nothing to
 focus, and "Only an admin changes the name." Under the line on
@@ -142,3 +148,119 @@ It answers `{ saved, mark }`. Nobody is emailed. The older course page's own
 writers of the same fields (its client-direct save of the name, tagline,
 hours and line, and the admins' crest and kind and colour routes) stay as
 they are; no Firestore rule changes.
+
+## The public page
+
+`/edit/<run>/course/public-page`, behind the same gate and the same opening
+as Course details. The older public page editor's form as built
+(`src/features/courses/CoursePageEditor.tsx`), in the frame, with its own
+crumb, "The course’s own pages", and its own line under Save: "Saved changes
+can take a minute to show on the course’s public page." (the course's public
+page keeps its read of the page for at most a minute). No See it as and no
+menu.
+
+WHAT IT HOLDS: every field of `coursePages/{courseId}` the older form holds
+(`PUBLIC_PAGE_FIELDS`, `src/lib/courses/courseOwnPages/publicPage.ts`) but
+four. The pitch (`pitchBlocks`, stored as HTML), the cover picture and its
+description (`coverImageUrl`, `coverAlt`: an upload the storage rules give to
+course authors) and the artwork's seed (`visualSeed`, beside the cover on that
+form) stay with the older editor, and so does generating the weekly themes
+from a template or a run (its route is the course authors'). The page says
+so under the headline. An admin reads "The pitch and the cover picture are
+changed in the older course page for now.", the last words a link there (in a
+tab of its own); anybody else, who cannot open the older page, reads "An admin
+changes the pitch and the cover picture for now.". The provenance of the
+themes is never in the form, as before.
+
+THE DATES ARE DAYS. Each step of How the term goes takes its date from the
+kit's date field (`<Input type="date">`), stored as the same London day
+(`dateKey`, `YYYY-MM-DD`) the public page has always drawn, in the house's
+short date words. A step with no date has none (the key is absent, never
+empty). A field left holding part of a day is refused before a request:
+"Step {n}’s date isn’t a whole day. Choose a day, or clear it."
+
+The form's words are the older editor's, but where they named a syntax (the
+date's "YYYY-MM-DD, or blank" and its example date), or said what this page
+does not do: the themes' "Generate them from the curriculum below, then
+edit." and the empty line's "The public page hides the section entirely
+until there is at least one." (the course's public page draws the section
+with a line of its own when there is none) are left out.
+
+WHAT THE COURSE'S PUBLIC PAGE DRAWS OF IT is unchanged. A course with an
+intake a term shows is drawn as that intake's page, which draws the headline,
+the format, the cards (who it is for, how it works, what you leave with), the
+timeline's drawing and line, how people are chosen (for an intake by
+invitation that invites from no other course alone), the invitation's words
+and the questions, and none of the sessions, the weekly hours, the membership
+line, the weekly themes, the sample week and the journey. Every other course
+is drawn the older way, which draws the headline, the format, the sessions,
+the weekly hours, who it is for, how people are chosen, the membership line,
+the weekly themes, the sample week, the journey and the questions, and not
+how it works, what you leave with, the timeline's drawing and its line, or
+the invitation. The essentials' hint, kept from the older form ("they come
+from the admission round, or from the run"), is true of the older drawing,
+which has the facts rail.
+
+THE FORM SAYS WHICH PARTS THE INTAKE'S PAGE LEAVES OUT: "Not shown on the
+page of a course in a term of its own." under Sessions, Weekly hours,
+Membership, Week by week, Sample week and How the term goes, after each one's
+own hint where it has one, and "On the page of a course in a term of its own,
+shown only for a course by invitation that invites from no other course."
+under How we select. Section 5 of `tests/course-public-page-editor.test.mjs`
+holds which parts carry which line to the intake's page as it draws each part
+(each field changed, for a course people apply to and for each kind by
+invitation), and holds each of those parts to the older drawing, which draws
+it: a part that starts or stops being drawn there fails until its line
+follows.
+
+### Its Save
+
+`PUT /api/courses/[courseId]/public-page` with `{ mark, ...PUBLIC_PAGE_FIELDS }`
+(always every field, never a patch of some), the mark being the fingerprint
+of those fields as the page opened on them (`publicPageMark`). In this order:
+
+1. a view-as session is refused, then a missing session (401);
+2. the course's own gate (403 `Forbidden`), before the body or the course is
+   read;
+3. the body: every field and the mark, or 400; then every field held to the
+   page's one check (below; 400, the check's own sentence);
+4. the course: not there (404), being deleted (409, "This course is being
+   deleted, so it can’t be changed.");
+5. the fields changed since the page opened them, here or on the older page
+   (409, "Nothing was saved: Public page has changed since you opened it.
+   Open it again to see the change."), checked again inside the write with
+   the course;
+6. the fields as the check read them, through the Admin SDK, with `updatedAt`
+   and `updatedByUid` as the older Save writes them: the page's own fields
+   updated and the rest left as stored (the four above, and the themes'
+   provenance, but that it is cleared when the themes go empty, as the older
+   Save clears it); for a course with no page yet, the page made with them. A
+   Save that changes nothing writes nothing.
+
+It answers `{ saved, mark }`. Nobody is emailed.
+
+### One check, two Saves
+
+`readCoursePageSave` (`src/lib/firestore/coursePageSave.ts`) is the page's
+one check, moved out of the older Save (`PUT /api/courses/[courseId]/page`)
+with its answers unchanged, and both Saves call it: every field each holds,
+in one order (the plain words, the timeline's drawing, the course it invites
+from, the cover picture, the lists' caps, the journey's dates, the pitch's
+parts, the sample week). The older Save asks whether its pitch can be drawn
+itself and hands the answer in, so it is said in its place in that order.
+
+The older Save has no mark and is left so (it leaves with the older editor):
+a save there from a tab opened before a Save here puts the older values back.
+A Save here over a change made there is refused by its mark, but a change to
+the pitch, the cover or the seed alone leaves the mark as it was, since this
+page never writes them.
+
+`tests/course-public-page-editor.test.mjs` holds every refusal of a field
+both Saves hold as the same sentence through each, the older Save's own four
+as before and in the same order, the Save as every reader, the page as every
+reader, and a guard: every route under `src/app/api` that names
+`coursePages` is listed, both ways, and each that takes the page from a
+person calls the one check before it writes (the third, the route that
+generates the themes, writes only them and their provenance). A write through
+a module under `src/lib` is not seen by it: today the course's destroy, which
+deletes the page with the course.

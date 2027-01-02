@@ -432,6 +432,39 @@ describe("2. every page and route that reaches the guide asks the gate first", (
     assert.match(code, /export function writerLoads\(writer: GuideWriter, slot: GuideSlot\): boolean \{\s*return slot\.kind === "week" \|\| writer\.loads === "every place";\s*\}/);
   });
 
+  // The fourth door (December 2026): somebody who facilitates the course with
+  // no live group of it yet, through a standing on a live run of it. Asked
+  // after the three, so it never narrows one, and minted with no groups, so a
+  // page drawn for it has no register, no group and nobody's name.
+  test("the fourth door: a standing, asked last, through the bars that stand, handed no groups", () => {
+    const code = FILES.get(ACCESS).code;
+    assert.match(
+      code,
+      /if \(await leadsOnCourse\(db, user, courseId\)\) return mintReader\(courseId, course\.title, "lead"\);\s*if \(await standsOnCourse\(db, user, courseId\)\) return mintReader\(courseId, course\.title, "standing"\);\s*return null;\s*\}/,
+    );
+    assert.equal([...code.matchAll(/\bmintReader\(courseId, course\.title, "standing"/g)].length, 1, "the standing's door is minted somewhere else, or handed groups");
+    const door = FILES.get("lib/courses/facilitating/noGroup.ts").code;
+    for (const bar of [
+      /standing\.role === "facilitator"/,
+      /standingHolds\(standing\)/,
+      /isNamedWithStanding\(user, "courseFacilitating\.uid", standing\.uid\)/,
+      // CHANGED ON PURPOSE: the run is held to the menu's own rule (there,
+      // not being destroyed, not archived, neither a draft nor completed nor
+      // cancelled), so this door and the menu's Facilitator guide open and
+      // shut together. Was: a run there and not being destroyed, alone.
+      /if \(!raw\) continue;/,
+      /runCountsForMenu\(\{ status: run\.status, archived: run\.archived, destroying: raw\.destroying === true, courseId: run\.courseId \}\)/,
+      /held\.run\.courseId === courseId/,
+    ]) {
+      assert.match(door, bar, String(bar));
+    }
+    // The run's course is the run's own, read by its id: never the standing's.
+    assert.doesNotMatch(door, /standing\.courseId/);
+    // Through it, the pages read no group: `groupsOfReader` hands it none.
+    const rows = FILES.get("lib/courses/facilitatorGuide/weekRows.ts").code;
+    assert.match(rows, /if \(reader\.as === "facilitator"\) return reader\.groups \?\? \[\];\s*if \(reader\.as === "admin"\) return ownGroupsOnCourse\(db, user, reader\.courseId\)\.catch\(\(\) => \[\]\);\s*return \[\];/);
+  });
+
   // A course-wide place is shared by every run of the course, so through the
   // loader it is an admin's alone. The store asks the writer on every read
   // and write that takes one, first; every route that takes a writer asks it

@@ -143,7 +143,8 @@ const MUST_GUARD = [
   ["src/app/api/courses/[courseId]/testimonials/order/route.ts", "sets the order a course's testimonials drift past in on the public course page"],
   ["src/app/api/courses/[courseId]/testimonials/[testimonialId]/route.ts", "changes, publishes, hides or deletes a testimonial shown on the public course page"],
   ["src/app/api/courses/[courseId]/kind-and-colour/route.ts", "sets what kind of course a course is and its colour, which decide whether it can be added to a term"],
-  ["src/app/api/courses/[courseId]/details/route.ts", "saves a course's name, tagline, hours, crest, colour and certificate line, read in every term of it and on its public pages"],
+  ["src/app/api/courses/[courseId]/details/route.ts", "saves a course's name, tagline, hours, crest, colour and certificate line, stored on the course and drawn wherever the course is, its public pages among them"],
+  ["src/app/api/courses/[courseId]/public-page/route.ts", "saves every part of a course's public page but its pitch and its cover picture, which a logged-out visitor reads"],
   ["src/app/api/courses/[courseId]/destroy/route.ts", "destroys a course and everything under it"],
   ["src/app/api/courses/[courseId]/facilitator-guide/[slot]/route.ts", "loads a document into a course's facilitator guide, replacing what its facilitators read"],
   ["src/app/api/courses/[courseId]/page/route.ts", "rewrites the public marketing page a logged-out visitor reads"],
@@ -1031,6 +1032,15 @@ const MUST_GUARD = [
     "writes a one-week visit to another group's session on the caller's own place, at once and in their name, and emails both groups' facilitators",
   ],
   ["src/app/api/courses/runs/[runId]/asked-again/route.ts", "asks somebody for a piece of their work again and emails them, signed as whoever the session says asked: an admin looking as a facilitator would send the person an ask in the facilitator's name"],
+  // ── The course's leads' lines on session reports, on an intake's course ────
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/spoken-to/route.ts",
+    "marks, or undoes, a lead's talk with somebody after a second note that they had not done the reading: stamped on the course's reports in the caller's name",
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/reports/[reportId]/follow-up/route.ts",
+    "records that a hand a facilitator asked for in a session report was followed up: stamped on the report in the caller's name",
+  ],
   // ── Suggested for the committee, the Flags page's second view ──────────────
   [
     "src/app/api/admin/committee-suggestions/[uid]/route.ts",
@@ -1052,6 +1062,18 @@ const MUST_GUARD = [
   [
     "src/app/api/courses/facilitating/invitations/[inviteId]/route.ts",
     "records the person's own answer to an invitation to facilitate, and with a yes makes them one of the course's facilitators, which would read as the viewed member's own",
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/applications/[uid]/decide/route.ts",
+    "decides somebody's application to facilitate an intake's course in the caller's name, makes them a facilitator with Facilitator, and emails them once",
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/applications/test/route.ts",
+    "sends a test of a decision's email to the session's own address and records it on the intake's settings in the caller's name",
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/applications/[uid]/resend/route.ts",
+    "sends a decision's email that did not go to the person it is about, in the caller's name, after claiming it on the application's record",
   ],
 ];
 

@@ -684,6 +684,18 @@ const NOT_COVERED = {
     coverWhen:
       "With a spec of the person's page on a run under way: set the week, then correct an earlier register for them.",
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/spoken-to": {
+    reason:
+      "Mark as spoken to and Undo, from an intake's Home and a person's panel, for an admin and the course's leads after a second note that somebody had not done the reading: who may, every refusal, the line's rule (shown, gone, back after another note or an undo) and that nobody is emailed are executed by tests/from-facilitators.test.mjs, from reports sent through the real report route.",
+    coverWhen:
+      "With the emulator journey of an intake's session, once it exists: a second such note, then the lead's Home asks, Mark as spoken to takes the line away and the panel says who spoke to them.",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/reports/[reportId]/follow-up": {
+    reason:
+      "Done on a hand a facilitator asked for in a session report, from an intake's Home, for an admin and the course's leads: who may, every refusal and that the line goes are executed by tests/from-facilitators.test.mjs, from a report sent through the real report route.",
+    coverWhen:
+      "With the emulator journey of an intake's session, once it exists: a facilitator asks for a hand, then the lead's Home shows it and Done takes it away.",
+  },
   "/api/admissions/forms/[roundId]/intake/fill": {
     reason:
       "The one-button fill: that it places only people nobody has placed and never overrides are executed by tests/applications-intake-plan.test.mjs.",
@@ -912,19 +924,19 @@ const NOT_COVERED = {
   },
   "/api/courses/requests/ask": {
     reason:
-      "Ask the team: a member sending the people running NAISI a message. tests/course-ask-the-team.test.mjs executes it as a member, an admin, signed out and waiting, with the daily limit of five, the topics offered, the 2,000 characters, a message that belongs to no programme and the admins' email only for an admin who switched it on, under its cap; tests/course-ask-access-needs.test.mjs executes the access form's ask through it, with its refusals, the tick, the shared daily limit and an answer that never carries the words. No browser spec signs in as a member and sends one.",
+      "Ask the team: a member sending the people running NAISI a message. tests/course-ask-the-team.test.mjs executes it as a member, an admin, signed out and waiting, with the daily limit of five, the topics offered, the 2,000 characters, a message that belongs to no programme and the admins' email only for an admin who switched it on, under its cap; tests/course-ask-access-needs.test.mjs executes the access form's ask through it, with its refusals, the tick, the shared daily limit and an answer that never carries the words; tests/course-ask-the-team-from-the-card.test.mjs executes a message sent from an asked-again card (the course kept only for a sender the card is for, from their own records; every other course, and every access ask, no course). No browser spec signs in as a member and sends one, and no journey's world holds a participant with an asked-again card: no page presses the asking route yet, and no emulator step seeds an ask.",
     coverWhen:
-      "When a browser spec signs in as a member, opens Ask the team from the foot of a page, sends a message and reads it under Your requests. A message belongs to no run, so that spec's teardown has to delete it by askedByUid: a world's teardown deletes courseRequests by runId.",
+      "When a browser spec signs in as a member, opens Ask the team from the foot of a page, sends a message and reads it under Your requests; and, for the card, when a journey's world holds a participant asked for a piece again (the staff's reading panel that asks, or a step that seeds an ask), so the spec opens Ask the team from the card, reads who it goes to and sends it. A message belongs to no run, so that spec's teardown has to delete it by askedByUid: a world's teardown deletes courseRequests by runId.",
   },
   "/api/courses/requests/[requestId]/team/take": {
     reason:
-      "Ask the team: an admin saying they are dealing with a message. tests/course-ask-the-team.test.mjs executes it as an admin, the sender, a lead and signed out. No browser spec takes one.",
-    coverWhen: "When a browser spec signs in as an admin and presses Take it on a message to the team.",
+      "Ask the team: an admin saying they are dealing with a message. tests/course-ask-the-team.test.mjs executes it as an admin, the sender, a lead and signed out; tests/course-ask-the-team-from-the-card.test.mjs executes it on a message an asked-again card sent as each admin, that course's lead (admitted), every other kind of reader (refused), a lead who no longer stands and a view-as session. No browser spec takes one.",
+    coverWhen: "When a browser spec signs in as an admin and presses Take it on a message to the team, and, for a message from an asked-again card, as that course's lead once a journey's world holds a participant with such a card.",
   },
   "/api/courses/requests/[requestId]/team/reply": {
     reason:
-      "Ask the team: an admin replying to a message, which closes it and emails the person. tests/course-ask-the-team.test.mjs executes it as an admin, the sender, a lead and signed out, with the reply's rules, a second reply refused, the email's words and the reply then shown on the member's page. No browser spec replies to one.",
-    coverWhen: "When a browser spec signs in as an admin, replies to a message a member sent, and the member reads the reply on Ask the team.",
+      "Ask the team: an admin replying to a message, which closes it and emails the person. tests/course-ask-the-team.test.mjs executes it as an admin, the sender, a lead and signed out, with the reply's rules, a second reply refused, the email's words and the reply then shown on the member's page; tests/course-ask-the-team-from-the-card.test.mjs executes the lead's reply to a message an asked-again card sent about their course, and every other reader refused. No browser spec replies to one.",
+    coverWhen: "When a browser spec signs in as an admin, replies to a message a member sent, and the member reads the reply on Ask the team; and as that course's lead for a message from an asked-again card, once a journey's world holds a participant with such a card.",
   },
   "/api/courses/requests/[requestId]/team/open": {
     reason:
@@ -934,8 +946,8 @@ const NOT_COVERED = {
   },
   "/(app)/ask-the-team": {
     reason:
-      "Ask the team, the member's page: tests/course-ask-the-team.test.mjs draws it as a member with no place, a member with a told place (the way to another session and to the programme page) and with their own messages waiting and replied; tests/course-ask-access-needs.test.mjs draws it with an access-needs ask waiting and replied, listed as Access needs alone, never its words. No browser spec opens it.",
-    coverWhen: "When a browser spec signs in as a member, opens Ask the team from the foot of a page, sends a message and reads it under Your requests.",
+      "Ask the team, the member's page: tests/course-ask-the-team.test.mjs draws it as a member with no place, a member with a told place (the way to another session and to the programme page) and with their own messages waiting and replied; tests/course-ask-access-needs.test.mjs draws it with an access-needs ask waiting and replied, listed as Access needs alone, never its words; tests/course-ask-the-team-from-the-card.test.mjs draws it opened from an asked-again card (who it goes to, for somebody the card is for, and exactly as from anywhere else for everybody else). No browser spec opens it, and no journey's world holds a participant with an asked-again card.",
+    coverWhen: "When a browser spec signs in as a member, opens Ask the team from the foot of a page, sends a message and reads it under Your requests; and opens it from an asked-again card once a journey's world holds a participant asked for a piece again.",
   },
   "/api/courses/runs/[runId]/requests/visit": {
     reason:
@@ -974,8 +986,9 @@ const NOT_COVERED = {
   },
   "/(app)/learn/[runId]/another-session": {
     reason:
-      "Course hub: a member's form for asking to go to another session this week, and the sentence it says when nothing can be asked. tests/course-visit-request.test.mjs draws it as the person, with the week's sessions, the places left and a full one, and as somebody it sends back to the programme page. No browser spec opens it.",
-    coverWhen: "When a browser spec signs in as a member and opens the form from the card on Home or the programme page.",
+      "Course hub: a member's form for asking to go to another session this week, and the sentence it says when nothing can be asked. tests/course-visit-request.test.mjs draws it as the person, with the week's sessions, the places left and a full one, and as somebody it sends back to the programme page. On an intake's course the page is instead the week's other sessions to go to at once, with Go to this one (tests/course-four-choices-pages.test.mjs draws that branch: the person, a full session, somebody asked to accept their group, the terms unread). No browser spec opens either.",
+    coverWhen:
+      "When a browser spec signs in as a member and opens the form from the card on Home or the programme page, and one seeds an intake's course with sessions and opens the page from the card's Can't make it.",
   },
   "/api/courses/runs/[runId]/requests/move": {
     reason:
@@ -3026,7 +3039,7 @@ const NOT_COVERED = {
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/form": {
     reason:
-      "The card Applying to facilitate on an intake's Settings tab, an admin's or the intake's lead's; tests/facilitator-apply.test.mjs executes it as every kind of caller, with the lock refusing questions and never the closing day, and the card read only while the course is taken off or the term archived. The emulator lead journey seeds the form it applies to rather than setting it on the card: no browser spec opens an intake's Settings tab, which is not covered itself.",
+      "The card Applying to facilitate on an intake's Settings tab, an admin's or the intake's lead's; tests/facilitator-apply.test.mjs executes it as every kind of caller, with the lock refusing questions and never the closing day, and the card read only while the course is taken off or the term archived. Nothing blocks a browser step: the emulator seed already holds the intake, its lead and its settings document; the lead journey seeds the form it applies to rather than setting it on the card only because no step opens an intake's Settings tab yet, which is not covered itself.",
     coverWhen: "When a step of the emulator suite's lead journey opens the intake's Settings tab as its lead and sets the closing day and a question on the card.",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/form/start-from": {
@@ -3062,6 +3075,16 @@ const NOT_COVERED = {
     reason:
       "Remind {Name}'s Email {Name} on the invited people of an intake's Facilitators view; tests/facilitator-invitation.test.mjs executes it with its twelve hours, its three reminders and none after an answer. A browser step would have to wait twelve hours after the invitation, or seed one sent earlier.",
     coverWhen: "When a step in the emulator suite's lead journey seeds an invitation sent more than twelve hours before and reminds its person.",
+  },
+  "/(app)/learn/[runId]/miss": {
+    reason:
+      "Course hub, an intake's course: a participant's page for missing a week, with the week's other sessions to go to instead, joining online where offered and the press that says they will miss it (today's Can't make it, with no reason). tests/course-four-choices-pages.test.mjs draws it for the person with a place, somebody asked and not accepted, and the people it sends away. No browser spec seeds an intake with sessions.",
+    coverWhen: "When a browser spec seeds an intake's course with sessions, signs in as a participant and opens Miss this week from the card's Can't make it.",
+  },
+  "/(app)/learn/[runId]/sessions": {
+    reason:
+      "Course hub, an intake's course: Your sessions, a participant's weeks with how each counted and Can't make it for a week to come. tests/course-four-choices-pages.test.mjs draws it for the person with a place, somebody asked and not accepted, and the people it sends away, and holds that it counts nothing. No browser spec seeds an intake with sessions.",
+    coverWhen: "When a browser spec seeds an intake's course with sessions, signs in as a participant and opens Your sessions from the menu.",
   },
 };
 

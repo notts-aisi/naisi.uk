@@ -224,9 +224,9 @@ const WEEK_READERS = {
   // The one reading of a week as fits, and the screens of the programme's team.
   "src/lib/applications/handover/paintedWeek.ts": "the one reading the course side asks: a predicate and the first marks, never the week",
   "src/lib/applications/handover/paintedWeekOfAvailability.ts":
-    "the second source of the one reading: a person's own availability record (one named week, or the usual week for placing, else the week sent with their application) handed to paintedWeekOf as a sent week would be, so the two cannot disagree; it hands back a predicate and the first marks, never the week, and placingWeekOf's one caller is the placing reader",
+    "the second source of the one reading: a person's own availability record (one named week, or the usual week for placing, else the week sent with their application) handed to paintedWeekOf as a sent week would be, so the two cannot disagree; it hands back a predicate and the first marks, never the week, and placingWeekOf's callers are the placing reader and the staff reader of an application to facilitate",
   "src/lib/applications/availability/model.ts":
-    "a person's own usual week and week-by-week differences: it decodes and re-encodes the masks to apply and compute differences, and is reached by the person's own routes and the page for their own record, and by paintedWeekOfAvailability, whose usual-week reading only the placing reader asks",
+    "a person's own usual week and week-by-week differences: it decodes and re-encodes the masks to apply and compute differences, and is reached by the person's own routes and the page for their own record, and by paintedWeekOfAvailability, whose usual-week reading only the placing reader and the staff reader of an application to facilitate ask",
   "src/lib/applications/intakes/whenFree/read.ts":
     "the placing reader, the one staff reader of the weeks and campuses of the people holding a place on an intake (and of its groups' facilitators): an admin or the intake's lead (roleOnProgramme, opensProgrammeGroups), asked before anybody is read, never a track lead, reviewer, facilitator or member, and never a view-as session; placingWeekOf hands it a predicate, and its screens hand a browser counts and words only",
   "src/lib/applications/intakes/placing/charts.ts":
@@ -253,6 +253,8 @@ const WEEK_READERS = {
   "src/lib/applications/freedPlaces/groups.ts": "which of the run's groups a person on the freed places page can make, for the page offersFreedPlaces opens (an admin and the lead)",
   "src/lib/applications/freedPlaces/load.ts": "the freed places page, which offersFreedPlaces opens for an admin and the lead alone, about people who ranked the programme",
   "src/lib/applications/freedPlaces/offer.ts": "the freed place offer's email to the person themselves: the part of their own week the session falls in",
+  "src/lib/courses/facilitating/applicationRead.ts":
+    "one sent application to facilitate an intake's course, for its admin, its lead and its reviewers (roleOnIntake, asked of the term before anybody is read; never a view-as session, refused by the routes first, nor the caller's own): the applicant's usual week as words (availabilityViewFor) and which of the run's groups they can make (placingWeekOf, read through the placing rule), never the week itself",
 };
 
 /**

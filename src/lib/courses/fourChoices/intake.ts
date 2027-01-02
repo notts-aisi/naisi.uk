@@ -2,6 +2,7 @@ import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { listTermsForHub } from "@/lib/applications/handover/run";
 import { INTAKE_SETTINGS_COLLECTION, intakeSettingsId } from "@/lib/applications/intakes/collections";
+import { runNamedByIntakeIfKnown } from "@/lib/applications/intakes/placing/intakeRun";
 import type { SessionsMode } from "@/lib/applications/intakes/model";
 import { isPerCourseReading, normaliseIntakeSettings } from "@/lib/applications/intakes/normalise";
 import type { ApplicationForm } from "@/lib/applications/normalise";
@@ -37,6 +38,52 @@ export function intakeOfRunIn(terms: readonly ApplicationForm[], runId: string):
 export async function readIntakeOfRun(db: Firestore, runId: string): Promise<RunIntake | null> {
   if (!runId || runId.includes("/")) return null;
   return intakeOfRunIn(await listTermsForHub(db), runId);
+}
+
+/** The course's kind could not be known (`readCourseKind`). */
+export const KIND_UNKNOWN = "unknown" as const;
+
+/** The intake that names the run, null for any other run, or not known. */
+export type CourseKind = RunIntake | null | typeof KIND_UNKNOWN;
+
+/**
+ * THE COURSE'S KIND, FOR A CARD OR A PAGE THAT OFFERS NOTHING ON A GUESS: the
+ * intake that names the run (`readIntakeOfRun`), or null for any other run.
+ * When the terms cannot be read, the combined forms are asked alone, as the
+ * house asks it wherever a failed read must not change a combined form's
+ * course (`runNamedByIntakeIfKnown`): a run one of them names is a combined
+ * form's (null), answered everything it is answered when every read works.
+ * A run none of them names, a second read that fails too, and a second read
+ * of the terms that now says an intake names it (whose intake is not handed
+ * back) are `KIND_UNKNOWN`. Never throws.
+ */
+export async function readCourseKind(db: Firestore, runId: string): Promise<CourseKind> {
+  try {
+    return await readIntakeOfRun(db, runId);
+  } catch {
+    return (await runNamedByIntakeIfKnown(db, runId)) === false ? null : KIND_UNKNOWN;
+  }
+}
+
+/**
+ * THE COURSE'S KIND FOR A PRESS ON A GROUP'S ADDRESS, read once, BEFORE the
+ * transaction that writes (a read of the terms is never made inside one): the
+ * run the group names as read now, and that run's kind (`readCourseKind`, so
+ * a combined form's course is null with the per-course terms unread too).
+ * Null when the group cannot be read or names no run: the transaction then
+ * answers the press as it always has. Never throws.
+ */
+export async function readCourseKindOfGroup(db: Firestore, groupId: string): Promise<{ runId: string; kind: CourseKind } | null> {
+  if (!groupId || groupId.includes("/")) return null;
+  let runId: unknown;
+  try {
+    const snap = await db.collection("courseGroups").doc(groupId).get();
+    runId = snap.exists ? snap.data()?.runId : null;
+  } catch {
+    return null;
+  }
+  if (typeof runId !== "string" || !runId || runId.includes("/")) return null;
+  return { runId, kind: await readCourseKind(db, runId) };
 }
 
 /**

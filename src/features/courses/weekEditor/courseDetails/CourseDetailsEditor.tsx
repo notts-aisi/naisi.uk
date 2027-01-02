@@ -22,7 +22,7 @@ import styles from "./courseDetailsEditor.module.css";
  * A COURSE'S DETAILS IN THE EDITOR: the frame every editor page that is not a
  * week has (`PageFrame`: Weeks, the course and term, "The course’s own pages ·
  * Course details", Save, and its own line under Save, since what is saved here
- * is read in every term and on the public pages), and under it the six fields
+ * can take a minute to show on the public pages), and under it the six fields
  * the course already has: Name, Tagline, Hours a week, Crest, Colour and The
  * line on certificates.
  *

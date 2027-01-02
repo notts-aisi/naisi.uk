@@ -3,8 +3,9 @@ import { redirect } from "next/navigation";
 import { GuideHead, GuideRefused } from "@/features/courses/facilitatorGuide/GuideFrame";
 import styles from "@/features/courses/facilitatorGuide/guide.module.css";
 import { facilitatorGuidePath } from "@/lib/courses/facilitatorGuide/model";
+import { NO_GROUP_YET } from "@/lib/courses/facilitating/words";
 import { FACILITATOR_GUIDES, facilitatingCourses, youFacilitateWords } from "@/lib/courses/facilitatingMenu";
-import { facilitatingGroupsOf } from "@/lib/courses/facilitatingMenuRead";
+import { coursesWithNoGroupYet, facilitatingGroupsOf } from "@/lib/courses/facilitatingMenuRead";
 import { MY_PROGRAMMES } from "@/lib/courses/facilitatorPageWords";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { getCurrentUser } from "@/lib/firebase/session";
@@ -19,14 +20,17 @@ import { normalizeCourse } from "@/lib/firestore/courses";
  *
  * WHO: the menu's own rule (`src/lib/courses/facilitatingMenu.ts`): a
  * facilitator of a live group of a live run, the account standing behind the
- * role. Everybody else, an admin who facilitates nothing among them, is given
+ * role; and, after those courses, each course somebody facilitates with no
+ * group yet (a standing, `coursesWithNoGroupYet`), its line "No group yet".
+ * Everybody else, an admin who facilitates nothing among them, is given
  * the guide's own one calm sentence (`GuideRefused`), never a redirect and
  * never the not-found screen. Each guide the list leads to asks its own gate
  * again (`src/lib/courses/facilitatorGuide/access.ts`), which admits every
  * facilitator this list does.
  *
  * READS: only the caller's own: their groups (one query on their uid), those
- * groups' runs, and those runs' courses, each by its address. Nothing of any
+ * groups' runs, their standings (one query on their uid) and those
+ * standings' runs, and those runs' courses, each by its address. Nothing of any
  * guide is read here. Drawn on the server.
  */
 
@@ -47,7 +51,8 @@ export default async function FacilitatorGuidesPage() {
   if (!db) return <GuideRefused />;
 
   const groups = await facilitatingGroupsOf(db, user).catch(() => []);
-  const courses = facilitatingCourses(groups);
+  const waiting = await coursesWithNoGroupYet(db, user, groups).catch(() => []);
+  const courses = [...facilitatingCourses(groups), ...waiting];
   // Each course read again, as the guide's gate reads it: one that is gone or
   // being destroyed is left out, and its title is the course's own.
   const snaps = courses.length > 0 ? await db.getAll(...courses.map((course) => db.collection("courses").doc(course.courseId))) : [];
@@ -57,7 +62,7 @@ export default async function FacilitatorGuidesPage() {
     if (!raw || raw.destroying === true) return [];
     const title = normalizeCourse(snap.id, raw).title.trim() || course.courseTitle;
     const names = groups.filter((group) => group.courseId === course.courseId).map((group) => group.name);
-    return [{ courseId: course.courseId, title, detail: youFacilitateWords(names) }];
+    return [{ courseId: course.courseId, title, detail: names.length > 0 ? youFacilitateWords(names) : NO_GROUP_YET }];
   });
   if (rows.length === 0) return <GuideRefused />;
 

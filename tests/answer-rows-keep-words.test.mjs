@@ -184,7 +184,9 @@ const STAGING_LINE = {
     // And on a register, when the group's facilitators were emailed that the person whose account goes said they can't make a session (`missedEmailed`) is taken off by an update deleting that field (one more update, one more field delete).
     // And the reminders of the pieces of the person whose account goes that were asked for again (`courseNudges`) are deleted by a batch delete of their own (one more delete).
     // And on a term's form, the person whose account goes comes off an intake's co-leads (`coLeadUids`), the first co-lead who stands moving up when they were its lead, inside the one update of that form that clears their other roles there (no more calls of any kind).
-    ["src/lib/firestore/accountDeletion.ts", { "deletes document": 31, updates: 42, "deletes tree": 1, creates: 2, "deletes field": 16 }, ACCOUNT_DELETION],
+    // And a claim the person whose account goes held on the email of a decision on an application to facilitate (`sending`, in `courseFacilitating`) is let go by an update of its own (one more update).
+    // And the person's own counter of changes to their sessions on each run they hold a place on (`courseNudges`, `emailrate__visitperson__<run>__<uid>`) goes in the batch that deletes their places (one more delete).
+    ["src/lib/firestore/accountDeletion.ts", { "deletes document": 32, updates: 43, "deletes tree": 1, creates: 2, "deletes field": 16 }, ACCOUNT_DELETION],
     ["src/lib/firestore/courseDeletion.ts", { "deletes document": 9, updates: 11, "deletes tree": 1, "sets whole": 1, creates: 1 }, COURSE_DELETION],
     ["src/lib/courses/weekWork/readers.ts", { "sets whole": 7 }, MAPS],
     ["src/lib/courses/facilitatorWeek/readers.ts", { "sets whole": 13 }, MAPS],
@@ -211,6 +213,12 @@ const STAGING_LINE = {
     ["src/lib/applications/intakes/decide/outcomeTest.ts", { updates: 1 }, HASH],
     ["src/lib/applications/intakes/decide/sendOne.ts", { "sets merged": 1, updates: 2 }, "a decision's send, marked on the decision and on the application; no answer row"],
     ["src/lib/applications/roles.ts", { updates: 3 }, "an account's reviewer flag (`users`) and a term's form record; no answer row"],
+    // Reached since the facilitator guide's gate asks a person's own standing (its fourth door, through `facilitating/noGroup.ts`).
+    [
+      "src/lib/courses/facilitating/standingStore.ts",
+      { creates: 1, "sets whole": 1, updates: 2 },
+      "a facilitator's standing on a run (`courseFacilitating`): created, replaced whole once it has ended, and the email asking for their availability claimed and taken back; no answer row",
+    ],
     [
       "src/lib/courses/coursework/readMarks.ts",
       { "deletes field": 3 },

@@ -823,6 +823,7 @@ const READS_A_PROPERTY_CALLED_COURSE = new Map([
   ["src/features/courses/fetchCourses.ts", { of: "a course", why: "the server lookups those public pages are built from" }],
   ["src/features/courses/CourseDangerZone.tsx", { of: "a course", why: "the course an admin is archiving or destroying, handed in as a prop" }],
   ["src/features/courses/useDestroy.ts", { of: "a course", why: "a destroy's manifest, which names the course it is for" }],
+  ["src/features/courses/weekEditor/courseDetails/open.ts", { of: "a course", why: "the course's own pages in the editor: the course a page is opened on, handed from the opener to each page's builder" }],
   ["src/lib/courses/drawCard/model.ts", { of: "a course", why: "the pathways and cases card's model: every week of the course as a group reads it (`readDrawWeeks`), handed in as `course`" }],
   ["src/lib/applications/adminFlags/lists.ts", { of: "a course", why: "what a flag set for next time from a finished course's People tab keeps it is about: that course's ids and name" }],
   ["src/app/api/admin/flags/courses/[roundId]/[programmeId]/several/route.ts", { of: "a course", why: "flagging several people of a finished course at once: each flag is about that course, as the tab's list names it" }],
@@ -830,6 +831,9 @@ const READS_A_PROPERTY_CALLED_COURSE = new Map([
   ["src/lib/applications/intakes/decide/remind.ts", { of: "a course", why: "what a reminder of an offer names for its email: the course the offer is for" }],
   ["src/lib/applications/intakes/decide/moreTime.ts", { of: "a course", why: "what more time on an offer names for its email: the course the offer is for" }],
   ["src/lib/applications/intakes/decide/offersChase.ts", { of: "a course", why: "the withdrawal's email words in the Offers view's dialog: the course the offer is for" }],
+  // ADDED (December 2026): Ask the team opened from an asked-again card.
+  ["src/app/(app)/ask-the-team/page.tsx", { of: "a course", why: "the address's `?course=`, the course run an asked-again card's link names, decided on again before the form says who it goes to" }],
+  ["src/lib/courses/teamAsk/model.ts", { of: "a course", why: "the send's body's `course`, the course run an asked-again card's link names, read as a run id or nothing" }],
 ]);
 
 /**

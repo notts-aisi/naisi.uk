@@ -409,6 +409,25 @@ const READS_WITHOUT_A_LIST = new Map([
         "the found card's line and the add's refusal name in a sentence. It lists none.",
     },
   ],
+  // ADDED (December 2026): Ask the team opened from an asked-again card.
+  [
+    "src/lib/courses/teamAsk/course.ts",
+    {
+      why:
+        "Whether a message to the team keeps the course an asked-again card names reads the run's groups to ask whether " +
+        "the sender's place is in a live one or the sender facilitates one, a yes or no: never a list of groups on a page.",
+    },
+  ],
+  // ADDED: reached through a session card's writes, which read one week's four choices from the next-session route.
+  [
+    "src/features/courses/runAccess.ts",
+    {
+      why:
+        "The learning space's gate: it reads the run's live groups to decide who may enter (who facilitates one, which " +
+        "group a place is in) and hands them on to the page or route it guards; it draws no list, and each list drawn " +
+        "from them is ordered where it is drawn.",
+    },
+  ],
 ]);
 
 /** Modules the walk reaches that fetch an address it cannot read, each with what they fetch and why it lists no run's groups. */
@@ -452,6 +471,12 @@ const FETCHES_IT_CANNOT_READ = new Map([
     "src/features/applications/groups/RemoveGroup.tsx",
     "Removing an empty group through one helper (call(path, method)): whether it would go for good and the delete, each " +
       "addressed by the group's id. Neither lists a run's groups.",
+  ],
+  // ADDED: a press on a line the course's leads and admins read (Home's Needs you, and From facilitators on a panel).
+  [
+    "src/features/applications/intakeHome/LinePress.tsx",
+    "One press on a line staff read: a POST or DELETE to the route the server named (`action`, built there from the term's, " +
+      "the intake's and a person's or a report's ids), then the page drawn again from the server. It lists no run's groups.",
   ],
   // ADDED (December 2026), with an intake's Settings tab and the guided page that starts it.
   [
@@ -797,6 +822,12 @@ const FETCHES_IT_CANNOT_READ = new Map([
     "Invite to facilitate's reads and presses through one helper (post(url, body)) and the address the base names: finding an " +
       "account, the invitation, its test and a reminder, each addressed by the term's and the intake's ids. It reads no run's " +
       "groups: the people it lists are handed to it by the list of facilitators with no group.",
+  ],
+  [
+    "src/features/applications/facilitate/FacilitatorDecidePanel.tsx",
+    "The decision panel on one application to facilitate, and Send the email again beside it: their presses through one helper " +
+      "(post(url, body)) to the decide route, the send-again route and the test route, addressed by the term's and the intake's " +
+      "ids and the applicant's uid. They read nothing back but a sentence and whether the email went, and list no run's groups.",
   ],
 ]);
 

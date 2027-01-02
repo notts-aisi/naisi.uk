@@ -3,14 +3,14 @@ import type { Firestore } from "firebase-admin/firestore";
 import { editCoursePartPath } from "@/lib/courses/weekEditor/pagePaths";
 import type { SessionUser } from "@/lib/firebase/session";
 import { courseOwnPagesGate } from "./gate";
-import { olderCourseCardPath, olderPublicPagePath } from "./paths";
+import { olderCourseCardPath } from "./paths";
 
 /**
  * THE COURSE'S OWN PAGES CARD on an intake's Weeks tab, under its Course pages
- * card: Course details, with Edit into the editor; and the public page, the
- * rubric for written answers, the routes and deadlines and the predictions,
- * which an admin still changes on the older course pages (a link to each),
- * and the lead is told so.
+ * card: Course details and the public page, each with Edit into the editor;
+ * and the rubric for written answers, the routes and deadlines and the
+ * predictions, which an admin still changes on the older course pages (a link
+ * to each), and the lead is told so.
  *
  * FOR WHOEVER THE COURSE'S OWN GATE ADMITS (`courseOwnPagesGate`): an admin,
  * or the lead of an intake of this course that is not over. Anybody else, and
@@ -25,8 +25,10 @@ export type CourseOwnPagesCard = {
   admin: boolean;
   /** Course details, in the editor. */
   detailsHref: string;
-  /** An admin's links to where the other four are changed today; null for the lead. */
-  older: { publicPage: string; rubric: string; routes: string; predictions: string } | null;
+  /** The public page, in the editor. */
+  publicPageHref: string;
+  /** An admin's links to where the other three are changed today; null for the lead. */
+  older: { rubric: string; routes: string; predictions: string } | null;
 };
 
 /** The card, for the reader, on the run's own course; null when the course's gate refuses them. */
@@ -38,9 +40,9 @@ export async function loadCourseOwnPages(db: Firestore, user: SessionUser, run: 
   return {
     admin,
     detailsHref: editCoursePartPath(run.runId, "details"),
+    publicPageHref: editCoursePartPath(run.runId, "public-page"),
     older: admin
       ? {
-          publicPage: olderPublicPagePath(run.courseId),
           rubric: olderCourseCardPath(run.courseId, "rubric"),
           routes: olderCourseCardPath(run.courseId, "routes"),
           predictions: olderCourseCardPath(run.courseId, "predictions"),

@@ -38,7 +38,9 @@ import { WEEK_PART_LABEL } from "@/lib/courses/facilitatorGuide/model";
  *
  * WHO: the guide's gate (`src/lib/courses/facilitatorGuide/access.ts`): a
  * facilitator of a live group on a run of the course, the lead of a
- * programme that names a run of it, and admins. Everybody else, and a course
+ * programme that names a run of it, admins, and somebody who facilitates the
+ * course with no group yet (a standing, drawn as a lead who facilitates
+ * nothing is: no card, no group, nobody's name). Everybody else, and a course
  * that is not there, is given the one calm answer (`GuideRefused`), never a
  * redirect that says something exists. Drawn on the server; nothing on it is
  * a document as stored.

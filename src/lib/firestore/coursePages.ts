@@ -14,8 +14,12 @@ import { isValidDateKey } from "../courses/weekPlan";
  * ## ROUTES-ONLY, and why that is not paranoia
  *
  * The rules block is `allow read: if isAdmin() || canDraftCourse() ||
- * canApproveCourse(); allow write: if false`, and every write goes through
- * `PUT /api/courses/[courseId]/page`. Only `useCoursePage` reads it from a
+ * canApproveCourse(); allow write: if false`, and every write goes through a
+ * route: `PUT /api/courses/[courseId]/page` (the older editor's Save, the
+ * whole page) and `PUT /api/courses/[courseId]/public-page` (the editor's,
+ * every field but the pitch, the cover picture, its description and the
+ * seed), both through the one check in `coursePageSave.ts`, and the route
+ * that generates the weekly themes. Only `useCoursePage` reads it from a
  * client, and only from inside `/admin/courses`.
  *
  * Client-direct authoring with a route beside it (which is how `courses` and
@@ -26,12 +30,12 @@ import { isValidDateKey } from "../courses/weekPlan";
  * `raw.filter(isValidBlock)`, so the HTML itself is neutered by
  * `sanitizeCoursePageBlocks` below.
  *
- * Two write paths cannot enforce one sanitisation. One can. So the route is
- * the only writer, and `sanitizeCoursePageBlocks` below runs at BOTH ends:
- * the route sanitises what it stores, and `normalizeCoursePage` sanitises
- * again at read time (the `normalizeCourse` pattern in `courses.ts`), so a row
- * that reached the collection by any other means is still neutered before it
- * reaches a renderer.
+ * Two write paths cannot enforce one sanitisation. One can. So the older
+ * Save is the only writer of the pitch, and `sanitizeCoursePageBlocks` below
+ * runs at BOTH ends: the route sanitises what it stores, and
+ * `normalizeCoursePage` sanitises again at read time (the `normalizeCourse`
+ * pattern in `courses.ts`), so a row that reached the collection by any other
+ * means is still neutered before it reaches a renderer.
  *
  * ## Deletion
  *

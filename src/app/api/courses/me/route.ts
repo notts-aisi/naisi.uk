@@ -284,6 +284,14 @@ export type MyRunEntry = {
    * ABSENT on every other row, a member's included.
    */
   archivedFacilitates?: MyArchivedGroup[];
+  /**
+   * TRUE ON A LEARNER'S ROW OF A COURSE AN INTAKE OF A PER-COURSE TERM NAMES,
+   * while its calendar is under way: the menu's course section then has
+   * "Your sessions" (`/learn/[runId]/sessions`). Read from the one read of
+   * the terms this route already makes for This week. ABSENT on every other
+   * row, a combined form's included.
+   */
+  yourSessions?: true;
 };
 
 /** One archived group the caller still facilitates, as Home says it. */
@@ -786,6 +794,8 @@ export async function GET() {
         groupName: group?.name ?? null,
         finished: finishedRunIds.has(run.id),
         shownCrest: shownCrests.get(run.id) ?? null,
+        // Only on a learner's row of a course an intake names, under way, so every other row is unchanged.
+        ...(enrolment?.role === "learner" && perCourseRunIds.has(run.id) ? { yourSessions: true as const } : {}),
         // Only on a row the caller facilitates on, so every other row is unchanged.
         ...(facilitated.length > 0
           ? {

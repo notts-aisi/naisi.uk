@@ -786,6 +786,25 @@ describe("choosing one of several", () => {
     assert.match(close, /height: 2\.75rem;/);
   });
 
+  test("a line under an answer and a line under the title are drawn only when handed, in both shapes", () => {
+    for (const inSheet of [false, true]) {
+      // Handed neither: every answer is drawn as it always was, its label alone, and there is no line under the title.
+      const plain = renderToStaticMarkup(choice.ChoiceBody(bodyProps({ inSheet })));
+      assert.doesNotMatch(plain, /class="lead"|withDetail|choiceDetail|choiceWords/);
+      assert.match(plain, /<button type="button" data-choice="" class="choice"><span class="choiceLabel">Answer one<\/span><\/button>/);
+      assert.match(plain, /<button type="button" data-choice="" class="choice chosen" aria-current="true"><span class="choiceLabel">Answer two<\/span>/);
+      // Handed both: the line under the title comes before the note, and the answer with a line is a whole row.
+      const groups = [{ choices: [{ value: "one", label: "Answer one", detail: "A line about answer one." }, { value: "two", label: "Answer two" }] }];
+      const lined = renderToStaticMarkup(choice.ChoiceBody(bodyProps({ inSheet, groups, lead: "A line under the title." })));
+      assert.match(lined, /<p class="lead">A line under the title\.<\/p>/);
+      assert.ok(lined.indexOf('class="lead"') < lined.indexOf('class="note"'), "the line under the title is not above the note");
+      assert.match(lined, /class="choice withDetail"><span class="choiceWords"><span class="choiceLabel">Answer one<\/span><span class="choiceDetail">A line about answer one\.<\/span><\/span>/);
+      assert.match(lined, /class="choice chosen" aria-current="true"><span class="choiceLabel">Answer two<\/span>/, "an answer with no line keeps its shape beside one that has one");
+    }
+    // The sheet hands the line under the title to both shapes.
+    assert.match(read("components", "ui", "ChoiceSheet.tsx").replace(/\s+/g, " "), /const shared = \{[^}]*\blead\b[^}]*\};/);
+  });
+
   test("it is not a second Dropdown: Dropdown stays the combobox for a value in a form", () => {
     const source = read("components", "ui", "ChoiceSheet.tsx");
     assert.match(source, /Why not `Dropdown`/);

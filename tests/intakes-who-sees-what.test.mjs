@@ -579,6 +579,14 @@ const USES_THE_ROLE = new Map([
     "src/lib/courses/facilitating/invitationPage.ts",
     "asks isDecider of the intake's LEAD (their stored account, read as a session by standingUserOf), not of the caller, only to decide whether the invited person's own page names that lead as reading their answers: the lead is named while the intake's gate still lets them read them, and the page says the course's lead otherwise; it lets nobody read anything, and no application is read, shown or decided, so there is no applicant to leave out",
   ],
+  [
+    "src/lib/courses/facilitating/applicationRead.ts",
+    "asks roleOnIntake, of the term it read and before anybody is read, whether the caller is an admin, the intake's lead or its reviewer (reviewers read every application to facilitate, batches or none; only an admin or the lead decides); the application read is one to FACILITATE, not one to take the course, and the caller's own is refused and left out of every list and count",
+  ],
+  [
+    "src/lib/applications/intakes/decide/facilitatorDecisionTest.ts",
+    "asks isDecider whether the caller is an admin or the intake's lead before a test of an email a decision on an application to facilitate sends is prepared, and again inside the transaction that records it; no application is read, shown or decided, so there is no applicant to leave out",
+  ],
 ]);
 
 function sourceFiles(dir = SRC, found = []) {

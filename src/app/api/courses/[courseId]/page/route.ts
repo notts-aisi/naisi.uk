@@ -4,32 +4,25 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import { getCurrentUser } from "@/lib/firebase/session";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { normalizeCourse } from "@/lib/firestore/courses";
-import {
-  COURSE_PAGES_COLLECTION,
-  COURSE_PAGE_LIMITS,
-  TIMELINE_STYLES,
-  asCourseId,
-  asTimelineStyle,
-  canAuthorCoursePage,
-  isSafeCoverImageUrl,
-  normalizeCoursePage,
-  sanitizeCoursePageBlocks,
-  sanitizeFaq,
-  sanitizeJourney,
-  sanitizeWeeklyThemes,
-} from "@/lib/firestore/coursePages";
-import { isValidDateKey } from "@/lib/courses/weekPlan";
+import { COURSE_PAGES_COLLECTION, canAuthorCoursePage, normalizeCoursePage } from "@/lib/firestore/coursePages";
+import { provenanceAfterSave, readCoursePageSave } from "@/lib/firestore/coursePageSave";
 import { sanitizeBlocks } from "@/lib/firestore/newsletterBlocks";
 import { richTextSaveRefusal } from "@/lib/html/richTextSave";
 
 /**
- * `PUT /api/courses/[courseId]/page`: the ONLY writer of `coursePages`.
+ * `PUT /api/courses/[courseId]/page`: the older public page editor's Save of
+ * `coursePages`, the whole page.
  *
  * `coursePages` is `allow write: if false`. See the collection's module
  * comment (`src/lib/firestore/coursePages.ts`) and the rules block for the
  * reason it is routes-only rather than client-direct like `courses`: the
  * pitch blocks are shown on a logged-out page, and two write paths cannot
- * enforce one sanitisation.
+ * enforce one sanitisation. So every field is held to ONE check,
+ * `readCoursePageSave` (`src/lib/firestore/coursePageSave.ts`), which the
+ * editor's public page (`PUT /api/courses/[courseId]/public-page`, every field
+ * but the pitch, the cover picture, its description and the artwork's seed)
+ * calls too. The only other writer is the route that generates the weekly
+ * themes, which writes them and their provenance.
  *
  * FULL REPLACE, not a patch. The editor holds the whole page and sends the
  * whole page back, so a partial write here would mean a field the editor
@@ -50,20 +43,6 @@ import { richTextSaveRefusal } from "@/lib/html/richTextSave";
  * list going empty, because provenance for a list that no longer exists is a
  * claim about nothing.
  */
-
-/** Reject a string field that is over its cap, naming it. Empty is fine. */
-function stringField(
-  raw: unknown,
-  field: string,
-  max: number,
-): { value: string } | { error: string } {
-  if (raw === undefined || raw === null) return { value: "" };
-  if (typeof raw !== "string") return { error: `${field} must be text.` };
-  if (raw.length > max) {
-    return { error: `${field} must be ${max} characters or fewer.` };
-  }
-  return { value: raw };
-}
 
 export async function PUT(
   req: Request,
@@ -112,178 +91,16 @@ export async function PUT(
     return NextResponse.json({ error: "Invalid body" }, { status: 400 });
   }
 
-  // --- Plain-text fields, each capped and named in its own error ---
-  const textFields: [keyof typeof COURSE_PAGE_LIMITS, string][] = [
-    ["headline", "Headline"],
-    ["whoItIsFor", "Who it is for"],
-    ["howSelectionWorks", "How selection works"],
-    ["membershipExpectation", "Membership expectation"],
-    ["formatText", "Format"],
-    ["sessionsText", "Sessions"],
-    ["weeklyHoursText", "Weekly hours"],
-    ["howItWorks", "How it works"],
-    ["whatYouLeaveWith", "What you leave with"],
-    ["timelineIntro", "The line under the timeline's heading"],
-    ["invitationLabel", "The invitation's label"],
-    ["invitationBody", "What the page says about the invitation"],
-    ["invitationButton", "The invitation's button"],
-    ["coverAlt", "Cover image description"],
-    ["visualSeed", "Visual seed"],
-  ];
-  const text: Record<string, string> = {};
-  for (const [key, label] of textFields) {
-    const result = stringField(body[key], label, COURSE_PAGE_LIMITS[key] as number);
-    if ("error" in result) {
-      return NextResponse.json({ error: result.error }, { status: 400 });
-    }
-    text[key] = result.value;
-  }
-
-  // --- How the weeks are drawn: one of two, or circles when nothing is sent ---
-  const styleRaw = body.timelineStyle;
-  if (
-    styleRaw !== undefined
-    && styleRaw !== null
-    && !TIMELINE_STYLES.includes(styleRaw as (typeof TIMELINE_STYLES)[number])
-  ) {
-    return NextResponse.json(
-      { error: "The timeline can be drawn as circles or as a list." },
-      { status: 400 },
-    );
-  }
-  const timelineStyle = asTimelineStyle(styleRaw);
-
-  // --- The course this one invites from: none, or a published course other than this one ---
-  const fromRaw = body.invitesFromCourseId;
-  let invitesFromCourseId: string | null = null;
-  if (fromRaw !== undefined && fromRaw !== null && fromRaw !== "") {
-    const id = asCourseId(fromRaw);
-    if (id === null) {
-      return NextResponse.json({ error: "Choose a course from the list." }, { status: 400 });
-    }
-    if (id === courseId) {
-      return NextResponse.json({ error: "A course cannot invite from itself." }, { status: 400 });
-    }
-    const fromSnap = await db.collection("courses").doc(id).get();
-    if (!fromSnap.exists || normalizeCourse(fromSnap.id, fromSnap.data() ?? {}).status !== "published") {
-      return NextResponse.json({ error: "That course is not published." }, { status: 400 });
-    }
-    invitesFromCourseId = id;
-  }
-
-  // --- Cover image ---
-  const coverRaw = body.coverImageUrl;
-  if (coverRaw !== undefined && coverRaw !== null && typeof coverRaw !== "string") {
-    return NextResponse.json(
-      { error: "Cover image URL must be a link or null." },
-      { status: 400 },
-    );
-  }
-  const coverImageUrl =
-    typeof coverRaw === "string" && coverRaw.trim() ? coverRaw.trim() : null;
-  if (coverImageUrl && coverImageUrl.length > COURSE_PAGE_LIMITS.coverImageUrl) {
-    return NextResponse.json({ error: "That cover image URL is too long." }, { status: 400 });
-  }
-  // The same scheme allowlist the pitch blocks' hrefs answer to, narrowed to
-  // what can address an image. The read end applies it again inside
-  // `normalizeCoursePage`, so a `javascript:` cover that arrived some other way
-  // reads back as null rather than reaching an `src`.
-  if (coverImageUrl && !isSafeCoverImageUrl(coverImageUrl)) {
-    return NextResponse.json(
-      { error: "A cover image must be an https link or a path on this site." },
-      { status: 400 },
-    );
-  }
-  // An image with no alternative text is an image a screen reader announces as
-  // nothing on a page whose job is to explain a programme.
-  if (coverImageUrl && !text.coverAlt.trim()) {
-    return NextResponse.json(
-      { error: "A cover image needs a short description for screen readers." },
-      { status: 400 },
-    );
-  }
-
-  // --- Arrays. Each sanitiser is the same one the read path runs, so what is
-  // stored and what is later read cannot disagree about shape. A caller whose
-  // list is over the cap is TOLD, rather than silently truncated: a page that
-  // quietly loses its twenty-first week is worse than one that refuses. ---
-  if (body.pitchBlocks !== undefined && !Array.isArray(body.pitchBlocks)) {
-    return NextResponse.json({ error: "pitchBlocks must be a list." }, { status: 400 });
-  }
-  if (
-    Array.isArray(body.pitchBlocks)
-    && body.pitchBlocks.length > COURSE_PAGE_LIMITS.maxPitchBlocks
-  ) {
-    return NextResponse.json(
-      { error: `The pitch may have at most ${COURSE_PAGE_LIMITS.maxPitchBlocks} blocks.` },
-      { status: 400 },
-    );
-  }
-  if (Array.isArray(body.weeklyThemes)
-    && body.weeklyThemes.length > COURSE_PAGE_LIMITS.maxWeeklyThemes) {
-    return NextResponse.json(
-      { error: `At most ${COURSE_PAGE_LIMITS.maxWeeklyThemes} weekly themes.` },
-      { status: 400 },
-    );
-  }
-  if (Array.isArray(body.faq) && body.faq.length > COURSE_PAGE_LIMITS.maxFaq) {
-    return NextResponse.json(
-      { error: `At most ${COURSE_PAGE_LIMITS.maxFaq} FAQ entries.` },
-      { status: 400 },
-    );
-  }
-  if (Array.isArray(body.journey) && body.journey.length > COURSE_PAGE_LIMITS.maxJourney) {
-    return NextResponse.json(
-      { error: `At most ${COURSE_PAGE_LIMITS.maxJourney} journey steps.` },
-      { status: 400 },
-    );
-  }
-  // A journey step's date is a civil "YYYY-MM-DD". `2026-02-31` matches the
-  // shape and is not a day, and the strip marks the current step by comparing
-  // date keys, so a shape-only check would silently mark the wrong step.
-  if (Array.isArray(body.journey)) {
-    for (const step of body.journey) {
-      const dateKey = (step as { dateKey?: unknown } | null)?.dateKey;
-      if (dateKey !== undefined && dateKey !== null && dateKey !== "") {
-        if (typeof dateKey !== "string" || !isValidDateKey(dateKey)) {
-          return NextResponse.json(
-            { error: "Journey dates must be real YYYY-MM-DD dates." },
-            { status: 400 },
-          );
-        }
-      }
-    }
-  }
-
   // A part of the pitch longer than the page draws is refused with the
-  // editor's own line, rather than stored cleaned to nothing.
-  const tooLong = richTextSaveRefusal(sanitizeBlocks(body.pitchBlocks), "web");
-  if (tooLong) return NextResponse.json({ error: tooLong }, { status: 400 });
+  // editor's own line, rather than stored cleaned to nothing. Asked here, of
+  // what was sent; the shared check says it in its place among the rest.
+  const pitchTooLong = richTextSaveRefusal(sanitizeBlocks(body.pitchBlocks), "web");
 
-  const pitchBlocks = sanitizeCoursePageBlocks(body.pitchBlocks);
-  const weeklyThemes = sanitizeWeeklyThemes(body.weeklyThemes);
-  const faq = sanitizeFaq(body.faq);
-  const journey = sanitizeJourney(body.journey);
-
-  // --- Sample week ---
-  const sampleRaw = body.sampleWeekNumber;
-  let sampleWeekNumber: number | null = null;
-  if (sampleRaw !== undefined && sampleRaw !== null && sampleRaw !== "") {
-    if (typeof sampleRaw !== "number" || !Number.isFinite(sampleRaw)) {
-      return NextResponse.json(
-        { error: "The sample week must be a week number." },
-        { status: 400 },
-      );
-    }
-    const n = Math.floor(sampleRaw);
-    if (n < 1 || n > COURSE_PAGE_LIMITS.maxWeekNumber) {
-      return NextResponse.json(
-        { error: `The sample week must be between 1 and ${COURSE_PAGE_LIMITS.maxWeekNumber}.` },
-        { status: 400 },
-      );
-    }
-    sampleWeekNumber = n;
-  }
+  // Every field held to the page's one check (`readCoursePageSave`), the same
+  // the editor's public page calls, in its order.
+  const checked = await readCoursePageSave(db, courseId, body, { sent: true, pitchTooLong });
+  if (!checked.ok) return NextResponse.json({ error: checked.error }, { status: 400 });
+  const { page, older } = checked;
 
   // --- Provenance carried forward, never taken from the body ---
   const pageRef = db.collection(COURSE_PAGES_COLLECTION).doc(courseId);
@@ -294,35 +111,11 @@ export async function PUT(
   // the next read will normalise, so the editor never has to guess what the
   // sanitisers did to what it sent.
   const stored = {
-    headline: text.headline,
-    pitchBlocks,
-    whoItIsFor: text.whoItIsFor,
-    howSelectionWorks: text.howSelectionWorks,
-    membershipExpectation: text.membershipExpectation,
-    formatText: text.formatText,
-    sessionsText: text.sessionsText,
-    weeklyHoursText: text.weeklyHoursText,
-    timelineStyle,
-    howItWorks: text.howItWorks,
-    whatYouLeaveWith: text.whatYouLeaveWith,
-    timelineIntro: text.timelineIntro,
-    invitesFromCourseId,
-    invitationLabel: text.invitationLabel,
-    invitationBody: text.invitationBody,
-    invitationButton: text.invitationButton,
-    weeklyThemes,
-    sampleWeekNumber,
-    faq,
-    journey,
-    coverImageUrl,
-    coverAlt: text.coverAlt,
-    visualSeed: text.visualSeed,
+    ...page,
+    ...older,
     // Provenance survives an edit to the themes, and does NOT survive their
-    // deletion: "generated from the Autumn 2026 snapshot" printed beside an
-    // empty list describes nothing, and would then be carried forward by every
-    // later save until somebody regenerated.
-    themesSourceTemplateId: weeklyThemes.length > 0 ? existing.themesSourceTemplateId : null,
-    themesSourceLabel: weeklyThemes.length > 0 ? existing.themesSourceLabel : null,
+    // deletion (`provenanceAfterSave`).
+    ...provenanceAfterSave(page.weeklyThemes, existing),
   };
 
   await pageRef.set({

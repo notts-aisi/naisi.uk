@@ -727,11 +727,13 @@ const WRITES = /\.(?:set|update|create|delete)\s*\(/;
 
 /**
  * THE FILES BESIDE THE STORE THAT TAKE THE RECORD'S REF AND WRITE, with why
- * each may. Empty: only the store writes the record today. The decision's
- * writer goes here when it lands, with a reason saying it writes the
- * decision's fields and nothing else.
+ * each may: the decision's writer, which writes the decision's fields and
+ * nothing else.
  */
-const WRITES_BESIDE_THE_RECORD = {};
+const WRITES_BESIDE_THE_RECORD = {
+  "src/lib/courses/facilitating/applicationDecide.ts":
+    "the one writer of a decision on a sent application: decision, byUid, decidedAt, toldAt, message and the claim on its email (sending), in the transaction that reads the record and refuses one decided already; then toldAt once its email went and the claim cleared; Send the email again claims and settles the same field; nothing of the person's own",
+};
 
 /** THE FILES THAT NAME THE FORM'S FIELD, with why each may. */
 const NAMES_THE_FORM_FIELD = {
@@ -839,6 +841,40 @@ describe("5. one writer", () => {
     assert.equal(read(appPathOf("bea")), undefined, "a draft goes with its person");
     await deletion.clearFacilitatorAsks(world.db, "ines");
     assert.equal(read(appPathOf("ines")), undefined, "a sent application goes with its person");
+  });
+
+  test("the account's deletion asks the database for every field it then reads of a settings document", () => {
+    // The suite's store hands back whole documents whatever a query selects, so the run above cannot see a field
+    // dropped from the select: real Firestore would hand the step no form, and it would clear nothing.
+    const source = stripSource(readFileSync(join(SRC, "lib", "firestore", "accountDeletion.ts"), "utf8"), { keepStrings: true });
+    const body = /export async function clearIntakeSetUpNames\([\s\S]*?\n\}\n/.exec(source)?.[0] ?? "";
+    const selected = /\.collection\(INTAKE_SETTINGS_COLLECTION\)\.select\(([^)]*)\)/.exec(body)?.[1] ?? "";
+    const asked = [...selected.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
+    const read = [...new Set([...body.matchAll(/\(doc\.data\(\) \?\? \{\}\)\.(\w+)/g)].map((match) => match[1]))];
+    assert.ok(read.includes("facilitatorForm"), "the step no longer reads the form: has it moved?");
+    for (const field of read) assert.ok(asked.includes(field), `the step reads ${field} and does not select it`);
+  });
+
+  test("what the comments and the docs say of the refusals is what the code does", () => {
+    // Start from: a combined form with no opening day passes the offered list's test and is copied; nothing claims otherwise.
+    const formStoreSource = readFileSync(join(SRC, "lib", "courses", "facilitating", "formStore.ts"), "utf8");
+    assert.doesNotMatch(formStoreSource, /a draft's included, is refused/);
+    // An archived or destroying term refuses a draft and a send with its own sentence, not as "not open".
+    const docs = readFileSync(join(ROOT, "docs", "applications.md"), "utf8").replace(/\s+/g, " ");
+    assert.ok(!docs.includes("a draft and a send are refused as not open"), "the docs say an archived term's refusal is the form not being open");
+    assert.ok(docs.includes("a draft and a send are refused (a course taken off as not open, a term with its own sentence;"));
+  });
+
+  test("the card's two entries in the coverage map say what blocks a browser step, or that nothing does", () => {
+    const map = readFileSync(join(ROOT, "tests", "e2e-coverage-map.test.mjs"), "utf8");
+    const entryOf = (key) => {
+      const from = map.indexOf(`"${key}": {`);
+      return from === -1 ? "" : map.slice(from, map.indexOf("\n  },", from));
+    };
+    const form = entryOf("/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/form");
+    const start = entryOf("/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/form/start-from");
+    assert.match(form, /Nothing blocks a browser step/, "the form's route is uncovered only because no step opens the tab yet");
+    assert.match(start, /The emulator seed's combined form asks facilitators no questions/, "Start from is blocked by the seed, and says so");
   });
 
   test("the run's destroy takes the record, by the step that drains every document of the run", () => {
@@ -1123,6 +1159,30 @@ describe("7. the page a person applies on", () => {
     assert.equal((await load("bea")).state, "sent");
   });
 
+  test("an intake never switched on whose form has no closing day is not there to a caller with no record: the page and both routes; once shared, or to somebody with a record, it is", async () => {
+    const neverOn = () => {
+      const term = read(`admissionRounds/${TERM}`);
+      world.db.seed(`admissionRounds/${TERM}`, { ...term, programmes: { ...term.programmes, [INTAKE]: { ...term.programmes[INTAKE], applications: "draft" } } });
+    };
+    fresh({ form: openForm({ closesOn: null }) });
+    neverOn();
+    const before = everything();
+    for (const who of ["bea", "wen"]) assert.equal((await load(who)).state, "missing", `${who}: not named`);
+    assert.deepEqual(short(await call("bea", R.draft.PUT, I, { body: { kind: "start" } })), [404, W.NOT_HERE]);
+    assert.deepEqual(short(await call("wen", R.draft.PUT, I, { body: { kind: "start" } })), [404, W.NOT_HERE], "a waiting account is told nothing of it either");
+    assert.deepEqual(short(await call("bea", R.send.POST, I)), [404, W.NOT_HERE]);
+    assert.equal(everything(), before, "nothing written");
+    // Shared: the form has a closing day, so the intake's switch says nothing about it.
+    fresh({ form: openForm() });
+    neverOn();
+    assert.equal((await load("bea")).state, "open");
+    // Somebody with a record still reads theirs once the day is cleared; somebody without one is told nothing.
+    await appStore.saveFacilitatorDraft(world.db, as("bea"), TERM, INTAKE, { kind: "start" }, new Date());
+    world.db.poke(settingsPath(INTAKE), { "facilitatorForm.closesOn": null });
+    assert.equal((await load("bea")).state, "closed");
+    assert.equal((await load("ines")).state, "missing");
+  });
+
   test("sent: the answers read back as they were asked, with the lead's first name for the line", async () => {
     fresh({ form: openForm() });
     const started = new Date(Date.now() - 60_000);
@@ -1136,6 +1196,22 @@ describe("7. the page a person applies on", () => {
     assert.equal(page.leadFirstName, String(leadName).split(/\s+/)[0]);
     assert.match(W.sentLine("A course", page.leadFirstName), new RegExp(`^We’ve got your application to facilitate A course\\. ${page.leadFirstName}, the course’s reviewers and NAISI’s admins read it, and we’ll email you when it’s decided\\.$`));
     assert.equal(W.sentLine("A course", null), "We’ve got your application to facilitate A course. The course’s reviewers and NAISI’s admins read it, and we’ll email you when it’s decided.");
+  });
+
+  test("ADDED BY HAND, THEN APPLIED: nothing stops somebody who already facilitates the run applying, and their sent page promises no email", async () => {
+    fresh({ form: openForm() });
+    world.db.seed(`courseFacilitating/${SPRING}__standing__bea`, {
+      kind: "standing", runId: SPRING, termId: TERM, intakeId: INTAKE, uid: "bea", role: "facilitator", how: "by-hand", byUid: "tess",
+      at: new Date(Date.now() - DAY), availabilityAskedAt: null, availabilityAsks: 0, endedAt: null, endedByUid: "",
+    });
+    const started = new Date(Date.now() - 60_000);
+    await appStore.saveFacilitatorDraft(world.db, as("bea"), TERM, INTAKE, { kind: "answers", answers: { "why-you": "Sent words.", before: "Yes" } }, started);
+    world.db.seed("availability/bea", savedWeek(new Date(started.getTime() + 1000)));
+    await appStore.sendFacilitatorApplication(world.db, as("bea"), TERM, INTAKE, new Date());
+    const page = await load("bea");
+    assert.deepEqual([page.state, page.waiting], ["sent", false], "the received line alone, as once decided");
+    world.db.poke(`courseFacilitating/${SPRING}__standing__bea`, { endedAt: new Date() });
+    assert.equal((await load("bea")).waiting, true, "a standing that has ended promises it again");
   });
 });
 
@@ -1193,6 +1269,22 @@ describe("8. when the record starts", () => {
     assert.equal(await queue.flush(false, true), true, "once started, nothing more is sent");
     assert.equal(sent.length, 1);
     await queue.dispose();
+  });
+
+  test("a refused answer does not stop the week being confirmed once the record has started; a start that failed does", async () => {
+    const refusal = { ok: false, status: 400, error: "That question isn’t on this form any more. Reload the page.", questionId: "gone" };
+    const queue = new SaveQueue({ termId: TERM, intakeId: INTAKE, started: true, onState: () => {}, send: async () => refusal });
+    queue.changed("facilitate", "gone", "an answer");
+    assert.equal(await queue.flush(false, true), false, "the refused answer is not saved");
+    assert.equal(await queue.flush(false, true), false, "and it still stands refused");
+    assert.equal(queue.started, true, "but the record has started, so the confirmation may go");
+    const never = new SaveQueue({ termId: TERM, intakeId: INTAKE, started: false, onState: () => {}, send: async () => refusal });
+    assert.equal(await never.flush(false, true), false);
+    assert.equal(never.started, false, "a start the server refused has not started anything");
+    await queue.dispose();
+    await never.dispose();
+    const page = client(["facilitate", "FacilitateApply.tsx"]);
+    assert.match(page, /if \(saved \|\| queue\.current\?\.started\) return null;/, "a started record lets the confirmation go");
   });
 
   test("the confirmation then counts: a week confirmed right after the start is since it", async () => {

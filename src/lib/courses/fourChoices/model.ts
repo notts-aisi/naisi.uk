@@ -2,8 +2,9 @@ import { dueSessionOf, ownGroupOf } from "@/lib/courses/dueAt/rule";
 import { resolveSessions, sessionInstants, type ResolvedSession } from "@/lib/courses/sessions";
 import { ownSessionThatWeek } from "@/lib/courses/visit/deadline";
 import type { CourseEnrolmentDoc } from "@/lib/firestore/courseEnrolments";
-import type { CourseGroupDoc } from "@/lib/firestore/courseGroups";
+import { sessionModeForWeek, type CourseGroupDoc } from "@/lib/firestore/courseGroups";
 import type { CourseRunDoc } from "@/lib/firestore/courses";
+import { weekdayOfKey } from "./pageWords";
 import { ALREADY_OVER, FULL_THIS_WEEK, placesWords } from "./words";
 
 /**
@@ -40,7 +41,7 @@ export type SwapSessionView = SessionWhen & {
   day: string;
   /** "6pm", or "" with no time set. */
   time: string;
-  /** The room, or "" with none set. */
+  /** The room, or "" with none set and for a week held online (`sessionModeForWeek`: no room to go to). */
   room: string;
   /**
    * The group's facilitators who still stand behind the role, named as the
@@ -100,8 +101,11 @@ export type FourChoicesView = {
    * cancelled (an instant), null once it can't, and who that visit's emails
    * told (`told`: both groups' facilitators with standing and an address,
    * named as the names rule names them to the reader; never the person).
+   * `theirOwn`: the person pressed it themselves (the visit's `arrangedByUid`
+   * is their own uid); false for a visit the course's lead or an admin
+   * arranged, which keeps the card such a visit always had.
    */
-  visiting: { groupId: string; until: string | null; told: string[] } | null;
+  visiting: { groupId: string; until: string | null; told: string[]; theirOwn: boolean } | null;
   swap: { offered: boolean; sessions: SwapSessionView[] };
   online: { offered: boolean; said: boolean; refusal: string | null };
   /** `facilitators`: who saying it tells (the group's facilitators with standing and an address, never the person), named as above; empty while not offered. */
@@ -110,19 +114,32 @@ export type FourChoicesView = {
 };
 
 /** The tag beside one of the week's other sessions. */
+/** When a session is, as instants: worked out on the server, never on a page. */
+export function whenOf(session: ResolvedSession): SessionWhen {
+  const { startsAt, endsAt } = sessionInstants(session);
+  return { dateKey: session.dateKey, startsAt: startsAt ? startsAt.toISOString() : null, endsAt: endsAt ? endsAt.toISOString() : null };
+}
+
+/** A session's room as a participant is told it: none for a week held online, where there is no room to go to (the session card's own rule). */
+export function roomOf(group: CourseGroupDoc, session: ResolvedSession): string {
+  return sessionModeForWeek(group, session.weekId) === "virtual" ? "" : (session.session.location ?? "").trim();
+}
+
+/** Whether a session has started by `now`: one with no start worked out never has. */
+export function hasStarted(session: ResolvedSession, now: Date): boolean {
+  const { startsAt } = sessionInstants(session);
+  return startsAt !== null && startsAt.getTime() <= now.getTime();
+}
+
 export function sessionTag(input: { placesLeft: number | null; over: boolean }): string {
   if (input.over) return ALREADY_OVER;
   if (input.placesLeft === null) return "";
   return input.placesLeft <= 0 ? FULL_THIS_WEEK : placesWords(input.placesLeft);
 }
 
-const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-
 /** "Tuesday", from a London civil date ("2027-02-23"); "" for none. */
 export function weekdayOf(dateKey: string): string {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return "";
-  const at = new Date(`${dateKey}T12:00:00Z`);
-  return Number.isNaN(at.getTime()) ? "" : WEEKDAYS[at.getUTCDay()];
+  return weekdayOfKey(dateKey);
 }
 
 function started(session: ResolvedSession, now: Date): boolean {

@@ -47,7 +47,9 @@ import { availabilityRecordOf } from "./standing";
  * ## Who may apply, each a refusal that writes nothing, in order
  *
  * A per-course term with the intake on it and a run it names (404, the same
- * to everybody, before anything about the person is read); an approved
+ * to everybody, before anything about the person is read); an intake that
+ * has been shared: one never switched on whose form has no closing day is
+ * the same 404 to a caller with no record at it (`unshared`); an approved
  * account (a member, committee or an admin: the accounts a facilitator may
  * be), 403 with "You can apply to facilitate once your account is approved."
  * for a waiting one (a collaborator's session, which approval never makes a
@@ -145,11 +147,27 @@ function intakeOf(termId: string, intakeId: string, stored: unknown): { entry: I
   return { entry, runId };
 }
 
-/** The course first, so a term that is not there answers the same to everybody; then the account. */
+/**
+ * An intake never switched on whose form for facilitators has no closing day has not been shared: to somebody with
+ * no record at it, it is not there, as the course's own apply page answers it, so nothing names it to a caller who
+ * only has its address.
+ */
+const unshared = (entry: IntakeEntry, storedForm: unknown, recordExists: boolean): boolean =>
+  entry.applications === "draft" && !recordExists && !normaliseFacilitatorForm(storedForm).closesOn;
+
+/** The course first, so a term that is not there (or not yet shared) answers the same to everybody; then the account. */
 async function refuseFirst(db: Firestore, user: SessionUser, termId: string, intakeId: string): Promise<void> {
   if (!isId(termId) || !isIdPart(intakeId)) throw new FacilitateRefusal(404, W.NOT_HERE);
   const term = await formRef(db, termId).get();
-  intakeOf(termId, intakeId, term.exists ? term.data() : null);
+  const { entry, runId } = intakeOf(termId, intakeId, term.exists ? term.data() : null);
+  if (entry.applications === "draft") {
+    const [settings, record] = await Promise.all([
+      facilitatorFormSettingsRef(db, termId, intakeId).get(),
+      isIdPart(user.uid) ? facilitatorApplicationRef(db, runId, user.uid).get() : null,
+    ]);
+    const storedForm = settings.exists ? (settings.data() ?? {})[FACILITATOR_FORM_FIELD] : undefined;
+    if (unshared(entry, storedForm, record?.exists === true)) throw new FacilitateRefusal(404, W.NOT_HERE);
+  }
   await refuseTheAccount(db, user);
 }
 
@@ -194,11 +212,12 @@ async function holdIn(tx: Transaction, db: Firestore, uid: string, termId: strin
   const ref = facilitatorApplicationRef(db, runId, uid);
   const [runSnap, recordSnap] = await Promise.all([tx.get(db.collection("courseRuns").doc(runId)), tx.get(ref)]);
   if (!runSnap.exists || (runSnap.data() ?? {}).destroying === true) throw new FacilitateRefusal(404, W.NOT_HERE);
+  const storedForm = settingsSnap.exists ? (settingsSnap.data() ?? {})[FACILITATOR_FORM_FIELD] : undefined;
+  if (unshared(entry, storedForm, recordSnap.exists)) throw new FacilitateRefusal(404, W.NOT_HERE);
   const closed = termRefusesWrites(stored);
   if (closed) throw new FacilitateRefusal(409, closed);
   // A course taken off its term takes no application to facilitate: it is not open, whatever its form says.
   if (entry.closed) throw new FacilitateRefusal(409, W.notOpen(entry.name));
-  const storedForm = settingsSnap.exists ? (settingsSnap.data() ?? {})[FACILITATOR_FORM_FIELD] : undefined;
   const form = normaliseFacilitatorForm(storedForm);
   if (!settingsSnap.exists || !facilitatorFormIsOpen(form, londonDateKey(now))) throw new FacilitateRefusal(409, W.notOpen(entry.name));
   const record = recordSnap.exists ? facilitatorApplicationFor(recordSnap.data(), runId, uid) : null;

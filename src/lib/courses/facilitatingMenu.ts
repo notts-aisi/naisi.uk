@@ -119,6 +119,30 @@ export function parseFacilitating(raw: unknown): FacilitatingGroup[] {
   return out;
 }
 
+/**
+ * A course somebody facilitates with NO GROUP of it yet (a standing on a live
+ * run of it, `src/lib/courses/facilitating/noGroup.ts`): the guide's course
+ * and its title, nothing else. Its one door is the facilitator guide.
+ */
+export type FacilitatingCourse = { courseId: string; courseTitle: string };
+
+/**
+ * The answer's `noGroupYet` as the shell reads it: every row with both
+ * fields strings and the id plain, anything else dropped. Absent or not a
+ * list: none.
+ */
+export function parseNoGroupYet(raw: unknown): FacilitatingCourse[] {
+  if (!Array.isArray(raw)) return [];
+  const out: FacilitatingCourse[] = [];
+  for (const row of raw) {
+    if (!row || typeof row !== "object") continue;
+    const r = row as Record<string, unknown>;
+    if (!isMenuId(r.courseId) || typeof r.courseTitle !== "string") continue;
+    out.push({ courseId: r.courseId, courseTitle: r.courseTitle });
+  }
+  return out;
+}
+
 /** The courses of these groups, each once, in the order their groups meet. */
 export function facilitatingCourses(groups: readonly FacilitatingGroup[]): { courseId: string; courseTitle: string }[] {
   const seen = new Map<string, string>();

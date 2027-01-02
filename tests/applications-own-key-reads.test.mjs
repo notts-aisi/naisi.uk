@@ -468,6 +468,12 @@ const HELD = new Map([
       why: "the yes to an invitation to facilitate, asked of the term its transaction read: the intake's entry by the intake's id the invitation was made with, read through `own` as every reader of a term's programmes does",
     },
   ],
+  [
+    "src/lib/courses/facilitating/applicationRead.ts",
+    {
+      why: "the staff reader of an application to facilitate: the intake's entry by the id from the route's address, and each answer by its question's id from the questions as sent, read through `own`",
+    },
+  ],
 ]);
 
 /**

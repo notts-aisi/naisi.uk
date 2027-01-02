@@ -418,9 +418,11 @@ describe("5. Since the review", () => {
     assert.ok(!text.includes("Zach replied"), text);
     assert.ok(text.includes("Email me about messages to the team"));
     assert.ok(text.includes("When somebody sends the team a message: who, what it’s about and when, never what they wrote."));
+    // CHANGED ON PURPOSE: a message sent from an "asked again" card also reaches that course's lead
+    // (tests/course-ask-the-team-from-the-card.test.mjs), so the line says so.
     assert.ok(
       text.includes(
-        "Messages to the team, access needs among them, are for admins only: no programme’s lead or facilitator sees them. A new one emails an admin only if they switch it on above. Replying emails the person and closes the message.",
+        "Messages to the team are for admins only, access needs among them. One exception: a message sent from an “asked again” card also reaches that course’s lead. No facilitator sees any. A new one emails an admin only if they switch it on above. Replying emails the person and closes the message.",
       ),
     );
     // The switch is drawn before the line that says it is above.
@@ -434,6 +436,6 @@ describe("5. Since the review", () => {
     const leadText = textOf(renderToStaticMarkup(createElement(RequestsList, { view: lead.view, emailMe: null, emailMeTeam: null })));
     assert.ok(!leadText.includes("Something’s wrong, something else"));
     assert.ok(!leadText.includes("Email me about messages to the team"));
-    assert.ok(!leadText.includes("Messages to the team, access needs among them, are for admins only"));
+    assert.ok(!leadText.includes("Messages to the team are for admins only"));
   });
 });

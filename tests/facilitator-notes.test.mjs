@@ -881,6 +881,11 @@ const TOUCHES_NOTES = {
   // ADDED: the admins' list of people suggested for the committee, and how an admin settles a line on it.
   "lib/courses/facilitatorNotes/committee.ts":
     "the admins' list across courses, read through suggestedForCommittee behind forAdmin, and the one writer of how an admin settled a line, through committeeSettledPatch",
+  // ADDED: the course's leads' lines, "Mark as spoken to" after a second note and "Done" on a hand asked for.
+  "lib/courses/facilitatorNotes/leadLines.ts":
+    "the one writer of the lead's talk (spokenTo, through spokenToPatch) and of a hand followed up (followUp, through followUpPatch), each behind a reader forLeadOrAdmin minted for one course",
+  "lib/courses/personPage/fromFacilitators.ts":
+    "the card on a person's panel and page, read through notesAbout behind forLeadOrAdmin: whether the lead has spoken to them, and who pressed",
 };
 
 /**
@@ -905,7 +910,33 @@ const DOOR = {
   // API that mints its reader through forAdmin, held below.
   "app/api/admin/committee-suggestions/route.ts": "admins: the list of people suggested for the committee, through forAdmin and committeeRows",
   "app/api/admin/committee-suggestions/[uid]/route.ts": "admins: Not now, or the Prioritise flag saved, settled through forAdmin and settleCommittee",
+  // ADDED: the course's leads and admins. An entry that starts "leads:" is a route under an intake's own API that
+  // refuses a view-as session first and mints its reader through forLeadOrAdmin, held below.
+  "app/api/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/spoken-to/route.ts":
+    "leads: Mark as spoken to and Undo, behind the term's gate and forLeadOrAdmin, written through markSpokenTo and undoSpokenTo",
+  "app/api/admissions/forms/[roundId]/programmes/[programmeId]/reports/[reportId]/follow-up/route.ts":
+    "leads: Done on a hand asked for, behind the term's gate and forLeadOrAdmin, written through markHandDone",
+  "lib/applications/intakes/home/noteLines.ts":
+    "an intake's Home, after its own gate: the line after a second note and the hands asked for, through secondNotesOn and handsAskedOn behind forLeadOrAdmin, and the words",
+  "lib/courses/personPage/fromFacilitators.ts":
+    "the person's page's loader, after its own gate: the card, through notesAbout behind forLeadOrAdmin, and the words",
 };
+
+/**
+ * A "leads:" door: a route under an intake's own API (never a member's or a
+ * public one) whose every handler refuses a view-as session as its first
+ * statement, and which mints its reader through `forLeadOrAdmin`.
+ */
+function leadsDoorHolds(file, code) {
+  const plain = withoutComments(code);
+  const handlers = [...plain.matchAll(/export async function (?:GET|POST|PUT|PATCH|DELETE)\([^)]*\) \{\s*([^\n]*)/g)];
+  return (
+    file.startsWith("app/api/admissions/forms/[roundId]/programmes/[programmeId]/") &&
+    /\bforLeadOrAdmin\(/.test(plain) &&
+    handlers.length > 0 &&
+    handlers.every(([, first]) => /^const blocked = await assertNotImpersonating\(\);/.test(first))
+  );
+}
 
 /** The store, which defines staff's lines and their patches. */
 const STAFF_LINES_HOME = "lib/firestore/courseSessionReports.ts";
@@ -1020,12 +1051,33 @@ describe("7. the one reader and the one door", () => {
       const own = DOOR[file]?.startsWith("own:");
       // CHANGED ON PURPOSE: an admins' route, under the admin API, listed as one, that mints its reader through forAdmin.
       const admins = DOOR[file]?.startsWith("admins:") && file.startsWith("app/api/admin/") && /\bforAdmin\(/.test(withoutComments(code));
-      if (/^app\/\(app\)\/learn\/|^app\/\(public\)\/|^app\/api\//.test(file)) assert.ok(own || admins, `${file} reaches the notes from a page or route a member can reach`);
+      // CHANGED ON PURPOSE (the course's leads' lines): a route under an intake's own API, listed as one, that refuses a
+      // view-as session first and mints its reader through forLeadOrAdmin.
+      const leads = DOOR[file]?.startsWith("leads:") && leadsDoorHolds(file, code);
+      if (/^app\/\(app\)\/learn\/|^app\/\(public\)\/|^app\/api\//.test(file)) assert.ok(own || admins || leads, `${file} reaches the notes from a page or route a member can reach`);
       if (DOOR[file]?.startsWith("admins:")) assert.ok(admins, `${file} is listed as an admins' route and is not one, or does not mint its reader through forAdmin`);
+      if (DOOR[file]?.startsWith("leads:")) assert.ok(leads, `${file} is listed as a leads' route and is not one under an intake, or does not refuse view-as first and mint its reader through forLeadOrAdmin`);
       // The reader is the server's: a client file imports the model's words alone.
       if (/^\s*["']use client["']/.test(code)) assert.ok(!reached.some((path) => /facilitatorNotes\/reader/.test(path)), `${file} is a client file and imports the reader`);
     }
     assert.match(readFileSync(join(SRC, "lib", "courses", "facilitatorNotes", "reader.ts"), "utf8"), /^import "server-only";/);
+  });
+
+  // ADDED: the leads' door is held to its route's place, its guard and its gate.
+  test("a leads' door is a route under an intake whose every handler refuses view-as first and mints through forLeadOrAdmin", () => {
+    const at = "app/api/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/x/route.ts";
+    const good =
+      "export async function POST(req: Request, ctx: Ctx) {\n  const blocked = await assertNotImpersonating();\n  if (blocked) return blocked;\n  const r = await forLeadOrAdmin(db, user, runId);\n}";
+    assert.equal(leadsDoorHolds(at, good), true);
+    assert.equal(leadsDoorHolds("app/api/courses/runs/[runId]/x/route.ts", good), false, "not under an intake");
+    assert.equal(leadsDoorHolds(at, good.replace("forLeadOrAdmin(", "forAdmin(")), false, "no lead's gate");
+    assert.equal(leadsDoorHolds(at, good.replace("const blocked = await assertNotImpersonating();\n  ", "")), false, "no view-as guard first");
+    assert.equal(
+      leadsDoorHolds(at, `${good}\nexport async function DELETE(req: Request) {\n  const user = await getCurrentUser();\n}`),
+      false,
+      "one handler without the guard first",
+    );
+    assert.equal(leadsDoorHolds(at, "const r = forLeadOrAdmin(db, user, runId);"), false, "no handler at all");
   });
 
   test("the door walk sees the module reached by a relative path, static or dynamic, as surely as by the alias", () => {

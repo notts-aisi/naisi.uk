@@ -1301,8 +1301,8 @@ const BUILT = new Map([
   [
     "src/features/applications/weeks/CourseOwnPages.tsx",
     {
-      built: ["card.detailsHref", "href", "older?.predictions ?? null", "older?.publicPage ?? null", "older?.routes ?? null", "older?.rubric ?? null"],
-      from: "the editor's address for Course details (editCoursePartPath in src/lib/courses/weekEditor/pagePaths.ts) and the older course pages' addresses (src/lib/courses/courseOwnPages/paths.ts), made on the server by the card's loader from the run's and the course's ids, each encoded, and fixed names and anchors, never from stored text; `href` is the row's own prop, one of those",
+      built: ["card.detailsHref", "card.publicPageHref", "href", "older?.predictions ?? null", "older?.routes ?? null", "older?.rubric ?? null"],
+      from: "the editor's addresses for Course details and the public page (editCoursePartPath in src/lib/courses/weekEditor/pagePaths.ts) and the older course pages' addresses (src/lib/courses/courseOwnPages/paths.ts), made on the server by the card's loader from the run's and the course's ids, each encoded, and fixed names and anchors, never from stored text; `href` is the row's own prop, one of those",
     },
   ],
   [
@@ -1708,8 +1708,9 @@ const BUILT = new Map([
       built: ["card.href", "card.href", "line.action.href", "row.groupHref", "row.groupHref", "row.href", "week.allHref"],
       from:
         "addresses `loadIntakeHome` built on the server from the intake's ids in the address and stored ids (a group's, a person's, the run's), " +
-        "each encoded, and fixed tab names: its People, Groups, All groups and Weeks tabs, a group's or a person's page, and the Requests page. " +
-        "Nothing anybody typed",
+        "each encoded, and fixed tab names: its People, Groups, All groups and Weeks tabs, a group's or a person's page, and the Requests page; " +
+        "and, from its lines of the facilitators' reports (`noteLines.ts`), the People tab opened on one person's panel (their uid, encoded) " +
+        "and the reports page at one report's anchor (`reportAnchorId`, from the report's stored id). Nothing anybody typed",
     },
   ],
   [
@@ -1859,6 +1860,17 @@ const BUILT = new Map([
     },
   ],
   [
+    "src/lib/applications/intakes/home/noteLines.ts",
+    // ADDED: the home's lines from its facilitators' reports, after a second note and for a hand asked for.
+    {
+      built: ["`${base}/people?person=${encodeURIComponent(second.uid)}`", "`${base}/surveys/reports#${reportAnchorId(hand.reportId)}`"],
+      from:
+        "the intake's own path, handed in by the home's loader (the term's and the intake's ids in the address), with the People tab " +
+        "opened on one person's panel (a stored uid, encoded) and the reports page at one report's anchor (`reportAnchorId`, from " +
+        "the report's stored id, anything outside letters, digits, `_` and `-` made `-`). Nothing anybody typed",
+    },
+  ],
+  [
     "src/features/applications/intakeHome/WorkToRead.tsx",
     // ADDED (December 2026): Home's work to read, drawing the address the Coursework grid's loader built.
     {
@@ -1889,6 +1901,24 @@ const BUILT = new Map([
     {
       built: ["`${base}/sessions?view=person`", "`${base}/sessions`", "cell.href", "requestsHref", "requestsHref"],
       from: "an intake's Sessions tab: its two views are the intake's own address (built from the intake's ids, encoded) and the tab's segment, each cell leads to that session's register, built on the server from the intake's ids, the group's id and the session's key, encoded (buildSessionsTab), and the way to the requests waiting is the Requests page narrowed to the run (requestsForRunPath, the run's id encoded), never from stored text",
+    },
+  ],
+  [
+    "src/features/applications/facilitate/FacilitatorApplicationScreen.tsx",
+    {
+      built: [
+        "facilitatorApplicationPath(view.termId, view.intakeId, view.walk.nextUid)",
+        "facilitatorsViewPath(view.termId, view.intakeId)",
+        "reviewTabPath(view.termId, view.intakeId)",
+      ],
+      from: "the page one application to facilitate is read on: Next, Back to facilitators and a reviewer's Back to review, the site's own staff pages built from the term's and the intake's ids and the next applicant's uid (encoded), never from stored text",
+    },
+  ],
+  [
+    "src/features/applications/groups/facilitators/ApplicationsToFacilitate.tsx",
+    {
+      built: ["facilitatorApplicationPath(termId, intakeId, row.uid)"],
+      from: "the list of applications to facilitate on an intake's Facilitators view: Read their application, the site's own staff page built from the term's and the intake's ids and the applicant's uid (encoded), never from stored text",
     },
   ],
 ]);

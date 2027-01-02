@@ -4,6 +4,8 @@ import { useState, type ReactNode } from "react";
 import { firstName } from "@/app/(app)/dashboard/homeWords";
 import type { OverviewPayload } from "@/app/api/courses/runs/[runId]/overview/route";
 import type { CantMakeItView } from "@/lib/courses/cantMakeIt/model";
+import type { FourChoicesView } from "@/lib/courses/fourChoices/model";
+import { NEXT_WEEK } from "@/lib/courses/fourChoices/pageWords";
 import { sessionOf, ticketEntryOf } from "@/lib/courses/excused/card";
 import type { ExcusedOwnView } from "@/lib/courses/excused/own";
 import type { JoiningOnlineView } from "@/lib/courses/joiningOnline/model";
@@ -18,6 +20,7 @@ import {
   onlineWithWords,
   sessionEyebrow,
 } from "@/lib/courses/memberPageWords";
+import { dayWords } from "@/lib/courses/sessionChange/words";
 import { londonDateKey } from "@/lib/courses/weekPlan";
 import { visitsAroundTicket } from "@/lib/courses/visit/view";
 import TicketExcuse from "../excused/TicketExcuse";
@@ -27,6 +30,10 @@ import VisitCard from "../visit/VisitCard";
 import { GoToAnotherSession, VisitRequestDeclined, VisitRequestWaiting, VisitRequestWithdrawn } from "../visitRequest/CardParts";
 import { ChangeGroupButton, MoveRequestApproved, MoveRequestDeclined, MoveRequestWaiting } from "../moveRequest/CardParts";
 import TicketAnswers from "../weekly/TicketAnswers";
+import CantMakeIt from "../weekly/CantMakeIt";
+import CantMakeItChoices, { choicesOf } from "../fourChoices/FourChoicesSheet";
+import { AbsenceCard, SwapDoneCard } from "../fourChoices/CardStates";
+import excuse from "../excused/Excuse.module.css";
 import NextSessionCard from "./NextSessionCard";
 
 /**
@@ -63,6 +70,23 @@ import NextSessionCard from "./NextSessionCard";
  * Withdraw, and its decision's message at the top (`changeGroupFor`).
  * `locked` (an admin looking as the member) draws them and lets nothing be
  * pressed.
+ *
+ * ON AN INTAKE'S COURSE (`onIntake`, the server's answer of the course's
+ * kind, never whether the four choices came back), the card carries one
+ * button, "Can’t make it", opening the four choices (`fourChoices`, drawn
+ * by `../fourChoices/`), in place of the request to be
+ * excused, "I’m joining online" and the two request buttons; once they have
+ * said they will miss it, today's "I can make it after all"; once they have
+ * said they are joining online, today's way back. After a swap of their own
+ * the visit's card is the swap's (`SwapDoneCard`; a visit staff arranged keeps
+ * today's `VisitCard`), and after an absence the answer's card
+ * for it comes first (`AbsenceCard`), next week's card under it, or alone in
+ * the course's last week. Requests stored before keep their states. Somebody
+ * asked to accept their group who has not (`acceptGroupFirst`) is offered none
+ * of these, only the sentence. With no four choices to draw (after the
+ * course's last session, or when they could not be read) nothing is offered:
+ * never the older request, whose routes refuse them there. A combined form's
+ * card is exactly as above.
  */
 
 export type CardAnswers = {
@@ -76,6 +100,12 @@ export type CardAnswers = {
    * drawn there and nowhere else.
    */
   changeGroup?: ChangeGroupView | null;
+  /** On an intake's course: the four choices for the card's week (`fourChoicesFor`). Null or absent on a combined form's. */
+  fourChoices?: FourChoicesView | null;
+  /** On an intake's course, for somebody asked to accept their group who has not: the routes' own sentence. */
+  acceptGroupFirst?: string | null;
+  /** Whether the course is an intake's (`nextSessionAnswersFor`): every choice between the four choices and the older requests keys on it. */
+  onIntake?: boolean;
 };
 
 /** The session the next session's card is about: the first visit when it comes first, else their own group's next. */
@@ -117,6 +147,13 @@ export default function NextSessionCards({
   const another = answers?.anotherSession ?? null;
   // Never on Home, whatever it is handed.
   const change = home ? null : (answers?.changeGroup ?? null);
+  // The course's kind, as the server answered it. An intake's course: the four
+  // choices, or the group answer first, or nothing. Neither on a combined form's.
+  const intake = answers?.onIntake === true;
+  const choices = intake ? (answers?.fourChoices ?? null) : null;
+  const acceptFirst = intake && !choices ? (answers?.acceptGroupFirst ?? null) : null;
+  // What a certificate needs, as the run home says it, for the four choices' sheet and cards.
+  const ruleSentence = data.certificateNeeds ?? null;
   // What they said about joining a session online, as each press saved it.
   const [saidBySession, setSaidBySession] = useState<Record<string, boolean>>({});
   const saidOf = (view: JoiningOnlineView | null) => (view ? (saidBySession[view.sessionKey] ?? view.said) : false);
@@ -143,8 +180,49 @@ export default function NextSessionCards({
   // they hold a place in (`ticketEntryOf`). Neither when the view is missing.
   const entry = ticketEntryOf(excused, group?.id ?? null);
   const ownSession = entry === "ask" ? sessionOf(excused, nextKey) : null;
-  const ownAnswers =
-    entry === "ask" && excused && ownSession && facts ? (
+  const intakeAnswers = (): ReactNode => {
+    if (!facts) return null;
+    const online = ownJoiningOnline ? (
+      <TicketAnswers
+        key={ownJoiningOnline.sessionKey}
+        cantMakeIt={null}
+        joiningOnline={ownJoiningOnline}
+        hasLink={facts.joinUrl !== null}
+        locked={locked}
+        facilitatorFirstNames={facilitatorFirstNames}
+        onSaidChange={hearSaid(ownJoiningOnline)}
+      />
+    ) : null;
+    if (acceptFirst) {
+      return (
+        <>
+          {online}
+          <p className={excuse.line}>{acceptFirst}</p>
+        </>
+      );
+    }
+    if (!choices) return null;
+    // Said they will miss it: today's line and "I can make it after all".
+    if (choices.weekNumber === facts.weekNumber && choices.miss.told) {
+      return <CantMakeIt view={{ groupId: choices.own.groupId, sessionKey: choices.own.sessionKey, day: choices.own.day, told: true }} locked={locked} />;
+    }
+    // Said they are joining online: today's way back.
+    if (saidOf(ownJoiningOnline)) return online;
+    return (
+      <CantMakeItChoices
+        key={`choices-${facts.weekNumber}`}
+        runId={runId}
+        weekNumber={facts.weekNumber}
+        view={choices}
+        certificateNeeds={ruleSentence}
+        locked={locked}
+        onSaidOnline={hearSaid(ownJoiningOnline)}
+      />
+    );
+  };
+  const ownAnswers = intake ? (
+    intakeAnswers()
+  ) : entry === "ask" && excused && ownSession && facts ? (
       <TicketExcuse
         key={ownSession.sessionKey}
         view={excused}
@@ -178,7 +256,36 @@ export default function NextSessionCards({
     excused?.sessions.find((session) => session.sessionKey === visit.sessionKey && session.visit?.groupId === visit.hostGroupId) ?? null;
   const visitCardOf = (visit: NonNullable<OverviewPayload["visits"]>[number], label: string) => {
     const onThis = joiningOnline && joiningOnline.groupId === visit.hostGroupId && joiningOnline.sessionKey === visit.sessionKey ? joiningOnline : null;
-    const hostSession = entry === "ask" ? visitSessionOf(visit) : null;
+    const hostSession = entry === "ask" && !intake ? visitSessionOf(visit) : null;
+    // A week they swapped themselves on an intake's course: the swap's own
+    // card. A visit the course's lead or an admin arranged keeps today's card,
+    // with its "Arranged by" line and its cancel question.
+    if (choices?.visiting?.theirOwn && choices.visiting.groupId === visit.hostGroupId && choices.weekNumber === visit.weekNumber) {
+      const more = choicesOf(choices).length > 0;
+      return (
+        <div key={`visit-${visit.weekNumber}`} className={wrapClass}>
+          <SwapDoneCard
+            runId={runId}
+            view={choices}
+            visit={visit}
+            label={label}
+            ownGroupName={group?.name ?? ""}
+            backOn={facts && facts.weekNumber > visit.weekNumber ? dayWords(facts.dateKey) : ""}
+            locked={locked}
+            answers={
+              onThis || more ? (
+                <>
+                  {more && <CantMakeItChoices runId={runId} weekNumber={visit.weekNumber} view={choices} certificateNeeds={ruleSentence} locked={locked} />}
+                  {onThis && (
+                    <TicketAnswers key={onThis.sessionKey} cantMakeIt={null} joiningOnline={onThis} hasLink={visit.meetingUrl !== null} locked={locked} facilitatorFirstNames={visit.hostFacilitatorFirstNames} />
+                  )}
+                </>
+              ) : null
+            }
+          />
+        </div>
+      );
+    }
     const card = (
       <VisitCard
         runId={runId}
@@ -258,8 +365,8 @@ export default function NextSessionCards({
       ) : null}
       {change?.waiting && <MoveRequestWaiting key={change.waiting.requestId} waiting={change.waiting} locked={locked} />}
       {ownAnswers}
-      {offersAnother && <GoToAnotherSession runId={runId} locked={locked} />}
-      {change?.offer && <ChangeGroupButton runId={runId} locked={locked} />}
+      {offersAnother && !intake && <GoToAnotherSession runId={runId} locked={locked} />}
+      {change?.offer && !intake && <ChangeGroupButton runId={runId} locked={locked} />}
     </>
   );
   const declined = (
@@ -269,11 +376,18 @@ export default function NextSessionCards({
       {change?.approved ? <MoveRequestApproved key={change.approved.requestId} approved={change.approved} className={wrapClass} /> : null}
     </>
   );
+  // After an absence the server's card for it comes first, with the week's
+  // sessions left; next week's card under it, or nothing under it in the
+  // course's last week, when no session of their own is left.
+  const absence =
+    choices?.afterAbsence && (!facts || facts.weekNumber > choices.weekNumber) ? (
+      <AbsenceCard runId={runId} view={choices} certificateNeeds={ruleSentence} locked={locked} />
+    ) : null;
   const ownCard =
     group && facts && eyebrowInput ? (
       <NextSessionCard
         facts={facts}
-        eyebrow={sessionEyebrow(eyebrowInput)}
+        eyebrow={absence ? NEXT_WEEK : sessionEyebrow(eyebrowInput)}
         heading={
           (eyebrowNamesTheDay(eyebrowInput)
             ? ""
@@ -304,10 +418,11 @@ export default function NextSessionCards({
 
   const notice = group?.sessionNotice ? <SessionNotice notice={group.sessionNotice} /> : null;
   const ownBlock: ReactNode =
-    notice || ownCard ? (
+    notice || ownCard || absence ? (
       <div className={wrapClass}>
         <div className={stackClass}>
           {notice}
+          {absence}
           {ownCard}
         </div>
       </div>

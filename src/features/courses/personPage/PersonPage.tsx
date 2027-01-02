@@ -50,6 +50,7 @@ import {
   YOUR_FEEDBACK_NONE,
 } from "@/lib/courses/personPage/words";
 import TakeOffDoor from "@/features/courses/takeOff/TakeOffDoor";
+import FromFacilitators from "./FromFacilitators";
 import JoinedWeekControl from "./JoinedWeekControl";
 import styles from "./personPage.module.css";
 
@@ -557,7 +558,14 @@ export default function PersonPage({ view, phone }: { view: TeamPersonView; phon
           />
         </div>
       ) : null}
-      {/* An intake's FROM FACILITATORS (notes a facilitator leaves after a session) goes here, after the team's notes. */}
+      {view.fromFacilitators ? (
+        // An intake's notes from facilitators, after the team's notes; on a phone the panel at the top draws them.
+        <WideOnly on={onPhone}>
+          <div className={styles.card}>
+            <FromFacilitators card={view.fromFacilitators} id="person-from-facilitators" heading="h2" />
+          </div>
+        </WideOnly>
+      ) : null}
 
       {view.events ? (
         <Card id="person-events" title={PERSON_EVENTS_WORDS.title} who={EVENTS_WHO}>

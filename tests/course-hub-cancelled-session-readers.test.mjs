@@ -516,6 +516,11 @@ const READERS = {
       "an intake's Sessions tab: a session called off through Change a session, or whose register says it did not happen, " +
       "is a cell that says so and counts for nobody; each person's week is the rule's line, which reads both the same way",
   },
+  "lib/courses/fourChoices/yourSessions.ts": {
+    kind: "asks",
+    proof: ["held: !session.cancelled && register.held"],
+    why: "Your sessions hands each week's register to the one line a person has for a week (linesOf), which says a session that did not happen counts for nobody; one called off through Change a session reads as not held",
+  },
 };
 
 const KINDS = new Set(["asks", "told", "defines", "sends"]);

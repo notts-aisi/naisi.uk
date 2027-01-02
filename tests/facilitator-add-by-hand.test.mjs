@@ -627,7 +627,7 @@ describe("9. the facilitators with no group yet, as the Facilitators view reads 
 
   test("drawn only on an intake's Facilitators view, so a combined form's view reads no more than it did; the picker reads who is held again after a change", () => {
     const page = readFileSync(join(ROOT, "src", "app", "(app)", "admin", "admissions", "forms", "[roundId]", "programmes", "[programmeId]", "(tabs)", "groups", "facilitators", "page.tsx"), "utf8");
-    assert.match(page, /<GroupFacilitators runId=\{view\.run\.id\} intake=\{isPerCourseReading\(outcome\.form\) \? \{ termLabel: outcome\.form\.round\.label \} : null\} \/>/);
+    assert.match(page, /<GroupFacilitators\s+runId=\{view\.run\.id\}\s+intake=\{isPerCourseReading\(outcome\.form\) \? \{ termLabel: outcome\.form\.round\.label \} : null\}/);
     const view = readFileSync(join(ROOT, "src", "features", "applications", "groups", "GroupFacilitators.tsx"), "utf8");
     assert.match(view, /\{intake \? \(\s*<FacilitatorsWithNoGroup/);
     assert.equal((view.match(/<FacilitatorsWithNoGroup/g) ?? []).length, 1, "mounted once, behind intake");

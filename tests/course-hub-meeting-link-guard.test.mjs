@@ -181,6 +181,10 @@ const READERS = {
     does: "asks",
     why: "a person's calendar link asks whether a session has a link to join, to say Join on naisi.uk with their programme page; it never prints it",
   },
+  "features/courses/fourChoices/CardStates.tsx": {
+    does: "shows",
+    why: "Join online on the card after a swap, for the session they go to, from the visit as the overview hands it, behind sign-in, with the line that says the link is only here",
+  },
 };
 
 describe("1. every file that names a group's meeting link is listed", () => {

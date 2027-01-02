@@ -20,9 +20,11 @@ import styles from "./Requests.module.css";
 
 /**
  * ONE MESSAGE TO THE TEAM, FOR AN ADMIN (`loadTeamMessagePage`, which answers
- * nobody else): who sent it and their places this term, what they wrote (as
- * plain text, never made into links), the reply box with "Send the reply",
- * who has it with "Take it", the reply once sent, and the history.
+ * nobody else but, for a message sent from an "asked again" card, that
+ * course's lead, with the person's place on that course alone): who sent it
+ * and their places this term, what they wrote (as plain text, never made
+ * into links), the reply box with "Send the reply", who has it with "Take
+ * it", the reply once sent, and the history.
  *
  * The person who sent it never replies to it, and the routes ask again who
  * the caller is. One reply answers it and closes it.
@@ -89,7 +91,8 @@ export default function TeamMessagePage({ view }: { view: TeamMessagePageView })
               {view.subject.name}
             </h2>
             {view.places.length === 0 ? (
-              <p className={styles.line}>{T.NO_PLACE_THIS_TERM}</p>
+              // A lead reads the place on their own course alone: none there says nothing about the term.
+              view.saysNoPlace && <p className={styles.line}>{T.NO_PLACE_THIS_TERM}</p>
             ) : (
               view.places.map((place, index) => (
                 <p key={`${place.programmeName}-${index}`} className={styles.line}>

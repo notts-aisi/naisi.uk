@@ -140,6 +140,10 @@ const MATHS_READERS = new Map([
     "tests/raw-html-sinks.test.mjs",
     "names the module's address to recognise the one place a maths segment's markup is drawn; it loads nothing from it and hands questionSegments no text",
   ],
+  [
+    "src/lib/courses/facilitating/applicationRead.ts",
+    "hands questionSegments each question of a sent application to facilitate as it read when sent, which an intake's lead or an admin wrote, so the staff page draws segments the server made and maths never renders in a browser",
+  ],
 ]);
 
 // ---------------------------------------------------------------------------

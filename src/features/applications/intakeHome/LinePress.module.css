@@ -1,0 +1,25 @@
+/* One press on a line staff read, and the route's sentence when it is refused. */
+.press {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.problem {
+  max-width: 22rem;
+  font-size: var(--text-sm);
+  color: var(--color-danger-text);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 36rem) { /* --bp-sm */
+  .press {
+    width: 100%;
+  }
+
+  .press > button {
+    min-height: 2.75rem;
+  }
+}

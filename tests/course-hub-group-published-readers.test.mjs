@@ -1219,6 +1219,22 @@ const READERS = {
       "admin as \"Visiting from\" it; the group the row is under is the report's, and it is shown to an admin alone, so " +
       "nobody is named to a facilitator or shown a placement as a member",
   },
+  "lib/courses/teamAsk/course.ts": {
+    kind: "told",
+    asks: 1,
+    why:
+      "a message to the team sent from an asked-again card keeps its course, so that course's lead reads it, only for a sender " +
+      "whose own seat on it is live and told (or who facilitates a live group of it), whoever sends: an untold seat names no " +
+      "course, and the message goes to the admins alone, as from anywhere else. It shows nobody a placement",
+  },
+  "lib/courses/facilitating/applicationRead.ts": {
+    kind: "staff",
+    proof: ['.filter((seat) => seat.uid === uid && seat.role === "learner" && seat.runId !== run.id && isAddressableId(seat.runId));'],
+    why:
+      "one application to facilitate, for an intake's admin, lead or reviewer (asked from the term first): the applicant's " +
+      "learner's places on OTHER runs of the same course, read only to ask the finished record whether they finished one " +
+      "(\"Done this course\"), never which group, so no placement is shown",
+  },
 };
 
 /**

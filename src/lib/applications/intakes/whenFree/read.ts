@@ -12,6 +12,9 @@ import { isId } from "@/lib/applications/normalise";
 import { loadTermForHub } from "@/lib/applications/repo";
 import { campusAnswerOf, type CampusAnswer, type GroupCampus } from "@/lib/courses/campus";
 import { londonDateKey } from "@/lib/courses/weekPlan";
+import { availabilityNeeded, standingHolds } from "@/lib/courses/facilitating/standing";
+import { readStandingsOfRun } from "@/lib/courses/facilitating/standingStore";
+import { holdsStanding } from "@/lib/firebase/eligibility";
 import { getImpersonator, markerIsLive } from "@/lib/firebase/impersonation";
 import type { SessionUser } from "@/lib/firebase/session";
 import { compareGroupsByMeeting, normalizeCourseGroup } from "@/lib/firestore/courseGroups";
@@ -28,7 +31,7 @@ import {
   isIdPart,
 } from "../collections";
 import { loadEverybodyOnIntake } from "../everybody/load";
-import { intakeSentPlace } from "../everybody/model";
+import { FALLBACK_NAME, accountFactOf, intakeSentPlace, nameSeenBy } from "../everybody/model";
 import type { SessionsMode } from "../model";
 import type { SendPlace } from "../placing/sendFacts";
 import { isPerCourseReading, normaliseIntakeSettings } from "../normalise";
@@ -65,7 +68,15 @@ import { isPerCourseReading, normaliseIntakeSettings } from "../normalise";
  * the people coming reads them from here ("Ask N people" too), so that one
  * test keeps them out of all of it. The facilitators are the list's
  * facilitators: the people named on a group of the run that still meets,
- * with whether they still meet the bar they were named behind.
+ * with whether they still meet the bar they were named behind; and, beside
+ * them, everybody with a standing as a facilitator on the run (the
+ * facilitator role, not ended) whom no such group
+ * names yet, however the standing was made, named as this reader names
+ * anybody, with whether their account still meets the standing's bar. Each
+ * facilitator whose by-hand standing reads Availability needed carries
+ * `availabilityNeeded`, the very question the routes that name a facilitator
+ * ask (`allNeedingAvailability`), so the new-group dialog can show them and
+ * not offer them.
  *
  * ## What is read of each, by id
  *
@@ -79,9 +90,12 @@ import { isPerCourseReading, normaliseIntakeSettings } from "../normalise";
  *    answer), and, only when they have no saved week at all, the week and
  *    campuses they sent with it.
  *
- * Both reads are by id in one read each (`getAll`), bounded by how many
- * people there are; the run's groups are one equality on `runId`. No query
- * here needs a declared index.
+ *  - for a facilitator with a standing and no group, their account (their
+ *    name for this reader, and whether it still stands).
+ *
+ * The reads by id are one read each (`getAll`), bounded by how many people
+ * there are; the run's groups and its standings are one equality on `runId`
+ * each. No query here needs a declared index.
  *
  * ## What leaves it
  *
@@ -178,6 +192,12 @@ export type PlacingFacilitatorRead = {
   /** Their usual week, or not on file. */
   week: PaintedWeek;
   campuses: CampusAnswer;
+  /**
+   * Present, and true, only for somebody added by hand who has not given
+   * their main campus and confirmed their week since (`availabilityNeeded`):
+   * they cannot be given a group yet. Absent for everybody else.
+   */
+  availabilityNeeded?: true;
 };
 
 export type PlacingReading = {
@@ -313,6 +333,26 @@ export async function readPlacingWeeks(
     }
   }
 
+  // Beside the groups' facilitators: the run's standings. Everybody holding
+  // one as a facilitator whom no group that still meets names is listed too,
+  // with no groups; each standing's Availability needed is asked of everybody
+  // listed, as the routes that name a facilitator ask it.
+  const standings = run ? (await readStandingsOfRun(db, run.id)).filter((each) => standingHolds(each) && isIdPart(each.uid)) : [];
+  const standingOf = new Map(standings.map((each) => [each.uid, each] as const));
+  const onAGroup = new Set(facilitating.map((person) => person.uid));
+  const waiting = [...new Set(standings.filter((each) => each.role === "facilitator" && !onAGroup.has(each.uid)).map((each) => each.uid))];
+  const waitingAccounts = await byIds(db, "users", waiting);
+  for (const uid of waiting) {
+    const snap = waitingAccounts.get(uid);
+    const fact = snap && snap.exists ? accountFactOf(uid, (snap.data() ?? {}) as Record<string, unknown>) : undefined;
+    facilitating.push({
+      uid,
+      name: nameSeenBy(actor, fact, FALLBACK_NAME),
+      groupIds: [],
+      standing: fact && holdsStanding(fact.standing, "courseFacilitating.uid") ? "holds" : "lapsed",
+    });
+  }
+
   const uids = [...new Set([...holding, ...facilitating].map((person) => person.uid).filter((uid) => isIdPart(uid)))];
   const [weeks, applications] = await Promise.all([
     byIds(db, AVAILABILITY_COLLECTION, uids.map((uid) => availabilityId(uid))),
@@ -353,6 +393,7 @@ export async function readPlacingWeeks(
 
   const facilitators: PlacingFacilitatorRead[] = facilitating.map((person) => {
     const record = isIdPart(person.uid) ? recordOf(weeks.get(availabilityId(person.uid))) : null;
+    const held = standingOf.get(person.uid);
     return {
       uid: person.uid,
       name: person.name,
@@ -360,6 +401,7 @@ export async function readPlacingWeeks(
       standing: person.standing,
       week: placingWeekOf(record, null),
       campuses: record ? campusesOf(record) : { ...NO_CAMPUSES },
+      ...(held && availabilityNeeded(held, record) ? { availabilityNeeded: true as const } : {}),
     };
   });
 

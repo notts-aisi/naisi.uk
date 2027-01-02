@@ -360,11 +360,14 @@ describe("2. the pages, drawn", () => {
     // Access needs are built now (tests/course-ask-access-needs.test.mjs): with no access ask among the
     // rows there is no section for them, and the only words about them are the admins' line under Who sees what.
     assert.ok(!drawn.html.includes('id="requests-access"'), "an access section is drawn with no access ask");
-    assert.doesNotMatch(drawn.text.replace("Messages to the team, access needs among them, are for admins only", ""), /access needs/i);
+    // CHANGED ON PURPOSE: the admins' line now says a message from an "asked again" card also reaches that course's lead.
+    assert.doesNotMatch(drawn.text.replace("Messages to the team are for admins only, access needs among them.", ""), /access needs/i);
 
     // A lead: their own programme's, no filter by programme.
     const lead = draw(RequestsList, { view: { ...view, viewer: "lead", rows: [ROW], counts: { waiting: 1, handling: 0, doneThisWeek: 0 } } });
-    assert.ok(lead.text.includes("Register corrections for the programmes you lead."));
+    // CHANGED ON PURPOSE: a lead's list holds more than register corrections (requests to change group, messages from an asked-again card).
+    assert.ok(lead.text.includes("Requests for the programmes you lead."), lead.text);
+    assert.ok(!lead.text.includes("Register corrections for the programmes you lead."));
     assert.ok(!lead.text.includes("All programmes"), "a lead is offered every programme");
 
     const empty = draw(RequestsList, { view: { ...view, rows: [], counts: { waiting: 0, handling: 0, doneThisWeek: 0 } } });

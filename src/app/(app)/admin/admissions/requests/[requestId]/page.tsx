@@ -26,8 +26,9 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  * which answers everybody else `none`): its reason, how often the person has
  * been excused and its decisions are never drawn for a programme's lead. So
  * is a REQUEST TO GO TO ANOTHER SESSION (`loadVisitRequestPage`), and a
- * MESSAGE TO THE TEAM (`loadTeamMessagePage`), and an ACCESS ASK
- * (`loadAccessNeedsPage`), whose first render never holds what was written:
+ * MESSAGE TO THE TEAM (`loadTeamMessagePage`), but for one sent from an
+ * "asked again" card, which that course's standing lead reads too, and an
+ * ACCESS ASK (`loadAccessNeedsPage`), whose first render never holds what was written:
  * the page opens it by a press that records the opening. A REQUEST TO CHANGE
  * GROUP FOR GOOD (`loadMoveRequestPage`) is for whoever decides it: an admin,
  * and on a run an intake names, that intake's lead. The loaders are tried in

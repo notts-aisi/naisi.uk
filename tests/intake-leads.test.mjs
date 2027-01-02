@@ -590,6 +590,7 @@ const READERS = {
   "lib/courses/facilitating/formStore.ts": [ASKS, "the facilitators' form and its Settings card: the gate hands roleOnIntake the co-leads"],
   "lib/applications/intakes/byHand/invitationTest.ts": [ASKS, "the invitation to facilitate's email test: its gate hands isDecider the co-leads, as the facilitators' email test's does"],
   "lib/courses/facilitating/invitationPage.ts": [ASKS, "the invited person's page names every lead (leadsOf) the intake's gate lets read the answers, asked with the co-leads"],
+  "lib/courses/facilitating/intakeAccess.ts": [ASKS, "an application to facilitate's one access (intakeAccessOf): the reader's gate, the decision, Send the email again and the decision email's test hand roleOnIntake or isDecider the co-leads"],
   "lib/applications/intakes/confirmationRecord.ts": [ASKS, "the confirmation test's gate hands isDecider the co-leads"],
   "lib/applications/intakes/decide/outcomeRecord.ts": [ASKS, "the outcome tests' gate hands isDecider the co-leads"],
   "lib/applications/intakes/everybody/load.ts": [ASKS, "reads every lead's account and hands the co-leads to the model"],
@@ -663,6 +664,7 @@ const CO_LEAD_LISTS = {
   "lib/applications/intakes/review/world.ts": "an intake's access, copied from its entry for the gate",
   "lib/applications/intakes/byHand/dialog.ts": "the roles Add somebody, People and a person's page are handed (`addRolesOf`): a copy of the entry's co-leads, read to decide what to offer",
   "lib/courses/programmeLead.ts": "the programme a run is named by carries its co-leads when there are any",
+  "lib/courses/facilitating/intakeAccess.ts": "an application to facilitate's access, copied from the intake's entry for the gate",
 };
 
 function* walk(dir) {
@@ -973,6 +975,7 @@ describe("7. every caller of the one-lead reader says why one name is enough", (
       "lib/courses/fourChoices/words.ts",
       "lib/courses/facilitating/applyWords.ts",
       "lib/courses/facilitating/invitationWords.ts",
+      "lib/courses/facilitatorAsks/words.ts",
     ];
     for (const path of words) {
       const code = readFileSync(join(SRC, path), "utf8");
@@ -1416,5 +1419,110 @@ describe("12. asking for a piece again, Start here and the Glossary, and a task 
     const block = readFileSync(join(SRC, "features", "courses", "weekBlocks", "BlockWeek.tsx"), "utf8");
     assert.match(block, /taskReadersWords\(\[\.\.\.groupFacilitatorNames, \.\.\.leadsBeyondFacilitators\], false\)/, "under a piece drawn read only, as above it");
     assert.match(block, /facilitatorTaskReadersWords\(leadFirstName, false\)/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 13. A facilitator with no group yet: the training on their Home names every
+//     lead, and every lead who stands reads their week where the lead does
+// ---------------------------------------------------------------------------
+
+const trainingWords = await lib("courses", "facilitatorAsks", "words.ts");
+const noGroupCards = await lib("courses", "facilitating", "noGroupCards.ts");
+const placingRead = await lib("applications", "intakes", "whenFree", "read.ts");
+const HELD_BY = session("wynn", "member", false, "Wynn Ashby");
+const ONE_LEAD_TRAINING =
+  "You don’t need any experience. We’ll train you and give you everything you need: a guide for every week, and Ines, the programme’s lead, if you get stuck.";
+const NO_LEAD_TRAINING = "You don’t need any experience. We’ll train you and give you everything you need: a guide for every week.";
+
+/**
+ * The term as `fresh` makes it, with Spring's AGI run live, its training set, and Wynn, a member on nothing,
+ * added by hand to facilitate it: a standing, and no group.
+ */
+function freshStanding(coLeads = []) {
+  const seed = applySeed();
+  seed[TERM_PATH].programmes[INTAKE].coLeadUids = [...coLeads];
+  seed["users/cole"] = userDoc(COLE);
+  seed[`users/${HELD_BY.uid}`] = userDoc(HELD_BY);
+  seed[`courseRuns/${RUN.agiSpring}`] = runDoc({ label: "Spring 2027", status: "running", startDate: "2027-02-15" });
+  seed[`courseFacilitating/${RUN.agiSpring}__standing__${HELD_BY.uid}`] = {
+    kind: "standing",
+    runId: RUN.agiSpring,
+    termId: TERM,
+    intakeId: INTAKE,
+    uid: HELD_BY.uid,
+    role: "facilitator",
+    how: "by-hand",
+    byUid: "tess",
+    at: new Date("2027-01-05T10:00:00Z"),
+    availabilityAskedAt: null,
+    availabilityAsks: 0,
+    endedAt: null,
+    endedByUid: "",
+  };
+  seed[`courseFacilitating/${RUN.agiSpring}__training`] = {
+    kind: "training",
+    runId: RUN.agiSpring,
+    dateKey: "2027-02-03",
+    time: "18:30",
+    room: "An invented seminar room",
+    setByUid: "tess",
+    setAt: new Date("2027-01-06T10:00:00Z"),
+  };
+  w.reset(seed);
+  w.at(NOW);
+}
+
+describe("13. a facilitator with no group yet: the training names every lead, and every lead reads their week in placing", () => {
+  test("the training's line names every lead, the noun agreeing; one lead and none word for word as before", () => {
+    assert.equal(trainingWords.trainingText("Ines"), ONE_LEAD_TRAINING, "one lead: as before");
+    assert.equal(trainingWords.trainingText(["Ines"]), ONE_LEAD_TRAINING);
+    assert.equal(trainingWords.trainingText(" Ines "), ONE_LEAD_TRAINING);
+    assert.equal(
+      trainingWords.trainingText(["Ines", "Bram"]),
+      "You don’t need any experience. We’ll train you and give you everything you need: a guide for every week, and Ines and Bram, the programme’s leads, if you get stuck.",
+    );
+    assert.equal(
+      trainingWords.trainingText(["Ines", "Bram", "Odile"]),
+      "You don’t need any experience. We’ll train you and give you everything you need: a guide for every week, and Ines, Bram and Odile, the programme’s leads, if you get stuck.",
+    );
+    for (const none of ["", "  ", [], null, ["", " "]]) assert.equal(trainingWords.trainingText(none), NO_LEAD_TRAINING, JSON.stringify(none));
+  });
+
+  test("the card on their Home names every lead who stands, from the one reader; one lead word for word as before", async () => {
+    const trainingOnTheCard = async () => {
+      const cards = await noGroupCards.noGroupYetCardsFor(world.db, userOf(HELD_BY.uid));
+      assert.equal(cards.length, 1, "the card is drawn");
+      return cards[0].training.text;
+    };
+    freshStanding();
+    assert.equal(await trainingOnTheCard(), trainingWords.trainingText("Tess"), "one lead: as before");
+    freshStanding(["yusuf", "claudia"]);
+    assert.equal(await trainingOnTheCard(), trainingWords.trainingText(["Tess", "Yusuf", "Claudia"]));
+    assert.ok((await trainingOnTheCard()).includes("and Tess, Yusuf and Claudia, the programme’s leads, if you get stuck."));
+    freshStanding(["cole"]);
+    assert.equal(await trainingOnTheCard(), trainingWords.trainingText("Tess"), "a co-lead below the bar is not named");
+    const code = readFileSync(join(SRC, "lib", "courses", "facilitating", "noGroupCards.ts"), "utf8");
+    assert.match(code, /leadFirstNamesOf\(await readRunLeads\(db, run\.id\)\)/);
+    assert.match(code, /trainingText\(leads\)/);
+  });
+
+  test("every lead who stands reads their week in placing where the lead does, through placing's own gate; nobody else gains it", async () => {
+    const listedFor = async (uid) => {
+      const outcome = await placingRead.readPlacingWeeks(world.db, userOf(uid), TERM, INTAKE, NOW);
+      if (outcome.status !== "ok") return outcome.status;
+      const held = outcome.reading.facilitators.find((each) => each.uid === HELD_BY.uid);
+      return held ? { groupIds: held.groupIds, availabilityNeeded: held.availabilityNeeded } : "not listed";
+    };
+    const theirWeek = { groupIds: [], availabilityNeeded: true };
+    freshStanding(["yusuf"]);
+    assert.deepEqual(await listedFor("tess"), theirWeek, "the lead");
+    assert.deepEqual(await listedFor("yusuf"), theirWeek, "a co-lead who stands, as the lead");
+    assert.deepEqual(await listedFor("zach"), theirWeek, "an admin, as before");
+    freshStanding();
+    assert.equal(await listedFor("yusuf"), "none", "named on nothing");
+    freshStanding(["cole"]);
+    assert.equal(await listedFor("cole"), "none", "a co-lead below the bar reads nothing");
+    assert.equal(await listedFor(HELD_BY.uid), "none", "the standing's holder reads nobody's week");
   });
 });

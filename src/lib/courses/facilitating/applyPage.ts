@@ -22,9 +22,12 @@ import type { ShownCrest } from "@/lib/crests/resolve";
 import type { SessionUser } from "@/lib/firebase/session";
 import { firstWord } from "@/lib/firestore/applicationEmails";
 import { goByNameOf } from "@/lib/names/staffName";
+import { isNamedWithStanding } from "@/lib/firebase/eligibility";
 import { isCollaboratorSession, readFacilitatorApplication, mayApplyToFacilitate } from "./applicationStore";
 import { facilitatorFormIsOpen } from "./form";
 import { readFacilitatorForm } from "./formStore";
+import { standingHolds } from "./standing";
+import { readStanding } from "./standingStore";
 
 /**
  * THE PAGE A PERSON APPLIES TO FACILITATE ON (`/applications/<term>/<course>/facilitate`),
@@ -52,7 +55,13 @@ export type FacilitatePage =
   | ({ state: "cannot-apply" } & Course)
   | ({ state: "confirm-email" } & Course)
   | ({ state: "closed" } & Course)
-  | ({ state: "sent"; leadFirstName: LeadNames; answers: ReadOnlyQuestion[] } & Course)
+  /**
+   * `waiting`: a decision is still to come and can be made, so the page says
+   * the email will come; false once it is decided, or once nobody can decide
+   * it (the course taken off its term, a term that takes no writes, or a
+   * standing of theirs on the run that holds: they already facilitate it).
+   */
+  | ({ state: "sent"; leadFirstName: LeadNames; waiting: boolean; answers: ReadOnlyQuestion[] } & Course)
   | ({
       state: "open";
       /** The closing day as the site says a day (`londonDayLabel`). */
@@ -87,6 +96,13 @@ function questionProps(question: FormQuestion): QuestionProps {
 
 const readOnlyType = (type: FormQuestion["type"]): ReadOnlyQuestion["type"] => (type === "grid" ? "long" : type);
 
+/** An intake never switched on whose form has no closing day, and no application to facilitate it by this person. */
+async function unsharedFor(db: Firestore, entry: { applications: string }, termId: string, intakeId: string, runId: string, uid: string): Promise<boolean> {
+  if (entry.applications !== "draft") return false;
+  const [form, application] = await Promise.all([readFacilitatorForm(db, termId, intakeId), readFacilitatorApplication(db, runId, uid)]);
+  return !form.closesOn && application === null;
+}
+
 export async function loadFacilitatePage(db: Firestore, user: SessionUser, termId: string, intakeId: string, now: Date): Promise<FacilitatePage> {
   if (!isIdPart(user.uid) || user.role === "rejected") return MISSING;
   const loaded = await loadApplyContext(db, readerOf(db), termId, intakeId, now, { withSets: false });
@@ -95,6 +111,10 @@ export async function loadFacilitatePage(db: Firestore, user: SessionUser, termI
   const runId = ctx.entry.runId;
   if (!runId) return MISSING;
   const course: Course = { courseName: ctx.entry.name, term: ctx.term.round.label, shownCrest: ctx.view.crest };
+
+  // An intake never switched on, whose form for facilitators has no closing day yet, has not been shared: it is not
+  // named to somebody with no application to facilitate it, as the course's own apply page names it to nobody.
+  if (await unsharedFor(db, ctx.entry, termId, intakeId, runId, user.uid)) return MISSING;
 
   if (!mayApplyToFacilitate(user)) return (await isCollaboratorSession(db, user.uid)) ? { state: "cannot-apply", ...course } : { state: "waiting", ...course };
   const [account, application, form, weekSnap] = await Promise.all([
@@ -105,7 +125,13 @@ export async function loadFacilitatePage(db: Firestore, user: SessionUser, termI
   ]);
   if (!account.exists || !aboutYouFromAccount(account.data()).universityEmailVerified) return { state: "confirm-email", ...course };
 
+  // Closed as its routes refuse: the course taken off its term, the term archived or being destroyed.
+  const takesNone = ctx.entry.closed || termRefusesWrites(ctx.stored) !== null;
+
   if (application?.sentAt) {
+    // Already a facilitator of the run (added by hand, before or after applying): no decision can be made, so none is promised.
+    const standing = application.decision === null && !takesNone ? await readStanding(db, runId, user.uid) : null;
+    const facilitates = standing !== null && standingHolds(standing) && isNamedWithStanding(user, "courseFacilitating.uid", standing.uid);
     // Every lead of the intake (the lead first, then each co-lead) who still meets the bar a lead is held to, by the
     // first word of the name each goes by: one lead's name alone as before, every lead's when more than one stands.
     const leadSnaps = await Promise.all(leadsOf(ctx.entry).filter(isIdPart).map((uid) => db.collection("users").doc(uid).get()));
@@ -119,6 +145,7 @@ export async function loadFacilitatePage(db: Firestore, user: SessionUser, termI
       state: "sent",
       ...course,
       leadFirstName,
+      waiting: application.decision === null && !takesNone && !facilitates,
       answers: application.questions.map((question) => ({
         id: question.id,
         segments: questionSegments(question.text),
@@ -128,8 +155,7 @@ export async function loadFacilitatePage(db: Firestore, user: SessionUser, termI
     };
   }
 
-  // Closed as its routes refuse: the course taken off its term, the term archived or being destroyed, or the form not open.
-  const takesNone = ctx.entry.closed || termRefusesWrites(ctx.stored) !== null;
+  // Closed as its routes refuse: the course taken off or a term that takes no writes (above), or the form not open.
   if (takesNone || !facilitatorFormIsOpen(form, londonDateKey(now)) || !form.closesOn) return { state: "closed", ...course };
 
   const answers: Record<string, AnswerValue> = {};

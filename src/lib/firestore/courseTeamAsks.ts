@@ -44,6 +44,19 @@ import type { MemberRequestEvent, MemberRequestHistoryEntry, MemberRequestReply 
  *   adminsToldOn  the London day the admins were emailed about it, or absent
  *   history       [{ what: "asked" | "taken" | "replied", byUid, at }]
  *   updatedAt
+ *   aboutRunId    the course it is about, ONLY on a message sent from an
+ *                 "asked again" card by somebody that card is for
+ *                 (`src/lib/courses/teamAsk/course.ts`); absent on every
+ *                 other message, and never on an access ask
+ *
+ * THE COURSE IT IS ABOUT IS A FIELD OF ITS OWN, never `runId`: every reader
+ * keyed by a run finds a message by `runId`, which stays `""`, so none of
+ * them finds one that names a course (a run's own list and counts, its
+ * destroy cascade, the visit and excused checks). Its one reader is the
+ * Requests page's list for a lead (`aboutRunId`, one equality), and what it
+ * lets happen is one thing: that course's standing lead reads, takes and
+ * replies to that message, as admins do. It goes with the message: with the
+ * account, never with the run.
  *
  * `replies` is a list from the start, so a later round can let the team
  * reply more than once and close a message on its own press without a new
@@ -109,6 +122,12 @@ export type TeamMessageDoc = {
   adminsToldOn: string;
   history: Array<MemberRequestHistoryEntry & { what: TeamMessageEvent }>;
   updatedAt: Date | null;
+  /**
+   * The course (its run's id) a message sent from an "asked again" card is
+   * about, which lets that course's standing lead read it; "" on every other
+   * message. Never `runId`, which stays "".
+   */
+  aboutRunId: string;
 };
 
 type Raw = Record<string, unknown>;
@@ -191,6 +210,7 @@ export function normalizeTeamMessage(id: string, data: Raw): TeamMessageDoc | nu
     adminsToldOn: typeof data.adminsToldOn === "string" && DATE_KEY.test(data.adminsToldOn) ? data.adminsToldOn : "",
     history: historyOf(data.history),
     updatedAt: tsToDate(data.updatedAt),
+    aboutRunId: uidOrEmpty(data.aboutRunId),
   };
 }
 

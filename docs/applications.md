@@ -4195,7 +4195,7 @@ least one question. Nothing else opens it: not the course's own application date
 lock** at the first application to facilitate sent (`lockedAt`, stamped in that send's transaction), because answers
 are keyed by question id; the closing day still changes after that. A course TAKEN OFF its term, and a term archived
 or being destroyed, takes none whatever its form says: the page says the form is closed, a draft and a send are
-refused as not open (a sent application still reads back), the form's writes are refused with the sentence every
+refused (a course taken off as not open, a term with its own sentence; a sent application still reads back), the form's writes are refused with the sentence every
 other Settings write answers, and the card is drawn read only, saying why.
 
 **The address** people apply at is `/applications/<term>/<course>/facilitate`, built from the ids
@@ -4221,7 +4221,7 @@ asks, a main campus is said, and their usual week has been confirmed SINCE the r
 about who reads them. A closed form keeps every draft and every sent application. A run's applications are read by
 `readFacilitatorApplicationsOfRun`, which returns the SENT ones only (a draft is the person's own until they send it);
 the reader that returns drafts too says so in its name (`readFacilitatorApplicationsOfRunWithDrafts`). Nothing here emails anybody; the
-decision and its emails are a separate step's, and only it writes the decision's fields.
+decision and its emails are below, and only the decision's writer writes the decision's fields.
 
 The record goes with the account (`uid`: a draft and a sent application alike; where the account decided somebody
 else's, only its `byUid` is cleared) and with the run (`runId`), by the steps that already delete every document of the
@@ -4229,7 +4229,74 @@ collection naming them. The account's deletion also clears who started the form 
 (`facilitatorForm.startedFrom.byUid`, by that one field path), beside the intake's own `startedFrom.byUid`.
 `tests/facilitator-apply.test.mjs` holds all of this, including that only `formStore.ts` writes the form's field, only
 `applicationStore.ts` builds the record's id, and no other file takes the record's ref and writes unless it is listed
-with why (the decision's writer will be).
+with why (the decision's writer is).
+
+**Reading one** (`applicationRead.ts`, the one staff reader; `tests/facilitator-decide.test.mjs` walks `src` for it)
+is for an admin, the intake's lead and its reviewers, asked of the term before anybody is read; reviewers read every
+application to facilitate, batches or none. Everybody else, a combined form's programme, a draft and the caller's own
+application (an admin's included) are "Not found". The page is `…/programmes/<intake>/people/facilitate/<uid>`, under
+the intake's tabs, server-rendered through the reader that `GET …/facilitators/applications/<uid>` answers from. It
+shows "About them": what they study and when they graduate as their account holds it; "Done this course", which is
+"Yes" when the finished record (`finishedForMember`) says they finished a learner's place on another run of the same
+course; their main campus and their usual week in words, both from their own `availability/{uid}`; and which of the
+run's groups that still meet they can make, by the placing board's rule (`placingFit` through `placeable`), "No group
+yet" with none. Then "Their answers", the questions as they read when it was sent beside each answer, and "{n} of {m}
+to decide" with Next, walking the undecided by when they were sent. No address is shown. The intake's Facilitators
+view lists every sent application ("Applications to facilitate") with a way to read it, for its admin and lead.
+
+**Deciding one** is an admin's or a lead's of the intake, its lead or a co-lead who stands, each through the one
+access these routes build (`intakeAccessOf`, `src/lib/courses/facilitating/intakeAccess.ts`); a reviewer's press is
+"Not found":
+`POST …/facilitators/applications/<uid>/decide` with `{ decision: "facilitator" | "no", note }`, view-as refused
+first. The panel's choices are one list (`DECISION_CHOICES` in `decideWords.ts`). Refused, writing nothing: a course
+taken off its term or a term that takes no writes (the house's sentences); then, in one transaction, who may again,
+THE RECORD FIRST (there and sent, else "Not found" whatever the account; not decided already, as a decision is final),
+and only then the account as that transaction reads it, so the address used is the one it saw: nobody whose standing
+on the run holds, an account no longer approved or with no address, the site's own address missing for the email's
+button, and a decision whose email has not been tested for this intake as it is worded now ("Send a test to yourself"
+on the panel, `POST …/facilitators/applications/test`, recorded at
+`intakeSettings.emailTests["facilitator-application-yes"]` and `["facilitator-application-no"]`). The transaction
+writes `decision`, `byUid`, `decidedAt` and `message` (the note to the person for No, at
+most 1,000 characters; "" for Facilitator), and for Facilitator the person's standing (`writeStandingIn`, `how:
+"application"`). After the commit the one email to the person goes, transactional, under the claim below: "You're
+facilitating {course}" with a button to their Home, or "Your application to facilitate {course}" with the note as a
+paragraph. `toldAt` is written when it went. The decider's account going clears `byUid` and keeps the decision.
+
+**An email that did not go** is said from the record on every later read, to every reader of the page: under
+"Decided: …", "The email to {first} didn’t go.", and "Email didn’t go" on its row of the list. An admin or a lead of
+the intake (never a reviewer) is offered "Send the email again" there (`POST …/facilitators/applications/<uid>/resend`,
+no body, view-as refused first, the same gate and refusals as the decision, the account read inside its transaction):
+THE SAME email for the decision on the record, with the note on the record, to the account's address as that
+transaction read it. For a No it is refused, "{Name} is already a facilitator on this course.", when the person has
+since been made a facilitator by hand (their standing read inside the same transaction), and the page offers no press.
+Both sends go under one claim on the record, `sending: { byUid, since }`, taken inside a transaction before anything is
+sent (the decision takes it in its own write) and cleared when the email went or did not, so two presses, two tabs or
+a retry send ONE email. While a claim stands the page says "That email is being sent now." and offers no press; one
+older than ten minutes was left by a send that never finished and is taken again. The presser's account going lets go
+a claim they held.
+
+**A send nobody can vouch for**: a mail call that threw, unless its error shows the message was never handed over (a
+connection cut after the message went, a reply that never came, a fault inside the send the site cannot place), leaves
+a stamp beside the claim, `emailThrewAt` (when, and nothing else). While it stands every reader of the page reads "Nobody can say whether the email to {first} went." in place of
+"…didn’t go.", however long after, and the row says "Email may not have gone". "Send the email again" is still offered
+to an admin or a lead under it: their informed choice, since it may reach the person twice. A clean failure (the sender
+answers that it did not send: held, suppressed, refused) leaves no stamp and says "didn’t go"; one after a send that
+threw keeps the stamp, since the earlier one may have reached them. A send of it that goes clears the stamp.
+
+A second copy can reach the person in three rare ways, each after a send whose outcome nobody saw: a press after a send
+nobody can vouch for (the page says so first); a press after ten minutes when a request died after the provider
+accepted the message and before `toldAt` was written; and a press after ten minutes when both attempts to settle a
+send failed, after a good send or after one that threw.
+
+**Somebody who already facilitates the course** (a standing on the run that has not ended, added by hand before or
+after they applied) has an application that is not to decide, worked out at each read from the standing with nothing
+written: to an admin and the lead its row says "Already a facilitator" in place of "To decide", it is left out of
+"{n} of {m} to decide" and Next never walks to it, and its page says "{Name} is already a facilitator on this course."
+where the panel would be, with no choices; the decision's route refuses both choices. Their own page stops promising
+an email. A reviewer, who is shown no standing anywhere, reads it as before. Nothing ends a standing today; were one
+ended, the same rule would make the application to decide again. The person reads the decision only in the email: their own page stops saying "we'll
+email you when it's decided" once it is decided, or once nobody can decide it (the course taken off its term, a term
+that takes no writes).
 
 ## What deletes what
 

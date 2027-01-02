@@ -1732,6 +1732,33 @@ export const ROUTES = {
         "everybody signed in.",
     },
   },
+  // ADDED: the course's leads' lines on an intake's session reports.
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/spoken-to": {
+    POST: {
+      expect: signedIn(404),
+      why:
+        "Mark as spoken to, after a second note that somebody had not done the reading: a view-as session refused first, " +
+        "then the session, then the programme's own gate from the term before anything about the person is read, so a " +
+        "term the address does not name is the same 404 for everybody signed in. A real press answers ok alone, held in " +
+        "tests/from-facilitators.test.mjs.",
+    },
+    DELETE: {
+      expect: signedIn(404),
+      why:
+        "Undo of a talk marked: a view-as session refused first, then the session, then the programme's own gate from the " +
+        "term before the body or anything about the person is read, so a term the address does not name is the same 404 " +
+        "for everybody signed in.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/reports/[reportId]/follow-up": {
+    POST: {
+      expect: signedIn(404),
+      why:
+        "Done on a hand a facilitator asked for in a session report: a view-as session refused first, then the session, " +
+        "then the programme's own gate from the term before the report is read, so a term the address does not name is " +
+        "the same 404 for everybody signed in. A real press answers ok alone, held in tests/from-facilitators.test.mjs.",
+    },
+  },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/circles": {
     GET: {
       expect: adminOnly(404),
@@ -2156,7 +2183,9 @@ export const ROUTES = {
         "The person going to another group's session for one week on an intake's course, at once: view-as is refused " +
         "first, then the session, then the body (the week and the group, and nothing else) is checked before anything " +
         "is read, so every signed-in persona meets the same 400 on an empty one. Only the caller's own place is read, " +
-        "never anybody else's; a swap answers ok and the visit, and both groups' facilitators are emailed after the write.",
+        "never anybody else's; a swap answers ok, the visit (with told, who its emails were for, as the caller is shown " +
+        "names) and emailed (whether every one of those emails went: the caller's own press, kept nowhere), and both " +
+        "groups' facilitators are emailed after the write. No persona here reaches a 2xx, so no fields list is kept.",
     },
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/groups/[groupId]/room": {
@@ -2758,6 +2787,17 @@ export const ROUTES = {
         "course, saved and mark and nothing else, is held by tests/course-details-editor.test.mjs.",
     },
   },
+  "/api/courses/[courseId]/public-page": {
+    PUT: {
+      expect: adminOnly(400),
+      why:
+        "View-as is refused first, then the session, then the course's own gate (courseOwnPagesGate, the gate Course details asks: an admin, " +
+        "or the lead of an intake of this course that is not over, while they stand), decided before the body or the course is read: nobody " +
+        "but an admin leads an intake of a course that is not there, so every other session is forbidden, and the admin meets the body check " +
+        "(the battery sends none of the page's fields). It writes nothing for anybody here. No persona gets a 2xx in either pass, so it " +
+        "carries no fields list: its answer on an intake's course, saved and mark and nothing else, is held by tests/course-public-page-editor.test.mjs.",
+    },
+  },
   "/api/courses/[courseId]/destroy": {
     POST: {
       expect: adminOnly(400),
@@ -3196,24 +3236,32 @@ export const ROUTES = {
         "Sending the team a message from Ask the team: view-as is refused first, then the session, then anybody " +
         "without an approved account, then the body (a topic the form offers and the message) is checked before " +
         "anything is read, so every approved persona meets the same 400 on an empty one. Only the caller's own " +
-        "messages today are read once a whole body arrives. Its answer is { ok, request }.",
+        "messages today are read once a whole body arrives, and, when the body names a course (an asked-again " +
+        "card's link carries one) and says the form named a lead (`namedLead`, a yes or no that can only narrow: " +
+        "anything but a true keeps no course, and a value that is not a yes or no is the same 400 shape refusal), " +
+        "the caller's own records on that course and who leads it, which keep it only for somebody the card " +
+        "is for while a lead stands; any other course is no course and is answered the same. Its answer is { ok, request }.",
     },
   },
   "/api/courses/requests/[requestId]/team/take": {
     POST: {
-      expect: adminOnly(404),
+      expect: adminOnly(404, { lead: 403 }),
       why:
-        "Taking a message to the team: view-as first, then anybody but an admin is one 403 before anything is " +
-        "read, and an admin is told a missing message is missing. Its answer is { ok, handlingUid }.",
+        "Taking a message to the team: view-as first, then anybody below the bar a lead stands behind is one 403 " +
+        "before anything is read, and an admin is told a missing message is missing. A programme's lead is admitted " +
+        "only to a message an asked-again card sent about a course they stand as lead of, and is the same 403 for " +
+        "anything else: the battery's id names no message, so the lead's cell is 403, as before. Its answer is { ok, handlingUid }.",
     },
   },
   "/api/courses/requests/[requestId]/team/reply": {
     POST: {
-      expect: adminOnly(404),
+      expect: adminOnly(404, { lead: 403 }),
       why:
         "Replying to a message to the team, which closes it and emails the person: view-as first, then anybody " +
-        "but an admin is one 403 before anything is read, and an admin is told a missing message is missing, " +
-        "before the reply is checked. Its answer is { ok, status, emailed }.",
+        "below the bar a lead stands behind is one 403 before anything is read, and an admin is told a missing " +
+        "message is missing, before the reply is checked. A programme's lead is admitted only to a message an " +
+        "asked-again card sent about a course they stand as lead of, and is the same 403 for anything else: the " +
+        "battery's id names no message, so the lead's cell is 403, as before. Its answer is { ok, status, emailed }.",
     },
   },
   "/api/courses/requests/[requestId]/team/open": {
@@ -3363,7 +3411,10 @@ export const ROUTES = {
       why:
         "View-as is refused first, then the session, then the address and the body (a session of the group and " +
         "whether they can make it) are checked before anything is read, so every signed-in persona meets the same " +
-        "400 on an empty one. The caller's own seat is read once a whole body arrives.",
+        "400 on an empty one. The caller's own seat is read once a whole body arrives. A press answers ok, told and " +
+        "the ticket's sentence, and, only when it had the group's facilitators to email (an intake's course), " +
+        "emailed: whether every one of those emails went (the caller's own press, kept nowhere), false too when the " +
+        "course's kind could not be known and nobody was emailed. No persona here reaches a 2xx, so no fields list is kept.",
     },
   },
   "/api/courses/groups/[groupId]/joining-online": {
@@ -3704,6 +3755,11 @@ export const ROUTES = {
   "/api/courses/me": {
     GET: {
       expect: signedIn(200),
+      // Each row of `runs` may carry `yourSessions: true`: on the caller's own
+      // learner row of a run named by an intake, with a session of theirs,
+      // under way (from the read the route already makes), for the menu's
+      // "Your sessions"; absent on every other row. It says only what kind of
+      // course their own is and that it is under way. Nobody else's.
       fields: ["runs"],
       why:
         "Any signed-in account, pending and rejected included, sees its own runs; the list is empty " +
@@ -4184,11 +4240,22 @@ export const ROUTES = {
       // end as instants, room, its facilitators and whoever covers it named
       // as the names rule names them to the caller; who saying they will
       // miss the week tells (`miss.facilitators`) and who a swap of theirs
-      // told (`visiting.told`), the same names. Nothing of another person
+      // told (`visiting.told`), the same names; and `visiting.theirOwn`, one
+      // boolean inside it: whether the week's visit was the caller's own
+      // press or arranged for them by staff (which the visit card's
+      // "Arranged by" line tells them anyway). Nothing of another person
       // beyond those names, and nobody else's card. `?week=N` asks it for a
       // week of theirs (a week that is not a whole number in range is a 400
       // after the session, the run and whether they take part; the battery sends none).
-      fields: ["cantMakeIt", "joiningOnline", "excused", "anotherSession", "viewAs", "fourChoices"],
+      // `acceptGroupFirst` is one sentence, "Accept your group first.", for
+      // the caller's own place on an intake's course when they are asked to
+      // accept their group and have not; null for everybody else. Nobody else's.
+      // `onIntake` is one boolean: whether the caller's own course is an
+      // intake's (a term whose courses take their own applications), which
+      // the card chooses its buttons by; false on a combined form's course
+      // and for a place in no group. It says only what kind of course their
+      // own is. Nobody else's.
+      fields: ["cantMakeIt", "joiningOnline", "excused", "anotherSession", "viewAs", "fourChoices", "acceptGroupFirst", "onIntake"],
       why:
         "Session required, then the programme page's own gate reads the run. The battery's id " +
         "addresses nothing, so every signed-in persona is told the run is missing. It writes nothing.",
@@ -5119,12 +5186,15 @@ export const ROUTES = {
   "/api/messages": {
     GET: {
       expect: approvedOnly(200),
-      fields: ["facilitating", "writes"],
+      // `noGroupYet` is answered only to somebody holding a standing as a facilitator on a live run with no
+      // group of its course: that caller's own courses, each its id and title alone, nobody else's.
+      fields: ["facilitating", "noGroupYet", "writes"],
       why:
         "What the menu draws for the caller, from their own records: every approved account is answered " +
         "whether it draws Messages (true for an admin, a programme's lead and a group's facilitator, false for " +
         "anybody else) and the live groups the caller facilitates, each as named fields (no meeting link, no " +
-        "address, nobody's name), empty for anybody who facilitates nothing. A pending or rejected account is " +
+        "address, nobody's name), empty for anybody who facilitates nothing; and, only for somebody who " +
+        "facilitates a course with no group of it yet, that course's id and title. A pending or rejected account is " +
         "refused before anything is read. It writes nothing.",
     },
     POST: {
@@ -5955,6 +6025,44 @@ export const ROUTES = {
         "executed by tests/facilitator-invitation.test.mjs.",
     },
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/applications/[uid]": {
+    GET: {
+      expect: signedIn(404),
+      why:
+        "One sent application to facilitate, for an intake's staff. A view-as session is refused first, then the session (401). " +
+        "Who may (an admin, the intake's lead or its reviewer) is read from the term, and the battery's ids name no per-course " +
+        "term, so every signed-in persona is told \"Not found\". Nothing is written. The real answers are executed by " +
+        "tests/facilitator-decide.test.mjs.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/applications/[uid]/decide": {
+    POST: {
+      expect: signedIn(404),
+      why:
+        "Deciding an application to facilitate. A view-as session is refused first, then the session (401). Who may (an admin " +
+        "or the intake's lead) is read from the term before the body, and the battery's ids name no per-course term, so every " +
+        "signed-in persona is told \"Not found\". The real answers are executed by tests/facilitator-decide.test.mjs.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/applications/test": {
+    POST: {
+      expect: signedIn(404),
+      why:
+        "A test of an email a decision on an application to facilitate sends. A view-as session is refused first, then the " +
+        "session (401). Who may is read from the term before the body, and the battery's ids name no per-course term, so every " +
+        "signed-in persona is told \"Not found\". The real answers are executed by tests/facilitator-decide.test.mjs.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/applications/[uid]/resend": {
+    POST: {
+      expect: signedIn(404),
+      why:
+        "Send the email again, on a decided application to facilitate whose email did not go. A view-as session is refused " +
+        "first, then the session (401). Who may (an admin or the intake's lead) is read from the term before anything else, " +
+        "and the battery's ids name no per-course term, so every signed-in persona is told \"Not found\". Nothing is written " +
+        "and nobody is emailed. The real answers are executed by tests/facilitator-decide.test.mjs.",
+    },
+  },
 };
 
 /** Pages under src/app/(app): key -> { expect, why }. */
@@ -6256,7 +6364,8 @@ export const PAGES = {
     why:
       "The Requests page, in the admissions tree because its gate admits a programme's lead: requireAdmissionsPage admits " +
       "round authors (admin or approveCourse) and named reviewers and leads, and sends everybody else to the dashboard. " +
-      "What it lists is the loader's (loadRequestsPage): an admin every programme's requests, a lead the runs they lead, " +
+      "What it lists is the loader's (loadRequestsPage): an admin every programme's requests, a lead the runs they lead " +
+      "(and the messages to the team an asked-again card sent about those courses, by their own field, never by run), " +
       "and an approveCourse holder who leads nothing a calm 'no requests for you here', each with a 200. A facilitator and " +
       "a member are sent to the dashboard by the tree: they ask on the register, and never read this list. " +
       "`?run=<runId>` (each programme's Overview links so) narrows the rows the reader is shown anyway to that run's and " +
@@ -6272,7 +6381,8 @@ export const PAGES = {
       "register gate; and for a request to be excused loadExcusedRequestPage, a request to go to another session " +
       "loadVisitRequestPage, a message to the team loadTeamMessagePage and an access-needs ask loadAccessNeedsPage, whose " +
       "first render never holds what was written, each an admin's alone, so a lead is drawn the " +
-      "same not-here; a request to change group loadMoveRequestPage, for whoever decides it, an admin or on a run an " +
+      "same not-here, but for a message an asked-again card sent about a course they stand as lead of, which that lead " +
+      "reads too; a request to change group loadMoveRequestPage, for whoever decides it, an admin or on a run an " +
       "intake names its lead). The address names no request the world writes, so everybody the tree admits is drawn the same " +
       "calm 'that request isn't here' with a 200, never told whether one exists; everybody else is sent to the dashboard.",
   },
@@ -7343,9 +7453,16 @@ export const PAGES = {
   "/(app)/edit/[runId]/course/details": {
     expect: everyone("learn", { anonymous: "login", pending: "pendingApproval", rejected: "home" }),
     why:
-      "Course details in the editor: its layout and its page each ask requireCourseDetailsEditor (the run, then the course's own gate, " +
+      "Course details in the editor: its layout and its page each ask requireCourseOwnPageEditor (the run, then the course's own gate, " +
       "courseOwnPagesGate: an admin, or the lead of an intake of the run's course that is not over) and send everybody else to /learn; " +
       "a run that is not there has no course, so an admin, past the session, is sent to /learn too. Opening it writes nothing.",
+  },
+  "/(app)/edit/[runId]/course/public-page": {
+    expect: everyone("learn", { anonymous: "login", pending: "pendingApproval", rejected: "home" }),
+    why:
+      "A course's public page in the editor: its layout and its page each ask requireCourseOwnPageEditor (the run, then the course's own " +
+      "gate, courseOwnPagesGate, the gate Course details asks) and send everybody else to /learn; a run that is not there has no course, " +
+      "so an admin, past the session, is sent to /learn too. Opening it writes nothing.",
   },
   "/(app)/edit/[runId]/weeks/[weekId]": {
     expect: everyone("learn", { anonymous: "login", pending: "pendingApproval", rejected: "home" }),
@@ -7407,7 +7524,9 @@ export const PAGES = {
     why:
       "The authed shell: a stranger is sent to sign in, a pending account to the waiting page and a rejected one " +
       "home by the layout. Every approved account is drawn the form and its own messages, read by the session's " +
-      "uid alone, with the way to another session for somebody holding a told place this term.",
+      "uid alone, with the way to another session for somebody holding a told place this term. With ?course= (an " +
+      "asked-again card's link) it also reads the caller's own records on that course, and says the message goes to " +
+      "the admins and that course's lead only for somebody the card is for; the battery sends no course.",
   },
   "/(app)/anonymous-feedback": {
     expect: everyone(200, { anonymous: "login", pending: "pendingApproval", rejected: "home" }),
@@ -7517,6 +7636,27 @@ export const PAGES = {
       "pending account to the waiting page and a rejected one home by the layout. Every approved account renders it: for an " +
       "invitation that is not theirs, or none, it says the page is somebody else's and shows nothing of any invitation.",
   },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/people/facilitate/[uid]": {
+    expect: everyone("dashboard", { anonymous: "login", pending: "pendingApproval", rejected: "home", admin: 200, approveCourse: 200, lead: 200 }),
+    why:
+      "The admissions tree's gate, then the programme layout's and the page's own (readFacilitatorGate, from the term before " +
+      "anybody is read): one application to facilitate is an intake's admin's, lead's and reviewers', so a programme the " +
+      "caller has no role on, a combined form's programme and an address that names nothing are drawn 'there is no " +
+      "programme here', and an application not there, not sent or the caller's own 'not here', each with a 200. Nothing " +
+      "here writes. The lead persona is admitted as an approveCourse holder is (appointing a lead sets the flag the tree reads).",
+  },
+  "/(app)/learn/[runId]/miss": {
+    expect: everyone("learn", { anonymous: "login", pending: "pendingApproval", rejected: "home" }),
+    why:
+      "A run under /learn: the run layout sends every approved account back to /learn when the run is " +
+      "missing, and the page sends anybody not taking part in it, and every course an intake does not name, to the run's home.",
+  },
+  "/(app)/learn/[runId]/sessions": {
+    expect: everyone("learn", { anonymous: "login", pending: "pendingApproval", rejected: "home" }),
+    why:
+      "A run under /learn: the run layout sends every approved account back to /learn when the run is " +
+      "missing, and the page sends anybody not taking part in it, and every course an intake does not name, to the run's home.",
+  },
 };
 
 // ===========================================================================
@@ -7553,6 +7693,25 @@ function bodyFirst(gate, extra = {}) {
   return {
     another: { anonymous: c(401, NO_SESSION), "*": c(400, why), ...(extra.another ?? {}) },
     theirs: { lead: c(400, why), facilitator: c(400, why), participant: c(400, why), ...(extra.theirs ?? {}) },
+  };
+}
+
+/**
+ * The course's leads' lines on an intake's session reports, asked about the world's programmes, which are sections of
+ * a combined form and keep no notes from facilitators: anybody with no role on the programme is told it is not there by
+ * the programme's own gate, and an admin and the programme's lead, whom the gate admits, are told the same 404 before
+ * anything about a person or a report is read.
+ */
+function noNotesKeptHere(what) {
+  const gate = `${what}: no role on this programme, so answered as a programme that is not there before anything is read.`;
+  const kept = `${what}: let through the programme's own gate, then told the course keeps no notes from facilitators (a combined form's programme), before anything about a person or a report is read; the real answers are executed by tests/from-facilitators.test.mjs.`;
+  return {
+    another: { anonymous: c(401, NO_SESSION), "*": c(404, gate), admin: c(404, kept) },
+    theirs: {
+      lead: c(404, kept),
+      facilitator: c(404, `${what}: facilitating a group is no role on the form, so answered as a programme that is not there.`),
+      participant: c(404, `${what}: holding a place is no role on the form, so answered as a programme that is not there.`),
+    },
   };
 }
 
@@ -8097,6 +8256,14 @@ export const REAL_ROUTES = {
       c(404, "The programme's own lead is let through to the participant and told the note the address names is not here: the world writes no note."),
     ),
   },
+  // ADDED: the course's leads' lines on an intake's session reports.
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/spoken-to": {
+    POST: noNotesKeptHere("Mark as spoken to about the set's participant"),
+    DELETE: noNotesKeptHere("Undo of a talk marked about the set's participant"),
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/reports/[reportId]/follow-up": {
+    POST: noNotesKeptHere("Done on a hand asked for in a report the address names"),
+  },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/circles": {
     GET: adminAlone("Reading Circles", c(200, "An admin reads the run's groups as they are. Nothing is written and Claude is not asked.")),
   },
@@ -8608,6 +8775,21 @@ export const REAL_ROUTES = {
         lead: c(403, "Leads the programme that names the run, on a combined form, which is no intake: the course's own gate admits only the lead of an intake of the course, so nothing is read or written."),
         facilitator: c(403, "Facilitating one of the run's groups gives no say over the course's details."),
         participant: c(403, "Holding a place on the run gives no say over the course's details."),
+      },
+    },
+  },
+  "/api/courses/[courseId]/public-page": {
+    PUT: {
+      another: {
+        anonymous: c(401, NO_SESSION),
+        "*": c(403, "Neither an admin nor the lead of an intake of this course that is not over: refused by the course's own gate before the body or the course is read."),
+        admin: c(400, "An admin passes the course's own gate and meets the body check: the battery sends none of the page's fields, so nothing is written."),
+        lead: c(403, "Leads a programme on another form, which is no intake of this course: refused before the body is read."),
+      },
+      theirs: {
+        lead: c(403, "Leads the programme that names the run, on a combined form, which is no intake: the course's own gate admits only the lead of an intake of the course, so nothing is read or written."),
+        facilitator: c(403, "Facilitating one of the run's groups gives no say over the course's public page."),
+        participant: c(403, "Holding a place on the run gives no say over the course's public page."),
       },
     },
   },
@@ -10466,6 +10648,46 @@ export const REAL_ROUTES = {
       };
     })(),
   },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/applications/[uid]": {
+    GET: (() => {
+      const why =
+        "One sent application to facilitate, for an intake's staff: the world's programmes are sections of a combined form, which hold no per-course intake, so every signed-in persona gets the one \"Not found\", and the real answers are executed by tests/facilitator-decide.test.mjs.";
+      return {
+        another: { anonymous: c(401, NO_SESSION), "*": c(404, why) },
+        theirs: { lead: c(404, why), facilitator: c(404, why), participant: c(404, why) },
+      };
+    })(),
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/applications/[uid]/decide": {
+    POST: (() => {
+      const why =
+        "Deciding an application to facilitate: the world's programmes are sections of a combined form, which hold no per-course intake, so every signed-in persona gets the one \"Not found\" before the body is read, and the real answers are executed by tests/facilitator-decide.test.mjs.";
+      return {
+        another: { anonymous: c(401, NO_SESSION), "*": c(404, why) },
+        theirs: { lead: c(404, why), facilitator: c(404, why), participant: c(404, why) },
+      };
+    })(),
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/applications/test": {
+    POST: (() => {
+      const why =
+        "A test of an email a decision on an application to facilitate sends: the world's programmes are sections of a combined form, which hold no per-course intake, so every signed-in persona gets the one \"Not found\" before the body is read, and the real answers are executed by tests/facilitator-decide.test.mjs.";
+      return {
+        another: { anonymous: c(401, NO_SESSION), "*": c(404, why) },
+        theirs: { lead: c(404, why), facilitator: c(404, why), participant: c(404, why) },
+      };
+    })(),
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/applications/[uid]/resend": {
+    POST: (() => {
+      const why =
+        "Send the email again, on a decided application to facilitate: the world's programmes are sections of a combined form, which hold no per-course intake, so every signed-in persona gets the one \"Not found\" before anything is read of an application, and the real answers are executed by tests/facilitator-decide.test.mjs.";
+      return {
+        another: { anonymous: c(401, NO_SESSION), "*": c(404, why) },
+        theirs: { lead: c(404, why), facilitator: c(404, why), participant: c(404, why) },
+      };
+    })(),
+  },
 };
 
 /**
@@ -10949,7 +11171,8 @@ export const REAL_PAGES = {
   "/(app)/see-as/[runId]/[role]/glossary": seeAsPage("seeAsGlossary", "its Glossary"),
 
   // ---- The week editor, on a real run ---------------------------------------------
-  "/(app)/edit/[runId]/course/details": courseDetailsPage(),
+  "/(app)/edit/[runId]/course/details": courseOwnPagePage(),
+  "/(app)/edit/[runId]/course/public-page": courseOwnPagePage(),
   "/(app)/edit/[runId]/pages/[page]": coursePageEditorPage(),
   "/(app)/edit/[runId]/weeks/[weekId]": weekEditorPage(),
 
@@ -11004,6 +11227,30 @@ export const REAL_PAGES = {
       participant: c("dashboard", "Holding a place is not a role on the form: the admissions tree sends a plain member to the dashboard."),
     },
   },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/people/facilitate/[uid]": {
+    another: {
+      ...PAGE_BASE,
+      "*": c("dashboard", "Not an admin, an approveCourse holder or anybody appointed on a form: the admissions tree sends them to the dashboard."),
+      admin: c("noProgramme", "An admin, on a programme of a combined form, which takes no applications to facilitate: the page draws 'there is no programme here'."),
+      approveCourse: c("noProgramme", "Authors application forms, so the admissions tree admits them, but holds no role on this programme: drawn 'there is no programme here'."),
+      lead: c("noProgramme", "Appointed to lead a programme on another form, so admitted, but holds no role on this one: drawn 'there is no programme here'."),
+    },
+    theirs: {
+      lead: c("noProgramme", "The programme's own lead, on a combined form, which takes no applications to facilitate: the page draws 'there is no programme here'."),
+      facilitator: c("dashboard", "Facilitating one of the run's groups is not a role on the form: the admissions tree sends a plain member to the dashboard."),
+      participant: c("dashboard", "Holding a place is not a role on the form: the admissions tree sends a plain member to the dashboard."),
+    },
+  },
+  "/(app)/learn/[runId]/miss": learnPage({
+    admin: c("run", "An admin holds no place on the run: sent to the run's home."),
+    facilitator: c("run", "Holds a told place, on a course a combined form names: there is no Miss this week page there, so the run's home."),
+    participant: c("run", "Holds a told place, on a course a combined form names: there is no Miss this week page there, so the run's home."),
+  }),
+  "/(app)/learn/[runId]/sessions": learnPage({
+    admin: c("run", "An admin holds no place on the run: sent to the run's home."),
+    facilitator: c("run", "Holds a told place, on a course a combined form names: there is no Your sessions page there, so the run's home."),
+    participant: c("run", "Holds a told place, on a course a combined form names: there is no Your sessions page there, so the run's home."),
+  }),
 };
 
 /** A tab of an event's own page that the whole events area opens: what each draws differs, never whether it opens. */
@@ -11112,12 +11359,13 @@ function coursePageEditorPage() {
 }
 
 /**
- * Course details in the editor, asked about a real run. Its gate (`requireCourseDetailsEditor`, in its layout and in
- * the page) reads the run and asks the course's own gate (`courseOwnPagesGate`): an admin, or the lead of an intake of
- * the run's course that is not over, while they stand. The battery's runs are named by programmes on combined forms,
- * which are no intakes, so only the admin is admitted, and is forwarded to the Weeks tab of the programme naming the run.
+ * A page of the course's own pages in the editor (Course details, the public page), asked about a real run. Its gate
+ * (`requireCourseOwnPageEditor`, in its layout and in the page) reads the run and asks the course's own gate
+ * (`courseOwnPagesGate`): an admin, or the lead of an intake of the run's course that is not over, while they stand.
+ * The battery's runs are named by programmes on combined forms, which are no intakes, so only the admin is admitted,
+ * and is forwarded to the Weeks tab of the programme naming the run.
  */
-function courseDetailsPage() {
+function courseOwnPagePage() {
   const refused = (who) => c("learn", `${who}: the course's own gate sends them to /learn, as it sends everybody but an admin and the lead of an intake of the run's course.`);
   return {
     another: {

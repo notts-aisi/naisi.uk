@@ -48,3 +48,11 @@ export const notesWords = () => loadTs("lib/memberNotes/words.ts");
 export const invitationWords = () => loadTs("lib/courses/facilitating/invitationWords.ts");
 /** An invitation's days as the site writes them, a London day with its weekday (src/lib/courses/facilitating/invitation.ts). */
 export const invitationDays = () => loadTs("lib/courses/facilitating/invitation.ts");
+/** Reading and deciding an application to facilitate, and its two emails (src/lib/courses/facilitating/decideWords.ts). */
+export const facilitatorDecideWords = () => loadTs("lib/courses/facilitating/decideWords.ts");
+/** The week's codec, to write a saved week as the site stores one (src/lib/admissions/availability.ts). */
+export const availabilityCodec = () => loadTs("lib/admissions/availability.ts");
+/** A person's saved week and its grid (src/lib/applications/availability/model.ts). */
+export const availabilityModel = () => loadTs("lib/applications/availability/model.ts");
+/** The id an address is kept under on the suppression list, as the one mail door reads it (src/lib/firestore/emailDocId.ts). */
+export const emailDocIds = () => loadTs("lib/firestore/emailDocId.ts");

@@ -38,6 +38,7 @@ import { FEWEST_TO_START } from "@/lib/applications/intakes/whenFree/counts";
 import { hourWords } from "@/lib/applications/intakes/whenFree/words";
 import { GROUP_CAMPUSES, type GroupCampus } from "@/lib/courses/campus";
 import { CAMPUS, CAMPUS_LABEL } from "@/lib/courses/campusWords";
+import { NEEDS_AVAILABILITY_FIRST } from "@/lib/courses/facilitating/words";
 import { CLOSE, DAY, NAME, PLACES, REFUSAL } from "@/lib/courses/groupTimes/words";
 import { ROOM } from "@/lib/courses/roomWords";
 import { notMovedWords } from "./peopleInGroupsWords";
@@ -511,8 +512,9 @@ export default function StartGroupDialog({
           >
             <option value="">{NO_FACILITATOR_YET}</option>
             {start.facilitators.map((each) => (
-              <option key={each.uid} value={each.uid}>
-                {each.name}
+              // Somebody whose availability is needed is shown, and cannot be chosen: the start would refuse them.
+              <option key={each.uid} value={each.uid} disabled={each.availabilityNeeded === true}>
+                {each.availabilityNeeded ? `${each.name} · ${NEEDS_AVAILABILITY_FIRST}` : each.name}
               </option>
             ))}
           </Select>

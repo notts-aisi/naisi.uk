@@ -262,7 +262,9 @@ export type IntakeEmailKind =
   | "join-link"
   | "different-group"
   | "facilitator-added"
-  | "facilitator-invitation";
+  | "facilitator-invitation"
+  | "facilitator-application-yes"
+  | "facilitator-application-no";
 
 export const INTAKE_EMAIL_KINDS: readonly IntakeEmailKind[] = [
   ...INTAKE_OUTCOMES,
@@ -279,6 +281,8 @@ export const INTAKE_EMAIL_KINDS: readonly IntakeEmailKind[] = [
   "different-group",
   "facilitator-added",
   "facilitator-invitation",
+  "facilitator-application-yes",
+  "facilitator-application-no",
 ];
 
 /**

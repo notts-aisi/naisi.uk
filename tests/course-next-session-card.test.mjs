@@ -112,8 +112,11 @@ describe("1. the route answers the caller's own place alone", () => {
     const own = await ask("chloe");
     assert.equal(own.status, 200, JSON.stringify(own.body));
     // CHANGED ON PURPOSE: the answer carries the four choices of an intake's course, none on a course a combined form names.
-    assert.deepEqual(Object.keys(own.body).sort(), ["anotherSession", "cantMakeIt", "excused", "fourChoices", "joiningOnline", "viewAs"]);
+    // CHANGED ON PURPOSE: and the course's kind, which the card chooses its buttons by.
+    assert.deepEqual(Object.keys(own.body).sort(), ["acceptGroupFirst", "anotherSession", "cantMakeIt", "excused", "fourChoices", "joiningOnline", "onIntake", "viewAs"]);
+    assert.equal(own.body.onIntake, false, "a combined form's course is not an intake's");
     assert.equal(own.body.fourChoices, null, "a combined form's course has today's card");
+    assert.equal(own.body.acceptGroupFirst, null, "nobody on a combined form's course is asked to accept a group");
     assert.equal(own.body.viewAs, false);
     assert.equal(own.body.excused.groupId, B);
     assert.equal(own.body.joiningOnline.sessionKey, "w03");

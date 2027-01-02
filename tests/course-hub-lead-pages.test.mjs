@@ -63,6 +63,8 @@ const STYLESHEETS = [
   "./GroupFacilitators.module.css",
   // Add a facilitator and the facilitators with no group yet, mounted on the Facilitators view.
   "./facilitators.module.css",
+  // The applications to facilitate, mounted on an intake's Facilitators view.
+  "./applicationsToFacilitate.module.css",
   "./ProgrammeAttendance.module.css",
   // The facilitator's pages: their own sheet and the
   // member's pages' shared one, since the group page and the Attendance tab draw their cards.
@@ -297,8 +299,8 @@ describe("1. People in groups is the run's own allocation board", () => {
   test("the Facilitators view is handed the run, and reads its people through the route", async () => {
     const drawn = await draw(FacilitatorsPage, "claudia");
     const [view] = find(drawn.element, "GroupFacilitators");
-    // A combined form's course: no intake, so no Add a facilitator and no list of who has no group.
-    assert.deepEqual(view.props, { runId: RUN.agi, intake: null });
+    // A combined form's course: no intake, so no Add a facilitator, no list of who has no group and no applications to facilitate.
+    assert.deepEqual(view.props, { runId: RUN.agi, intake: null, applications: null });
     assert.match(drawn.html, new RegExp(`<a href="${PAGE_PATH}/groups/facilitators" class="view viewCurrent" aria-current="page">Facilitators</a>`));
     assert.ok(!drawn.reads.includes("users"), "the page read the roster itself");
   });

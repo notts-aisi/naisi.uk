@@ -244,23 +244,28 @@ const GATES = {
     proof: { first: "requireCoursePageEditor", refuses: ["!intake", "!isGuideDocName(page)", "!raw || raw.destroying === true"] },
     why: "the editor's course page (Start here or the Glossary) asks the tree's gate again, then reads the run's page",
   },
-  requireCourseDetailsEditor: {
+  requireCourseOwnPageEditor: {
     from: "@/features/courses/weekEditor/courseDetails/open",
     proves:
       "the session, then not a view-as session, then an admin or somebody at the lead's bar, then the run, then the course's own gate " +
-      "(courseOwnPagesGate, the gate the details' Save asks: an admin, or the lead of an intake of the run's course that is not over, while they stand); " +
+      "(courseOwnPagesGate, the gate the Saves of Course details and the public page ask: an admin, or the lead of an intake of the run's course that is not over, while they stand); " +
       "everybody else is redirected",
     proof: {
       first: "getSessionUser",
       refuses: ["!actor", "markerIsLive(await getImpersonator(), actor.uid)", "!db", 'actor.role !== "admin" && !meetsLeadBar(actor)', "!snap?.exists", "!access"],
     },
-    why: "Course details' tree's gate, which its layout calls",
+    why: "the course's own pages' tree's gate (Course details and the public page), which each of their layouts calls",
   },
-  openCourseDetails: {
+  openCourseOwnPage: {
     from: "@/features/courses/weekEditor/courseDetails/open",
-    proves: "requireCourseDetailsEditor, then the run an intake names and its course, forwarding a run no intake names, and a course gone or being deleted, to where it is changed today",
-    proof: { first: "requireCourseDetailsEditor", refuses: ["!intake", "!raw || raw.destroying === true"] },
-    why: "Course details' page asks the tree's gate again, then reads the course's details",
+    proves:
+      "requireCourseOwnPageEditor, then the run an intake names and its course, forwarding a run no intake names, a run of an intake " +
+      "anybody but an admin does not lead, and a course gone or being deleted, to where it is changed today",
+    proof: {
+      first: "requireCourseOwnPageEditor",
+      refuses: ["!intake", 'access.who !== "admin" && !(await leadsIntakeNaming(db, actor, runId, intake))', "!raw || raw.destroying === true"],
+    },
+    why: "each page of the course's own pages (Course details and the public page) asks the tree's gate again, then reads the course",
   },
 };
 
@@ -344,12 +349,12 @@ const IMPLIES = {
     [APPROVED]: "it awaits requireCoursePageEditor first: an admin or a lead held to the lead's bar, neither pending nor rejected",
     requireCoursePageEditor: "it awaits requireCoursePageEditor first and refuses everybody that refuses",
   },
-  requireCourseDetailsEditor: {
+  requireCourseOwnPageEditor: {
     [APPROVED]: "an admin, or a lead held to the lead's bar (admin or SU-recognised committee), neither of which is pending or rejected",
   },
-  openCourseDetails: {
-    [APPROVED]: "it awaits requireCourseDetailsEditor first: an admin or a lead held to the lead's bar, neither pending nor rejected",
-    requireCourseDetailsEditor: "it awaits requireCourseDetailsEditor first and refuses everybody that refuses",
+  openCourseOwnPage: {
+    [APPROVED]: "it awaits requireCourseOwnPageEditor first: an admin or a lead held to the lead's bar, neither pending nor rejected",
+    requireCourseOwnPageEditor: "it awaits requireCourseOwnPageEditor first and refuses everybody that refuses",
   },
 };
 
@@ -494,7 +499,7 @@ const ASKS_LESS = new Map([
   ],
   [
     "src/app/(app)/ask-the-team/page.tsx",
-    { below: [APPROVED], kind: "own", why: "Reads only the caller's own messages to the team and their own places this term, both read by their uid." },
+    { below: [APPROVED], kind: "own", why: "Reads only the caller's own messages to the team and their own places this term, both read by their uid, and with ?course= the caller's own place, groups' facilitators and asks on that course, to decide whether the card that linked there is theirs." },
   ],
   [
     "src/app/(app)/dashboard/page.tsx",
@@ -547,6 +552,14 @@ const ASKS_LESS = new Map([
   [
     "src/app/(app)/learn/facilitate/invited/[inviteId]/page.tsx",
     { below: [APPROVED], kind: "door", why: "Asks the session, then loadInvitationPage reads the invitation and answers not-yours to anybody it was not sent to." },
+  ],
+  [
+    "src/app/(app)/learn/[runId]/miss/page.tsx",
+    { below: [APPROVED], kind: "door", why: RUN_PLACE },
+  ],
+  [
+    "src/app/(app)/learn/[runId]/sessions/page.tsx",
+    { below: [APPROVED], kind: "door", why: RUN_PLACE },
   ],
 ]);
 

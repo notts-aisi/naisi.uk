@@ -608,6 +608,10 @@ const READERS = {
     kinds: ["week", "now"],
     why: "an intake's Sessions tab, a reader that asks the rule and never reads a place's visits or record of groups by week itself: who is due at each group's session each week is peopleDueAt, whether it is full placesLeft, and each person's week, and whether they came, is their one line that week (weekLineOf), at the session they were due at wherever it was; the person list's Group column, and whether a group has anybody placed, is the group their place names now",
   },
+  "lib/courses/fourChoices/yourSessions.ts": {
+    kinds: ["week"],
+    why: "Your sessions, one row a week: each week's line on the register of the session the person was due at (dueSessionsOf, then linesOf, a swap's host included), its group and room the due session's",
+  },
 };
 
 describe("the tree: every reader of a week's group says which group it means", () => {
@@ -884,6 +888,7 @@ const HELPER_READERS = {
   "lib/courses/visit/save.ts": { kind: "writes", why: "the one writer of a one-week visit: the two registers of the week as written (groupForWeek, ownGroupForWeek)" },
   "lib/courses/visit/hostOff.ts": { kind: "writes", why: "a host's session called off ends the visits to it whose own session is still to come (visitInWeek, ownGroupForWeek)" },
   "lib/courses/fourChoices/swap.ts": { kind: "writes", why: "the person's own swap, a writer of a one-week visit: the two registers of the week as written (groupForWeek, ownGroupForWeek)" },
+  "lib/courses/fourChoices/load.ts": { kind: "elsewhere", why: "whether a week's visit is the person's own press or one staff arranged, for the card's words (visitInWeek's arrangedByUid); who is due where is the rule's (dueSessionOf)" },
 };
 
 describe("who is due where: one rule in one place", () => {

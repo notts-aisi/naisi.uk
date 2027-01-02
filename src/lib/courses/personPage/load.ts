@@ -39,6 +39,7 @@ import { runEndOf } from "@/lib/courses/finishing/runEnd";
 import { copiesOf, readsGroupIdFor } from "@/lib/courses/weekCopy";
 import { addDaysToKey, isValidDateKey, londonDateKey, londonWallClockToInstant, weekOpensOn } from "@/lib/courses/weekPlan";
 import { firstNameOfUser } from "@/lib/courses/programmeLead";
+import { fromFacilitatorsOf } from "./fromFacilitators";
 import { TAKE_OFF_THE_COURSE, TEAM_REASON_HEADING, endedByWords, writtenByWords } from "@/lib/courses/takeOff/intakeWords";
 import { mayRateWorkOf } from "@/lib/courses/workRatings/access";
 import { readPersonRatings } from "@/lib/courses/workRatings/readers";
@@ -728,6 +729,12 @@ export async function loadTeamPersonPage(
   // staff took off or recorded as having left. Read for nobody else.
   const ended =
     perCourse && (isAdmin || gate.view.viewer === "lead") && row.status.kind === "left" ? await teamReasonOf(db, run.id, seats.get(uid) ?? null) : null;
+  // On an intake, for an admin and its leads (the notes' own gate, asked again): what facilitators noted about them
+  // after the course's sessions. Never on the reader's own page.
+  const fromFacilitators =
+    perCourse && !self
+      ? await fromFacilitatorsOf(db, actor, { runId: run.id, uid, firstName: row.firstName, termId: gate.view.roundId, intakeId: gate.view.programmeId })
+      : null;
 
   // A ROW OF THE COURSEWORK TAB, by the tab's own test: holding a place, facilitating one of the run's live groups, or
   // placed in one. Anybody else (somebody who left the run, gave their place back or is invited) is no row of it, and the
@@ -739,7 +746,15 @@ export async function loadTeamPersonPage(
     const { weeks: _weeks, feedback: _feedback, move: _move, visit: _visit, ...head } = beforeRun;
     return {
       status: "ok",
-      view: { ...head, header: { ...view.header, name, group: null }, place: placeOf(null), ...freeSection(null), attendance, ...(ended ? { ended } : {}) },
+      view: {
+        ...head,
+        header: { ...view.header, name, group: null },
+        place: placeOf(null),
+        ...freeSection(null),
+        attendance,
+        ...(ended ? { ended } : {}),
+        ...(fromFacilitators ? { fromFacilitators } : {}),
+      },
     };
   }
 
@@ -847,6 +862,7 @@ export async function loadTeamPersonPage(
     ...(self ? {} : { notes: { runId: run.id, firstName: row.firstName, lead: isAdmin ? null : { roundId: gate.view.roundId, programmeId: gate.view.programmeId } } }),
     ...(takesOff ? { takeOff: { runId: run.id, label: TAKE_OFF_THE_COURSE } } : {}),
     ...(ended ? { ended } : {}),
+    ...(fromFacilitators ? { fromFacilitators } : {}),
   };
   if (!isAdmin) return { status: "ok", view: out };
 

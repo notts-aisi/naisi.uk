@@ -133,6 +133,13 @@ const ROOM_READS = {
     printedBy: null,
     why: "Works out the stored session a cancelled or moved week leaves next; the notice's words are taken from it in `notice.ts`, which asks.",
   },
+  "src/lib/courses/fourChoices/model.ts": {
+    printedBy: null,
+    why:
+      "The four choices' room of one session (`roomOf`), none for a week held online, which only the card's answer, Your " +
+      "sessions and See it as draw on a page; the one send that reaches this module, joining online's (`joiningOnline/seat.ts`), " +
+      "takes only the session a person is due at in a week (`dueSessionInWeek`) and prints no room of it.",
+  },
 };
 
 const read = (path) => readFileSync(join(REPO_ROOT, path), "utf8");

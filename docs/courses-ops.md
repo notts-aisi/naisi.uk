@@ -3458,7 +3458,12 @@ and the card is handed nothing.
    reason), ONCE for a person and a session: it stamps the register
    (`missedEmailed.<uid>`, which taking it back leaves and account deletion
    clears), so saying it again, taking it back and saying it once more email
-   nobody.
+   nobody. The press reads the course's kind once, BEFORE its transaction
+   (`readCourseKindOfGroup`, through `readCourseKind`): a combined form's
+   course is answered as it always was, also when the per-course terms
+   cannot be read, and when the kind cannot be known at all the press is
+   taken, the line written, nothing stamped and nobody emailed, and it
+   answers `emailed: false`. A failed read of the terms never refuses it.
 4. **Move to another group for good** is the request it already is, decided
    by the intake's lead or an admin.
 
@@ -3495,6 +3500,92 @@ before. The swap's emails carry no footnote saying a visit was approved
 group's pages show a visitor by name alone on an intake's course: no row on
 the week's work, nothing of what they handed in, and no link to their week
 (their own group's facilitators read it).
+
+**The participant's pages.** Everything is drawn from the card's own answer
+(`fourChoices` on `nextSessionAnswersFor`, which the course page hands its
+card and Home reads from `GET /api/courses/runs/[runId]/next-session`); no
+page works out a time, a name, who is told or whether something is full.
+
+- The card has one button, "Can't make it", opening the four choices
+  (`src/features/courses/fourChoices/FourChoicesSheet.tsx`, the kit's
+  `ChoiceSheet`: a sheet on a phone, a menu under the button on a laptop),
+  each row only where the answer offers it. "Join online" presses today's
+  "Joining online" at once; the other three open their pages. Under them,
+  where the course has a rule, the one sentence of what a certificate needs.
+  Once they have said they will miss it the card has today's "I can make it
+  after all"; once they have said they are joining online, today's way back.
+  The request to be excused, the two request buttons and the card after the
+  last session that asks to be excused are not drawn on an intake's course;
+  requests stored before keep their states.
+- `/learn/[runId]/another-session` on an intake's course is the week's other
+  sessions in day order, with the places left this week; "Go to this one"
+  (only where the answer offers it) presses the swap at once and goes Home.
+  `?week=N` asks for that week of theirs.
+- After their own swap the visit's card says "This week you're with ..."
+  and, while going back is open, "Changed your mind?" with today's cancel,
+  pressed at once. Who was told is said only straight after the press, from
+  its answer (`POST .../swap` answers `emailed`): "... have been told." when
+  every email went, else "... couldn't be emailed just now, but it shows on
+  their register." The answer is kept in the page's memory alone
+  (`src/features/courses/fourChoices/swapPressed.ts`), so read again later (a
+  reload, another device) the card says nothing about telling: nothing
+  stored says whether an email went. A visit staff arranged keeps today's
+  card, with its "Arranged by" line and its cancel question.
+- `/learn/[runId]/miss` is the session, what a certificate needs, the week's
+  other sessions to go to instead, joining online where offered, and last,
+  on the quietest button, "Tell ... I'll miss week N": today's "Can't make
+  it", which sends the session and the press and nothing else.
+- After an absence (only when the answer says so: the register is finished
+  and does not say they came) the answer's card comes first with the week's
+  sessions still to come, then next week's card, whose "Can't make it" reads
+  that week's answer on the press (`weekChoices`, through the page's writes).
+- `/learn/[runId]/sessions`, Your sessions, lists each week they were or are
+  due at a session from their own line (`yourSessionsFor`, `linesOf`): in
+  person, online, missed, didn't happen, or tonight, tomorrow, to come, with
+  "Can't make it" on the next week and "Can't make a later week?" for the
+  rest. The course's menu section links it on an intake's course only (the
+  `yourSessions` flag on `GET /api/courses/me`'s rows).
+- Nothing on these pages counts a person against what a certificate needs:
+  where they stand against it is a named place left empty in the code, for
+  its own change (`tests/course-four-choices-pages.test.mjs`).
+- Somebody asked to accept their group who has not (`acceptGroupFirst` on
+  the card's answers) is offered none of the four choices and none of the
+  requests: the card and each page say "Accept your group first.", the
+  routes' own sentence.
+- The card chooses by the course's kind (`onIntake`), never by whether the
+  four choices came back, and a page and the card it draws go by ONE read of
+  that kind (`readCourseKind`, handed from `intakePageData` to
+  `nextSessionAnswersFor`). After the course's last session, or when the four
+  choices cannot be read, a participant on an intake's course is offered
+  nothing to press rather than a request nobody there would decide.
+- When the per-course terms cannot be read, the combined forms are read
+  alone (`runNamedByIntakeIfKnown`): a run one of them names is answered what
+  its card's own readers answer, so a combined form's card and pages are as
+  they are with every read working. Only when the kind cannot be known (no
+  combined form names the run, or that read fails too) is every answer
+  nothing: the card draws its session with nothing to press, Go to another
+  session this week its title alone, and Miss this week and Your sessions
+  send them to the course's home. See it as does the same: with its own read
+  of the terms failed and no combined form naming the run, nothing to press.
+- A week held online shows no room anywhere a session of it is drawn
+  (`roomOf`). Your sessions keeps the weeks spent in a group archived since,
+  with how they counted. "Nothing to swap to this week: ..." is said only
+  when every other session is full or over. The card after an absence is
+  drawn in the course's last week too; on Home, "No more sessions are
+  planned for your group." sits above it on an intake's course.
+- After saying they will miss a week, the card says today's line that the
+  register records them as excused, and names nobody as told. The
+  cant-make-it route's `emailed`, present only when the press had the
+  group's facilitators to email, says whether every one of those emails went
+  (false, too, when the course's kind could not be known and nobody was).
+- Each person's own counter of changes to their sessions on a run
+  (`courseNudges`, `emailrate__visitperson__<run>__<uid>`) goes with their
+  account (with their places, in one batch) and with the run's destroy (by
+  the start of its key, this run's alone).
+- Not built: moving to another group for good keeps today's change-group
+  request and its words, and no browser journey opens these pages yet.
+- A combined form's card, its request pages and Autumn 2026 are unchanged;
+  Miss this week and Your sessions send its people back to the course's home.
 
 ## A member asks to go to another group's session for a week
 
@@ -4316,6 +4407,40 @@ today (`tests/facilitator-standing.test.mjs` holds both).
   register, a group's people or anything a group's facilitator has. Their own
   page for when they are free (`/applications/<term>/<course>/free`) opens to
   them while it holds, with no place needed.
+- **What they read before a group: the facilitators' side only.** While a
+  standing with the "facilitator" role holds on a run of the course that the
+  menu shows (the menu's own rule: not a draft, completed, cancelled,
+  archived or being destroyed; asked once, for every door below), their
+  account still approved, and no live group of the course names them
+  (`src/lib/courses/facilitating/noGroup.ts`, however the standing was made):
+  - the course's facilitator guide, every page of it, through the guide's
+    fourth door ([course-facilitator-guide.md](course-facilitator-guide.md));
+  - the menu's Facilitator guide (with no group entries; on a phone, Guide
+    alone), and the course on the short list of guides, "No group yet" under
+    it;
+  - a card on their Home for each such run (by run, so somebody whose group
+    on an earlier run of the course still counts is drawn the new run's
+    card too): while Availability needed, "Tell us
+    when you’re free and which campuses you can get to, so we can give you a
+    group." with the way to their own free page; once it is given, "We’ll
+    give you a group once we have the groups’ times, and tell you its day,
+    time and campus then."; then "Open the facilitator guide", and the run's
+    training while it is set and its day (London's) has not passed, as the
+    page that asks somebody to facilitate says it, naming every lead who
+    stands. Home never tells somebody it draws such a card that they are not
+    on a programme.
+  Nothing about anybody taking part reaches them through any of it: no
+  register, no group page, no name. A facilitator of a group on the run has
+  that group's Home and pages, as before, and no card for it.
+- **Placing reads their week.** For an admin and every lead of the intake who
+  stands (placing's own gate), the
+  placing reader of when people are free (`whenFree/read.ts`) lists, beside
+  the facilitators named on a group of the run that still meets, everybody
+  with a standing as a facilitator on the run, with their week and campuses
+  read as anybody's are. In "Start a group" they are under Facilitator, with
+  the same line about when they are free as a group's facilitator; somebody
+  whose availability is needed is shown "Needs availability first" and
+  cannot be chosen.
 - **Add a facilitator**, on the intake's Groups tab, Facilitators view, for an
   admin or the intake's lead: an approved account that is not already named
   on one of the run's groups and holds no standing that has not ended. They
@@ -5287,13 +5412,15 @@ people who decide it: the line now and whether it still says what was asked,
 the reason, who finished the register and when, what approving does (the
 line, the figures, nobody emailed), who has it and its history.
 
-Messages to the team are an admin's alone: their own section of the
-Requests page ("Something’s wrong, something else", `teamMessageRows`), their
-own page (`loadTeamMessagePage`, `TeamMessagePage`), their own count in
-Home's line ("Somebody has sent the team a message."), and a reply as their
-`replied` state, counted as done this week. A programme's lead the tree
-admits is sent no row and drawn the calm "That request isn't here" on the
-page. See "Ask the team" below.
+Messages to the team are an admin's: their own section of the Requests
+page ("Something’s wrong, something else", `teamMessageRows`), their own page
+(`loadTeamMessagePage`, `TeamMessagePage`), their own count in Home's line
+("Somebody has sent the team a message."), and a reply as their `replied`
+state, counted as done this week. A programme's lead the tree admits is sent
+no row and drawn the calm "That request isn't here" on the page, for every
+message but one kind: a message sent from an "asked again" card about a
+course they stand as lead of, whose row, page, Take it and reply they have
+as admins do, counted in their own Home line. See "Ask the team" below.
 
 ### Ask the team
 
@@ -5323,8 +5450,48 @@ public footer already gives the society's address.
   transaction (`askedByUid`, `askedOn`: two equalities, no declared index).
 - **Staff** (`POST /api/courses/requests/[requestId]/team/take` and
   `/team/reply`): admins only, never their own message, one 403 for anybody
-  else before anything is read. A reply is one paragraph, no link, up to 600
-  characters, stored on the message and emailed (docs/notifications.md).
+  below the bar a lead stands behind before anything is read, and the same
+  403 for anybody else not admitted (below). A reply is one paragraph, no
+  link, up to 600 characters, stored on the message and emailed
+  (docs/notifications.md).
+- **From an "asked again" card** (`src/lib/courses/teamAsk/course.ts`): the
+  card's "Ask the team" opens `/ask-the-team?course=<run id>`. The page and
+  the send route decide the course again from the sender's own records: an
+  intake's course (a combined form's asks for nothing again), not being
+  destroyed, on which they hold a live, told learner's place or facilitate a
+  live group, and on which they have been asked for a piece again. Then the
+  form says "Goes to NAISI’s admins and {lead}, who leads {course}.", and
+  the message keeps the course in a field of its own, `aboutRunId`, never
+  `runId`, so no reader keyed by a run finds it (the run's lists, counts and
+  destroy). It keeps it only when the form NAMED a lead to the person and a
+  lead still stands at the moment it is sent: the form sends back one yes or
+  no, `namedLead` (true exactly when it drew "…and {lead}, who leads
+  {course}."), and the send asks the same reader that names the lead to the
+  form (`courseTheMessageKeeps`). With no lead standing the form says "Goes
+  to NAISI’s admins." and sends `namedLead: false`, and the message keeps no
+  course, so a lead named later, or between loading the form and pressing
+  Send, never reads it. A missing or false value keeps no course (an older
+  tab), and a true keeps none without a lead standing, so the value can only
+  narrow who reads. Any other course is no course: stored, told and answered
+  exactly as a message from anywhere else. An access ask never carries one,
+  whatever its body says. Whoever stands as that course's lead when it is
+  read (`programmeLedBy`, asked of the message's own course at every press,
+  so after a change of lead the next lead reads it and the one before does
+  not) lists it on the Requests page (one equality on
+  `aboutRunId` for each run they lead), reads its page (with the person's
+  place on that course alone, and nothing in its place when they hold no
+  learner's place there, as a facilitator asked again about their own work
+  does not), takes it and replies; nobody else does, and
+  the lead of another course, a facilitator, a reviewer and a member are
+  refused as for any message. A course that is being destroyed, or gone,
+  has no lead who reads it (`coursesTheirLeadReads`, asked by the list and
+  by every door): the destroy writes no term, so the intake may still name
+  the run, and the message, which belongs to no run, outlives the destroy.
+  Admins read it as any message. Who is emailed is unchanged: the admins who
+  switched it on, never the lead. It goes with the account; a lead's reply
+  stays when the lead's account goes, as an admin's does. The course's
+  leads are named to the person through `src/lib/courses/askAgain/lead.ts`,
+  whose one line reads them.
 - **The member's list** (`ownTeamMessages`, `askedByUid` and `kind`, two
   equalities, newest first in code): their own messages, "Waiting" or "Replied" with the reply in quotes.
   Requests about sessions and groups stay on the programme page, and the list
@@ -9176,10 +9343,12 @@ page's own gate, through `twoPartViewOf` in
 lead and admins) and the writer's own closed page (their own report). And the
 writer's own form, their own report so far. The reader's gates:
 
-- `forLeadOrAdmin(db, user, runId)` (an admin, or the lead of the programme
-  or intake that names the run): `notesAbout(reader, runId, uid)` and
-  `secondNotesOn(reader, runId)`. How a suggestion was settled is shown to an
-  admin alone.
+- `forLeadOrAdmin(db, user, runId)` (an admin, or a lead of the programme
+  or intake that names the run, every co-lead who stands included):
+  `notesAbout(reader, runId, uid)` and `secondNotesOn(reader, runId)`, never
+  about the reader themselves, and only notes the session's register still
+  supports (the rule the committee's list and part two keep). How a
+  suggestion was settled is shown to an admin alone.
 - `forAdmin(user)`: `suggestedForCommittee(reader)`, the open suggestions
   across every course, never the reader's own.
 - `forReportWriter(db, user, groupId, sessionKey)`: the signed-in writer,
@@ -9208,6 +9377,51 @@ when it is read.
 **Not sent out**: the admins' week review sends no note and no `handNote` to
 the outside model, and the lines beside written work read the eight
 questions' picks only.
+
+### From facilitators, and the lead's two lines on Home
+
+On an intake's course, an admin and the course's leads (every co-lead who
+stands) read every note about a person on that course on the person's panel
+beside the People list and at the top of their page on a phone, and on the
+laptop's person page after the team's notes: the card "From facilitators",
+newest first, each note's week and day, its choices and its note, and who
+wrote it ("{writer}, {group}’s facilitator"; "covering {group}’s session" for
+whoever took the register in a facilitator's place; "A former facilitator of
+{group}" once the account is gone). Its foot says who reads them: "Only you
+and the admins read these." to a lead (every other lead named after "you"),
+"Only the course’s lead and the admins read these." to an admin. Read through
+`src/lib/courses/personPage/fromFacilitators.ts` (`notesAbout`, behind
+`forLeadOrAdmin`), from the person page's loader after its own gate; nothing
+is drawn about the reader, or while no note stands.
+
+After a second note the card asks "Noted as not prepared twice. Talk to
+them." ("{n} times" beyond two) with "Mark as spoken to", and the course's
+Home says under Needs you, in amber, "{name} has been noted as not prepared
+twice. Talk to them." with who wrote the notes and in which weeks, the way to
+the panel, and the same press (`src/lib/applications/intakes/home/noteLines.ts`,
+one line in the home's loader). `POST .../programmes/[programmeId]/people/[uid]/spoken-to`
+stamps `spokenTo.{uid}` (who pressed, when) on every report holding such a
+note about the person with no stamp, through `spokenToPatch`
+(`src/lib/courses/facilitatorNotes/leadLines.ts`). The card then says "{first
+name} spoke to them on {day}." (who pressed; the day alone once that account
+is gone) with "Undo", and "If {first name} is noted again after this, Home
+asks again.": a note on a report not yet stamped opens it again. `DELETE` with
+the press's time takes off exactly that press's stamps. The notes stay.
+
+A hand a facilitator asked for in a sent report ("Yes, please" to "Do you
+want a hand with anything?") is a line under Needs you too: "{first name}
+asked for a hand in the week {n} report", what would help quoted, "Read it"
+(that report on the reports page, by its anchor) and "Done", which stamps
+`followUp` (who, when) through `followUpPatch`
+(`POST .../programmes/[programmeId]/reports/[reportId]/follow-up`). Never a
+report the reader wrote.
+
+Both routes refuse a view-as session first, then decide from the term
+(`loadHubProgrammeRun`) and the notes' own gate; a course of a combined form
+keeps no such notes and is refused. Nobody is emailed and nobody is told:
+not the person, not their group, not the facilitator who wrote the note.
+`tests/from-facilitators.test.mjs` asks both, and draws the card and Home, as
+every kind of reader.
 
 ### Suggested for the committee (admins)
 

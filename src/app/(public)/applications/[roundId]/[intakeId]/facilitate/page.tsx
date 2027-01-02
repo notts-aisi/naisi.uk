@@ -133,7 +133,7 @@ export default async function FacilitatePage({ params }: Params) {
     return (
       <section className={styles.page}>
         <div className="container">
-          {head(W.sentLine(page.courseName, page.leadFirstName))}
+          {head(page.waiting ? W.sentLine(page.courseName, page.leadFirstName) : W.receivedLine(page.courseName))}
           <ReadOnlyAnswers sections={[{ id: "facilitate", label: A.YOUR_ANSWERS, kind: "own", questions: page.answers }]} />
         </div>
       </section>

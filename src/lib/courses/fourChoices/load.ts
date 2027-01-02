@@ -14,12 +14,12 @@ import { placesLeftInWeek } from "@/lib/courses/visit/places";
 import { isNamedWithStanding } from "@/lib/firebase/eligibility";
 import type { SessionUser } from "@/lib/firebase/session";
 import { attendanceDocId, cameBy, normalizeCourseAttendance } from "@/lib/firestore/courseAttendance";
-import type { CourseEnrolmentDoc } from "@/lib/firestore/courseEnrolments";
+import { visitInWeek, type CourseEnrolmentDoc } from "@/lib/firestore/courseEnrolments";
 import { compareGroupsByMeeting, type CourseGroupDoc } from "@/lib/firestore/courseGroups";
 import type { CourseRunDoc } from "@/lib/firestore/courses";
-import { hasTheChoices, joiningOnlineOffered, readIntakeOfRun, readSessionsMode } from "./intake";
+import { hasTheChoices, joiningOnlineOffered, readIntakeOfRun, readSessionsMode, type RunIntake } from "./intake";
 import { accountNamesOf, nameForViewer } from "@/lib/names/staffName";
-import { candidateWeeks, cardWeekOf, dueSessionInWeek, sessionTag, weekSessionOf, weekdayOf, type FourChoicesView, type SessionWhen, type SwapSessionView } from "./model";
+import { candidateWeeks, cardWeekOf, dueSessionInWeek, hasStarted, roomOf, sessionTag, weekSessionOf, weekdayOf, whenOf, type FourChoicesView, type SwapSessionView } from "./model";
 import { MEETS_IN_PERSON, missedSessionWords, toldNobodyApprovesWords, youAskDecidesWords } from "./words";
 
 /**
@@ -59,16 +59,13 @@ type Input = {
    * the card's own week (the soonest, or the week of an absence).
    */
   weekNumber?: number;
+  /** The course's kind as the caller already read it (`readIntakeOfRun`), so the terms are read once; read here when absent. */
+  intake?: Promise<RunIntake | null>;
 };
 
 /** A person's name as the reader is shown it (`nameForViewer`: the name they go by, to a participant). */
 type Namer = (uid: string) => string;
 
-/** When a session is, as instants: worked out here, never on a page. */
-function whenOf(session: ResolvedSession): SessionWhen {
-  const { startsAt, endsAt } = sessionInstants(session);
-  return { dateKey: session.dateKey, startsAt: startsAt ? startsAt.toISOString() : null, endsAt: endsAt ? endsAt.toISOString() : null };
-}
 
 /**
  * Who is covering a session, as a participant is told it: somebody GIVEN
@@ -84,10 +81,6 @@ function coverUidOf(registers: ReadonlyMap<string, Record<string, unknown>>, run
   return cover && holdsGivenCover(cover, cover.byUid, now) ? cover.byUid : null;
 }
 
-function hasStarted(session: ResolvedSession, now: Date): boolean {
-  const { startsAt } = sessionInstants(session);
-  return startsAt !== null && startsAt.getTime() <= now.getTime();
-}
 
 /** Whether a session is over by `now`: one with no end worked out never is. */
 function hasEnded(session: ResolvedSession, now: Date): boolean {
@@ -167,7 +160,7 @@ function swapSessionsOf(facts: VisitFacts, week: number, ownId: string, now: Dat
             ...whenOf(session),
             day: dayWords(session.dateKey),
             time: clockWords(session.session.startTimeLocal),
-            room: (session.session.location ?? "").trim(),
+            room: roomOf(group, session),
             facilitators: facilitatorNames(group, accounts, uid, nameOf),
             covering: covering ? nameOf(covering) : null,
             placesLeft,
@@ -192,7 +185,7 @@ export async function fourChoicesFor(db: Firestore, input: Input): Promise<FourC
   if (!groupNow || !takesPartIn(user, seat, groupNow, run.id)) return null;
   // Somebody asked to accept their group who has not: the group answer comes first.
   if (!hasTheChoices(seat)) return null;
-  const intake = await readIntakeOfRun(db, run.id);
+  const intake = await (input.intake ?? readIntakeOfRun(db, run.id));
   if (!intake) return null;
 
   const weeks = candidateWeeks(run, input.groups, seat, now);
@@ -282,7 +275,7 @@ export async function fourChoicesFor(db: Firestore, input: Input): Promise<FourC
       day: dayWords(ownSession.dateKey),
       started: ownStarted,
       time: clockWords(ownSession.session.startTimeLocal),
-      room: (ownSession.session.location ?? "").trim(),
+      room: roomOf(ownGroup, ownSession),
       facilitators: facilitatorNames(ownGroup, accounts, user.uid, nameOf),
       covering: ownCover ? nameOf(ownCover) : null,
     },
@@ -293,7 +286,15 @@ export async function fourChoicesFor(db: Firestore, input: Input): Promise<FourC
       due.how === "own" && ownEnded && !came(week) && registerSaysMissed(registers, run, ownGroup, ownSession, user.uid)
         ? { words: missedSessionWords(weekdayOf(ownSession.dateKey)) }
         : null,
-    visiting: host ? { groupId: host.id, until: until && until.getTime() > now.getTime() ? until.toISOString() : null, told: visitTold } : null,
+    visiting: host
+      ? {
+          groupId: host.id,
+          until: until && until.getTime() > now.getTime() ? until.toISOString() : null,
+          told: visitTold,
+          // Their own press, or arranged for them by staff: the card says which.
+          theirOwn: visitInWeek(seat, week)?.groupId === host.id && visitInWeek(seat, week)?.arrangedByUid === user.uid,
+        }
+      : null,
     swap: (() => {
       const sessions = facts ? swapSessionsOf(facts, week, ownGroup.id, now, accounts, nameOf) : [];
       return { offered: sessions.some((each) => each.offered), sessions };

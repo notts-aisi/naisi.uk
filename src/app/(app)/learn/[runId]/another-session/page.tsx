@@ -6,6 +6,9 @@ import styles from "@/features/courses/leaving/Leaving.module.css";
 import { ProgrammeBar } from "@/features/courses/leaving/Parts";
 import { getRunAccess } from "@/features/courses/runAccess";
 import AnotherSessionForm from "@/features/courses/visitRequest/AnotherSessionForm";
+import { KIND_UNREAD, intakePageData, weekAsked } from "@/features/courses/fourChoices/pageData";
+import SwapList from "@/features/courses/fourChoices/SwapList";
+import { GO_TO_ANOTHER_SESSION } from "@/lib/courses/fourChoices/pageWords";
 import { VisitRequestWaiting, VisitRequestWithdrawn } from "@/features/courses/visitRequest/CardParts";
 import { runProgrammeOf } from "@/lib/applications/handover/runProgramme";
 import { nextSessionAnswersFor } from "@/lib/courses/nextSession/answers";
@@ -39,11 +42,28 @@ import { getImpersonator, markerIsLive } from "@/lib/firebase/impersonation";
  * Under it, "Your requests": one list with their requests to be excused. In a
  * view-as session everything is drawn but the "Why:" lines, which are not
  * read, and nothing can be pressed (the routes refuse it too).
+ *
+ * ON AN INTAKE'S COURSE nobody asks: the page is the week's other sessions
+ * to go to at once (`SwapList`), for the card's week or the week asked with
+ * `?week=N`, from the card's own answer; somebody asked to accept their group
+ * who has not reads the one sentence the routes answer; anybody the four
+ * choices say nothing to for that week goes back to the course's home. A
+ * combined form's page is everything above, unchanged, also when the terms
+ * cannot be read and the combined forms say one names the course. When the
+ * course's kind cannot be known, the page offers nothing to press, as its
+ * own read that fails draws nothing under the title: never the request,
+ * which on an intake's course nobody would decide.
  */
 
 export const dynamic = "force-dynamic";
 
-export default async function AnotherSessionPage({ params }: { params: Promise<{ runId: string }> }) {
+export default async function AnotherSessionPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ runId: string }>;
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { runId } = await params;
   const home = `/learn/${encodeURIComponent(runId)}`;
   const access = await getRunAccess(runId);
@@ -51,6 +71,37 @@ export default async function AnotherSessionPage({ params }: { params: Promise<{
   if (!access.isEnrolled) redirect(home);
   const db = getAdminDb();
   if (!db) redirect(home);
+
+  const intake = await intakePageData(db, access, weekAsked((await searchParams)?.week));
+  if (intake === KIND_UNREAD) {
+    return (
+      <div className={styles.page}>
+        <ProgrammeBar backHref={home} backLabel={access.run.courseTitle.trim() || "this programme"} title={ANOTHER_SESSION_TITLE} />
+        <div className={styles.body}>
+          <section className={styles.section}>
+            <h1 className={styles.pageTitle}>{ANOTHER_SESSION_TITLE}</h1>
+          </section>
+        </div>
+      </div>
+    );
+  }
+  if (intake) {
+    const { fourChoices: choices, acceptGroupFirst } = intake.answers;
+    if (!choices && !acceptGroupFirst) redirect(home);
+    return (
+      <LiveMemberWrites>
+        <div className={styles.page}>
+          <ProgrammeBar backHref={home} backLabel={intake.name} title={GO_TO_ANOTHER_SESSION} />
+          <div className={styles.body}>
+            <section className={styles.section}>
+              <h1 className={styles.pageTitle}>{GO_TO_ANOTHER_SESSION}</h1>
+              {choices ? <SwapList runId={access.run.id} view={choices} locked={intake.locked} /> : <p className={`${styles.text} ${styles.lede}`}>{acceptGroupFirst}</p>}
+            </section>
+          </div>
+        </div>
+      </LiveMemberWrites>
+    );
+  }
 
   const now = new Date();
   const asked = { user: access.user, run: access.run, enrolment: access.enrolment, groups: access.groups, now };
@@ -60,8 +111,9 @@ export default async function AnotherSessionPage({ params }: { params: Promise<{
   const [view, answers, programme, change] = await Promise.all([
     // A read that fails is told apart from nothing to ask, and draws neither the form nor that sentence.
     anotherSessionPageFor(db, { ...asked, viewingAs: locked }).catch(() => "failed" as const),
-    // Their requests to be excused, for the one list under the form: the card's own answers.
-    nextSessionAnswersFor(db, { ...asked, takesPart: access.isEnrolled }),
+    // Their requests to be excused, for the one list under the form: the card's own answers, by the course's kind
+    // read once above (not an intake's: `intakePageData` answered null).
+    nextSessionAnswersFor(db, { ...asked, takesPart: access.isEnrolled, kind: null }),
     runProgrammeOf(db, access.run.id).catch(() => null),
     // Whether a request to change group for good could be sent instead: the foot line's way there.
     changeGroupFor(db, asked).catch(() => null),

@@ -7,7 +7,7 @@ import Chip from "@/components/ui/Chip";
 import { Textarea } from "@/components/ui/Input";
 import OptionRow from "@/components/ui/OptionRow";
 import { useHydrated } from "@/hooks/useHydrated";
-import { ACCESS_WORDS, PAGE_WORDS, TOPIC_WORDS } from "@/lib/courses/teamAsk/words";
+import { ACCESS_WORDS, PAGE_WORDS, TOPIC_WORDS, cardIntroWords } from "@/lib/courses/teamAsk/words";
 import { TEAM_MESSAGE_LIMITS, TEAM_TOPICS, type TeamTopic } from "@/lib/firestore/courseTeamAsks";
 import { sendAccessNeeds, sendTeamMessage } from "./api";
 import styles from "./AskTheTeam.module.css";
@@ -39,8 +39,26 @@ const programmeHref = (runId: string) => `/learn/${encodeURIComponent(runId)}`;
  * It takes only finished words and the runs it links to, never a document.
  * Once sent, the words are gone from the page and the list is read again; an
  * access ask is listed as "Access needs" alone.
+ *
+ * OPENED FROM AN "ASKED AGAIN" CARD for somebody that card is for, the page
+ * hands it `about`: the course, and who a message goes to ("Goes to NAISI’s
+ * admins and {lead}, who leads {course}."), which the intro says instead of
+ * "Goes to the people running NAISI.", and a message sent carries the course
+ * with whether that sentence named a lead (`namesLead`), so the send keeps
+ * the course only when it did. The access form carries none: only admins
+ * read it, from anywhere.
  */
-export default function AskTheTeam({ places, own }: { places: AskPlace[]; /** Null when their messages could not be read: no list is drawn. */ own: AskRow[] | null }) {
+export default function AskTheTeam({
+  places,
+  own,
+  about = null,
+}: {
+  places: AskPlace[];
+  /** Null when their messages could not be read: no list is drawn. */
+  own: AskRow[] | null;
+  /** The course an "asked again" card named, as the page decided it, with who a message goes to and whether that names a lead; null from anywhere else. */
+  about?: { runId: string; goesTo: string; namesLead: boolean } | null;
+}) {
   const router = useRouter();
   const hydrated = useHydrated();
   const [topic, setTopic] = useState<TeamTopic | "visit" | "access" | "">("");
@@ -67,7 +85,10 @@ export default function AskTheTeam({ places, own }: { places: AskPlace[]; /** Nu
     setSent(false);
     setError("");
     setSending(true);
-    const answer = topic === "access" ? await sendAccessNeeds(accessWords, tellFacilitator) : await sendTeamMessage(topic, words);
+    const answer =
+      topic === "access"
+        ? await sendAccessNeeds(accessWords, tellFacilitator)
+        : await sendTeamMessage(topic, words, about?.runId ?? null, about?.namesLead === true);
     setSending(false);
     if (!answer.ok) {
       setError(answer.status === 0 ? PAGE_WORDS.didntSend : (answer.error ?? PAGE_WORDS.didntSend));
@@ -144,7 +165,7 @@ export default function AskTheTeam({ places, own }: { places: AskPlace[]; /** Nu
     <div className={styles.screen}>
       <header className={styles.head}>
         <h1 className={styles.title}>{PAGE_WORDS.title}</h1>
-        <p className={styles.intro}>{PAGE_WORDS.intro}</p>
+        <p className={styles.intro}>{about ? cardIntroWords(about.goesTo) : PAGE_WORDS.intro}</p>
       </header>
 
       <form className={styles.form} onSubmit={onSubmit} noValidate>
