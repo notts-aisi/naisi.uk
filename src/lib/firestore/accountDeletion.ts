@@ -3132,7 +3132,9 @@ export async function deleteAccountCascade(
   // 5c. NEW SINCE YOU LAST LOOKED. When this account last looked at each view
   //      of a course's Feedback tab is about this account alone, addressed
   //      by its uid, and goes with it (see courseLookedAt.ts). Counted into
-  //      nothing the answer carries: a page's memory for one reader.
+  //      nothing the answer carries: a page's memory for one reader. A scan
+  //      that runs out of pages before it drains throws, so the deletion
+  //      says it did not finish.
   try {
     await deleteCourseLookedAtOf(db, uid);
   } catch (err) {

@@ -98,18 +98,36 @@ export async function markLookedAt(db: Firestore, runId: string, uid: string, vi
     .set({ runId, uid, feedback: { [view]: at }, updatedAt: at }, { merge: true });
 }
 
-/** The account deletion's step: every record of this reader's, on every run, by the one equality on `uid`. */
+const DELETE_PAGE_SIZE = 200;
+const DELETE_MAX_PAGES = 50;
+
+/**
+ * The account deletion's step: every record of this reader's, on every run,
+ * by the one equality on `uid`, a page at a time. Every record a page reads
+ * is deleted, so each page is read again from the top. It THROWS when it
+ * stops without having drained (the pages ran out first), so the cascade
+ * says the deletion did not finish (`partialFailure`); an empty page, or a
+ * short one, is the end.
+ */
 export async function deleteCourseLookedAtOf(db: Firestore, uid: string): Promise<number> {
   if (!addressable(uid)) return 0;
   let deleted = 0;
-  for (let page = 0; page < 50; page += 1) {
-    const snap = await db.collection(COURSE_LOOKED_AT_COLLECTION).where("uid", "==", uid).limit(200).get();
-    if (snap.empty) return deleted;
+  let drained = false;
+  for (let page = 0; page < DELETE_MAX_PAGES; page += 1) {
+    const snap = await db.collection(COURSE_LOOKED_AT_COLLECTION).where("uid", "==", uid).limit(DELETE_PAGE_SIZE).get();
+    if (snap.empty) {
+      drained = true;
+      break;
+    }
     const batch = db.batch();
     for (const doc of snap.docs) batch.delete(doc.ref);
     await batch.commit();
     deleted += snap.docs.length;
-    if (snap.docs.length < 200) return deleted;
+    if (snap.docs.length < DELETE_PAGE_SIZE) {
+      drained = true;
+      break;
+    }
   }
+  if (!drained) throw new Error(`${COURSE_LOOKED_AT_COLLECTION} did not drain after ${DELETE_MAX_PAGES} pages`);
   return deleted;
 }

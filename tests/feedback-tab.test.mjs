@@ -767,6 +767,13 @@ describe("4. the record of when a reader last looked, and its beacon", () => {
     assert.equal(world.db.read(`courseLookedAt/${SPRING}__tess`), undefined);
     assert.equal(world.db.read(`courseLookedAt/other-run__tess`), undefined);
     assert.ok(world.db.read(`courseLookedAt/${SPRING}__zach`), "another reader's record stays");
+    // Records that end exactly on a page have drained; a scan the pages run out on says so, and the cascade marks a partial failure.
+    for (let i = 0; i < 200; i += 1) world.db.seed(`courseLookedAt/run${String(i).padStart(3, "0")}__lena`, { runId: `run${i}`, uid: "lena", feedback: { participants: NOW }, updatedAt: NOW });
+    assert.equal(await store.deleteCourseLookedAtOf(world.db, "lena"), 200);
+    assert.equal(world.db.paths().filter((path) => path.startsWith("courseLookedAt/") && path.endsWith("__lena")).length, 0);
+    const fullPage = { empty: false, docs: Array.from({ length: 200 }, (_, i) => ({ ref: { id: `r${i}` } })) };
+    const neverDrains = { collection: () => ({ where: () => ({ limit: () => ({ get: async () => fullPage }) }) }), batch: () => ({ delete() {}, commit: async () => {} }) };
+    await assert.rejects(store.deleteCourseLookedAtOf(neverDrains, "tess"), /courseLookedAt did not drain after 50 pages/);
     const cascade = readFileSync(join(REPO_ROOT, "src", "lib", "firestore", "accountDeletion.ts"), "utf8").replace(/\s+/g, " ");
     assert.match(cascade, /try \{ await deleteCourseLookedAtOf\(db, uid\); \} catch \(err\) \{[^}]*partialFailure = true;/);
     const destroy = readFileSync(join(REPO_ROOT, "src", "lib", "firestore", "courseDeletion.ts"), "utf8");
