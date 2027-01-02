@@ -7774,7 +7774,7 @@ const PER_COURSE_READERS = new Map([
       why:
         "the Feedback tab's beacon: the intake that names the run (intakeNamingRun), then the tab's own gate through " +
         "loadHubProgrammeRun, a term of either kind; a combined form's run is named by no intake, so it is answered 404 " +
-        "before any term is read; writes the caller's own record of the view looked at, nothing of the term",
+        "once the terms show no intake names it; writes the caller's own record of the view looked at, nothing of the term",
     },
   ],
   [

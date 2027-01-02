@@ -55,7 +55,7 @@ export const INTAKE_HUB_PAGES: ReadonlySet<string> = new Set([
   // Feedback, in the place of a combined form's Surveys: From participants, then From facilitators.
   "feedback",
   "feedback/facilitators",
-  // The Surveys tab's own address and its reports forward an intake to Feedback.
+  // The Surveys tab's own address forwards an intake to Feedback.
   "surveys",
   "surveys/before",
   "surveys/end",
