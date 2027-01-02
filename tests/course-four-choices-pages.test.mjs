@@ -1660,6 +1660,22 @@ describe("20. the one page Can’t make it opens, in the owner's order, and noth
     await sessionsLeftOut("a visit staff arranged");
   });
 
+  test("a visit to a session that is not happening, which the swap would replace: the page draws the week's sessions with Go to this one", async () => {
+    threeOthers();
+    assert.equal((await w.call("mo", routes.swap.POST, { runId: SPRING }, { body: { weekNumber: 1, groupId: WEDNESDAYS }, course: true })).status, 200);
+    // The host's facilitators say its session did not happen: the visit stands, and a visit to another session may replace it.
+    world.db.seed(`courseAttendance/${SPRING}__${WEDNESDAYS}__w01`, { runId: SPRING, groupId: WEDNESDAYS, weekNumber: 1, occurrence: 1, records: {}, held: false, markedByUid: "kai" });
+    const { fourChoices: view } = await answersFor("mo", 1);
+    assert.equal(view.visiting?.groupId, WEDNESDAYS);
+    assert.equal(view.swap.offered, true, JSON.stringify(view.swap.sessions.map((each) => [each.groupName, each.offered])));
+    const page = await draw("mo", pages.miss, { searchParams: { week: "1" } });
+    assert.equal(page.to, null, page.to);
+    assert.ok(page.text.includes(words.GOING_COUNTS_IN_PERSON), page.text);
+    assert.ok(page.html.includes(`aria-label="${words.GO_TO_ANOTHER_SESSION}"`), page.text);
+    assert.ok(page.text.includes("Spring Saturdays"), page.text);
+    assert.deepEqual(buttons(page.html).filter((each) => /\bprimary\b/.test(classOf(each))).map((each) => each.text), ["Go to this one"]);
+  });
+
   test("a week already over, opened by its address with nothing offered and nothing said: the course's home, as the older page sent them; a week still running is drawn", async () => {
     // Midweek: their own session has started, another of the week's is still to come.
     mock.timers.setTime(new Date("2027-02-10T12:00:00Z").getTime());

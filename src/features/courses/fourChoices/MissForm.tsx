@@ -38,9 +38,10 @@ import styles from "./fourChoices.module.css";
  *     for everybody its own line that it counts as coming online. With none
  *     that has room, one sentence in their place, and the page goes on. In a
  *     week they go to another group's session (their own swap, or a visit
- *     staff arranged) this part is not drawn at all: nothing in it could be
- *     pressed, and the week's card (the swap's, or the visit's) carries the
- *     way back.
+ *     staff arranged) this part is not drawn at all while the swap would take
+ *     none: nothing in it could be pressed, and the week's card (the swap's,
+ *     or the visit's) carries the way back. A visit to a session not
+ *     happening may be replaced, so there the part is drawn.
  *  2. The named place for where they stand against their allowance
  *     (`STANDING`, below), just above joining online.
  *  3. "Join online", a secondary button, with its line: who it is for and how
@@ -73,10 +74,11 @@ export default function MissForm({ runId, view, locked }: { runId: string; view:
   const now = new Date();
   const todayKey = londonKeyOf(now);
   const due = dueSessionOfView(view);
-  // A week they go to another group's session (their own swap, or a visit staff arranged): the sessions' part is left
-  // out altogether, the line, the list and the sentence for no room alike (the week's card, the swap's or the visit's,
-  // carries the way back).
-  const visiting = view.visiting !== null;
+  // A week they go to another group's session (their own swap, or a visit staff arranged) where the swap would take
+  // none: the sessions' part is left out altogether, the line, the list and the sentence for no room alike (the week's
+  // card, the swap's or the visit's, carries the way back). A visit to a session not happening may be replaced, so
+  // the swap is offered and the part is drawn.
+  const leaveSessionsOut = view.visiting !== null && !view.swap.offered;
   // Still to come, full ones included (tagged, with no button); none with room: one sentence in their place.
   const ahead = view.swap.sessions.filter((each) => !each.over);
   const noRoom = noOtherSessionHasRoom(view.swap.sessions);
@@ -116,7 +118,7 @@ export default function MissForm({ runId, view, locked }: { runId: string; view:
       <h1 className={leaving.pageTitle}>{cantMakeTitleWords({ tonight: isTonight(due, now), day: due.day })}</h1>
       <div className={styles.stack}>
         <p className={styles.line}>{missSessionWords({ weekNumber: view.weekNumber, groupName: due.groupName, day: due.day, hours: hoursOf(due.startsAt, due.endsAt) })}</p>
-        {!visiting && (
+        {!leaveSessionsOut && (
           <section className={styles.part} aria-label={GO_TO_ANOTHER_SESSION}>
             {noRoom ? (
               <p className={styles.line}>{NO_OTHER_SESSION_HAS_ROOM}</p>

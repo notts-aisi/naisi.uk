@@ -3543,8 +3543,9 @@ page works out a time, a name, who is told or whether something is full.
   online; with none that has room (all full, all over, or none), "No other
   session this week has room." in their place, and the page goes on. In a
   week they go to another group's session (their own swap, or a visit staff
-  arranged) that part is left out altogether: the week's card carries the way
-  back. Then the
+  arranged) that part is left out altogether while the swap would take none:
+  the week's card carries the way back (a visit to a session not happening may
+  be replaced, so there it is drawn). Then the
   named place for where they stand against their allowance (`STANDING` in
   `MissForm.tsx`, empty: its line is the certificate pieces'), then "Join
   online" (secondary, with its line that it is for when they are ill or
