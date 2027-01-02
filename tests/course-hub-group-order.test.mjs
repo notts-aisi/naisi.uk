@@ -831,6 +831,12 @@ const FETCHES_IT_CANNOT_READ = new Map([
       "groups: the people it lists are handed to it by the list of facilitators with no group.",
   ],
   [
+    "src/features/applications/groups/facilitators/CoFacilitators.tsx",
+    "The Co-facilitators list on an intake's Facilitators view: its presses through one helper (post(url, body)) to the put-back " +
+      "route and the test route, addressed by the term's and the intake's ids and the person's uid. It reads nothing back but a " +
+      "sentence, and lists no run's groups: its rows are handed to it by the page.",
+  ],
+  [
     "src/features/applications/facilitate/FacilitatorDecidePanel.tsx",
     "The decision panel on one application to facilitate, and Send the email again beside it: their presses through one helper " +
       "(post(url, body)) to the decide route, the send-again route and the test route, addressed by the term's and the intake's " +

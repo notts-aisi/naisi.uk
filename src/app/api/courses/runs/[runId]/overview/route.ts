@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { isNamedWithStanding } from "@/lib/firebase/eligibility";
 import { facilitatesOnRun } from "@/lib/courses/writtenAnswers/access";
-import { seesSessionLink } from "@/lib/courses/meetingLink/audience";
+import { intakeLinkAudience, seesSessionLink } from "@/lib/courses/meetingLink/audience";
 import { getCurrentUser } from "@/lib/firebase/session";
 import { londonDateKey, runTaughtWeeks, type CurrentWeek, type WeekPlanEntry } from "@/lib/courses/weekPlan";
 import { ownCurrentWeek } from "@/lib/courses/ownWeek";
@@ -1793,6 +1793,22 @@ export async function GET(
       )
     : new Map<string, OwnPicks>();
 
+  /*
+   * WHO IS HANDED A SESSION'S LINK ON AN INTAKE'S COURSE. Somebody taking part
+   * there (not an admin, not the course's lead, not a facilitator of the run)
+   * is handed a session's link only when that session is held online for
+   * everybody, or they have said they are joining it online (their word on its
+   * register, as read with their own registers above): anybody else's answer
+   * does not carry it, so a card never offers joining online before the page
+   * that shows the other sessions first. Failing closed: a register not read
+   * here says nothing was said, and a course whose kind the terms cannot tell
+   * is answered as an intake's (`namedByIntake`). A combined form's course, and
+   * staff everywhere, exactly as before (`canSeeMeetingUrlFor` alone).
+   */
+  const intakeLink = readsAsParticipant && namedByIntake ? intakeLinkAudience({ uid: actor.uid, runId, registers: ownRegisterDocs }) : null;
+  const linkShownFor = (group: CourseGroupDoc, session: ResolvedSession | null): boolean =>
+    intakeLink === null || isNamedWithStanding(actor, "courseGroups.facilitatorUids", group.facilitatorUids) || intakeLink(group, session);
+
   // One card a group, each on its own group's clock (`groupCardsFor`).
   const toCard = groupCardsFor({
     run,
@@ -1800,6 +1816,7 @@ export async function GET(
     now,
     explainers,
     canSeeMeetingUrlFor,
+    linkShownFor,
     nameByUid,
     actor,
     ownLearnerGroup,
@@ -1815,7 +1832,7 @@ export async function GET(
   // the two sessions' starts) with who is told. Absent with none.
   const visits: OverviewVisit[] | undefined =
     ownLearnerGroup && liveEnrolment && hasVisits(liveEnrolment)
-      ? await ownVisitsOf(db, { run, groups, place: liveEnrolment, actor, isAdmin, now })
+      ? await ownVisitsOf(db, { run, groups, place: liveEnrolment, actor, isAdmin, now, linkShownFor })
       : undefined;
   const visitReaders: OverviewVisitReaders[] | undefined =
     ownLearnerGroup && liveEnrolment && hasVisits(liveEnrolment) ? await visitReadersOf(db, { groups, place: liveEnrolment }) : undefined;
@@ -2226,12 +2243,19 @@ export function groupCardsFor(ctx: {
   now: Date;
   explainers: readonly CourseExplainerDoc[];
   canSeeMeetingUrlFor: (group: CourseGroupDoc) => boolean;
+  /**
+   * On an intake's course, whether somebody taking part is handed ONE
+   * session's link as well (held online for everybody, or said they are
+   * joining it online); absent, every session's link the gate above allows.
+   */
+  linkShownFor?: (group: CourseGroupDoc, session: ResolvedSession | null) => boolean;
   nameByUid: ReadonlyMap<string, string>;
   actor: { uid: string };
   ownLearnerGroup: CourseGroupDoc | null;
   liveEnrolment: CourseEnrolmentDoc | null;
 }): (source: CourseGroupDoc) => OverviewGroup {
   const { run, calendarFor, now, explainers, canSeeMeetingUrlFor, nameByUid, actor, ownLearnerGroup, liveEnrolment } = ctx;
+  const linkShownFor = ctx.linkShownFor ?? (() => true);
   const toCard = (source: CourseGroupDoc): OverviewGroup => {
     const groupCalendar = calendarFor(source);
     // The group's own sessions, resolved off the calendar just resolved rather
@@ -2263,7 +2287,9 @@ export function groupCardsFor(ctx: {
     // What "Change a session" did, told to the people this card is for: the
     // next session's own weeks, room and link, and any evening that is off.
     const changes = cardChangeFacts(resolved, source, range.next, londonDateKey(now));
-    return {
+    // The slot's own session (its week's first), for who is handed the slot's link on an intake's course.
+    const slotSession = resolved.find((each) => each.weekId === slotWeekId && each.occurrence === 1) ?? null;
+    const card: OverviewGroup = {
       id: source.id,
       name: source.name,
       calendar: {
@@ -2310,6 +2336,15 @@ export function groupCardsFor(ctx: {
       campus: source.campus,
       sessionNotice: changes.notice,
       cancelledSessions: changes.cancelled,
+    };
+    // On an intake's course each link above also waits on that session's own answer (`linkShownFor`).
+    const nextShown = linkShownFor(source, range.next);
+    const slotShown = linkShownFor(source, slotSession);
+    if (nextShown && slotShown) return card;
+    return {
+      ...card,
+      calendar: card.calendar.nextSession && !nextShown ? { ...card.calendar, nextSession: { ...card.calendar.nextSession, meetingUrl: null } } : card.calendar,
+      meetingUrl: slotShown ? card.meetingUrl : null,
     };
   };
 

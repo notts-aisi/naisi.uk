@@ -9,6 +9,7 @@ import {
   GOING,
   GO_TO_THIS_ONE,
   GROUP_LABEL,
+  HELD_ONLINE_COUNTS_ONLINE,
   ROOM_LABEL,
   coveringWords,
   groupWithWords,
@@ -36,6 +37,9 @@ import styles from "./fourChoices.module.css";
  * the route's own sentence. Its answer (who was emailed, and whether every
  * email went) is kept in the page's memory for the card drawn next
  * (`./swapPressed.ts`), which says who was told only from it.
+ *
+ * A session held online for everybody that week says so in one line: going
+ * to it counts as coming online, not in person (`heldOnline`, the server's).
  *
  * `compact`: the shorter shape the miss page and the card after an absence
  * draw (its day and its hours on one line, then the group and the room under it).
@@ -127,6 +131,8 @@ export default function SessionChoice({
           </dl>
         </>
       )}
+      {/* Held online for everybody: going to it counts as coming online, not in person. */}
+      {session.heldOnline && <p className={styles.quiet}>{HELD_ONLINE_COUNTS_ONLINE}</p>}
       {session.offered && (
         <div className={styles.press}>
           <Button type="button" onClick={() => void go()} disabled={!hydrated || locked || busy}>

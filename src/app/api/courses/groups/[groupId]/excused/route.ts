@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { isAddressableId } from "@/lib/addressableId";
 import { askToBeExcused } from "@/lib/courses/excused/ask";
-import { ownPlaceIsOnIntakeOfGroup } from "@/lib/courses/fourChoices/intake";
-import { NO_MORE_REQUESTS } from "@/lib/courses/fourChoices/words";
+import { KIND_UNKNOWN, ownPlaceIsOnIntake, readCourseOfGroup } from "@/lib/courses/fourChoices/intake";
+import { COURSE_NOT_CHECKED, NO_MORE_REQUESTS } from "@/lib/courses/fourChoices/words";
 import { parseAsk } from "@/lib/courses/excused/model";
 import { EXCUSED_REFUSAL } from "@/lib/courses/excused/words";
 import { getAdminDb } from "@/lib/firebase/admin";
@@ -33,9 +33,21 @@ import { getCurrentUser } from "@/lib/firebase/session";
  *
  * ON AN INTAKE'S COURSE nobody asks: somebody whose own place is on one is
  * answered 409 and one sentence (`NO_MORE_REQUESTS`), before anything is
- * written, and says they will miss a week with "Can't make it" instead,
+ * written, at the address of the group they are in now (here) and of any
+ * other group of theirs (the ask, after its seat checks: the host of a week
+ * they swapped into, a group they were in before a move), and says they will
+ * miss a week with "Can't make it" instead,
  * which stores no reason. Requests stored before keep their states, and the
  * job that takes their reasons off when the programme closes keeps running.
+ *
+ * The course's kind is read ONCE, before anything else of the press
+ * (`readCourseOfGroup`, which never throws), and handed to the ask: a
+ * combined form's course is answered as it always was with the per-course
+ * terms unread too. When the kind cannot be known the press is answered 500
+ * and one sentence (`COURSE_NOT_CHECKED`) before anything is written, counted
+ * or emailed (what is read first is the group and the terms, and, when the
+ * group could not be read a moment before, the group and the run again in the
+ * ask): no reason is ever stored on a course that may not offer the request.
  */
 
 type Ctx = { params: Promise<{ groupId: string }> };
@@ -62,9 +74,11 @@ export async function POST(req: Request, ctx: Ctx) {
   const db = getAdminDb();
   if (!db) return NextResponse.json({ error: "Server not configured" }, { status: 500 });
 
-  if (await ownPlaceIsOnIntakeOfGroup(db, groupId, user.uid)) return NextResponse.json({ error: NO_MORE_REQUESTS }, { status: 409 });
+  const course = await readCourseOfGroup(db, groupId);
+  if (course?.kind === KIND_UNKNOWN) return NextResponse.json({ error: COURSE_NOT_CHECKED }, { status: 500 });
+  if (course && (await ownPlaceIsOnIntake(db, course.runId, user.uid, course.kind, groupId))) return NextResponse.json({ error: NO_MORE_REQUESTS }, { status: 409 });
 
-  const outcome = await askToBeExcused(db, user, groupId, parsed.value, new Date());
+  const outcome = await askToBeExcused(db, user, groupId, parsed.value, new Date(), course);
   if (!outcome.ok) return NextResponse.json({ error: outcome.error }, { status: outcome.status });
   return NextResponse.json({ ok: true, request: outcome.request });
 }

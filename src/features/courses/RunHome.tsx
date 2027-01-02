@@ -11,6 +11,7 @@ import ThisWeekCard from "./weekly/ThisWeekCard";
 import YourGroup from "./weekly/YourGroup";
 import { useMaterialTicks } from "./weekly/useMaterialTicks";
 import LiveMemberWrites from "./memberWritesLive";
+import { OverviewRefresh } from "./nextSession/refresh";
 import RunHomeView, { type RunHomeCards, type RunHomeProps } from "./RunHomeView";
 import weekly from "./weekly/weekly.module.css";
 import styles from "./RunHome.module.css";
@@ -99,7 +100,10 @@ export default function RunHome(props: Props) {
   // Every write the view's cards make is the route it always was (`LiveMemberWrites`).
   return (
     <LiveMemberWrites>
-      <RunHomeView {...props} data={data} ticks={ticks} readingCards={LIVE_CARDS} />
+      {/* A press on the session card that changes what the overview carries has it read again. */}
+      <OverviewRefresh.Provider value={reload}>
+        <RunHomeView {...props} data={data} ticks={ticks} readingCards={LIVE_CARDS} />
+      </OverviewRefresh.Provider>
     </LiveMemberWrites>
   );
 }

@@ -49,7 +49,9 @@ export type { OverviewVisit };
  *
  * Only the caller's own place, and only while the session they go to has not
  * ended. The host's link for that one session travels behind the one gate
- * every link does (`seesSessionLink`, by the session's key). A host that no
+ * every link does (`seesSessionLink`, by the session's key), and on an
+ * intake's course only to somebody who said they are joining it online or for
+ * a session held online for everybody (`linkShownFor`). A host that no
  * longer meets, or a session that is not happening (called off, or its
  * register marked as not held, before it starts as after), draws no card:
  * the person's own cancel reads such a visit as none, so the card never
@@ -67,6 +69,12 @@ export async function ownVisitsOf(
     actor: SessionUser;
     isAdmin: boolean;
     now: Date;
+    /**
+     * On an intake's course, whether somebody taking part is handed the host
+     * session's link as well (held online for everybody, or they said they are
+     * joining it online: the overview's one answer); absent, as the gate says.
+     */
+    linkShownFor?: (group: CourseGroupDoc, session: ResolvedSession) => boolean;
   },
 ): Promise<OverviewVisit[]> {
   const { run, groups, place, actor, now } = input;
@@ -192,7 +200,10 @@ export async function ownVisitsOf(
             }
           : null,
       hostFacilitatorFirstNames: firstOf(host.facilitatorUids),
-      meetingUrl: link && seesSessionLink({ viewer: actor, isAdmin: input.isAdmin, seat: place, group: host, sessionKey: session.sessionKey }) ? link : null,
+      meetingUrl:
+        link && seesSessionLink({ viewer: actor, isAdmin: input.isAdmin, seat: place, group: host, sessionKey: session.sessionKey }) && (input.linkShownFor?.(host, session) ?? true)
+          ? link
+          : null,
     };
   });
 }

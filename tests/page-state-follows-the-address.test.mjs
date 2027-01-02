@@ -693,6 +693,9 @@ const DESK_GROUP =
 /** A page of a participant's four choices on an intake's course, as read. */
 const FOUR_CHOICES_WEEK =
   "the key is `week`, what `weekAsked` reads from `?week=` (its first value when it is a week number of one to three digits a move can name, else none), the very value the page hands `intakePageData` and the only query value it reads: it changes exactly when the week the page is drawn for does";
+/** The page "Can’t make it" opens, on an intake's course, as read. */
+const CANT_MAKE_IT_WEEK =
+  "the key is the run and `view.weekNumber`, the week `fourChoicesFor` drew for what `weekAsked` reads from `?week=` (the one query value the page reads and hands `intakePageData`): that week when it names one of the person's own (any other sends them to the course's home), else the card's own week: it changes exactly when the week the page is drawn for does";
 
 /**
  * THE ELEMENTS WHOSE STATE MAY RIGHTLY OUTLIVE A CHANGE OF QUERY, by page and
@@ -1147,9 +1150,9 @@ const KEYS_NOT_FOLLOWED = new Map([
   [
     "src/app/(app)/learn/[runId]/miss/page.tsx",
     new Map([
-      ["MissForm", { week: FOUR_CHOICES_WEEK }],
-      ["MissForm > SessionChoice", { week: FOUR_CHOICES_WEEK }],
-      ["MissForm > CantMakeIt", { week: FOUR_CHOICES_WEEK }],
+      ["MissForm", { week: CANT_MAKE_IT_WEEK }],
+      ["MissForm > SessionChoice", { week: CANT_MAKE_IT_WEEK }],
+      ["MissForm > CantMakeIt", { week: CANT_MAKE_IT_WEEK }],
     ]),
   ],
   [

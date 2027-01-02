@@ -2,7 +2,7 @@ import "server-only";
 import type { Firestore, Transaction } from "firebase-admin/firestore";
 import { facilitatesGroup, takesPartInWeek } from "@/lib/courses/cantMakeIt/seat";
 import { heldOnline } from "@/lib/courses/joiningOnline/model";
-import { readNamingProgramme } from "@/lib/courses/programmeLead";
+import { COURSE_NOT_KNOWN, KIND_UNKNOWN, intakeOf, readCourse, type CourseRead } from "@/lib/courses/fourChoices/intake";
 import { resolveSessions, sessionInstants, type ResolvedSession } from "@/lib/courses/sessions";
 import { workClosesAt } from "@/lib/courses/weekWork/closes";
 import { londonDateKey } from "@/lib/courses/weekPlan";
@@ -40,6 +40,7 @@ import { ADMIN_EMAILS_A_DAY, adminsToldTodayIn, emailAdminsAboutRequest } from "
 import { standingRequestsIn } from "./standing";
 import { ownVisitRequestsIn, visitRequestStandingRead } from "../visitRequest/standing";
 import { ASK_REFUSAL } from "../visitRequest/words";
+import { COURSE_NOT_CHECKED, NO_MORE_REQUESTS } from "../fourChoices/words";
 import { EXCUSED_REFUSAL, askClosedWords, type NewRequestWeek } from "./words";
 
 /**
@@ -67,6 +68,16 @@ import { EXCUSED_REFUSAL, askClosedWords, type NewRequestWeek } from "./words";
  * emailed. A week whose own request to go to another session still waits is
  * refused ("You already have a request waiting. Withdraw it to send
  * another."): one request at a time.
+ *
+ * THE COURSE'S KIND, read before the transaction (`readCourse`, handed in by
+ * the route, which read it once; read here when no caller has): the
+ * programme that names the run, whose ids the request keeps, as a combined
+ * form's course has always kept them, with the per-course terms unread too.
+ * When the kind cannot be known (or the route's read was of another run, or
+ * could not be made) the press is refused with one sentence
+ * (`COURSE_NOT_CHECKED`) before the transaction: nothing is written and
+ * nobody is emailed, so no reason is ever stored on a course that may not
+ * offer the request.
  */
 
 export type AskOutcome =
@@ -78,9 +89,9 @@ export type AskOutcome =
         weeks: { sessionKey: string; weekNumber: number; occurrence: number; dateKey: string; asked: ExcusedAsked; state: "waiting" }[];
       };
     }
-  | { ok: false; status: 400 | 403 | 404 | 409; error: string };
+  | { ok: false; status: 400 | 403 | 404 | 409 | 500; error: string };
 
-const refuse = (status: 400 | 403 | 404 | 409, error: string): AskOutcome => ({ ok: false, status, error });
+const refuse = (status: 400 | 403 | 404 | 409 | 500, error: string): AskOutcome => ({ ok: false, status, error });
 
 /** Most groups a run holds: one equality, read for when the programme closes. */
 const MAX_GROUPS = 100;
@@ -134,6 +145,8 @@ export async function askToBeExcused(
   groupId: string,
   press: AskPress,
   now: Date,
+  /** The course's kind as the route read it for the group's run (`readCourseOfGroup`), null when it could not; absent, read here. */
+  course?: ({ runId: string } & CourseRead) | null,
 ): Promise<AskOutcome> {
   const groupRef = db.collection("courseGroups").doc(groupId);
   // When the programme closes is days from any session, read before the
@@ -144,10 +157,11 @@ export async function askToBeExcused(
   if (!runIdBefore || runIdBefore.includes("/")) return refuse(404, EXCUSED_REFUSAL.notYours);
   const runBefore = await db.collection("courseRuns").doc(runIdBefore).get();
   if (!runBefore.exists || runBefore.data()?.destroying === true) return refuse(404, EXCUSED_REFUSAL.notYours);
-  const [closesAt, naming] = await Promise.all([
-    runClosesAt(db, normalizeCourseRun(runBefore.id, runBefore.data() ?? {})),
-    readNamingProgramme(db, runIdBefore),
-  ]);
+  const read = course === undefined ? await readCourse(db, runIdBefore) : course !== null && course.runId === runIdBefore ? course : COURSE_NOT_KNOWN;
+  // The kind not known: refused before the transaction, and nothing is written, counted or emailed.
+  if (read.kind === KIND_UNKNOWN) return refuse(500, COURSE_NOT_CHECKED);
+  const closesAt = await runClosesAt(db, normalizeCourseRun(runBefore.id, runBefore.data() ?? {}));
+  const naming = read.naming;
 
   const requestRef = db.collection(COURSE_REQUESTS_COLLECTION).doc();
   // The London day the ask is made on, for the cap on the admins' email.
@@ -176,6 +190,12 @@ export async function askToBeExcused(
     if (!takesPartInWeek(user, seat, group, run.id, null) || !placementIsTold(seat) || !isNamedWithStanding(user, "courseEnrolments.uid", seat.uid)) {
       return refuse(404, EXCUSED_REFUSAL.notYours);
     }
+    // ON AN INTAKE'S COURSE NOBODY ASKS, at ANY group's address: the route
+    // refuses the group they are in now, and this refuses the rest (the host
+    // of a week they swapped into, the group they were in before a move), so
+    // no reason is stored by a form the course does not offer. The route's own
+    // sentence, before anything is written.
+    if (intakeOf(read.kind) !== null) return refuse(409, NO_MORE_REQUESTS);
     // Somebody who facilitates the group keeps today's "Can't make it": the
     // instant route asks the same question (`facilitatesGroup`).
     if (facilitatesGroup(user, group)) return refuse(403, EXCUSED_REFUSAL.facilitates);

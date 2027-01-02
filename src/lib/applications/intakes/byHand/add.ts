@@ -21,7 +21,7 @@ import { normaliseIntakeApplication } from "../apply/normalise";
 import { promisedGroupsDay, weekOneFirst } from "../apply/offerDays";
 import { INTAKE_APPLICATIONS_COLLECTION, INTAKE_SETTINGS_COLLECTION, intakeApplicationId, intakeSettingsId, isIdPart } from "../collections";
 import { refuseForAnAdmin, waitsForAnAdmin, WAITS_FOR_AN_ADMIN } from "../decide/adminFirst";
-import { applyHandOver, planHandOver } from "../decide/handOver";
+import { planHandOver } from "../decide/handOver";
 import { countPlaces, overPlaces, readPlaceHolders } from "../decide/places";
 import { holdsAPlace } from "../decide/state";
 import { alongsideOf, isSecondPlaceBeside } from "../heldAlongside";
@@ -30,6 +30,7 @@ import { normaliseIntakeSettings, normalisePerCourseTerm } from "../normalise";
 import { termRefusesWrites } from "../writable";
 import { byHandTestIsCurrent } from "./emailTest";
 import { groupFactsOf } from "./groupFacts";
+import { writeHandPlaceIn } from "./place";
 import { recordStanding, rowStanding, seatStanding, type Standing } from "./standing";
 import { placingWarningsOfAdd } from "./warnings";
 import * as W from "./words";
@@ -40,7 +41,9 @@ import * as W from "./words";
  *
  * ## What is written, in one transaction
  *
- *  - The person's OWN record at the intake,
+ *  - The person's OWN record at the intake (by the one writer of a place
+ *    given by hand, `./place.ts`, which an answer to an offer to co-facilitate
+ *    also calls),
  *    `intakeApplications/{termId}__{intakeId}__{uid}`, `via: "hand"`: no
  *    answers, no shared copy, never sent (so never reviewed), and a `result`
  *    of a place with no message, no booking link and no suggested course,
@@ -314,46 +317,25 @@ async function addOnce(
     if (isWaiting(accountSnap)) approveWaiting(tx, accountSnap, actor.uid);
     // The email names their group once the groups have gone out; the seat is stamped told only after it went.
     const told = input.email && groupsOut && group !== null;
-    const record = {
+    // The record and the hand-over, by the one writer of a place given by hand (`./place.ts`).
+    writeHandPlaceIn(tx, db, {
+      appRef,
+      overwrite,
       termId,
       intakeId,
       courseId: entry.courseId,
       uid,
       email: account.email ?? "",
       displayName: account.displayName ?? "",
-      via: "hand",
-      stage: "started",
-      answers: {},
-      sharedSnapshot: null,
-      sentAt: null,
-      afterDeadline: false,
       addedByUid: actor.uid,
-      result: {
-        outcome: "accept",
-        sentAt: now,
-        message: "",
-        bookingLink: null,
-        suggestedIntake: null,
-        // The day their group was promised by, while the groups have not gone out: what their page says.
-        ...(promised && !told ? { groupsBy: plan.read.run.groupsGoOutOn } : {}),
-      },
-      reply: null,
-      ...(secondPlace ? { secondPlaceByUid: actor.uid } : {}),
-      createdAt: FieldValue.serverTimestamp(),
-      updatedAt: FieldValue.serverTimestamp(),
-    };
-    // A withdrawn invitation is overwritten whole; anything else there was refused above.
-    if (overwrite) tx.set(appRef, record);
-    else tx.create(appRef, record);
-    applyHandOver(tx, db, plan, {
-      termId,
-      intakeId,
-      term: again.termLabel,
-      shortName: entry.shortName || entry.name,
-      uid,
-      displayName: account.displayName ?? "",
-      actorUid: actor.uid,
       actorName: actor.displayName ?? "",
+      now,
+      // The day their group was promised by, while the groups have not gone out: what their page says.
+      groupsBy: promised && !told ? plan.read.run.groupsGoOutOn : undefined,
+      secondPlaceByUid: secondPlace ? actor.uid : null,
+      plan,
+      termLabel: again.termLabel,
+      shortName: entry.shortName || entry.name,
     });
     if (group) {
       // From the first week whose session in the group had not started now (`joinedWeekOnIntake`).

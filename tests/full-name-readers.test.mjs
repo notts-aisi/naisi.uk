@@ -828,6 +828,11 @@ const READERS = new Map([
     proof: ["nameForViewer(actor, accountNamesOf(account?.exists ? account.data() : {}), fallback);"],
     why: "the applicant and the decider on an application to facilitate, and each applicant on the Facilitators view's list, named through `nameForViewer` for the session's own viewer: an admin, the intake's lead or its reviewer (the committee or an admin, each held to their bar), who already read the member roster",
   }],
+  ["src/lib/courses/facilitating/coFacilitatorPutBack.ts", {
+    who: "rule",
+    proof: ['nameForViewer(actor, accountNamesOf(data), "No name")', 'firstWord(nameForViewer(actor, accountNamesOf(account), ""))'],
+    why: "each co-facilitator on the Facilitators view's list, and the person a put-back's sentences name, through `nameForViewer` for the session's own viewer: an admin or the intake's lead, who already read the member roster",
+  }],
   ["src/lib/courses/facilitating/applicationDecide.ts", {
     who: "rule",
     proof: ['firstWord(nameForViewer(actor, accountNamesOf(account), ""))'],

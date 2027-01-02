@@ -14077,11 +14077,16 @@ describe("v25 takes out of Conduct the sentence that said we would tell you abou
     const add = withoutComments(read("src/lib/applications/intakes/byHand/add.ts"));
     // Who: an admin, or this intake's lead with standing, and nobody else.
     assert.match(add, /return role === "admin" \|\| role === "lead" \? \{ entry, access, role, termLabel: term\.round\.label \} : null;/, "somebody other than an admin or the course's lead can give a place by hand");
-    // Who did it and when, on the person's own record, written by the add.
-    const record = add.slice(add.indexOf("const record = {"), add.indexOf("reply: null,", add.indexOf("const record = {")));
+    // Who did it and when, on the person's own record. CHANGED ON PURPOSE (PL-033): the record is written by the one
+    // writer of a place given by hand (`byHand/place.ts`), which the add calls with the giver and the moment.
+    const place = withoutComments(read("src/lib/applications/intakes/byHand/place.ts"));
+    const record = place.slice(place.indexOf("const record = {"), place.indexOf("reply: null,", place.indexOf("const record = {")));
     assert.match(record, /via: "hand",/, "a place given by hand is no longer marked as one");
-    assert.match(record, /addedByUid: actor\.uid,/, "a place given by hand no longer records who gave it");
-    assert.match(record, /result: \{\s+outcome: "accept",\s+sentAt: now,/, "a place given by hand no longer records when it was given");
+    assert.match(record, /addedByUid: place\.addedByUid,/, "a place given by hand no longer records who gave it");
+    assert.match(record, /result: \{\s+outcome: "accept",\s+sentAt: place\.now,/, "a place given by hand no longer records when it was given");
+    const call = add.slice(add.indexOf("writeHandPlaceIn(tx, db, {"), add.indexOf("});", add.indexOf("writeHandPlaceIn(tx, db, {")));
+    assert.match(call, /addedByUid: actor\.uid,/, "the add no longer records who gave the place");
+    assert.match(call, /\bnow,/, "the add no longer records when the place was given");
     // Being given one approves a waiting account, in the giver's name, as an offer does.
     assert.match(add, /if \(isWaiting\(accountSnap\)\) approveWaiting\(tx, accountSnap, actor\.uid\);/, "a place given by hand no longer approves a waiting account");
   });

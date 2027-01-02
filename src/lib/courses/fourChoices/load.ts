@@ -4,6 +4,7 @@ import { readSessionLinesNow, takesPartIn } from "@/lib/courses/cantMakeIt/seat"
 import { dueSessionOf, ownGroupOf } from "@/lib/courses/dueAt/rule";
 import { facilitatorsToTell } from "@/lib/courses/excused/decide";
 import type { JoiningOnlineView } from "@/lib/courses/joiningOnline/model";
+import { sessionHeldOnline } from "@/lib/courses/joiningOnline/heldOnline";
 import { leadFirstNamesOf, readRunLeads, standingUserOf } from "@/lib/courses/programmeLead";
 import { sessionInstants, type ResolvedSession } from "@/lib/courses/sessions";
 import { clockWords, dayWords } from "@/lib/courses/sessionChange/words";
@@ -161,6 +162,7 @@ function swapSessionsOf(facts: VisitFacts, week: number, ownId: string, now: Dat
             day: dayWords(session.dateKey),
             time: clockWords(session.session.startTimeLocal),
             room: roomOf(group, session),
+            heldOnline: sessionHeldOnline(group, session),
             facilitators: facilitatorNames(group, accounts, uid, nameOf),
             covering: covering ? nameOf(covering) : null,
             placesLeft,
@@ -303,6 +305,7 @@ export async function fourChoicesFor(db: Firestore, input: Input): Promise<FourC
       offered: joiningOnlineOffered(mode) && onlineHere,
       said: onlineHere && online?.said === true,
       refusal: joiningOnlineOffered(mode) ? null : MEETS_IN_PERSON,
+      at: onlineHere && online ? { groupId: online.groupId, sessionKey: online.sessionKey } : null,
     },
     miss,
     move: { offered: moveOffered, words: moveOffered ? youAskDecidesWords(leadFirstNamesOf(leads)) : "" },

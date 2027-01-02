@@ -97,11 +97,14 @@ const ROOM_READS = {
     printedBy: null,
     why: "Reads the room only to decide whether joining online is offered for a session held in a room (`heldOnline`); prints nothing of it.",
   },
-  "src/lib/courses/joiningOnline/seat.ts": {
+  // CHANGED ON PURPOSE: the reading moved, unchanged, out of `joiningOnline/seat.ts` into this pure file, which the four
+  // choices' list of sessions and who is handed a session's link on an intake's course ask too.
+  "src/lib/courses/joiningOnline/heldOnline.ts": {
     printedBy: null,
     why:
       "Reads the room only to decide whether a session is held online for everybody (`heldOnline`), for the word " +
-      "\"joining online\" and for an approved visit's (`joiningOnlineAtHost`, which a visit's save reaches); prints nothing of it.",
+      "\"joining online\" and for an approved visit's (`joiningOnlineAtHost`, which a visit's save reaches, through " +
+      "`joiningOnline/seat.ts`); prints nothing of it.",
   },
   "src/lib/applications/intakes/whenFree/read.ts": {
     printedBy: null,

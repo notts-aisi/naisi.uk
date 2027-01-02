@@ -44,6 +44,13 @@ export type SwapSessionView = SessionWhen & {
   /** The room, or "" with none set and for a week held online (`sessionModeForWeek`: no room to go to). */
   room: string;
   /**
+   * The session is held online for everybody that week (the week set online,
+   * or the group meeting online: `heldOnline`, as joining online asks it), so
+   * going to it counts as coming online, not in person. Worked out on the
+   * server from the group's own week; nothing else of the session is sent for it.
+   */
+  heldOnline: boolean;
+  /**
    * The group's facilitators who still stand behind the role, named as the
    * names rule names them to the reader (`nameForViewer`: the name they go
    * by, to a participant); empty: "Facilitator to be confirmed".
@@ -107,7 +114,13 @@ export type FourChoicesView = {
    */
   visiting: { groupId: string; until: string | null; told: string[]; theirOwn: boolean } | null;
   swap: { offered: boolean; sessions: SwapSessionView[] };
-  online: { offered: boolean; said: boolean; refusal: string | null };
+  /**
+   * Joining online the session they are due at that week. `at`: that session
+   * (their own group's, or the host's in a week they go to another group's),
+   * by group and register key, where the page's "Join online" writes; null
+   * when the card's "Joining online" answer is not about it.
+   */
+  online: { offered: boolean; said: boolean; refusal: string | null; at: { groupId: string; sessionKey: string } | null };
   /** `facilitators`: who saying it tells (the group's facilitators with standing and an address, never the person), named as above; empty while not offered. */
   miss: { offered: boolean; told: boolean; words: string; facilitators: string[] };
   move: { offered: boolean; words: string };
@@ -221,4 +234,20 @@ export function candidateWeeks(
 export function cardWeekOf(weeks: { next: number | null; absence: number | null }, came: (weekNumber: number) => boolean): number | null {
   if (weeks.absence !== null && (weeks.next === null || weeks.absence < weeks.next) && !came(weeks.absence)) return weeks.absence;
   return weeks.next;
+}
+
+/**
+ * Whether the page "Can’t make it" opens has nothing for its week: the week is
+ * over (their own group's session has started, and so has every other session
+ * of the week the answer lists, the host's among them in a week they go to
+ * another group's), nothing is offered (another session, joining online,
+ * missing it) and nothing is said (that they will miss it, or are joining
+ * online). Such a week, opened by its address, goes to the course's home, as
+ * the older "Miss this week" page sent anybody with nothing to miss.
+ */
+export function nothingForTheWeek(view: FourChoicesView): boolean {
+  const over = view.own.started && view.swap.sessions.every((each) => each.over);
+  const offered = view.swap.offered || (view.online.offered && !view.online.said) || view.miss.offered;
+  const said = view.miss.told || view.online.said;
+  return over && !offered && !said;
 }

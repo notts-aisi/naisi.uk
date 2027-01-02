@@ -219,6 +219,8 @@ export type RunHomeProps = {
   acceptGroupFirst?: CardAnswers["acceptGroupFirst"];
   /** Whether the course is an intake's: the card and the last session's card choose by it. Absent on a combined form's. */
   onIntake?: boolean;
+  /** Only when the course's kind could not be known: the one sentence the card draws in place of its choices. */
+  courseNotChecked?: CardAnswers["courseNotChecked"];
   /** An admin is looking at this as the member: the card's answers are drawn and cannot be pressed. */
   viewAs?: boolean;
   /** The session's own uid, from the server gate: the ticks' row, and "(you)" in the group. */
@@ -571,6 +573,7 @@ export default function RunHomeView({
   fourChoices = null,
   acceptGroupFirst = null,
   onIntake = false,
+  courseNotChecked = null,
   viewAs = false,
   guide = null,
   facilitatorGuide = null,
@@ -694,7 +697,7 @@ export default function RunHomeView({
     <NextSessionCards
       runId={runId}
       data={data}
-      answers={{ cantMakeIt, joiningOnline, excused, anotherSession, changeGroup, fourChoices, acceptGroupFirst, onIntake }}
+      answers={{ cantMakeIt, joiningOnline, excused, anotherSession, changeGroup, fourChoices, acceptGroupFirst, onIntake, courseNotChecked }}
       locked={viewAs || sessionCardsLocked}
       calendar={learnerGroup !== null || access.isFacilitator}
       wrapClass={order.ticket}

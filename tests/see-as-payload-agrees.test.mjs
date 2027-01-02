@@ -527,7 +527,7 @@ describe("6. the course home: Chloe's and Rahul's, and \"See it as\" a participa
       weekNumber: view.weekNumber,
       own: { groupId: view.own.groupId, sessionKey: view.own.sessionKey, day: view.own.day, time: view.own.time, room: view.own.room, startsAt: view.own.startsAt, endsAt: view.own.endsAt },
       sessions: view.swap.sessions.map((each) => [each.groupId, each.day, each.time, each.room, each.startsAt, each.over]),
-      rows: choicesOf(view).map((each) => each.value),
+      rows: choicesOf(view),
     });
     assert.deepEqual(same(drawn.fourChoices), same(real.fourChoices));
     // Nobody in particular: nothing of a person, no cover named, no place read.

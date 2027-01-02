@@ -2,7 +2,7 @@ import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { listTermsForHub } from "@/lib/applications/handover/run";
 import { INTAKE_SETTINGS_COLLECTION, intakeSettingsId } from "@/lib/applications/intakes/collections";
-import { runNamedByIntakeIfKnown } from "@/lib/applications/intakes/placing/intakeRun";
+import { runNamingIfKnown } from "@/lib/applications/intakes/placing/intakeRun";
 import type { SessionsMode } from "@/lib/applications/intakes/model";
 import { isPerCourseReading, normaliseIntakeSettings } from "@/lib/applications/intakes/normalise";
 import type { ApplicationForm } from "@/lib/applications/normalise";
@@ -58,10 +58,29 @@ export type CourseKind = RunIntake | null | typeof KIND_UNKNOWN;
  * back) are `KIND_UNKNOWN`. Never throws.
  */
 export async function readCourseKind(db: Firestore, runId: string): Promise<CourseKind> {
+  return (await readCourse(db, runId)).kind;
+}
+
+/**
+ * The course's kind as `readCourseKind` reads it, with what a press stores
+ * and asks beside it from the same read: `naming`, the programme that names
+ * the run (`namingProgrammeIn`: from every term, or, with the terms unread,
+ * from the combined forms alone, so a combined form's course keeps its
+ * programme), null when nothing names it or the kind is not known; and
+ * `unread`, true only when the kind is not known because the combined forms
+ * could not be read either.
+ */
+export type CourseRead = { kind: CourseKind; naming: NamingProgramme | null; unread: boolean };
+
+/** `readCourseKind`, with the naming programme and why the kind is not known beside it (`CourseRead`). Never throws. */
+export async function readCourse(db: Firestore, runId: string): Promise<CourseRead> {
   try {
-    return await readIntakeOfRun(db, runId);
+    if (!runId || runId.includes("/")) return { kind: null, naming: null, unread: false };
+    const terms = await listTermsForHub(db);
+    return { kind: intakeOfRunIn(terms, runId), naming: namingProgrammeIn(terms, runId), unread: false };
   } catch {
-    return (await runNamedByIntakeIfKnown(db, runId)) === false ? null : KIND_UNKNOWN;
+    const named = await runNamingIfKnown(db, runId);
+    return named.byIntake === false ? { kind: null, naming: named.naming, unread: false } : { kind: KIND_UNKNOWN, naming: null, unread: named.unread };
   }
 }
 
@@ -70,10 +89,19 @@ export async function readCourseKind(db: Firestore, runId: string): Promise<Cour
  * transaction that writes (a read of the terms is never made inside one): the
  * run the group names as read now, and that run's kind (`readCourseKind`, so
  * a combined form's course is null with the per-course terms unread too).
- * Null when the group cannot be read or names no run: the transaction then
- * answers the press as it always has. Never throws.
+ * Null when the group cannot be read or names no run: the press then takes
+ * the kind as not known (`KIND_UNKNOWN`), as when neither the terms nor the
+ * combined forms can be read. "Can't make it", joining online and the
+ * requests are then refused with one sentence (`COURSE_NOT_CHECKED`) and
+ * write nothing. Never throws.
  */
 export async function readCourseKindOfGroup(db: Firestore, groupId: string): Promise<{ runId: string; kind: CourseKind } | null> {
+  const read = await readCourseOfGroup(db, groupId);
+  return read ? { runId: read.runId, kind: read.kind } : null;
+}
+
+/** `readCourseKindOfGroup`, with the rest of the read (`CourseRead`). Never throws. */
+export async function readCourseOfGroup(db: Firestore, groupId: string): Promise<({ runId: string } & CourseRead) | null> {
   if (!groupId || groupId.includes("/")) return null;
   let runId: unknown;
   try {
@@ -83,7 +111,15 @@ export async function readCourseKindOfGroup(db: Firestore, groupId: string): Pro
     return null;
   }
   if (typeof runId !== "string" || !runId || runId.includes("/")) return null;
-  return { runId, kind: await readCourseKind(db, runId) };
+  return { runId, ...(await readCourse(db, runId)) };
+}
+
+/** The kind and naming of a press whose read before it was made for another run, or could not be made: not known, so the press is refused. */
+export const COURSE_NOT_KNOWN: CourseRead = { kind: KIND_UNKNOWN, naming: null, unread: false };
+
+/** Whether a read kind is an intake's. */
+export function intakeOf(kind: CourseKind): RunIntake | null {
+  return kind === null || kind === KIND_UNKNOWN ? null : kind;
 }
 
 /**
@@ -115,23 +151,20 @@ export function joiningOnlineOffered(mode: SessionsMode): boolean {
  * be excused) ask it before anything is written, and answer one sentence when
  * it is: on such a course nobody needs to ask. Asked only of the caller's own
  * place, so somebody with no place there is answered as they always were.
+ *
+ * The course's kind is the one the press read before it (`readCourse`), so
+ * nothing here reads a term: a combined form's course (null) refuses nobody
+ * and reads no seat, and so does a kind not known, which every caller
+ * refuses before it asks (`COURSE_NOT_CHECKED`).
  */
-export async function ownPlaceIsOnIntake(db: Firestore, runId: string, uid: string, inGroup: string | null = null): Promise<boolean> {
+export async function ownPlaceIsOnIntake(db: Firestore, runId: string, uid: string, kind: CourseKind, inGroup: string | null = null): Promise<boolean> {
+  if (intakeOf(kind) === null) return false;
   if (!runId || runId.includes("/") || !uid || uid.includes("/")) return false;
   const snap = await db.collection("courseEnrolments").doc(courseEnrolmentId(runId, uid)).get();
   if (!snap.exists) return false;
   const place = normalizeCourseEnrolment(snap.id, snap.data() ?? {});
   if (place.runId !== runId || place.uid !== uid || place.role !== "learner" || place.status !== "active") return false;
-  if (!place.groupId || !placementIsTold(place) || (inGroup !== null && place.groupId !== inGroup)) return false;
-  return (await readIntakeOfRun(db, runId)) !== null;
-}
-
-/** The same, for a group's address: the run is the group's own. */
-export async function ownPlaceIsOnIntakeOfGroup(db: Firestore, groupId: string, uid: string): Promise<boolean> {
-  if (!groupId || groupId.includes("/")) return false;
-  const snap = await db.collection("courseGroups").doc(groupId).get();
-  const runId = snap.exists ? snap.data()?.runId : null;
-  return typeof runId === "string" ? ownPlaceIsOnIntake(db, runId, uid, groupId) : false;
+  return Boolean(place.groupId) && placementIsTold(place) && (inGroup === null || place.groupId === inGroup);
 }
 
 /**

@@ -1235,6 +1235,37 @@ const READERS = {
       "whose own seat on it is live and told (or who facilitates a live group of it), whoever sends: an untold seat names no " +
       "course, and the message goes to the admins alone, as from anywhere else. It shows nobody a placement",
   },
+  // ADDED: the offer to co-facilitate, its answer and putting a co-facilitator back.
+  "lib/courses/facilitating/applicationDecide.ts": {
+    kind: "staff",
+    proof: ['tx.get(db.collection("courseEnrolments").doc(courseEnrolmentId(gate.runId, uid))),'],
+    why:
+      "an offer to co-facilitate, for an admin or the intake's lead alone (asked from the term first): the person's seat on " +
+      "the run, read by id only to say where they stand on the course (a place held, or one ended), never which group, so no " +
+      "placement is shown",
+  },
+  "lib/courses/facilitating/coFacilitatorAnswer.ts": {
+    kind: "writer",
+    proof: ['tx.get(db.collection("courseEnrolments").doc(courseEnrolmentId(runId, uid))),'],
+    why:
+      "the person's own answer to an offer to co-facilitate reads their own seat on the run only to say whether they hold a " +
+      "place there already (or one that ended), and writes no seat: no group is read or shown",
+  },
+  "lib/courses/facilitating/applyPage.ts": {
+    kind: "writer",
+    proof: ['db.collection("courseEnrolments").doc(courseEnrolmentId(runId, uid)).get(),'],
+    why:
+      "the person's own page of their application to facilitate reads their own seat on the run, by the session's uid, only " +
+      "to say whether an open offer to co-facilitate can still be answered (a seat that ended refuses it): nothing of the " +
+      "seat leaves the file, and no group is read, shown or named",
+  },
+  "lib/courses/facilitating/coFacilitatorPutBack.ts": {
+    kind: "told",
+    asks: 1,
+    why:
+      "putting a co-facilitator back names their group in the email only once they have been told it (placementIsTold, on an " +
+      "active seat); a placement Publish has not told is never named, and the email names the course instead",
+  },
   "lib/courses/facilitating/applicationRead.ts": {
     kind: "staff",
     proof: ['.filter((seat) => seat.uid === uid && seat.role === "learner" && seat.runId !== run.id && isAddressableId(seat.runId));'],

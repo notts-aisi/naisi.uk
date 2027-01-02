@@ -44,6 +44,14 @@ export const NO_MORE_REQUESTS = "You don’t need to ask any more: use Can’t m
 /** Joining online, on a course that meets in person. */
 export const MEETS_IN_PERSON = "This course meets in person, so there’s no joining online.";
 
+/**
+ * When the course's kind cannot be read just now: what every press about a
+ * person's own sessions answers (being excused, another session, joining
+ * online, moving for good), with nothing saved, and what the card and the
+ * pages draw in place of those choices.
+ */
+export const COURSE_NOT_CHECKED = "We couldn’t check your course just now. Try again in a moment.";
+
 /** A session of the week with no room left. */
 export const FULL_THIS_WEEK = "Full this week";
 

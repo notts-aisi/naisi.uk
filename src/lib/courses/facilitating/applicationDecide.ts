@@ -1,18 +1,34 @@
 import "server-only";
 import type { DocumentReference, Firestore, Transaction } from "firebase-admin/firestore";
-import { NOTHING_TO_SEND_AGAIN } from "@/lib/applications/intakes/decide/model";
+import { NOTHING_TO_SEND_AGAIN, overPlacesQuestion } from "@/lib/applications/intakes/decide/model";
+import { WAITS_FOR_AN_ADMIN, refuseForAnAdmin, waitsForAnAdmin } from "@/lib/applications/intakes/decide/adminFirst";
 import { facilitatorDecisionTestIsCurrent } from "@/lib/applications/intakes/decide/facilitatorDecisionTest";
-import { INTAKE_SETTINGS_COLLECTION, intakeSettingsId, isIdPart } from "@/lib/applications/intakes/collections";
+import { countPlaces, overPlaces, readPlaceHolders } from "@/lib/applications/intakes/decide/places";
+import { holdsAPlace } from "@/lib/applications/intakes/decide/state";
+import { normaliseIntakeApplication } from "@/lib/applications/intakes/apply/normalise";
+import {
+  INTAKE_APPLICATIONS_COLLECTION,
+  INTAKE_SETTINGS_COLLECTION,
+  intakeApplicationId,
+  intakeSettingsId,
+  isIdPart,
+} from "@/lib/applications/intakes/collections";
+import { alongsideOf, isSecondPlaceBeside } from "@/lib/applications/intakes/heldAlongside";
 import { normaliseIntakeSettings } from "@/lib/applications/intakes/normalise";
 import { formRef } from "@/lib/applications/repo";
 import type { SessionUser } from "@/lib/firebase/session";
 import { firstWord } from "@/lib/firestore/applicationEmails";
+import { courseEnrolmentId, normalizeCourseEnrolment } from "@/lib/firestore/courseEnrolments";
 import { accountNamesOf, goByNameOf, nameForViewer } from "@/lib/names/staffName";
 import { decisionEmailState, facilitatorApplicationFor, type FacilitatorApplication, type FacilitatorDecision } from "./application";
 import { homeUrl, sendFacilitatorDecisionEmail, type DecisionEmailFate } from "./applicationEmails";
-import { decides, decisionClosedWhy, gateOfTerm, readFacilitatorGate, type FacilitatorGate } from "./applicationRead";
+import { decides, decisionClosedWhy, gateOfTerm, openOffersTakingAPlace, readFacilitatorGate, type FacilitatorGate } from "./applicationRead";
 import { facilitatorApplicationRef, mayApplyToFacilitate } from "./applicationStore";
+import { REFUSAL_WORDS, placeOnIntake, type PlaceOnIntake } from "./coFacilitatorPlace";
+import * as C from "./coFacilitatorWords";
 import * as D from "./decideWords";
+import { dayLabel, replyByIn } from "./invitation";
+import { intakeAccessOf } from "./intakeAccess";
 import { standingFor, standingHolds } from "./standing";
 import { standingRef, writeStandingIn } from "./standingStore";
 import { NO_SITE_ADDRESS, alreadyAFacilitator, askNotApproved, noAddress } from "./words";
@@ -44,6 +60,29 @@ import { NO_SITE_ADDRESS, alreadyAFacilitator, askNotApproved, noAddress } from 
  * "application"`, `role: "facilitator"`, `byUid` the decider), so the
  * decision and what it makes land together or not at all.
  *
+ * ## Co-facilitator: an offer, and nothing else written
+ *
+ * The third outcome is an OFFER the person answers (`./coFacilitatorAnswer.ts`
+ * writes what it gives). It takes a day to answer by, tomorrow or later in
+ * London, written as `answerBy` with the decision (`answer` and `answeredAt`
+ * null); no place and no standing are written now. Inside the same
+ * transaction, after the person's standing, where they stand on the intake
+ * (`placeOnIntake`, the one answer the panel and their answer read too):
+ * somebody who holds a place there, or who has no record there at all, may be
+ * offered it; anybody else is refused in that answer's sentence. For somebody
+ * with no place (their answer will give one): a second place in the term is
+ * an admin's alone, as giving one by hand is, and an admin's offer that is
+ * one says so on the record (`offeredAsSecondPlace`), the one mark the
+ * answer lets a second place through by; then the email checks; then,
+ * past the places set on the course, the house's question ("That’s N offers
+ * for M places. Send anyway?"), answered with an explicit yes (`anyway`),
+ * never a refusal, counting among the places held each open offer to
+ * co-facilitate that will give a place (`openOffersTakingAPlace`, read in
+ * this transaction), as the panel's line counts them; and LAST, whether an
+ * admin decides about this person
+ * (`../../applications/intakes/decide/adminFirst.ts`), for anybody who is not
+ * an admin. Its email, "An offer for {course}", goes under the same claim.
+ *
  * ## Then its email, once, under a claim on the record
  *
  * The decision's transaction also takes the claim on its email (`sending`:
@@ -68,8 +107,8 @@ import { NO_SITE_ADDRESS, alreadyAFacilitator, askNotApproved, noAddress } from 
  * email is being sent now."; one older than ten minutes was left by a send
  * that never finished and is taken again); for a No, nobody whose standing on
  * the run holds ("{Name} is already a facilitator on this course.": they were
- * made one by hand since, and the No email would contradict it); then the
- * claim taken. Then THE SAME email, for the decision on the record with the
+ * made one by hand since, and the No email would contradict it); for an
+ * offer to co-facilitate, not answered yet; then the claim taken. Then THE SAME email, for the decision on the record with the
  * note on the record, to the account's address as the transaction read it,
  * settled as the first. It is offered after a send nobody can vouch for too
  * (the decider's informed choice: it may reach the person twice).
@@ -84,10 +123,17 @@ import { NO_SITE_ADDRESS, alreadyAFacilitator, askNotApproved, noAddress } from 
  * after one that threw.
  */
 
-export type DecideInput = { decision: FacilitatorDecision; note: string };
+/**
+ * What a decision asks for. `answerBy` is the offer's day to answer by (a London civil date), null for the other two;
+ * `anyway` is the press's yes to the question an offer past the places set asks.
+ */
+export type DecideInput = { decision: FacilitatorDecision; note: string; answerBy: string | null; anyway: boolean };
 
-/** Read what a decision asks for: one of the panel's choices, and a note only where that choice takes one. */
-export function parseDecide(raw: unknown): { ok: true; value: DecideInput } | { ok: false; error: string } {
+/**
+ * Read what a decision asks for: one of the panel's choices, a note only where that choice takes one, and for an offer
+ * a day to answer by, tomorrow or later in London.
+ */
+export function parseDecide(raw: unknown, now: Date = new Date()): { ok: true; value: DecideInput } | { ok: false; error: string } {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { ok: false, error: D.SAY_WHICH };
   const body = raw as Record<string, unknown>;
   const choice = D.DECISION_CHOICES.find((each) => each.decision === body.decision);
@@ -96,12 +142,14 @@ export function parseDecide(raw: unknown): { ok: true; value: DecideInput } | { 
   if (typeof note !== "string") return { ok: false, error: D.SAY_WHICH };
   const kept = choice.note ? note.trim() : "";
   if (kept.length > D.NOTE_MAX) return { ok: false, error: D.NOTE_TOO_LONG };
-  return { ok: true, value: { decision: choice.decision, note: kept } };
+  const answerBy = choice.decision === "co-facilitator" ? replyByIn(body.answerBy, now) : null;
+  if (choice.decision === "co-facilitator" && answerBy === null) return { ok: false, error: C.CHOOSE_ANSWER_BY };
+  return { ok: true, value: { decision: choice.decision, note: kept, answerBy, anyway: body.anyway === true } };
 }
 
 export type DecideOutcome =
   | { ok: true; decision: FacilitatorDecision; emailed: boolean; said: string }
-  | { ok: false; status: 404 | 409; error: string };
+  | { ok: false; status: 403 | 404 | 409 | 429; error: string; question?: string; marker?: { admins: string[] } };
 
 type Refusal = { ok: false; status: 404 | 409; error: string };
 const refuse = (status: 404 | 409, error: string): Refusal => ({ ok: false, status, error });
@@ -137,9 +185,52 @@ async function mayBeEmailed(
   if (!mayApplyToFacilitate({ role: account.role as SessionUser["role"] })) return refuse(409, askNotApproved(start));
   const to = typeof account.email === "string" ? account.email.trim() : "";
   if (!to) return refuse(409, noAddress(first));
+  // Their Home and the offer's own page are both this site's addresses: either is there exactly when the site knows its own.
   if (D.LINKS_HOME[kind] && !homeUrl()) return refuse(409, NO_SITE_ADDRESS);
   if (!(await testedIn(tx, db, termId, intakeId, kind))) return refuse(409, D.testFirstOf(kind));
   return { ok: true, to, firstName, first };
+}
+
+/**
+ * Where the person stands on the intake for an offer to co-facilitate, as the decision's transaction reads it, and
+ * whether the place its answer gives would be a second place in the term (an admin's offer alone reaches here then).
+ */
+type OfferCheck = { ok: true; place: Exclude<PlaceOnIntake["kind"], "refused">; question: string | null; secondPlace: boolean };
+type SecondPlace = { ok: false; status: 403; error: string };
+
+/**
+ * An offer to co-facilitate, asked inside the decision's transaction before anything is written: where they stand on
+ * the intake (`placeOnIntake`: refused in its sentence unless they hold a place or have no record there); and for
+ * somebody with no place, whose answer will give them one, a second place in the term refused to anybody but an admin
+ * (unless the two courses are held alongside), and past the places set on the course, the house's question.
+ */
+async function offerCheckIn(tx: Transaction, db: Firestore, gate: FacilitatorGate, uid: string, name: string): Promise<OfferCheck | Refusal | SecondPlace> {
+  const { termId, intakeId } = gate;
+  const [recordSnap, seatSnap] = await Promise.all([
+    tx.get(db.collection(INTAKE_APPLICATIONS_COLLECTION).doc(intakeApplicationId(termId, intakeId, uid))),
+    tx.get(db.collection("courseEnrolments").doc(courseEnrolmentId(gate.runId, uid))),
+  ]);
+  const seat = seatSnap.exists ? normalizeCourseEnrolment(seatSnap.id, seatSnap.data() ?? {}) : null;
+  const place = placeOnIntake(recordSnap.exists ? { id: recordSnap.id, raw: (recordSnap.data() ?? {}) as Record<string, unknown> } : null, seat);
+  if (place.kind === "refused") return refuse(409, REFUSAL_WORDS[place.why](name));
+  if (place.kind === "holds") return { ok: true, place: "holds", question: null, secondPlace: false };
+  const [settingsSnap, mine, holders, offered] = await Promise.all([
+    tx.get(db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(termId, intakeId))),
+    tx.get(db.collection(INTAKE_APPLICATIONS_COLLECTION).where("termId", "==", termId).where("uid", "==", uid)),
+    readPlaceHolders(db, termId, intakeId, tx),
+    gate.entry.places !== null ? openOffersTakingAPlace(db, gate, tx) : Promise.resolve(0),
+  ]);
+  const settings = settingsSnap.exists ? normaliseIntakeSettings(settingsSnap.id, settingsSnap.data()) : null;
+  const secondPlace = mine.docs.some((doc) => {
+    const other = normaliseIntakeApplication(doc.id, doc.data());
+    return other !== null && other.uid === uid && holdsAPlace(other) && isSecondPlaceBeside({ termId, intakeId }, other, alongsideOf(settings));
+  });
+  if (secondPlace && gate.role !== "admin") return { ok: false, status: 403, error: C.SECOND_PLACE_OFFER };
+  // The places held, and those the open offers to co-facilitate hold: an offer not answered yet takes a place as a
+  // place sent and not answered does, so a second offer for the last place is asked as a second send would be.
+  const held = countPlaces(gate.entry.places, holders, { termId, intakeId });
+  const over = overPlaces({ places: held.places, held: held.held + offered }, 1);
+  return { ok: true, place: "none", question: over ? overPlacesQuestion(over) : null, secondPlace };
 }
 
 /** What the decider is told of the email after the decision. */
@@ -193,7 +284,7 @@ async function sendUnderClaim(
   gate: FacilitatorGate,
   uid: string,
   claim: Claim,
-  email: { decision: FacilitatorDecision; to: string; firstName: string; note: string },
+  email: { decision: FacilitatorDecision; to: string; firstName: string; note: string; answerBy: string | null },
 ): Promise<DecisionEmailFate> {
   const kind = D.EMAIL_OF[email.decision];
   const fate: DecisionEmailFate = kind
@@ -203,8 +294,11 @@ async function sendUnderClaim(
         firstName: email.firstName,
         courseName: gate.entry.name,
         note: email.note,
+        answerBy: dayLabel(email.answerBy),
         byUid: claim.byUid,
         runId: gate.runId,
+        termId: gate.termId,
+        intakeId: gate.intakeId,
       })
     : "not-sent";
   await settleClaim(db, facilitatorApplicationRef(db, gate.runId, uid), gate.runId, uid, claim, fate);
@@ -230,7 +324,8 @@ export async function decideFacilitatorApplication(
 
   const ref = facilitatorApplicationRef(db, gate.runId, uid);
   const claim: Claim = { byUid: actor.uid, since: now };
-  const planned = await db.runTransaction(async (tx): Promise<Person | Refusal> => {
+  type Asked = { ok: false; status: 409; error: string; question: string };
+  const planned = await db.runTransaction(async (tx): Promise<Person | Refusal | SecondPlace | Asked | typeof WAITS_FOR_AN_ADMIN> => {
     const termSnap = await tx.get(formRef(db, termId));
     const again = termSnap.exists ? gateOfTerm(actor, termId, intakeId, termSnap.data(), termSnap.id) : null;
     if (!again || !decides(again.role) || again.runId !== gate.runId) return refuse(404, D.NOT_FOUND);
@@ -247,8 +342,15 @@ export async function decideFacilitatorApplication(
     const account = (accountSnap.data() ?? {}) as Record<string, unknown>;
     const standing = standingSnap.exists ? standingFor(standingSnap.data(), gate.runId, uid) : null;
     if (standingHolds(standing)) return refuse(409, alreadyAFacilitator(firstNamesOf(actor, account).start));
+    // An offer to co-facilitate: where they stand on the intake, before what the email needs.
+    const offer = input.decision === "co-facilitator" ? await offerCheckIn(tx, db, again, uid, firstNamesOf(actor, account).start) : null;
+    if (offer && !offer.ok) return offer;
     const person = await mayBeEmailed(tx, db, actor, termId, intakeId, account, kind);
     if (!person.ok) return person;
+    // Past the places set, a question answered with an explicit yes; never a refusal.
+    if (offer?.question && !input.anyway) return { ok: false, status: 409, error: offer.question, question: offer.question };
+    // LAST, for an offer whose answer will give a place: whether an admin decides about this person.
+    if (offer?.place === "none" && (await waitsForAnAdmin(db, tx, actor, intakeAccessOf(termId, intakeId, again.entry), uid))) return WAITS_FOR_AN_ADMIN;
     if (input.decision === "facilitator") {
       writeStandingIn(
         tx,
@@ -260,11 +362,21 @@ export async function decideFacilitatorApplication(
     }
     // The decision, and the claim on its email in the same write: nobody is offered a second send while this one is out.
     tx.update(ref, { decision: input.decision, byUid: actor.uid, decidedAt: now, toldAt: null, message: input.note, sending: claim });
+    // An offer also writes its day to answer by, no answer yet, and whether it is an admin's second place in the term, in
+    // the same transaction; nothing else until they answer.
+    if (offer) tx.update(ref, { answerBy: input.answerBy, answer: null, answeredAt: null, offeredAsSecondPlace: offer.secondPlace });
     return person;
   });
+  if (planned === WAITS_FOR_AN_ADMIN) return refuseForAnAdmin(db, actor, uid);
   if (!planned.ok) return planned;
 
-  const fate = await sendUnderClaim(db, gate, uid, claim, { decision: input.decision, to: planned.to, firstName: planned.firstName, note: input.note });
+  const fate = await sendUnderClaim(db, gate, uid, claim, {
+    decision: input.decision,
+    to: planned.to,
+    firstName: planned.firstName,
+    note: input.note,
+    answerBy: input.answerBy,
+  });
   return { ok: true, decision: input.decision, emailed: fate === "went", said: saidOf(input.decision, planned.first, fate) };
 }
 
@@ -287,7 +399,7 @@ export async function sendDecisionEmailAgain(
 
   const ref = facilitatorApplicationRef(db, gate.runId, uid);
   const claim: Claim = { byUid: actor.uid, since: now };
-  type Planned = Person & { decision: FacilitatorDecision; note: string };
+  type Planned = Person & { decision: FacilitatorDecision; note: string; answerBy: string | null };
   const planned = await db.runTransaction(async (tx): Promise<Planned | Refusal> => {
     const termSnap = await tx.get(formRef(db, termId));
     const again = termSnap.exists ? gateOfTerm(actor, termId, intakeId, termSnap.data(), termSnap.id) : null;
@@ -302,6 +414,8 @@ export async function sendDecisionEmailAgain(
     if (state === null || record.decision === null) return refuse(409, NOTHING_TO_SEND_AGAIN);
     if (state === "went") return refuse(409, D.GONE_ALREADY);
     if (state === "sending") return refuse(409, D.BEING_SENT_NOW);
+    // An offer they have answered asks them nothing more: its email is not sent again.
+    if (record.decision === "co-facilitator" && record.answer !== null) return refuse(409, NOTHING_TO_SEND_AGAIN);
     const kind = D.EMAIL_OF[record.decision];
     if (!kind) return refuse(409, NOTHING_TO_SEND_AGAIN);
     // Of the account only now, as this transaction reads it: the address the email goes to is the one it saw. For a No,
@@ -318,10 +432,16 @@ export async function sendDecisionEmailAgain(
     const person = await mayBeEmailed(tx, db, actor, termId, intakeId, account, kind);
     if (!person.ok) return person;
     tx.update(ref, { sending: claim });
-    return { ...person, decision: record.decision, note: record.message };
+    return { ...person, decision: record.decision, note: record.message, answerBy: record.answerBy };
   });
   if (!planned.ok) return planned;
 
-  const fate = await sendUnderClaim(db, gate, uid, claim, { decision: planned.decision, to: planned.to, firstName: planned.firstName, note: planned.note });
+  const fate = await sendUnderClaim(db, gate, uid, claim, {
+    decision: planned.decision,
+    to: planned.to,
+    firstName: planned.firstName,
+    note: planned.note,
+    answerBy: planned.answerBy,
+  });
   return { ok: true, emailed: fate === "went", said: saidOf(planned.decision, planned.first, fate) };
 }

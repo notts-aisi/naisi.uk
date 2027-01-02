@@ -2626,6 +2626,16 @@ const ROUND_SURFACES = {
       "the per-course term's own page for applying to facilitate. It reaches the round only through loadApplyContext, which answers a " +
       "combined form and a round of the older kind as no form, and reads nothing the committee wrote",
   },
+  "/api/admissions/forms/[roundId]/intakes/[intakeId]/facilitate/answer": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "records a person's own answer to an offer to co-facilitate one course of a per-course term, through answerCoFacilitatorOffer, which " +
+      "reads the round as a per-course term and answers a combined form and a round of the older kind as \"There is no offer here.\"",
+    why:
+      "the caller's own answer to an offer to co-facilitate. It reaches the round only through the answer's own writer, which answers " +
+      "anything but a per-course term as no offer before anything about the person is read",
+  },
   "/api/admissions/forms/[roundId]/intakes/[intakeId]/facilitate/send": {
     kind: "form",
     perCourse: "serves",
@@ -2707,6 +2717,16 @@ const ROUND_SURFACES = {
     why:
       "a test of an email a decision on an application to facilitate sends. It reaches the round only through the staff reader's gate and the test's own " +
       "record, which answer anything but a per-course term as \"Not found\"",
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/co-facilitators/[uid]/put-back": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "puts a co-facilitator of one course of a per-course term back to a participant, through readFacilitatorGate and putBackCoFacilitator, which " +
+      "read the round as a per-course term and answer a combined form and a round of the older kind as the one \"Not found\"",
+    why:
+      "ends one co-facilitator's standing and emails them. It reaches the round only through the one staff reader's gate, which answers anything but a " +
+      "per-course term as \"Not found\" before anything about a person is read",
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/applications/[uid]/resend": {
     kind: "form",
@@ -4241,6 +4261,20 @@ const ROUND_READERS = new Map([
     },
   ],
   [
+    "src/lib/courses/facilitating/coFacilitatorAnswer.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "the answer to an offer to co-facilitate reads the term the intake is on, asks that it is a per-course term (an offer is made only on one), and whether it takes writes",
+      asks: 1,
+      asksPerCourse: 2,
+      proof: ["if (!firstStored || isApplicationForm(firstStored) || !isPerCourseTerm(firstStored)) return refuse(404, C.NO_OFFER);", "const closed = termRefusesWrites(stored);"],
+      why:
+        "records the answer to an offer to co-facilitate. It reads the round to ask isApplicationForm, isPerCourseTerm and termRefusesWrites; anything but a per-course term is no offer, writing nothing",
+    },
+  ],
+  [
     "src/lib/courses/facilitating/invitationAnswer.ts",
     {
       kind: "form",
@@ -4268,6 +4302,21 @@ const ROUND_READERS = new Map([
       why:
         "the one staff reader of an application to facilitate. Its read of the round asks what it is first: a combined form and a round of the older kind " +
         "are no intake, answered as the one \"Not found\" before anything about a person is read",
+    },
+  ],
+  [
+    "src/lib/courses/facilitating/coFacilitatorPutBack.ts",
+    {
+      kind: "form",
+      perCourse: "serves",
+      perCourseWhy:
+        "puts a co-facilitator of one intake of a per-course term back: its transaction reads the term again and asks the reader's gate (gateOfTerm) who may, " +
+        "whether the course is still on it and whether it takes writes, before it ends the standing",
+      asks: 0,
+      proof: ["const again = termSnap.exists ? gateOfTerm(actor, termId, intakeId, termSnap.data(), termSnap.id) : null;"],
+      why:
+        "the one writer that puts a co-facilitator back. It reads the round only to hand it to the reader's gate, which asks what it is: a combined form and a " +
+        "round of the older kind are the one \"Not found\"",
     },
   ],
   [
@@ -6702,7 +6751,12 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/lib/applications/intakes/placing/intakeRun.ts",
-    { doors: [], why: "whether a run is the one an intake names, and which, from every term (listTermsForHub), and, when the terms cannot be read, whether a combined form names it (listForms); hands on a yes or no, or the intake's two ids, nothing else of the term" },
+    {
+      doors: ["runNamingIfKnown"],
+      why:
+        "whether a run is the one an intake names, and which, from every term (listTermsForHub), and, when the terms cannot be read, whether a combined form names it (listForms); hands on a yes or no, or the intake's two ids, nothing else of the term; " +
+        "runNamingIfKnown hands on that yes, no or not known with the naming programme the same read found (namingProgrammeIn) and whether the combined forms were unread too",
+    },
   ],
   [
     "src/lib/applications/intakes/byHand/add.ts",
@@ -7434,7 +7488,7 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/lib/courses/moveRequest/ask.ts",
-    { doors: [], why: "stores the naming term's and programme's ids on the request it writes, for the Requests page to link to the programme's hub by; for an intake that is the intake's hub page" },
+    { doors: [], why: "stores the naming term's and programme's ids on the request it writes, for the Requests page to link to the programme's hub by; for an intake that is the intake's hub page; read once before its transaction (readCourse) and handed to the facts" },
   ],
   [
     "src/lib/courses/moveRequest/decider.ts",
@@ -7452,8 +7506,13 @@ const PER_COURSE_READERS = new Map([
       why:
         "readNamingProgramme for the programme's short name or whether it is an incubator, which an intake answers from its own entry; " +
         "on a run an intake names (intakeNamingRun) it reads that intake's settings by the two ids for its people in a group, so a full group " +
-        "means what it means on the placing board, and hands on only each group's count and size",
+        "means what it means on the placing board, and hands on only each group's count and size; or the same read handed in by a caller that " +
+        "made it before (readCourse)",
     },
+  ],
+  [
+    "src/lib/courses/moveRequest/own.ts",
+    { doors: [], why: "a person's own page and card to change group for good: the course's kind and naming programme read once (readCourse) and handed to the facts; a kind not known offers nothing (the card) or one sentence (the page); hands nothing of the term on" },
   ],
   [
     "src/lib/courses/moveRequest/page.ts",
@@ -7553,7 +7612,7 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/lib/courses/visit/plan.ts",
-    { doors: [], why: "readNamingProgramme for the programme's short name or whether it is an incubator, which an intake answers from its own entry; nothing addresses the term by its id" },
+    { doors: [], why: "readNamingProgramme for the programme's short name or whether it is an incubator, which an intake answers from its own entry, or the same read handed in by a press that made it before its transaction (readCourse); nothing addresses the term by its id" },
   ],
   // The People tab, a person's page, moving them, a one-week visit, the week
   // they joined their group and the notes about them, opened to an intake:
@@ -7658,7 +7717,7 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/lib/courses/visitRequest/ask.ts",
-    { doors: [], why: "stores the naming term's and programme's ids on the request it writes, for the Requests page to link to the programme's hub by; for an intake that is the intake's hub page" },
+    { doors: [], why: "stores the naming term's and programme's ids on the request it writes, for the Requests page to link to the programme's hub by; for an intake that is the intake's hub page; read once before its transaction (readCourse, handed in by the route) and handed to the facts" },
   ],
   [
     "src/lib/courses/visitRequest/page.ts",
@@ -8239,8 +8298,26 @@ const PER_COURSE_READERS = new Map([
     { doors: [], why: "sending a person's own application to facilitate, through sendFacilitatorApplication; answers when it was sent" },
   ],
   [
+    "src/app/api/admissions/forms/[roundId]/intakes/[intakeId]/facilitate/answer/route.ts",
+    { doors: [], why: "a person's own answer to an offer to co-facilitate, through answerCoFacilitatorOffer; answers which answer it recorded and its sentence" },
+  ],
+  [
+    "src/lib/courses/facilitating/coFacilitatorAnswer.ts",
+    {
+      doors: ["answerCoFacilitatorOffer"],
+      why:
+        "the answer to an offer to co-facilitate, through normalisePerCourseTerm inside its transaction: whether the intake is still on the " +
+        "term and still names the offer's run, else closed; hands on only the answer it recorded and the course's name, never the term",
+    },
+  ],
+  [
     "src/lib/courses/facilitating/applyPage.ts",
-    { doors: ["loadFacilitatePage"], why: "the page a person applies to facilitate on, read by the session's uid: the course's name, term and crest, its form's questions as fields and the person's own draft" },
+    {
+      doors: ["loadFacilitatePage"],
+      why:
+        "the page a person applies to facilitate on, read by the session's uid: the course's name, term and crest, its form's questions as fields and the person's own draft; " +
+        "for an open offer to co-facilitate, only whether it can still be answered, from their own record and seat",
+    },
   ],
   [
     "src/app/(public)/applications/[roundId]/[intakeId]/facilitate/page.tsx",
@@ -8249,13 +8326,23 @@ const PER_COURSE_READERS = new Map([
   [
     "src/lib/courses/fourChoices/intake.ts",
     {
-      doors: ["intakeOfRunIn", "readIntakeOfRun", "readCourseKind", "readCourseKindOfGroup"],
+      doors: ["intakeOfRunIn", "readIntakeOfRun", "readCourseKind", "readCourseKindOfGroup", "readCourse", "readCourseOfGroup"],
       why:
         "whether a run is an intake's course, from every term of either kind (listTermsForHub) and the naming term's own kind; " +
         "hands on the intake's two ids and the naming programme, and reads the intake's settings for where its sessions are held; " +
-        "when the terms cannot be read, readCourseKind asks whether a combined form names the run (runNamedByIntakeIfKnown) and hands on only that, or not known; " +
-        "readCourseKindOfGroup reads a group's run by the group's address and hands on that run's id and readCourseKind's answer",
+        "when the terms cannot be read, readCourseKind asks whether a combined form names the run (runNamingIfKnown) and hands on only that, or not known; " +
+        "readCourseKindOfGroup reads a group's run by the group's address and hands on that run's id and readCourseKind's answer; " +
+        "readCourse and readCourseOfGroup hand on the same answer with the naming programme the same read found (from the combined forms alone when the terms could not be read) " +
+        "and whether the combined forms were unread too, for a press that stores the programme's ids and asks whether to email",
     },
+  ],
+  [
+    "src/app/api/courses/groups/[groupId]/excused/route.ts",
+    { doors: [], why: "a press to be excused: the course's kind read once through the group (readCourseOfGroup), which refuses somebody whose own place is on an intake's course and is handed to the ask; hands nothing of the term on" },
+  ],
+  [
+    "src/app/api/courses/runs/[runId]/requests/visit/route.ts",
+    { doors: [], why: "a press to go to another session: the course's kind read once for the run (readCourse), which refuses somebody whose own place is on an intake's course and is handed to the ask; hands nothing of the term on" },
   ],
   [
     "src/lib/courses/fourChoices/load.ts",
@@ -8266,8 +8353,12 @@ const PER_COURSE_READERS = new Map([
     { doors: [], why: "Can't make it: whether the run is an intake's course, which opens it to everybody named in the group and tells the group's facilitators, read once before its transaction (readCourseKindOfGroup); hands nothing of the term on" },
   ],
   [
+    "src/lib/courses/fourChoices/swap.ts",
+    { doors: [], why: "a participant's swap to another session on an intake's course: the course's kind and naming read once before its transaction (readCourse), which refuses when the kind cannot be known and is handed to both reads of the visit facts; hands nothing of the term on" },
+  ],
+  [
     "src/lib/courses/joiningOnline/seat.ts",
-    { doors: [], why: "joining online: whether the run is an intake's course that meets in person, which refuses it; hands nothing of the term on" },
+    { doors: [], why: "joining online: whether the run is an intake's course that meets in person, which refuses it, read for a press once before its transaction (readCourseKindOfGroup); hands nothing of the term on" },
   ],
   [
     "src/lib/courses/visit/reading.ts",
@@ -8386,6 +8477,17 @@ const PER_COURSE_READERS = new Map([
     { doors: [], why: "deciding an application to facilitate: asks who may again of the term its transaction reads (gateOfTerm); hands on only the decision and a sentence" },
   ],
   [
+    "src/lib/courses/facilitating/coFacilitatorPutBack.ts",
+    {
+      doors: [],
+      why: "putting a co-facilitator back and the list it is pressed on, through readFacilitatorGate and gateOfTerm; hands on only names, whether the email is tested, and a sentence",
+    },
+  ],
+  [
+    "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/co-facilitators/[uid]/put-back/route.ts",
+    { doors: [], why: "putting a co-facilitator back, through readFacilitatorGate and putBackCoFacilitator; answers whether the email went and a sentence" },
+  ],
+  [
     "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/applications/[uid]/route.ts",
     { doors: [], why: "one sent application to facilitate for an intake's staff, through readFacilitatorApplicationForStaff; answers its fields, never the term" },
   ],
@@ -8407,7 +8509,11 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/lib/courses/nextSession/answers.ts",
-    { doors: [], why: "the session card's answers: whether the run is an intake's course, read once, which the card chooses its buttons by and which says to accept a group first; hands nothing of the term on" },
+    { doors: [], why: "the session card's answers: whether the run is an intake's course, read once (readCourse) and handed to the answers that ask it, which the card chooses its buttons by and which says to accept a group first; a kind not known answers nothing but one sentence; hands nothing of the term on" },
+  ],
+  [
+    "src/lib/courses/visitRequest/own.ts",
+    { doors: [], why: "the card's request to go to another session and its page: the course's kind and naming programme as the card read them, else read once here (readCourse), handed to the visit's facts and, for the page, to its Why lines; a kind not known offers nothing; hands nothing of the term on" },
   ],
   [
     "src/features/courses/fourChoices/pageData.ts",

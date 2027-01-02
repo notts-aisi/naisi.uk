@@ -10,7 +10,7 @@ import { cardAsksFor } from "@/lib/courses/cantMakeIt/seat";
 import { sayingOnlineOn, type SayingOnline } from "@/lib/courses/joiningOnline/seat";
 import { firstNameOfUser, fullNameOfUser, namingProgrammeIn, standingUserOf } from "@/lib/courses/programmeLead";
 import { listTermsForHub } from "@/lib/applications/handover/run";
-import { intakeOfRunIn } from "@/lib/courses/fourChoices/intake";
+import { intakeOf, intakeOfRunIn, type CourseRead } from "@/lib/courses/fourChoices/intake";
 import { INTAKE_SETTINGS_COLLECTION, intakeSettingsId } from "@/lib/applications/intakes/collections";
 import { normaliseIntakeSettings } from "@/lib/applications/intakes/normalise";
 import { groupSizeOf } from "@/lib/applications/intakes/placing/size";
@@ -325,6 +325,14 @@ export async function readVisitFacts(
    * choices as anybody in it there.
    */
   as: "staff" | "member" | "person" = "staff",
+  /**
+   * The course's kind and the programme naming the run, as a caller read them
+   * before (`readCourse`): a press hands the read it made before its
+   * transaction, so no term is read inside it, and a combined form's course
+   * is answered as it always was with the per-course terms unread. Absent,
+   * every term is read here.
+   */
+  course?: CourseRead,
 ): Promise<{ ok: true; facts: VisitFacts } | VisitRefusal> {
   const [[runSnap, placeSnap], groupSnap, placesSnap, requestSnap] = await Promise.all([
     reader.getAll([db.collection("courseRuns").doc(runId), db.collection("courseEnrolments").doc(courseEnrolmentId(runId, uid))]),
@@ -344,9 +352,9 @@ export async function readVisitFacts(
   if (runRefusal) return refuse({ ok: false, status: 409, error: runRefusal });
   const groups = groupSnap.docs.map((doc) => normalizeCourseGroup(doc.id, doc.data() ?? {})).filter((group) => group.runId === run.id);
   const live = groups.filter((group) => !group.archived);
-  const terms = await listTermsForHub(db);
-  const naming = namingProgrammeIn(terms, run.id);
-  const intake = intakeOfRunIn(terms, run.id);
+  const terms = course ? null : await listTermsForHub(db);
+  const naming = terms ? namingProgrammeIn(terms, run.id) : (course?.naming ?? null);
+  const intake = terms ? intakeOfRunIn(terms, run.id) : intakeOf(course?.kind ?? null);
   const onIntake = intake !== null;
   const oneGroup = naming?.kind === "incubator" || live.length < 2;
   if (oneGroup && theirOwn) return MEMBER_NO_VISIT;

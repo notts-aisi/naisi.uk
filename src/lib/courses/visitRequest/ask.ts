@@ -1,6 +1,6 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
-import { readNamingProgramme } from "@/lib/courses/programmeLead";
+import { KIND_UNKNOWN, readCourse, type CourseRead } from "@/lib/courses/fourChoices/intake";
 import { londonDateKey } from "@/lib/courses/weekPlan";
 import { excusedRequestUrl } from "@/lib/email/excusedEmail";
 import type { SessionUser } from "@/lib/firebase/session";
@@ -13,6 +13,7 @@ import { moveStandingsOf } from "../moveRequest/standing";
 import { offeredWeekOf, standingsOf } from "./own";
 import type { VisitAskPress } from "./model";
 import { ASK_REFUSAL, newVisitRequestEmailWords } from "./words";
+import { COURSE_NOT_CHECKED } from "../fourChoices/words";
 
 /**
  * ASKING TO GO TO ANOTHER GROUP'S SESSION FOR ONE WEEK: the ask route's work.
@@ -39,25 +40,44 @@ import { ASK_REFUSAL, newVisitRequestEmailWords } from "./words";
  * the commit, through the alert requests to be excused send, under the same
  * daily cap (`adminsToldOn`, which counts every kind of theirs on the run)
  * and the same switch.
+ *
+ * THE COURSE'S KIND, read once before the transaction (`readCourse`, handed
+ * in by the route; read here when no caller has) and handed to the facts, so
+ * no term is read inside it: the programme whose ids the request keeps, and
+ * whether it is an intake's course, as a combined form's course has always
+ * been answered, with the per-course terms unread too. When the kind cannot
+ * be known the press is refused with one sentence (`COURSE_NOT_CHECKED`)
+ * before the transaction: nothing is written and nobody is emailed.
  */
 
 export type VisitAskOutcome =
   | { ok: true; request: { id: string; askedAt: string; weekNumber: number; hostGroupId: string } }
-  | { ok: false; status: 404 | 409; error: string };
+  | { ok: false; status: 404 | 409 | 500; error: string };
 
-const refuse = (status: 404 | 409, error: string): VisitAskOutcome => ({ ok: false, status, error });
+const refuse = (status: 404 | 409 | 500, error: string): VisitAskOutcome => ({ ok: false, status, error });
 
-export async function askForVisit(db: Firestore, user: SessionUser, runId: string, press: VisitAskPress, now: Date): Promise<VisitAskOutcome> {
-  const naming = await readNamingProgramme(db, runId);
+export async function askForVisit(
+  db: Firestore,
+  user: SessionUser,
+  runId: string,
+  press: VisitAskPress,
+  now: Date,
+  /** The course's kind as the route read it for this run (`readCourse`); absent, read here. */
+  course?: CourseRead,
+): Promise<VisitAskOutcome> {
+  const read = course ?? (await readCourse(db, runId));
+  // The kind not known: refused before the transaction, and nothing is written, counted or emailed.
+  if (read.kind === KIND_UNKNOWN) return refuse(500, COURSE_NOT_CHECKED);
+  const naming = read.naming;
   const requestRef = db.collection(COURSE_REQUESTS_COLLECTION).doc();
   const todayKey = londonDateKey(now);
   let told: { hostName: string; homeName: string; weekNumber: number; host: { dateKey: string; startTimeLocal: string } } | null = null;
   const outcome = await db.runTransaction(async (tx): Promise<VisitAskOutcome> => {
     told = null;
-    const read = await readVisitFacts(txReader(tx), db, runId, user.uid, "ahead", now, "member");
+    const found = await readVisitFacts(txReader(tx), db, runId, user.uid, "ahead", now, "member", read);
     // Nobody the staff visit could arrange one for: one sentence, whatever the reason.
-    if (!read.ok) return refuse(404, ASK_REFUSAL.nothingToAsk);
-    const { facts } = read;
+    if (!found.ok) return refuse(404, ASK_REFUSAL.nothingToAsk);
+    const { facts } = found;
     const standings = standingsOf(facts, now);
     // One request at a time, across kinds: a request to change group waiting counts too.
     if (aRequestWaits(standings.values(), moveStandingsOf(facts).values())) return refuse(409, ASK_REFUSAL.alreadyWaiting);

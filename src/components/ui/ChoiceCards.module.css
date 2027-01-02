@@ -51,6 +51,15 @@
   }
 }
 
+/* A card's own note of several paragraphs: each on a line of its own, a little apart. */
+.notePart {
+  display: block;
+}
+
+.notePart + .notePart {
+  margin-top: var(--space-1);
+}
+
 .note,
 .error {
   margin: var(--space-2) 0 0;

@@ -568,6 +568,12 @@ const READERS = {
     byString: "a key of the survey's own, never read off an intake",
   },
   // ---- Inviting somebody to facilitate ----
+  "src/lib/courses/facilitating/coFacilitatorAnswer.ts": {
+    days: ["groupsGoOutOn"],
+    audience: "outside",
+    says: "nothing to the person: the place their answer gives records the groups-out day as the day their group was promised by only while it is set and to come (the add by hand's own rule), and none otherwise; the answer is never refused for it",
+    why: "the person's own answer to an offer to co-facilitate, which gives somebody with no place an ordinary place as a place given by hand is",
+  },
   "src/lib/courses/facilitating/invite.ts": {
     days: ["week1"],
     audience: "both",

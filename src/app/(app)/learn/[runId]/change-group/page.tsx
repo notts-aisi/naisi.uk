@@ -7,6 +7,8 @@ import LiveMemberWrites from "@/features/courses/memberWritesLive";
 import { MoveRequestWaiting } from "@/features/courses/moveRequest/CardParts";
 import { getRunAccess } from "@/features/courses/runAccess";
 import { runProgrammeOf } from "@/lib/applications/handover/runProgramme";
+import { KIND_UNKNOWN } from "@/lib/courses/fourChoices/intake";
+import { COURSE_NOT_CHECKED } from "@/lib/courses/fourChoices/words";
 import { changeGroupPageFor } from "@/lib/courses/moveRequest/own";
 import { CHANGE_GROUP_FOR_GOOD, MOVE_ASK_REFUSAL } from "@/lib/courses/moveRequest/words";
 import { nextSessionAnswersFor } from "@/lib/courses/nextSession/answers";
@@ -36,7 +38,10 @@ import { getImpersonator, markerIsLive } from "@/lib/firebase/impersonation";
  * move request's own Withdraw when it is one; with nothing to ask at all, one
  * sentence. Under it, "Your requests": one list with their requests to be
  * excused and to go to another session. In a view-as session everything is
- * drawn and nothing can be pressed (the routes refuse it too).
+ * drawn and nothing can be pressed (the routes refuse it too). When the
+ * course's kind cannot be known, one sentence in place of the form
+ * ("We couldn’t check your course just now. Try again in a moment."), the
+ * ask's own refusal then, and nothing to press.
  */
 
 export const dynamic = "force-dynamic";
@@ -64,7 +69,9 @@ export default async function ChangeGroupPage({ params }: { params: Promise<{ ru
   ]);
   const name = programme?.shortName || access.run.courseTitle.trim() || "this programme";
   const failed = view === "failed";
-  const page = failed ? null : view;
+  // The course's kind could not be known: the one sentence, and nothing to press.
+  const unchecked = view === KIND_UNKNOWN;
+  const page = failed || unchecked ? null : view;
   const waiting = page?.card.waiting ?? null;
   // Another request of theirs waits (one at a time, across kinds): said, not offered.
   const otherWaits = page !== null && page.form === null && waiting === null && answers.anotherSession?.waiting != null;
@@ -81,7 +88,9 @@ export default async function ChangeGroupPage({ params }: { params: Promise<{ ru
         <div className={styles.body}>
           <section className={styles.section}>
             <h1 className={styles.pageTitle}>{CHANGE_GROUP_FOR_GOOD}</h1>
-            {failed ? null : page?.form ? (
+            {unchecked ? (
+              <p className={`${styles.text} ${styles.lede}`}>{COURSE_NOT_CHECKED}</p>
+            ) : failed ? null : page?.form ? (
               <ChangeGroupForm runId={access.run.id} form={page.form} locked={locked} />
             ) : waiting ? (
               <MoveRequestWaiting waiting={waiting} locked={locked} />

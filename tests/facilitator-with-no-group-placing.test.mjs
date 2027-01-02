@@ -229,6 +229,10 @@ const READS_A_STANDING = {
     "the staff reader of applications to facilitate, for a decider alone (an admin or a lead of the intake; nobody for a reviewer): the run's standings that hold, as a set of uids, so an application from somebody who already facilitates is not to decide and its No is not offered again; no field of a standing is shown",
   "src/lib/courses/facilitating/applyPage.ts":
     "the applicant's own page of their sent application to facilitate: their own standing on the run, read by id while the application is undecided and the course takes answers, only so the page does not say it waits for a decision when they already facilitate; nothing of the standing is shown",
+  "src/lib/courses/facilitating/coFacilitatorAnswer.ts":
+    "the person's own answer to an offer to co-facilitate: their own standing on the offer's run, read by id inside the answer's transaction, so on yes a co-facilitator's standing (`how: \"application\"`) is written only when none of theirs holds; it opens the facilitators' side through the doors above and nothing of a group",
+  "src/lib/courses/facilitating/coFacilitatorPutBack.ts":
+    "putting a co-facilitator back to a participant and the Co-facilitators list, for an admin or a lead of the intake: the person's standing read by id inside the put back's transaction, to refuse one that is a facilitator's or has ended and to end it, and the run's standings that hold with the co-facilitator's role, listed by name; nothing of a group is read or shown",
 };
 
 // A call of the store's readers, or the standing's kind itself: a file that

@@ -207,6 +207,10 @@ const WRITERS = {
     asks: "in-transaction",
     why: "gives somebody a place on an intake by hand: the transaction reads the term and asks termRefusesWrites of that term before it writes the record, the run's row, the seat and an approval",
   },
+  "src/lib/applications/intakes/byHand/place.ts#writeHandPlaceIn": {
+    asks: false,
+    why: "writes a place given by hand inside its caller's transaction, after every read: both callers (the add by hand, and the answer to an offer to co-facilitate) ask termRefusesWrites of the term their transaction read before they call it",
+  },
   "src/lib/applications/intakes/byHand/emailTestRecord.ts#recordByHandTest": {
     asks: false,
     why: "records a decider's test of one of the two emails of giving a place by hand: its read of the term asks termRefusesWrites of the term it read, inside the same transaction, and the writer refuses with the answer before it writes",

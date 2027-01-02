@@ -9,18 +9,18 @@ import type { FourChoicesView } from "@/lib/courses/fourChoices/model";
 import {
   CHANGED_YOUR_MIND,
   IF_YOU_CANT_MAKE_EITHER,
-  NOTHING_TO_SWAP,
+  NO_OTHER_SESSION_HAS_ROOM,
   SEE_YOUR_SESSIONS,
+  STILL_COME,
   SWAPPED_THIS_WEEK,
-  everySessionFullOrOver,
   goBackUntilWords,
   weekdayOfKey,
   goBackWords,
   hoursOf,
   londonKeyOf,
   missedHeadingWords,
+  noOtherSessionHasRoom,
   pressToldWords,
-  stillComeWords,
   withGroupThisWeekWords,
   withNamesWords,
 } from "@/lib/courses/fourChoices/pageWords";
@@ -49,7 +49,8 @@ import styles from "./fourChoices.module.css";
  *    the card for the host's session alone.
  *  - `AbsenceCard`: "You missed Thursday’s session", said only when the answer
  *    says so (the register is finished and does not say they came), with the
- *    week's sessions still to come to go to instead, what a certificate needs
+ *    week's sessions still to come to go to instead (or, when none has room,
+ *    one sentence saying so), what a certificate needs
  *    where the course has a rule, and "See your sessions". Where they stand
  *    against that rule is a named place left empty here.
  */
@@ -75,7 +76,7 @@ export function SwapDoneCard({
   ownGroupName: string;
   /** Their own group's next session after the week, "Thu 11 Mar", or "" when not known. */
   backOn: string;
-  /** The card's buttons ("Can’t make it", "I’m joining online"), or nothing. */
+  /** The card's buttons ("Can’t make it", and the way back once they have said they are joining online), or nothing. */
   answers: ReactNode;
   locked?: boolean;
 }) {
@@ -186,18 +187,19 @@ export function AbsenceCard({
           <p className={weekly.ticketEyebrow}>{`Week ${view.weekNumber}`}</p>
         </div>
         <h2 className={weekly.ticketWhen}>{missedHeadingWords(view.afterAbsence.words)}</h2>
-        {left.length > 0 ? (
+        {/* None still to come has room (every one full or over, or none): said in their place. */}
+        {noOtherSessionHasRoom(view.swap.sessions) ? (
+          <p className={styles.quiet}>{NO_OTHER_SESSION_HAS_ROOM}</p>
+        ) : (
           <>
-            <p className={styles.quiet}>{stillComeWords(view.weekNumber)}</p>
+            <p className={styles.quiet}>{STILL_COME}</p>
             <div className={styles.stack}>
               {left.map((session) => (
                 <SessionChoice key={session.groupId} runId={runId} weekNumber={view.weekNumber} session={session} todayKey={todayKey} compact locked={locked} />
               ))}
             </div>
           </>
-        ) : everySessionFullOrOver(view.swap.sessions) ? (
-          <p className={styles.quiet}>{NOTHING_TO_SWAP}</p>
-        ) : null}
+        )}
         <div className={styles.part}>
           <p className={styles.noticeTitle}>{IF_YOU_CANT_MAKE_EITHER}</p>
           {STANDING}

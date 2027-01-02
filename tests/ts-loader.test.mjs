@@ -1884,6 +1884,13 @@ const USERS = new Map([
       "stylesheet stood in, so a box is typed in, a reading ticked, an answer sent and a task finished by the page's own handlers",
   ],
   [
+    "co-facilitator-offer.test.mjs",
+    "besides the hand-over world's loader, it loads the decision panel on an application to facilitate and the " +
+      "Co-facilitators list (.tsx) on their own with React's hooks drawn by hand (tests/lib/handRenderer.mjs), Next's link " +
+      "and navigation and every stylesheet stood in, so the Co-facilitator card's paragraphs are read and Put back is pressed " +
+      "against the real route, with the page's refresh handing the list the rows the server reads again",
+  ],
+  [
     "week-editor-ready.test.mjs",
     "besides the Weeks tab world's loader, it loads the week editor's page (.tsx) on its own with React's hooks drawn by " +
       "hand (tests/lib/handRenderer.mjs), Next's link and navigation, the kit's dialog and every stylesheet stood in, so the " +

@@ -14,13 +14,16 @@ import { mailFailureCodes } from "@/lib/logging/mailFailureCodes";
 import { rateLimit } from "@/lib/rateLimit";
 
 /**
- * Send the caller one of the two emails a decision on an application to
- * facilitate sends, as a test, and record that they did: "Send a test to
- * yourself" on the decision panel.
+ * Send the caller one of the emails a decision on an application to
+ * facilitate sends, or the one putting a co-facilitator back sends, as a
+ * test, and record that they did: "Send a test to yourself" on the decision
+ * panel and on the list of co-facilitators.
  *
- *   POST - `{ email: "yes" | "no" }`: "You're facilitating …" or "Your
- *          application to facilitate …". The test goes to the address on the
- *          CALLER'S session and nowhere else, its subject marked as a test.
+ *   POST - `{ email: "yes" | "no" | "co-facilitator" | "put-back" }`:
+ *          "You're facilitating …", "Your application to facilitate …", "An
+ *          offer for …" or "Your part in …". The test goes to the address on
+ *          the CALLER'S session and nowhere else, its subject marked as a
+ *          test.
  *
  * It is what lets the email go from this intake: each decision is refused
  * until a test of its email as it is worded now is on record
@@ -53,7 +56,7 @@ export async function POST(req: Request, ctx: Ctx) {
   if (!gate || !decides(gate.role)) return NextResponse.json({ error: D.NOT_FOUND }, { status: 404 });
 
   const body = await readJsonBody(req);
-  const kind = D.DECISION_EMAIL_KINDS.find((each) => each === body?.email);
+  const kind = D.TESTED_EMAIL_KINDS.find((each) => each === body?.email);
   if (!kind) return NextResponse.json({ error: D.SAY_WHICH_EMAIL }, { status: 400 });
 
   const hit = rateLimit(`intake-facilitator-decision-test:${user.uid}`, 20, 10 * 60 * 1000);

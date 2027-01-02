@@ -8,7 +8,8 @@
  *
  *  - `note`: a muted second line under the card's words, drawn as the kit's
  *    `OptionRow` description, inside the card's own label, so it is part of
- *    what the card says to a screen reader;
+ *    what the card says to a screen reader; or several paragraphs, each on a
+ *    line of its own there;
  *  - `disabled`: this card alone cannot be chosen, drawn shut beside the
  *    others (the set says why, in its own note).
  *
@@ -67,6 +68,14 @@ describe("a card's own line, and a card that cannot be chosen", () => {
       assert.equal(drawn[1].note, null);
       // A note of nothing draws no line.
       assert.equal(cards(draw(Cards, { options: [{ ...PLAIN[0], note: null }, { ...PLAIN[1], note: "" }], value }))[1].note, null);
+    });
+
+    test(`${name}: a card's note of several paragraphs draws each on a line of its own, in order, inside its own label`, () => {
+      const html = draw(Cards, { options: [{ ...PLAIN[0], note: ["First part.", "Second part.", "Third part."] }, { ...PLAIN[1], note: [] }], value });
+      const [first, second] = cards(html);
+      assert.equal(first.words, "Send it First part. Second part. Third part.");
+      assert.match(html, /<span class="description"><span class="notePart">First part\.<\/span><span class="notePart">Second part\.<\/span><span class="notePart">Third part\.<\/span><\/span>/);
+      assert.equal(second.words, "Don’t send it", "no paragraphs draw no line");
     });
 
     test(`${name}: a card that cannot be chosen is shut, and the others are not; the whole set still shuts as before`, () => {

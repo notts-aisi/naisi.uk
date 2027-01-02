@@ -1,6 +1,7 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { whyOfferedFor, type WhySession } from "@/lib/applications/handover/whyOffered";
+import { KIND_UNKNOWN, readCourse, type CourseRead } from "@/lib/courses/fourChoices/intake";
 import { londonDayLabel } from "@/lib/courses/londonLabels";
 import { firstNameOfUser } from "@/lib/courses/programmeLead";
 import { isAddressableId } from "@/lib/courses/registerAccess";
@@ -244,13 +245,22 @@ export async function anotherSessionOf(db: Firestore, facts: VisitFacts, now: Da
   };
 }
 
-/** The view for the card, or null for anybody who can have no visit at all (`readVisitFacts` as the member). */
+/**
+ * The view for the card, or null for anybody who can have no visit at all
+ * (`readVisitFacts` as the member). The course's kind is the card's own read
+ * when it hands one (`kindRead`), else read here (`readCourse`, which never
+ * throws): a combined form's course is answered as it always was with the
+ * per-course terms unread too. A kind not known offers nothing: the ask
+ * would be refused then.
+ */
 export async function anotherSessionFor(
   db: Firestore,
-  input: { user: SessionUser; run: CourseRunDoc; enrolment: CourseEnrolmentDoc | null; groups: readonly CourseGroupDoc[]; now: Date },
+  input: { user: SessionUser; run: CourseRunDoc; enrolment: CourseEnrolmentDoc | null; groups: readonly CourseGroupDoc[]; now: Date; kindRead?: CourseRead },
 ): Promise<AnotherSessionView | null> {
   if (!input.enrolment?.groupId || input.enrolment.uid !== input.user.uid) return null;
-  const read = await readVisitFacts(dbReader(db), db, input.run.id, input.user.uid, "ahead", input.now, "member");
+  const course = input.kindRead ?? (await readCourse(db, input.run.id));
+  if (course.kind === KIND_UNKNOWN) return null;
+  const read = await readVisitFacts(dbReader(db), db, input.run.id, input.user.uid, "ahead", input.now, "member", course);
   if (!read.ok) return null;
   return anotherSessionOf(db, read.facts, input.now);
 }
@@ -258,7 +268,7 @@ export async function anotherSessionFor(
 /** One session the form offers, with why it is offered ("Why: you said you’re free Wednesday evenings"), or null where nothing true can be said. */
 export type OfferedSessionView = VisitSessionChoiceView & { why: string | null };
 
-/** The form's page, as its server page draws it. */
+/** The form's page, as its server page draws it; `KIND_UNKNOWN` when the course's kind cannot be known (the page draws one sentence and nothing to press). */
 export type AnotherSessionPageView = {
   runId: string;
   /** The form, or null when nothing can be asked now (the page says so in one sentence). */
@@ -305,9 +315,15 @@ export async function anotherSessionPageFor(
      */
     viewingAs: boolean;
   },
-): Promise<AnotherSessionPageView | null> {
+): Promise<AnotherSessionPageView | typeof KIND_UNKNOWN | null> {
   if (!input.enrolment?.groupId || input.enrolment.uid !== input.user.uid) return null;
-  const read = await readVisitFacts(dbReader(db), db, input.run.id, input.user.uid, "ahead", input.now, "member");
+  // The course's kind, read ONCE (`readCourse`, which never throws) and handed
+  // to the facts and to "Why:", so the page reads no term of its own: a
+  // combined form's course is drawn as it always was with the per-course
+  // terms unread too. Not known: nothing to ask, as the ask would be refused.
+  const course = await readCourse(db, input.run.id);
+  if (course.kind === KIND_UNKNOWN) return KIND_UNKNOWN;
+  const read = await readVisitFacts(dbReader(db), db, input.run.id, input.user.uid, "ahead", input.now, "member", course);
   if (!read.ok) return null;
   const card = await anotherSessionOf(db, read.facts, input.now);
   const week = card.offer ? ownWeeksAhead(read.facts, input.now).find((each) => each.weekNumber === card.offer?.weekNumber) ?? null : null;
@@ -317,7 +333,7 @@ export async function anotherSessionPageFor(
   // what can be chosen are the list's own; a read that fails says nothing.
   const why = input.viewingAs !== false
     ? new Map<string, string>()
-    : await whyOfferedFor(db, { uid: input.user.uid, runId: input.run.id, sessions: whySessionsOf(read.facts, week.weekNumber, offered) }).catch(() => new Map<string, string>());
+    : await whyOfferedFor(db, { uid: input.user.uid, runId: input.run.id, naming: course.naming, sessions: whySessionsOf(read.facts, week.weekNumber, offered) }).catch(() => new Map<string, string>());
   const choices: OfferedSessionView[] = offered.map((choice) => ({ ...choice, why: why.get(choice.groupId) ?? null }));
   return {
     runId: input.run.id,

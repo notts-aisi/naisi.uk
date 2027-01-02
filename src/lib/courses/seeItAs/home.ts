@@ -14,6 +14,7 @@ import { hasStarted, roomOf, sessionTag, weekSessionOf, whenOf, type FourChoices
 import { MEETS_IN_PERSON, toldNobodyApprovesWords, youAskDecidesWords } from "@/lib/courses/fourChoices/words";
 import type { SessionsMode } from "@/lib/applications/intakes/model";
 import type { JoiningOnlineView } from "@/lib/courses/joiningOnline/model";
+import { sessionHeldOnline } from "@/lib/courses/joiningOnline/heldOnline";
 import { resolveWeekDoc } from "@/lib/courses/groupResolve";
 import { leaveClosedOf } from "@/lib/courses/leaving";
 import type { ChangeGroupView } from "@/lib/courses/moveRequest/own";
@@ -267,6 +268,7 @@ function nobodysFourChoices(
         day: dayWords(session.dateKey),
         time: clockWords(session.session.startTimeLocal),
         room: roomOf(each, session),
+        heldOnline: sessionHeldOnline(each, session),
         facilitators: names,
         covering: null,
         placesLeft: null,
@@ -298,7 +300,12 @@ function nobodysFourChoices(
     afterAbsence: null,
     visiting: null,
     swap: { offered: sessions.some((each) => each.offered), sessions },
-    online: { offered: offersOnline && Boolean(online), said: false, refusal: facts.mode !== null && !offersOnline ? MEETS_IN_PERSON : null },
+    online: {
+      offered: offersOnline && Boolean(online),
+      said: false,
+      refusal: facts.mode !== null && !offersOnline ? MEETS_IN_PERSON : null,
+      at: online ? { groupId: group.id, sessionKey: ownSession.sessionKey } : null,
+    },
     miss: { offered: true, told: false, words: toldNobodyApprovesWords(firstNamesOf(ownNames)), facilitators: ownNames },
     // Every lead who stands decides a move for good, so the line names each of them, as the participant's own card does.
     move: { offered: facts.move, words: facts.move ? youAskDecidesWords(seeAs.leadFirstNames) : "" },

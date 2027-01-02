@@ -32,6 +32,9 @@ import {
  *    whose standing holds. Created, so two presses at once make one: the
  *    second transaction finds the first's document there. A standing that has
  *    ended is replaced whole.
+ *  - `endStandingIn`: ends a standing inside the caller's transaction, which
+ *    has read it and found it holding (`endedAt`, `endedByUid`): putting a
+ *    co-facilitator back to a participant. Nothing else of it changes.
  *  - `claimAvailabilityAsk` and `releaseAvailabilityAsk`: the email asking
  *    when they are free, claimed before it goes (`availabilityAskedAt`, one
  *    more in `availabilityAsks`) and taken back when it did not go, the house
@@ -135,6 +138,11 @@ export function writeStandingIn(tx: Transaction, db: Firestore, input: NewStandi
   const ref = standingRef(db, input.runId, input.uid);
   if (replacing) tx.set(ref, data);
   else tx.create(ref, data);
+}
+
+/** End the standing in the caller's transaction: when, and who ended it. The caller has read it and found it holding. */
+export function endStandingIn(tx: Transaction, db: Firestore, runId: string, uid: string, byUid: string, now: Date): void {
+  tx.update(standingRef(db, runId, uid), { endedAt: now, endedByUid: byUid });
 }
 
 export type AskClaim =

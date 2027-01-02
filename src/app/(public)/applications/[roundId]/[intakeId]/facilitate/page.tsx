@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import Card from "@/components/ui/Card";
 import ProgrammeMark from "@/components/ProgrammeMark";
+import CoFacilitatorOffer from "@/features/applications/facilitate/CoFacilitatorOffer";
 import FacilitateApply from "@/features/applications/facilitate/FacilitateApply";
 import ReadOnlyAnswers from "@/features/applications/applyIntake/ReadOnlyAnswers";
 import * as O from "@/features/applications/applyIntake/outcomeWords";
@@ -32,12 +33,14 @@ import styles from "../../../applications.module.css";
  * member's, that the account cannot apply; a closed form says it is not open
  * (as it does while the course is taken off its term or the term archived);
  * once sent, the answers are read
- * back with the one line about who reads them.
+ * back with the one line about who reads them, and an offer to co-facilitate
+ * on it is answered here (its email's two buttons open this page).
  *
  * It hands its client part fields, never a document. Answers save through the
  * person's own route; the week and campuses through the free page's part and
- * its own route; Send through the person's own route. Nothing on it emails
- * anybody.
+ * its own route; Send through the person's own route; the answer to an
+ * offer through the person's own route, which emails them alone what they
+ * chose.
  *
  * In `(public)` for the application pages' reason (a waiting account must
  * reach it to be told), and under `/applications`, which `src/proxy.ts`
@@ -134,6 +137,10 @@ export default async function FacilitatePage({ params }: Params) {
       <section className={styles.page}>
         <div className="container">
           {head(page.waiting ? W.sentLine(page.courseName, page.leadFirstName) : W.receivedLine(page.courseName))}
+          {page.offer ? (
+            // One offer's press and what it was told: made afresh for another term or course.
+            <CoFacilitatorOffer key={`${roundId}/${intakeId}`} termId={roundId} intakeId={intakeId} offer={page.offer} />
+          ) : null}
           <ReadOnlyAnswers sections={[{ id: "facilitate", label: A.YOUR_ANSWERS, kind: "own", questions: page.answers }]} />
         </div>
       </section>

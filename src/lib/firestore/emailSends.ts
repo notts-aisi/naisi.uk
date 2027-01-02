@@ -138,6 +138,18 @@ export type EmailSendKind =
   // `referenceId` is the RUN id.
   | "course-facilitator-application-yes"
   | "course-facilitator-application-no"
+  // The third decision on an application to facilitate: an offer of a place
+  // as a co-facilitator ("An offer for …"), sent to the person once when it is
+  // made. Its `referenceId` is the RUN id.
+  | "course-facilitator-application-co-facilitator"
+  // The confirmation of somebody's own answer to that offer ("You’re
+  // co-facilitating …" or "Your place on …"), sent to them once by their own
+  // press. Its `referenceId` is the RUN id.
+  | "course-co-facilitator-answer"
+  // A co-facilitator put back to a participant by an admin or the course's
+  // lead ("Your part in …"), sent to that one person, always. Its
+  // `referenceId` is the RUN id.
+  | "course-co-facilitator-put-back"
   // The ADMISSIONS lifecycle (V3): everything NAISI sends somebody about their
   // application to a round. Kept apart from `course-application`, which means
   // the V2 per-run funnel this replaces, because the deliverability tab has to

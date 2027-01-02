@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import ChoiceSheet from "@/components/ui/ChoiceSheet";
 import { useHydrated } from "@/hooks/useHydrated";
 import type { FourChoicesView } from "@/lib/courses/fourChoices/model";
@@ -16,7 +17,7 @@ import {
 import { useMemberWrites } from "../memberWrites";
 import { useRunOverview } from "../useRunOverview";
 import excuse from "../excused/Excuse.module.css";
-import CantMakeItChoices, { FourChoicesSheet } from "./FourChoicesSheet";
+import CantMakeItChoices, { choicePages } from "./FourChoicesSheet";
 import styles from "./fourChoices.module.css";
 
 /**
@@ -25,9 +26,9 @@ import styles from "./fourChoices.module.css";
  * that says it), today's one sentence of what a certificate needs where the
  * course has a rule, then week by week, each week's day, its group with the
  * room or the hours, and how it counted or when it is. The next week to come
- * has "Can’t make it", opening the four choices for that week; "Can’t make a
- * later week?" chooses one of the weeks after it first. Nothing is counted
- * here.
+ * has "Can’t make it", opening the one page for that week; "Can’t make a
+ * later week?" chooses one of the weeks after it first, then opens that
+ * week's page. Nothing is counted here.
  */
 
 /** Where they stand against what a certificate needs: a named place, empty until the step that says it. */
@@ -36,22 +37,22 @@ const STANDING: ReactNode = null;
 export default function YourSessionsList({
   runId,
   weeks,
-  locked,
   canChoose,
 }: {
   runId: string;
   weeks: readonly YourWeek[];
+  /** A view-as session: every opener here still opens, and the page it opens is drawn with nothing to press. */
   locked: boolean;
   /** The four choices can be asked for at all (an intake's course, a place that has them). */
   canChoose: boolean;
 }) {
+  const router = useRouter();
   const hydrated = useHydrated();
   const writes = useMemberWrites();
   const { data } = useRunOverview(runId);
   const certificateNeeds = data?.certificateNeeds ?? null;
   const laterRef = useRef<HTMLButtonElement>(null);
   const [picking, setPicking] = useState(false);
-  const [picked, setPicked] = useState<FourChoicesView | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const ahead = weeks.filter((week) => week.ahead);
   const next = canChoose ? (ahead[0] ?? null) : null;
@@ -65,7 +66,7 @@ export default function YourSessionsList({
       setProblem(answer.error ?? "There’s nothing to choose for that week now.");
       return;
     }
-    setPicked(choices);
+    router.push(choicePages(runId, weekNumber).miss);
   }
 
   return (
@@ -86,7 +87,7 @@ export default function YourSessionsList({
               <span className={styles.weekState}>{WEEK_STATE_WORDS[week.state]}</span>
               {next && next.weekNumber === week.weekNumber && (
                 <span className={styles.weekPress}>
-                  <CantMakeItChoices runId={runId} weekNumber={week.weekNumber} view={null} certificateNeeds={certificateNeeds} locked={locked} />
+                  <CantMakeItChoices runId={runId} weekNumber={week.weekNumber} view={null} />
                 </span>
               )}
             </li>
@@ -100,9 +101,9 @@ export default function YourSessionsList({
             type="button"
             className={excuse.ticketButton}
             aria-haspopup="dialog"
-            aria-expanded={picking || picked !== null}
+            aria-expanded={picking}
             onClick={() => setPicking(true)}
-            // Opened in a view-as session too, so its weeks and their four choices can be seen; none of them can be pressed.
+            // Opened in a view-as session too, so its weeks and their pages can be seen; nothing on them can be pressed.
             disabled={!hydrated}
           >
             {CANT_MAKE_A_LATER_WEEK}
@@ -118,18 +119,6 @@ export default function YourSessionsList({
             groups={[{ choices: later.map((week) => ({ value: String(week.weekNumber), label: weekChoiceWords(week.weekNumber, week.day) })) }]}
             onChoose={(value) => void choose(Number(value))}
           />
-          {picked && (
-            <FourChoicesSheet
-              open
-              onClose={() => setPicked(null)}
-              anchorRef={laterRef}
-              runId={runId}
-              view={picked}
-              certificateNeeds={certificateNeeds}
-              locked={locked}
-              onProblem={setProblem}
-            />
-          )}
         </div>
       )}
     </div>

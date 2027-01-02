@@ -37,7 +37,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { SPRING, TERM, INTAKE, TUESDAYS, THURSDAYS, intakeHubSeed } from "./lib/intakeHubWorld.mjs";
 import { makeWeeksTabWorld, NOW, RUN, textOf } from "./lib/weeksTabWorld.mjs";
-import { B } from "./lib/hubAttendanceWorld.mjs";
+import { B, C } from "./lib/hubAttendanceWorld.mjs";
 import { FIELD_VALUE_STUB } from "./lib/applicationsStore.mjs";
 
 /** Mon 8 Feb 2027, noon in London: the first day of the Spring run's first week. */
@@ -61,6 +61,7 @@ const pages = {
   swap: (await loadTs(join(LEARN, "another-session", "page.tsx"))).default,
   miss: (await loadTs(join(LEARN, "miss", "page.tsx"))).default,
   sessions: (await loadTs(join(LEARN, "sessions", "page.tsx"))).default,
+  changeGroup: (await loadTs(join(LEARN, "change-group", "page.tsx"))).default,
 };
 const { nextSessionAnswersFor } = await loadTs(join("lib", "courses", "nextSession", "answers.ts"));
 // The card's four older readers, as the card asked them before it read the course's kind: what a combined form's card is answered today.
@@ -74,7 +75,7 @@ const { normalizeCourseRun } = await loadTs(join("lib", "firestore", "courses.ts
 const { normalizeCourseGroup } = await loadTs(join("lib", "firestore", "courseGroups.ts"));
 const { normalizeCourseEnrolment } = await loadTs(join("lib", "firestore", "courseEnrolments.ts"));
 const words = await loadTs(join("lib", "courses", "fourChoices", "pageWords.ts"));
-const { ACCEPT_GROUP_FIRST } = await loadTs(join("lib", "courses", "fourChoices", "words.ts"));
+const { ACCEPT_GROUP_FIRST, COURSE_NOT_CHECKED, NO_MORE_REQUESTS } = await loadTs(join("lib", "courses", "fourChoices", "words.ts"));
 const LearnHome = (await loadTs(join(LEARN, "page.tsx"))).default;
 const RunHomeView = (await loadTs(join("features", "courses", "RunHomeView.tsx"))).default;
 const NextSessionCards = (await loadTs(join("features", "courses", "nextSession", "NextSessionCards.tsx"))).default;
@@ -92,6 +93,9 @@ const routes = {
   swap: await w.courseRoute("runs", "[runId]", "swap"),
   excused: await w.courseRoute("groups", "[groupId]", "excused"),
   cantMakeIt: await w.courseRoute("groups", "[groupId]", "cant-make-it"),
+  joiningOnline: await w.courseRoute("groups", "[groupId]", "joining-online"),
+  visitAsk: await w.courseRoute("runs", "[runId]", "requests", "visit"),
+  moveAsk: await w.courseRoute("runs", "[runId]", "requests", "move"),
   staffVisit: (await loadTs(join("app", "api", "admissions", "forms", "[roundId]", "programmes", "[programmeId]", "people", "[uid]", "visit", "route.ts"))),
 };
 
@@ -138,8 +142,8 @@ async function homeCard(who, { runId = SPRING, answers = null } = {}) {
   return { answers: read, data: overview.body, html, text: textOf(html) };
 }
 
-/** The card's answers for Mo, read the way both card pages ask them. */
-async function answersFor(uid) {
+/** The card's answers for Mo, read the way both card pages ask them (for `weekNumber` when one is asked, as the pages ask `?week=`). */
+async function answersFor(uid, weekNumber) {
   const run = normalizeCourseRun(SPRING, world.db.read(`courseRuns/${SPRING}`));
   // Read as the server reads it, so a stored date comes back as one.
   const snap = await world.db.collection("courseEnrolments").doc(`${SPRING}__${uid}`).get();
@@ -148,7 +152,7 @@ async function answersFor(uid) {
     .paths()
     .filter((path) => path.startsWith("courseGroups/") && world.db.read(path)?.runId === SPRING)
     .map((path) => normalizeCourseGroup(path.split("/")[1], world.db.read(path)));
-  return nextSessionAnswersFor(world.db, { user: w.sessionFor(uid), run, enrolment, groups, takesPart: true, now: new Date() });
+  return nextSessionAnswersFor(world.db, { user: w.sessionFor(uid), run, enrolment, groups, takesPart: true, now: new Date(), ...(weekNumber === undefined ? {} : { weekNumber }) });
 }
 
 describe("1. somebody with a place on an intake's course", () => {
@@ -161,14 +165,15 @@ describe("1. somebody with a place on an intake's course", () => {
     assert.doesNotMatch(page.text, /Send the request|An admin approves it/, "nothing is asked: it happens at once");
   });
 
-  test("Miss this week: the session, another session instead, and the outlined press naming the facilitator", async () => {
+  // CHANGED ON PURPOSE: "Can’t make it" opens one page in the owner's order (2 Jan 2027): the other sessions first,
+  // then joining online, then missing the week. Section 20 holds the order and every line.
+  test("the page Can’t make it opens: the session, the other sessions first, and missing the week last", async () => {
     const page = await draw("mo", pages.miss, { searchParams: { week: "1" } });
     assert.equal(page.to, null, page.to);
     assert.match(page.text, /Week 1 · /);
-    assert.match(page.text, /Could you make another session instead\?/);
-    assert.match(page.text, /If you can’t make any of them/);
-    assert.match(page.text, /Tell Fern( \w+)? I’ll miss week 1/);
-    assert.match(page.text, /Nobody has to approve it\./);
+    assert.ok(page.text.includes(words.GOING_COUNTS_IN_PERSON), page.text);
+    assert.ok(page.text.indexOf(words.GOING_COUNTS_IN_PERSON) < page.text.lastIndexOf("Miss this week"), page.text);
+    assert.match(page.text, /Fern( \w+)? is told\. Nobody has to approve it\./);
     assert.doesNotMatch(page.html, /<textarea|<input/, "no reason is asked for");
   });
 
@@ -218,7 +223,9 @@ describe("2. somebody asked to accept their group who has not", () => {
       const drawn = await draw("mo", page);
       assert.equal(drawn.to, null);
       assert.match(drawn.text, /Accept your group first\./);
-      assert.doesNotMatch(drawn.text, /Go to this one|Tell Fern|Can’t make it/);
+      // CHANGED ON PURPOSE: the page Can’t make it opens is titled by it, so the title is no press; the html holds that none is drawn.
+      assert.doesNotMatch(drawn.text, /Go to this one|Tell Fern|Join online|is told\. Nobody has to approve it/);
+      assert.doesNotMatch(drawn.html, /data-four-choices/);
       for (const button of drawn.html.match(/<button[^>]*>/g) ?? []) assert.fail(`a press is offered: ${button}`);
     }
   });
@@ -282,7 +289,8 @@ describe("4. the guards", () => {
       for (const [, value] of code.matchAll(/const STANDING(?::[^=]+)? = ([^;]+);/g)) assert.equal(value.trim(), "null", file.join("/"));
     }
     const standing = files.filter((file) => /const STANDING/.test(read(...file))).map((file) => file.at(-1));
-    assert.deepEqual(standing.sort(), ["CardStates.tsx", "FourChoicesSheet.tsx", "MissForm.tsx", "YourSessionsList.tsx"]);
+    // CHANGED ON PURPOSE: the sheet is gone; the page's place sits just above joining online (MissForm.tsx).
+    assert.deepEqual(standing.sort(), ["CardStates.tsx", "MissForm.tsx", "YourSessionsList.tsx"]);
   });
 
   test("Miss this week sends the session and the press, and nothing else: no reason is asked for", () => {
@@ -303,11 +311,17 @@ describe("4. the guards", () => {
   test("the words say each slot as answered", () => {
     assert.equal(words.cantMakeTitleWords({ tonight: true, day: "Tue 9 Feb" }), "Can’t make tonight?");
     assert.equal(words.cantMakeTitleWords({ tonight: false, day: "Thu 11 Feb" }), "Can’t make Thu 11 Feb?");
-    assert.equal(words.haveRoomWords(2), "2 have room. It counts just as yours would.");
+    // CHANGED ON PURPOSE: the sheet's row and the older miss page's lines are gone; the page's own, word for word.
+    assert.equal(words.haveRoomWords, undefined);
+    assert.equal(words.tellMissWords, undefined);
+    assert.equal(words.insteadWords, undefined);
+    assert.equal(words.GOING_COUNTS_IN_PERSON, "Going to one of these counts as coming in person and uses none of your allowance. It’s done at once, and both facilitators are told.");
+    assert.equal(words.HELD_ONLINE_COUNTS_ONLINE, "Held online this week, so it counts as coming online.");
+    assert.equal(words.NO_OTHER_SESSION_HAS_ROOM, "No other session this week has room.");
+    assert.equal(words.JOIN_ONLINE_LINE, "For when you’re ill or can’t travel. It counts as coming, but not in person.");
+    assert.equal(words.STILL_COME, "You can still come this week. Going to one of these counts as coming in person.");
     assert.equal(words.haveBeenToldWords(["Bryn", "Odo"]), "Bryn and Odo have been told.");
-    assert.equal(words.tellMissWords(["Bryn"], 3), "Tell Bryn I’ll miss week 3");
     assert.equal(words.missedHeadingWords("You missed Tuesday’s session."), "You missed Tuesday’s session");
-    assert.equal(words.insteadWords(false), "It’s done at once, and both facilitators are told.");
     assert.equal(words.hoursOf("2027-02-09T18:00:00.000Z", "2027-02-09T20:00:00.000Z"), "6pm to 8pm");
     for (const value of Object.values(words)) {
       if (typeof value === "string") assert.doesNotMatch(value, /[–—]/, value);
@@ -352,7 +366,7 @@ describe("5. the card chooses by the course's kind, never by whether the four ch
     assert.doesNotMatch(card.html, /data-four-choices/);
   });
 
-  test("the kind itself unread: every answer is nothing, so neither the four choices nor a request is offered on a guess", async () => {
+  test("the kind itself unread: nothing is offered, and the card says in one sentence that the course could not be checked", async () => {
     const { nextSessionAnswersFor: answer, NO_ANSWERS } = await loadTs(join("lib", "courses", "nextSession", "answers.ts"));
     const run = normalizeCourseRun(SPRING, world.db.read(`courseRuns/${SPRING}`));
     const snap = await world.db.collection("courseEnrolments").doc(`${SPRING}__mo`).get();
@@ -369,7 +383,16 @@ describe("5. the card chooses by the course's kind, never by whether the four ch
       },
     });
     const answers = await answer(broken, { user: w.sessionFor("mo"), run, enrolment, groups, takesPart: true, now: new Date() });
-    assert.deepEqual(answers, NO_ANSWERS);
+    // CHANGED ON PURPOSE: a press that cannot tell the course's kind is
+    // refused and saves nothing (the owner, 2 Jan 2027), so the card offers
+    // none of them, the request to be excused and its reason box included,
+    // and says why in one sentence.
+    assert.deepEqual(answers, { ...NO_ANSWERS, courseNotChecked: COURSE_NOT_CHECKED });
+    assert.equal(Object.hasOwn(NO_ANSWERS, "courseNotChecked"), false, "the sentence is there only when the kind is not known");
+    const card = await homeCard("mo", { answers: { ...answers, viewAs: false } });
+    assert.ok(card.text.includes(COURSE_NOT_CHECKED), card.text);
+    assert.doesNotMatch(card.text, /Can’t make it|Ask to be excused|Go to another session this week|Change group for good/);
+    assert.doesNotMatch(card.html, /<textarea|<button/);
   });
 });
 
@@ -516,7 +539,8 @@ describe("9. Your sessions keeps the weeks spent in a group archived since", () 
 });
 
 describe("10. what a page says is true of what happened", () => {
-  const NOTHING = "Nothing to swap to this week: every other session is full or over.";
+  // CHANGED ON PURPOSE: where no other session has room the pages say it in the owner's words (2 Jan 2027).
+  const NOTHING = "No other session this week has room.";
 
   test("Nothing to swap is said when every other session is full, and the full one is drawn with no button", async () => {
     world.db.poke(`courseGroups/${THURSDAYS}`, { capacity: 1 });
@@ -539,10 +563,12 @@ describe("10. what a page says is true of what happened", () => {
     assert.ok(!page.text.includes(NOTHING), page.text);
   });
 
-  test("the rule the two pages ask: other sessions, and every one full or over", () => {
-    assert.equal(words.everySessionFullOrOver([]), false, "no other session is not why");
-    assert.equal(words.everySessionFullOrOver([{ full: true, over: false }, { full: false, over: true }]), true);
-    assert.equal(words.everySessionFullOrOver([{ full: false, over: false }]), false);
+  // CHANGED ON PURPOSE: no other session at all has no room either ("all full, all over, or none").
+  test("the rule the pages ask: every other session full or over, or none", () => {
+    assert.equal(words.everySessionFullOrOver, undefined);
+    assert.equal(words.noOtherSessionHasRoom([]), true, "no other session has no room");
+    assert.equal(words.noOtherSessionHasRoom([{ full: true, over: false }, { full: false, over: true }]), true);
+    assert.equal(words.noOtherSessionHasRoom([{ full: false, over: false }]), false);
   });
 });
 
@@ -557,32 +583,35 @@ describe("11. the terms unread: no page offers the request on a guess", () => {
     };
   }
 
-  test("Go to another session this week: its title and nothing to press, never the request form", async () => {
+  test("Go to another session this week: its title, the one sentence and nothing to press, never the request form", async () => {
     termsUnreadable();
     const page = await draw("mo", pages.swap);
     assert.equal(page.to, null, page.to);
     assert.match(page.text, /Another session this week/);
+    assert.ok(page.text.includes(COURSE_NOT_CHECKED), page.text);
     assert.doesNotMatch(page.text, /Send the request|An admin approves it|Anything to add/);
     assert.doesNotMatch(page.html, /<button|<textarea|<input/);
   });
 
-  test("Miss this week and Your sessions send them to the course's home", async () => {
+  // CHANGED ON PURPOSE: the page Can’t make it opens draws the one sentence in place of the choices, as the other pages
+  // do (the coordinator's decision, 2 Jan 2027); Your sessions still sends them home.
+  test("the page Can’t make it opens draws the one sentence and nothing to press; Your sessions sends them to the course's home", async () => {
     termsUnreadable();
-    for (const page of [pages.miss, pages.sessions]) assert.equal((await draw("mo", page)).to, home());
+    const page = await draw("mo", pages.miss);
+    assert.equal(page.to, null, page.to);
+    assert.ok(page.text.includes(COURSE_NOT_CHECKED), page.text);
+    assert.doesNotMatch(page.html, /<button|<textarea|<input/);
+    assert.equal((await draw("mo", pages.sessions)).to, home());
   });
 });
 
-describe("12. the sheet's rows: only what the answer offers, each with its line", () => {
-  const rows = (view) => choicesOf(view).map((each) => [each.value, each.label, each.detail]);
+// CHANGED ON PURPOSE: the sheet is gone; what the page offers, in its order (the owner, 2 Jan 2027).
+describe("12. the page's choices: only what the answer offers, in the owner's order", () => {
+  const rows = (view) => choicesOf(view).map((value) => [value]);
 
   test("Mo with nothing said: another session, joining online, missing the week and moving for good", async () => {
     const { fourChoices: view } = await answersFor("mo");
-    assert.deepEqual(rows(view), [
-      ["swap", "Go to another session this week", "1 has room. It counts just as yours would."],
-      ["online", "Join online", "Counts as coming, but not as in person."],
-      ["miss", "Miss this week", view.miss.words],
-      ["move", "Move to another group for good", view.move.words],
-    ]);
+    assert.deepEqual(choicesOf(view), ["swap", "online", "miss", "move"]);
     assert.match(view.miss.words, /^Fern( \w+)? is told\. Nobody has to approve it\.$/);
   });
 
@@ -596,12 +625,13 @@ describe("12. the sheet's rows: only what the answer offers, each with its line"
     assert.deepEqual(rows((await answersFor("mo")).fourChoices).map(([value]) => value), ["online", "miss", "move"]);
   });
 
-  test("a week they swapped: no other session, no joining online their own group's way and nothing to miss", async () => {
+  // CHANGED ON PURPOSE: the host's session online is offered on the page now, not pressed on the host's card.
+  test("a week they swapped: no other session and nothing to miss; joining the host's session online, and moving for good", async () => {
     const swapped = await w.call("mo", routes.swap.POST, { runId: SPRING }, { body: { weekNumber: 1, groupId: THURSDAYS }, course: true });
     assert.equal(swapped.status, 200, JSON.stringify(swapped.body));
     const { fourChoices: view } = await answersFor("mo");
     assert.equal(view.visiting.groupId, THURSDAYS);
-    assert.deepEqual(rows(view).map(([value]) => value), ["move"]);
+    assert.deepEqual(rows(view).map(([value]) => value), ["online", "move"]);
   });
 });
 
@@ -690,30 +720,64 @@ describe("13. the terms unread: a combined form's course is drawn today's, read 
     const page = await termsUnread(() => draw("chloe", pages.swap, { runId: RUN.agi }));
     assert.equal(page.to, null, page.to);
     assert.match(page.text, /Another session this week/);
+    assert.match(page.html, /<form/, "today's form to ask");
+    assert.match(page.text, /Send the request/);
     assert.match(page.text, /Your requests Excused for week 4/, "today's list of her requests");
     assert.doesNotMatch(page.html, /data-session=/, "no swap list of an intake's course");
+  });
+
+  test("Go to another session this week: with the per-course terms unread the page is drawn exactly as with every read working, its form and a request waiting with its Withdraw", async () => {
+    mock.timers.setTime(NOW.getTime());
+    const working = await draw("chloe", pages.swap, { runId: RUN.agi });
+    assert.match(working.html, /<form/, "the form to ask");
+    const unread = await termsUnread(() => draw("chloe", pages.swap, { runId: RUN.agi }));
+    assert.equal(unread.html, working.html);
+    // A request of hers waiting: the page says so, with its Withdraw, the same way.
+    const asked = await w.call("chloe", routes.visitAsk.POST, { runId: RUN.agi }, { body: { hostGroupId: C }, course: true });
+    assert.equal(asked.status, 200, JSON.stringify(asked.body));
+    const waiting = await draw("chloe", pages.swap, { runId: RUN.agi });
+    assert.match(waiting.text, /Withdraw/, waiting.text);
+    assert.doesNotMatch(waiting.html, /<form/);
+    const waitingUnread = await termsUnread(() => draw("chloe", pages.swap, { runId: RUN.agi }));
+    assert.equal(waitingUnread.html, waiting.html);
+    // The kind not known: the one sentence, and nothing to press.
+    const neither = await termsUnread(() => draw("chloe", pages.swap, { runId: RUN.agi }), { all: true });
+    assert.ok(neither.text.includes(COURSE_NOT_CHECKED), neither.text);
+    assert.doesNotMatch(neither.html, /<form|<button|<textarea|<input/);
   });
 
   test("Mo on an intake's course: no combined form names it, so nothing is offered on a guess", async () => {
     const answers = await termsUnread(() => nextAs("mo", SPRING));
     for (const key of ["cantMakeIt", "joiningOnline", "excused", "anotherSession", "fourChoices", "acceptGroupFirst"]) assert.equal(answers[key], null, key);
     assert.equal(answers.onIntake, false);
+    assert.equal(answers.courseNotChecked, COURSE_NOT_CHECKED);
     const page = await termsUnread(() => draw("mo", pages.swap));
     assert.match(page.text, /Another session this week/);
+    assert.ok(page.text.includes(COURSE_NOT_CHECKED), page.text);
     assert.doesNotMatch(page.html, /<button|<textarea|<input/);
-    for (const each of [pages.miss, pages.sessions]) assert.equal((await termsUnread(() => draw("mo", each))).to, home());
+    // CHANGED ON PURPOSE: the page Can’t make it opens says the one sentence too (the coordinator, 2 Jan 2027).
+    const miss = await termsUnread(() => draw("mo", pages.miss));
+    assert.ok(miss.text.includes(COURSE_NOT_CHECKED), miss.text);
+    assert.doesNotMatch(miss.html, /<button|<textarea|<input/);
+    assert.equal((await termsUnread(() => draw("mo", pages.sessions))).to, home());
   });
 
-  test("both unread: nothing is offered to Chloe either", async () => {
+  test("both unread: nothing is offered to Chloe, and the card and the page say the one sentence", async () => {
     mock.timers.setTime(NOW.getTime());
     const answers = await termsUnread(() => nextAs("chloe", RUN.agi), { all: true });
+    // CHANGED ON PURPOSE: the kind cannot be known, so every press would be
+    // refused (the owner, 2 Jan 2027): the card offers nothing, the request to
+    // be excused included, and says so in one sentence.
     for (const key of ["cantMakeIt", "joiningOnline", "excused", "anotherSession", "fourChoices", "acceptGroupFirst"]) assert.equal(answers[key], null, key);
     assert.equal(answers.onIntake, false);
+    assert.equal(answers.courseNotChecked, COURSE_NOT_CHECKED);
     // The course's overview cannot be read either then (its week rule throws), so the card is drawn from one read before.
     const card = await homeCard("chloe", { runId: RUN.agi, answers });
-    assert.doesNotMatch(card.html, /data-testid="excuse-open"|data-four-choices/);
+    assert.ok(card.text.includes(COURSE_NOT_CHECKED), card.text);
+    assert.doesNotMatch(card.html, /data-testid="excuse-open"|data-four-choices|<textarea|<button/);
     const page = await termsUnread(() => draw("chloe", pages.swap, { runId: RUN.agi }), { all: true });
     assert.match(page.text, /Another session this week/);
+    assert.ok(page.text.includes(COURSE_NOT_CHECKED), page.text);
     assert.doesNotMatch(page.html, /<button|<textarea|<input/);
   });
 });
@@ -961,7 +1025,7 @@ describe("16. the course's kind is read once for a page and its card, and See it
 });
 
 
-describe("17. the terms unread: Can’t make it is never refused for it, and a combined form's is answered as with every read working", () => {
+describe("17. the terms unread: a combined form's Can’t make it is answered as with every read working, and one whose course's kind cannot be known is refused with nothing written", () => {
   /** A fresh world at `time`, as each test of this file starts. */
   function fresh(time) {
     mock.timers.setTime(time.getTime());
@@ -1009,20 +1073,19 @@ describe("17. the terms unread: Can’t make it is never refused for it, and a c
     assert.doesNotMatch(unread.stored, /"chloe":"excused"/);
   });
 
-  test("an intake's course whose kind cannot be known: the press is taken, the line written, nobody emailed, and the answer says the email did not go", async () => {
+  // CHANGED ON PURPOSE: a press that cannot tell the course's kind is refused and saves nothing, Can’t make it too
+  // (the coordinator's decision, 2 Jan 2027, following the owner's ruling for the other presses).
+  test("an intake's course whose kind cannot be known: the press is refused with the one sentence, nothing at all is written and nobody is emailed", async () => {
     // The per-course terms unread (no combined form names the run), then both reads failing.
     for (const all of [false, true]) {
       fresh(MONDAY);
+      const before = stored();
       const answer = await termsUnread(() => moMisses(), { all });
-      assert.equal(answer.status, 200, JSON.stringify(answer.body));
-      assert.deepEqual(answer.body, { ok: true, told: true, emailed: false, message: TOLD_US }, `all: ${all}`);
-      const line = world.db.read(registerPath(TUESDAYS, 1));
-      assert.equal(line?.records?.mo, "excused", "the line is written");
-      assert.equal(line?.missedEmailed?.mo, undefined, "nothing says the facilitators were emailed");
+      assert.deepEqual({ status: answer.status, body: JSON.parse(JSON.stringify(answer.body)) }, { status: 500, body: { error: COURSE_NOT_CHECKED } }, `all: ${all}`);
+      assert.equal(stored(), before, `all: ${all}: nothing at all is written`);
       assert.deepEqual(world.mail, [], "nobody is emailed");
     }
-    // The terms read again: taken back and said again, the facilitators are told as the first press would have told them.
-    assert.equal((await moMisses(false)).status, 200);
+    // The terms read again: the same press is taken, and the facilitators are told.
     const again = await moMisses();
     assert.deepEqual([again.body.told, again.body.emailed], [true, true]);
     assert.ok(world.mail.length > 0, "the group's facilitators are emailed");
@@ -1036,7 +1099,9 @@ describe("17. the terms unread: Can’t make it is never refused for it, and a c
     assert.ok(world.mail.length > 0);
   });
 
-  test("nothing Can’t make it takes with every read working is refused with the terms unread: saying it and taking it back, on either kind of course", async () => {
+  // CHANGED ON PURPOSE: on an intake's course the per-course terms unread leave the kind not known, so saying it is refused
+  // there now (taking it back asks no kind); a combined form's course is answered as with every read working.
+  test("with the terms unread a combined form's presses are all taken, and on an intake's course saying it is refused while taking it back is taken", async () => {
     const chloeTakesItBack = async () => {
       assert.equal((await chloeCantMakeIt()).status, 200);
       return w.call("chloe", routes.cantMakeIt.POST, { groupId: B }, { body: { sessionKey: "w04", cantMakeIt: false }, course: true });
@@ -1051,11 +1116,759 @@ describe("17. the terms unread: Can’t make it is never refused for it, and a c
       ["an intake's participant says it", MONDAY, () => {}, () => moMisses()],
       ["an intake's participant takes it back", MONDAY, () => {}, moTakesItBack],
     ];
-    for (const [name, time, setUp, press] of each) {
+    for (const [name, time, setUp, press] of each.slice(0, 2)) {
       const { working, unread } = await bothWays(time, setUp, press);
       assert.equal(working.answer.status, 200, `${name}: ${working.text}`);
       assert.equal(unread.answer.status, 200, `${name}, the terms unread: ${unread.text}`);
       assert.equal(JSON.parse(unread.text).told, JSON.parse(working.text).told, name);
     }
+    // An intake's participant says it: taken with every read working, refused with the terms unread.
+    const [, , , says] = each[2];
+    const { working, unread } = await bothWays(MONDAY, () => {}, says);
+    assert.equal(working.answer.status, 200, working.text);
+    assert.deepEqual(unread.answer, { status: 500, body: { error: COURSE_NOT_CHECKED } });
+    // Said with every read working, then taken back with the terms unread: taking it back asks no kind, so it is taken.
+    fresh(MONDAY);
+    assert.equal((await moMisses()).status, 200);
+    const back = await termsUnread(() => moMisses(false));
+    assert.equal(back.status, 200, JSON.stringify(back.body));
+    assert.equal(back.body.told, false);
+    // And with every read working, saying it and taking it back are both taken, as before.
+    fresh(MONDAY);
+    const [, , , takesBack] = each[3];
+    assert.equal((await takesBack()).status, 200);
+  });
+});
+
+describe("18. the terms unread: each of a combined form's four choices is answered as with every read working, and when the kind cannot be known each request and joining online is refused with nothing written", () => {
+  /** A fresh world at `NOW`, as each test of this file starts. */
+  function fresh() {
+    mock.timers.setTime(NOW.getTime());
+    const seed = intakeHubSeed();
+    seed[`courseRuns/${SPRING}`] = { ...seed[`courseRuns/${SPRING}`], status: "applications-open" };
+    w.reset(seed);
+    world.viewAs = false;
+  }
+  /** Everything stored, but the email log, which `world.mail` says. */
+  const stored = () => JSON.stringify(world.db.paths().filter((path) => !path.startsWith("emailSends/")).sort().map((path) => [path, world.db.read(path)]));
+  /** `run` with every read working, with the per-course terms unread, or with the combined forms unread too. */
+  const readingAs = (how, run) => (how === "working" ? run() : termsUnread(run, { all: how === "neither" }));
+  /** `press` in a fresh world for each way of reading: its answer, what it left stored and what it emailed. */
+  async function threeWays(setUp, press) {
+    const out = {};
+    for (const how of ["working", "unread", "neither"]) {
+      fresh();
+      setUp();
+      const answer = JSON.parse(JSON.stringify(await readingAs(how, press)));
+      out[how] = { answer, text: JSON.stringify(answer.body), stored: stored(), mail: JSON.stringify(world.mail) };
+    }
+    return out;
+  }
+  const chloeFacilitates = () => world.db.poke(`courseGroups/${B}`, { facilitatorUids: [...world.db.read(`courseGroups/${B}`).facilitatorUids, "chloe"] });
+  const nothing = () => {};
+  const requestsOf = (uid) =>
+    world.db
+      .paths()
+      .filter((path) => path.startsWith("courseRequests/") && world.db.read(path)?.subjectUid === uid)
+      .map((path) => world.db.read(path));
+  const register = (week) => world.db.read(`courseAttendance/${RUN.agi}__${B}__w0${week}`) ?? {};
+  /** Each of the four, as Chloe presses it on her combined form's course, with what her press leaves written. */
+  const CHOICES = [
+    {
+      name: "Can’t make it, by a facilitator holding a place",
+      setUp: chloeFacilitates,
+      press: () => w.call("chloe", routes.cantMakeIt.POST, { groupId: B }, { body: { sessionKey: "w04", cantMakeIt: true }, course: true }),
+      written: () => register(4).records?.chloe === "excused",
+    },
+    {
+      name: "asking to be excused",
+      setUp: nothing,
+      press: () => w.call("chloe", routes.excused.POST, { groupId: B }, { body: { inPerson: true, ownOnline: true, otherOnline: true, sessionKeys: ["w04"], reason: "A lab I can't move." }, course: true }),
+      written: () => requestsOf("chloe").some((each) => each.kind === "excused" && each.status === "waiting"),
+    },
+    {
+      name: "asking for another session",
+      setUp: nothing,
+      press: () => w.call("chloe", routes.visitAsk.POST, { runId: RUN.agi }, { body: { hostGroupId: C }, course: true }),
+      written: () => requestsOf("chloe").some((each) => each.kind === "visit" && each.status === "waiting"),
+    },
+    {
+      name: "joining online",
+      setUp: nothing,
+      press: () => w.call("chloe", routes.joiningOnline.POST, { groupId: B }, { body: { sessionKey: "w04", online: true }, course: true }),
+      written: () => Object.hasOwn(register(4).onlineSaid ?? {}, "chloe"),
+    },
+    {
+      name: "asking to move for good",
+      setUp: nothing,
+      press: () => w.call("chloe", routes.moveAsk.POST, { runId: RUN.agi }, { body: { toGroupId: C, reason: "My lab moved to that afternoon." }, course: true }),
+      written: () => requestsOf("chloe").some((each) => each.kind === "move" && each.status === "waiting"),
+    },
+  ];
+
+  test("with the per-course terms unread, each is answered, stored and emailed exactly as with every read working", async () => {
+    for (const choice of CHOICES) {
+      const { working, unread } = await threeWays(choice.setUp, choice.press);
+      assert.equal(working.answer.status, 200, `${choice.name}: ${working.text}`);
+      // A control: each but a combined form's "Can’t make it" emails somebody with every read working, so the comparison below compares an email.
+      if (choice !== CHOICES[0]) assert.notEqual(working.mail, "[]", `${choice.name}: with every read working somebody is emailed`);
+      else assert.equal(working.mail, "[]", `${choice.name}: a combined form's facilitator's press emails nobody`);
+      assert.equal(unread.answer.status, working.answer.status, `${choice.name}, the terms unread: ${unread.text}`);
+      assert.equal(unread.text, working.text, `${choice.name}: the answer, key for key and in the same order`);
+      assert.equal(unread.stored, working.stored, `${choice.name}: what is stored`);
+      assert.equal(unread.mail, working.mail, `${choice.name}: who is emailed`);
+    }
+  });
+
+  // CHANGED ON PURPOSE: a press that cannot tell the course's kind is refused and saves nothing (the owner, 2 Jan 2027),
+  // and "Can’t make it" now follows the same rule (the coordinator's decision, 2 Jan 2027).
+  test("with the combined forms unread too, so the kind cannot be known, each of the five is refused and nothing at all is written", async () => {
+    for (const choice of CHOICES) {
+      fresh();
+      choice.setUp();
+      const before = stored();
+      const answer = await readingAs("neither", choice.press);
+      assert.deepEqual(world.mail, [], `${choice.name}: nobody is emailed`);
+      assert.deepEqual({ status: answer.status, body: answer.body }, { status: 500, body: { error: COURSE_NOT_CHECKED } }, choice.name);
+      assert.equal(stored(), before, `${choice.name}: nothing at all is written`);
+      assert.equal(choice.written(), false, choice.name);
+    }
+  });
+
+  // CHANGED ON PURPOSE: Can’t make it answers the one sentence too (the coordinator's decision, 2 Jan 2027).
+  test("the kind not known: each of the five answers the one sentence and nothing else", async () => {
+    const shapes = [];
+    for (const choice of CHOICES) {
+      const { neither } = await threeWays(choice.setUp, choice.press);
+      shapes.push([neither.answer.status, Object.keys(neither.answer.body)]);
+      assert.deepEqual(neither.answer.body, { error: COURSE_NOT_CHECKED }, choice.name);
+    }
+    assert.deepEqual(shapes, [[500, ["error"]], [500, ["error"]], [500, ["error"]], [500, ["error"]], [500, ["error"]]]);
+  });
+
+  test("the page to move for good: with the per-course terms unread it is drawn as with every read working, and with the kind not known it draws the one sentence and no form", async () => {
+    fresh();
+    const working = await draw("chloe", pages.changeGroup, { runId: RUN.agi });
+    assert.equal(working.to, null, working.to);
+    assert.match(working.html, /<form/, "the form to ask");
+    const unread = await readingAs("unread", () => draw("chloe", pages.changeGroup, { runId: RUN.agi }));
+    assert.equal(unread.html, working.html);
+    // CHANGED ON PURPOSE: the ask would be refused then (the owner, 2 Jan 2027), so the page offers nothing to press.
+    const neither = await readingAs("neither", () => draw("chloe", pages.changeGroup, { runId: RUN.agi }));
+    assert.equal(neither.to, null, neither.to);
+    assert.match(neither.text, /Change group for good/);
+    assert.ok(neither.text.includes(COURSE_NOT_CHECKED), neither.text);
+    assert.doesNotMatch(neither.html, /<form|<button|<textarea|<input/);
+  });
+
+  const nextAs = (who) => w.call(who, routes.nextSession.GET, { runId: RUN.agi }, { course: true });
+
+  test("with the per-course terms unread, Home's card is answered what it is with every read working: joining online, another session, being excused and Can’t make it", async () => {
+    for (const setUp of [nothing, chloeFacilitates]) {
+      fresh();
+      setUp();
+      const working = await nextAs("chloe");
+      const unread = await readingAs("unread", () => nextAs("chloe"));
+      assert.equal(unread.status, 200, JSON.stringify(unread.body));
+      assert.deepEqual(JSON.parse(JSON.stringify(unread.body)), JSON.parse(JSON.stringify(working.body)));
+    }
+    fresh();
+    const offered = (await readingAs("unread", () => nextAs("chloe"))).body;
+    for (const key of ["joiningOnline", "excused", "anotherSession"]) assert.notEqual(offered[key], null, key);
+    chloeFacilitates();
+    assert.notEqual((await readingAs("unread", () => nextAs("chloe"))).body.cantMakeIt, null, "cantMakeIt");
+  });
+
+  // CHANGED ON PURPOSE: every press the card offers would be refused then (the owner, 2 Jan 2027).
+  test("the kind not known: Home's card offers nothing and says the one sentence, to a learner and to a facilitator holding a place", async () => {
+    const { NO_ANSWERS } = await loadTs(join("lib", "courses", "nextSession", "answers.ts"));
+    for (const setUp of [nothing, chloeFacilitates]) {
+      fresh();
+      setUp();
+      const neither = await readingAs("neither", () => nextAs("chloe"));
+      assert.equal(neither.status, 200, JSON.stringify(neither.body));
+      assert.deepEqual(JSON.parse(JSON.stringify(neither.body)), { ...NO_ANSWERS, courseNotChecked: COURSE_NOT_CHECKED, viewAs: false });
+    }
+    fresh();
+    const answers = (await readingAs("neither", () => nextAs("chloe"))).body;
+    // The course's overview is read with every read working, as the card on Home was drawn from one read before.
+    const card = await homeCard("chloe", { runId: RUN.agi, answers });
+    assert.ok(card.text.includes(COURSE_NOT_CHECKED), card.text);
+    assert.doesNotMatch(card.html, /data-testid="excuse-open"|data-four-choices|<textarea|<button/);
+  });
+
+  test("the kind not known: the course page hands the one sentence to its card, which draws it and offers nothing", async () => {
+    fresh();
+    const page = await readingAs("neither", () => draw("chloe", LearnHome, { runId: RUN.agi }));
+    assert.equal(page.to, null, page.to);
+    assert.equal(page.element.props.courseNotChecked, COURSE_NOT_CHECKED);
+    assert.equal(page.element.props.changeGroup, null, "no change of group is offered");
+    for (const key of ["cantMakeIt", "joiningOnline", "excused", "anotherSession"]) assert.equal(page.element.props[key], null, key);
+    const overview = await w.call("chloe", routes.overview.GET, { runId: RUN.agi }, { course: true });
+    const html = renderToStaticMarkup(createElement(RunHomeView, { ...page.element.props, data: overview.body, ticks: TICKS, readingCards: CARDS }));
+    assert.ok(textOf(html).includes(COURSE_NOT_CHECKED));
+    assert.doesNotMatch(html, /data-testid="excuse-open"|<textarea/);
+    assert.doesNotMatch(textOf(html), /Ask to be excused|Go to another session this week|Change group for good|I’m joining online/);
+    // With every read working the same page hands no such sentence.
+    fresh();
+    const working = await draw("chloe", LearnHome, { runId: RUN.agi });
+    assert.equal(Object.hasOwn(working.element.props, "courseNotChecked"), false);
+  });
+});
+
+describe("19. a press that cannot tell the course's kind saves nothing, on either kind of course, however it arrives", () => {
+  /** A fresh world at `time`, as each test of this file starts. */
+  function fresh(time) {
+    mock.timers.setTime(time.getTime());
+    const seed = intakeHubSeed();
+    seed[`courseRuns/${SPRING}`] = { ...seed[`courseRuns/${SPRING}`], status: "applications-open" };
+    w.reset(seed);
+    world.viewAs = false;
+  }
+  /** Everything stored, but the email log, which `world.mail` says. */
+  const stored = () => JSON.stringify(world.db.paths().filter((path) => !path.startsWith("emailSends/")).sort().map((path) => [path, world.db.read(path)]));
+  /** Every request to be excused stored with a reason in it. */
+  const reasonsStored = () =>
+    world.db
+      .paths()
+      .filter((path) => path.startsWith("courseRequests/"))
+      .map((path) => world.db.read(path))
+      .filter((request) => request?.kind === "excused" && typeof request.reason === "string" && request.reason !== "");
+
+  /**
+   * While `run` runs, the first read of a group's own document fails and
+   * every later read works: the press's own read of the course before its
+   * transaction cannot be made, though everything after it reads.
+   */
+  async function groupReadFailsOnce(run) {
+    const stores = [...new Set([world.db, world.courseDb].filter(Boolean))];
+    const real = stores.map((store) => store.collection);
+    let failed = false;
+    const bound = (target, key) => {
+      const value = Reflect.get(target, key);
+      return typeof value === "function" ? value.bind(target) : value;
+    };
+    stores.forEach((store, index) => {
+      store.collection = function (name, ...rest) {
+        const collection = real[index].call(this, name, ...rest);
+        if (name !== "courseGroups") return collection;
+        return new Proxy(collection, {
+          get(target, key) {
+            if (key !== "doc") return bound(target, key);
+            return (...args) =>
+              new Proxy(target.doc(...args), {
+                get(ref, refKey) {
+                  if (refKey === "get" && !failed) {
+                    return async () => {
+                      failed = true;
+                      throw new Error("the group could not be read");
+                    };
+                  }
+                  return bound(ref, refKey);
+                },
+              });
+          },
+        });
+      };
+    });
+    const logged = mock.method(console, "error", () => {});
+    try {
+      return await run();
+    } finally {
+      stores.forEach((store, index) => (store.collection = real[index]));
+      logged.mock.restore();
+    }
+  }
+
+  const WAYS = {
+    "only the per-course terms failing": (run) => termsUnread(run),
+    "both reads failing": (run) => termsUnread(run, { all: true }),
+  };
+  const REFUSED = { status: 500, body: { error: COURSE_NOT_CHECKED } };
+  const answerOf = (answer) => ({ status: answer.status, body: JSON.parse(JSON.stringify(answer.body)) });
+
+  /** Mo's four presses on the intake's course, each as a crafted body sent straight at its route (the card offers the two requests nowhere there). */
+  const INTAKE = [
+    {
+      name: "asking to be excused",
+      byGroup: true,
+      press: () => w.call("mo", routes.excused.POST, { groupId: TUESDAYS }, { body: { inPerson: true, ownOnline: true, otherOnline: true, sessionKeys: ["w01"], reason: "A hospital appointment I cannot move." }, course: true }),
+    },
+    { name: "asking for another session", byGroup: false, press: () => w.call("mo", routes.visitAsk.POST, { runId: SPRING }, { body: { hostGroupId: THURSDAYS }, course: true }) },
+    { name: "joining online", byGroup: true, press: () => w.call("mo", routes.joiningOnline.POST, { groupId: TUESDAYS }, { body: { sessionKey: "w01", online: true }, course: true }) },
+    { name: "asking to move for good", byGroup: false, press: () => w.call("mo", routes.moveAsk.POST, { runId: SPRING }, { body: { toGroupId: THURSDAYS, reason: "My shifts moved to Tuesdays." }, course: true }) },
+    // Added: Can’t make it and the swap, the other presses of the page it opens, follow the same rule (the coordinator's decision, 2 Jan 2027).
+    { name: "Can’t make it", byGroup: true, press: () => w.call("mo", routes.cantMakeIt.POST, { groupId: TUESDAYS }, { body: { sessionKey: "w01", cantMakeIt: true }, course: true }) },
+    { name: "going to another session", byGroup: false, press: () => w.call("mo", routes.swap.POST, { runId: SPRING }, { body: { weekNumber: 1, groupId: THURSDAYS }, course: true }) },
+  ];
+  /** Chloe's four presses on her combined form's course. */
+  const COMBINED = [
+    {
+      name: "asking to be excused",
+      byGroup: true,
+      press: () => w.call("chloe", routes.excused.POST, { groupId: B }, { body: { inPerson: true, ownOnline: true, otherOnline: true, sessionKeys: ["w04"], reason: "A field trip I cannot miss." }, course: true }),
+    },
+    { name: "asking for another session", byGroup: false, press: () => w.call("chloe", routes.visitAsk.POST, { runId: RUN.agi }, { body: { hostGroupId: C }, course: true }) },
+    { name: "joining online", byGroup: true, press: () => w.call("chloe", routes.joiningOnline.POST, { groupId: B }, { body: { sessionKey: "w04", online: true }, course: true }) },
+    { name: "asking to move for good", byGroup: false, press: () => w.call("chloe", routes.moveAsk.POST, { runId: RUN.agi }, { body: { toGroupId: C, reason: "My lab moved to that afternoon." }, course: true }) },
+  ];
+
+  test("an intake's course, with only the per-course terms failing and with both failing: each press is refused with the one sentence and nothing at all is written, no reason included", async () => {
+    for (const choice of INTAKE) {
+      for (const [way, reading] of Object.entries(WAYS)) {
+        fresh(MONDAY);
+        const before = stored();
+        const answer = answerOf(await reading(choice.press));
+        assert.deepEqual(answer, REFUSED, `${choice.name}, ${way}`);
+        assert.equal(stored(), before, `${choice.name}, ${way}: nothing at all is written`);
+        assert.deepEqual(world.mail, [], `${choice.name}, ${way}: nobody is emailed`);
+        assert.deepEqual(reasonsStored(), [], `${choice.name}, ${way}: no reason is stored`);
+      }
+    }
+  });
+
+  test("an intake's course with every read working: the crafted requests are refused as before and store no reason, and joining online and the move are answered as before", async () => {
+    const answers = [];
+    for (const choice of INTAKE) {
+      fresh(MONDAY);
+      const answer = answerOf(await choice.press());
+      answers.push([choice.name, answer.status]);
+      assert.deepEqual(reasonsStored(), [], `${choice.name}: no reason is stored`);
+    }
+    assert.deepEqual(answers, [
+      ["asking to be excused", 409],
+      ["asking for another session", 409],
+      ["joining online", 200],
+      ["asking to move for good", 200],
+      ["Can’t make it", 200],
+      ["going to another session", 200],
+    ]);
+    fresh(MONDAY);
+    assert.deepEqual(answerOf(await INTAKE[0].press()), { status: 409, body: { error: NO_MORE_REQUESTS } });
+  });
+
+  test("a combined form's course: with the kind known each press stores what it stores with every read working, a reason to be excused included; with both reads failing it is refused and nothing at all is written", async () => {
+    for (const choice of COMBINED) {
+      fresh(NOW);
+      const working = answerOf(await choice.press());
+      const workingStored = stored();
+      const workingMail = JSON.stringify(world.mail);
+      assert.equal(working.status, 200, `${choice.name}: ${JSON.stringify(working.body)}`);
+      assert.notEqual(workingMail, "[]", `${choice.name}: with every read working somebody is emailed`);
+      fresh(NOW);
+      const unread = answerOf(await WAYS["only the per-course terms failing"](choice.press));
+      assert.deepEqual(unread, working, `${choice.name}: the kind known from the combined forms alone`);
+      assert.equal(stored(), workingStored, `${choice.name}: what is stored`);
+      assert.equal(JSON.stringify(world.mail), workingMail, `${choice.name}: who is emailed`);
+      fresh(NOW);
+      const before = stored();
+      const neither = answerOf(await WAYS["both reads failing"](choice.press));
+      assert.deepEqual(neither, REFUSED, `${choice.name}, both reads failing`);
+      assert.equal(stored(), before, `${choice.name}, both reads failing: nothing at all is written`);
+      assert.deepEqual(world.mail, [], `${choice.name}, both reads failing: nobody is emailed`);
+    }
+    // The kind known: the request to be excused keeps its reason and the programme's ids, as it always has.
+    fresh(NOW);
+    await WAYS["only the per-course terms failing"](COMBINED[0].press);
+    const [kept] = reasonsStored();
+    assert.equal(kept?.reason, "A field trip I cannot miss.");
+    assert.equal(kept?.status, "waiting");
+    assert.ok(kept?.roundId && kept?.programmeId, "the programme's ids, read from the combined forms alone");
+  });
+
+  test("the press's own read of the group failing a moment before (asking to be excused, joining online): refused with the one sentence and nothing written, on either kind of course", async () => {
+    const each = [
+      ...INTAKE.filter((choice) => choice.byGroup).map((choice) => ({ ...choice, time: MONDAY, course: "an intake's" })),
+      ...COMBINED.filter((choice) => choice.byGroup).map((choice) => ({ ...choice, time: NOW, course: "a combined form's" })),
+    ];
+    assert.equal(each.length, 5);
+    for (const choice of each) {
+      fresh(choice.time);
+      const before = stored();
+      const answer = answerOf(await groupReadFailsOnce(choice.press));
+      assert.deepEqual(answer, REFUSED, `${choice.name} on ${choice.course} course`);
+      assert.equal(stored(), before, `${choice.name} on ${choice.course} course: nothing at all is written`);
+      assert.deepEqual(world.mail, [], `${choice.name} on ${choice.course} course: nobody is emailed`);
+      assert.deepEqual(reasonsStored(), [], `${choice.name} on ${choice.course} course: no reason is stored`);
+    }
+  });
+
+  test("a combined form's learner crafting Can’t make it while the kind cannot be known: refused with the one sentence, the register and the seat unchanged", async () => {
+    const press = () => w.call("chloe", routes.cantMakeIt.POST, { groupId: B }, { body: { sessionKey: "w04", cantMakeIt: true }, course: true });
+    // Every read working: asked to be excused instead, as the live site answers.
+    fresh(NOW);
+    assert.deepEqual(answerOf(await press()), { status: 403, body: { error: CANT_MAKE_IT_REFUSAL.askInstead } });
+    for (const [way, reading] of [["both reads failing", WAYS["both reads failing"]], ["the group's read failing once", groupReadFailsOnce]]) {
+      fresh(NOW);
+      const before = stored();
+      assert.deepEqual(answerOf(await reading(press)), REFUSED, way);
+      assert.equal(stored(), before, `${way}: nothing at all is written, the register and the seat included`);
+      assert.deepEqual(world.mail, [], `${way}: nobody is emailed`);
+    }
+  });
+
+  test("taking Can’t make it back asks no kind: taken while the kind cannot be known, on either kind of course", async () => {
+    fresh(MONDAY);
+    const moSays = (cantMakeIt) => w.call("mo", routes.cantMakeIt.POST, { groupId: TUESDAYS }, { body: { sessionKey: "w01", cantMakeIt }, course: true });
+    assert.equal((await moSays(true)).status, 200);
+    const back = answerOf(await WAYS["both reads failing"](() => moSays(false)));
+    assert.equal(back.status, 200, JSON.stringify(back.body));
+    assert.equal(back.body.told, false);
+    assert.equal(world.db.read(`courseAttendance/${SPRING}__${TUESDAYS}__w01`)?.records?.mo, undefined, "their line is taken back");
+  });
+
+  test("an intake's course, every read working: a request to be excused is refused at the host's address after a swap, and at the old group's after a move, with nothing written", async () => {
+    // Mo swapped week 1 to Thursdays, then asks at Thursdays' address.
+    fresh(MONDAY);
+    assert.equal((await w.call("mo", routes.swap.POST, { runId: SPRING }, { body: { weekNumber: 1, groupId: THURSDAYS }, course: true })).status, 200);
+    let before = stored();
+    const atHost = answerOf(
+      await w.call("mo", routes.excused.POST, { groupId: THURSDAYS }, { body: { inPerson: true, ownOnline: true, otherOnline: true, sessionKeys: ["w01"], reason: "A clinic I was given at short notice." }, course: true }),
+    );
+    assert.deepEqual(atHost, { status: 409, body: { error: NO_MORE_REQUESTS } }, "at the host's address");
+    assert.equal(stored(), before, "at the host's address: nothing at all is written");
+    assert.deepEqual(reasonsStored(), []);
+    // Mo moved to Thursdays from week 2, missed week 1 at Tuesdays, and asks at Tuesdays' address about it.
+    fresh(MONDAY);
+    world.db.poke(placePath("mo"), { groupId: THURSDAYS, groupsByWeek: [{ groupId: TUESDAYS, fromWeek: 1 }, { groupId: THURSDAYS, fromWeek: 2 }] });
+    world.db.seed(`courseAttendance/${SPRING}__${TUESDAYS}__w01`, { runId: SPRING, groupId: TUESDAYS, weekNumber: 1, occurrence: 1, records: { mo: "absent" }, held: true, markedByUid: "fern", pushedAt: new Date("2027-02-09T20:40:00Z"), pushedByUid: "fern" });
+    mock.timers.setTime(new Date("2027-02-10T12:00:00Z").getTime());
+    before = stored();
+    const atOld = answerOf(
+      await w.call("mo", routes.excused.POST, { groupId: TUESDAYS }, { body: { inPerson: true, ownOnline: true, otherOnline: true, sessionKeys: ["w01"], reason: "A clinic I was given at short notice." }, course: true }),
+    );
+    assert.deepEqual(atOld, { status: 409, body: { error: NO_MORE_REQUESTS } }, "at the old group's address");
+    assert.equal(stored(), before, "at the old group's address: nothing at all is written");
+    assert.deepEqual(world.mail, []);
+    assert.deepEqual(reasonsStored(), []);
+  });
+});
+
+describe("20. the one page Can’t make it opens, in the owner's order, and nothing online before it", () => {
+  const WEDNESDAYS = "agi-spring-2027-wednesdays__grp00031";
+  const SATURDAYS = "agi-spring-2027-saturdays__grp00032";
+  const online = () => loadTs(join("lib", "courses", "joiningOnline", "words.ts"));
+  /** Week 1's other sessions, of the suite's own: Wednesdays with room in a room, Thursdays full, Saturdays with room and held online. */
+  function threeOthers() {
+    const thursdays = world.db.read(`courseGroups/${THURSDAYS}`);
+    world.db.seed(`courseGroups/${WEDNESDAYS}`, { ...thursdays, name: "Spring Wednesdays", session: { ...thursdays.session, weekday: 3 } });
+    world.db.seed(`courseGroups/${SATURDAYS}`, { ...thursdays, name: "Spring Saturdays", session: { ...thursdays.session, weekday: 6 }, sessionModes: { w01: "virtual" } });
+    world.db.poke(`courseGroups/${THURSDAYS}`, { capacity: 1 });
+  }
+  const buttons = (html) => [...html.matchAll(/<button([^>]*)>([\s\S]*?)<\/button>/g)].map(([, attrs, inner]) => ({ attrs, text: textOf(inner) }));
+  const classOf = (button) => /class="([^"]*)"/.exec(button.attrs)?.[1] ?? "";
+
+  test("two sessions with room, one full, one held online: the order, Go to this one the only primary press, and each line word for word", async () => {
+    threeOthers();
+    const { fourChoices: view } = await answersFor("mo");
+    assert.deepEqual(
+      view.swap.sessions.map((each) => [each.groupName, each.full, each.offered, each.heldOnline]),
+      [
+        ["Spring Wednesdays", false, true, false],
+        ["Spring Thursdays", true, false, false],
+        ["Spring Saturdays", false, true, true],
+      ],
+    );
+    const page = await draw("mo", pages.miss, { searchParams: { week: "1" } });
+    assert.equal(page.to, null, page.to);
+    const text = page.text;
+    const at = (words) => {
+      const found = text.indexOf(words);
+      assert.ok(found >= 0, `not on the page: ${words}\n${text}`);
+      return found;
+    };
+    const order = [
+      at("Can’t make Tue 9 Feb?"),
+      at("Week 1 · Spring Tuesdays"),
+      at(words.GOING_COUNTS_IN_PERSON),
+      at("Spring Wednesdays"),
+      // A session's tag sits on its first line, before its group.
+      at("Full this week"),
+      at("Spring Thursdays"),
+      at("Spring Saturdays"),
+      at(words.HELD_ONLINE_COUNTS_ONLINE),
+      at("Join online"),
+      at(words.JOIN_ONLINE_LINE),
+      at("Miss this week"),
+      at("Move to another group for good"),
+    ];
+    assert.deepEqual(order, [...order].sort((a, b) => a - b), text);
+    assert.equal(text.split(words.HELD_ONLINE_COUNTS_ONLINE).length - 1, 1, "said of the session held online alone");
+    const drawn = buttons(page.html);
+    const primary = drawn.filter((each) => /\bprimary\b/.test(classOf(each)));
+    assert.deepEqual(primary.map((each) => each.text), ["Go to this one", "Go to this one"], "Go to this one on each session with room, and nothing else primary");
+    for (const label of ["Join online", "Miss this week"]) {
+      const found = drawn.find((each) => each.text === label);
+      assert.ok(found && /\bsecondary\b/.test(classOf(found)), `${label} is a secondary press`);
+    }
+    // No heading of the sessions' rank but the page's own title.
+    assert.equal((page.html.match(/<h1/g) ?? []).length, 1);
+    assert.doesNotMatch(page.html, /<h[2-6]/);
+    assert.match(page.html, /href="\/learn\/[^"]*\/change-group"/, "the quiet link goes where moving for good goes today");
+  });
+
+  test("no other session with room (every one full, or none): the one sentence in their place, and the page goes on", async () => {
+    world.db.poke(`courseGroups/${THURSDAYS}`, { capacity: 1 });
+    let page = await draw("mo", pages.miss, { searchParams: { week: "1" } });
+    assert.ok(page.text.includes(words.NO_OTHER_SESSION_HAS_ROOM), page.text);
+    assert.ok(!page.text.includes(words.GOING_COUNTS_IN_PERSON), page.text);
+    assert.doesNotMatch(page.text, /Go to this one/);
+    assert.ok(page.text.indexOf(words.NO_OTHER_SESSION_HAS_ROOM) < page.text.indexOf("Join online"), page.text);
+    assert.ok(page.text.indexOf("Join online") < page.text.indexOf("Miss this week"), page.text);
+    // No other group at all.
+    world.db.poke(`courseGroups/${THURSDAYS}`, { archived: true });
+    page = await draw("mo", pages.miss, { searchParams: { week: "1" } });
+    assert.equal(page.to, null, page.to);
+    assert.ok(page.text.includes(words.NO_OTHER_SESSION_HAS_ROOM), page.text);
+    assert.match(page.text, /Miss this week/);
+  });
+
+  test("a week they go to another group's session, their own swap or a visit staff arranged: no sessions' part at all, and joining online and the quiet link as before", async () => {
+    /** The page for week 1 while Mo goes to Spring Wednesdays: nothing of the week's sessions, the rest drawn. */
+    const sessionsLeftOut = async (where) => {
+      const { fourChoices: view } = await answersFor("mo");
+      assert.equal(view.visiting?.groupId, WEDNESDAYS, where);
+      const page = await draw("mo", pages.miss, { searchParams: { week: "1" } });
+      assert.equal(page.to, null, `${where}: ${page.to}`);
+      const { text, html } = page;
+      assert.ok(text.includes("Week 1 · Spring Wednesdays"), `${where}: the session they are due at\n${text}`);
+      for (const gone of [words.GOING_COUNTS_IN_PERSON, words.NO_OTHER_SESSION_HAS_ROOM, words.HELD_ONLINE_COUNTS_ONLINE, "Go to this one", "Full this week", "Spring Thursdays", "Spring Saturdays"]) {
+        assert.ok(!text.includes(gone), `${where}: ${gone}\n${text}`);
+      }
+      assert.equal(text.split("Spring Wednesdays").length - 1, 1, `${where}: the host's session is named once, in the line about the session they are due at`);
+      assert.ok(!html.includes(`aria-label="${words.GO_TO_ANOTHER_SESSION}"`), `${where}: no sessions' part`);
+      const drawn = buttons(html);
+      const join = drawn.find((each) => each.text === "Join online");
+      assert.ok(join && /\bsecondary\b/.test(classOf(join)), `${where}: Join online, a secondary press\n${text}`);
+      assert.ok(text.indexOf("Join online") < text.indexOf(words.JOIN_ONLINE_LINE), `${where}: its line under it`);
+      assert.deepEqual(drawn.filter((each) => /\bprimary\b/.test(classOf(each))), [], `${where}: nothing primary`);
+      assert.match(html, /href="\/learn\/[^"]*\/change-group"/, `${where}: the quiet link`);
+    };
+    // Their own swap.
+    threeOthers();
+    assert.equal((await w.call("mo", routes.swap.POST, { runId: SPRING }, { body: { weekNumber: 1, groupId: WEDNESDAYS }, course: true })).status, 200);
+    await sessionsLeftOut("their own swap");
+    // A visit the intake's lead arranged.
+    w.reset(Object.assign(intakeHubSeed(), { [`courseRuns/${SPRING}`]: { ...intakeHubSeed()[`courseRuns/${SPRING}`], status: "applications-open" } }));
+    threeOthers();
+    const params = { roundId: TERM, programmeId: INTAKE, uid: "mo" };
+    const shown = await w.call("tess", routes.staffVisit.POST, params, { body: { weekNumber: 1, hostGroupId: WEDNESDAYS, preview: true }, course: true });
+    assert.equal(shown.status, 200, JSON.stringify(shown.body));
+    const arranged = await w.call("tess", routes.staffVisit.POST, params, { body: { weekNumber: 1, hostGroupId: WEDNESDAYS, emailCount: shown.body.preview.emails, overLimit: shown.body.preview.overLimit !== null }, course: true });
+    assert.equal(arranged.status, 200, JSON.stringify(arranged.body));
+    assert.equal((await answersFor("mo")).fourChoices.visiting.theirOwn, false, "arranged by staff");
+    await sessionsLeftOut("a visit staff arranged");
+  });
+
+  test("a visit to a session that is not happening, which the swap would replace: the page draws the week's sessions with Go to this one", async () => {
+    threeOthers();
+    assert.equal((await w.call("mo", routes.swap.POST, { runId: SPRING }, { body: { weekNumber: 1, groupId: WEDNESDAYS }, course: true })).status, 200);
+    // The host's facilitators say its session did not happen: the visit stands, and a visit to another session may replace it.
+    world.db.seed(`courseAttendance/${SPRING}__${WEDNESDAYS}__w01`, { runId: SPRING, groupId: WEDNESDAYS, weekNumber: 1, occurrence: 1, records: {}, held: false, markedByUid: "kai" });
+    const { fourChoices: view } = await answersFor("mo", 1);
+    assert.equal(view.visiting?.groupId, WEDNESDAYS);
+    assert.equal(view.swap.offered, true, JSON.stringify(view.swap.sessions.map((each) => [each.groupName, each.offered])));
+    const page = await draw("mo", pages.miss, { searchParams: { week: "1" } });
+    assert.equal(page.to, null, page.to);
+    assert.ok(page.text.includes(words.GOING_COUNTS_IN_PERSON), page.text);
+    assert.ok(page.html.includes(`aria-label="${words.GO_TO_ANOTHER_SESSION}"`), page.text);
+    assert.ok(page.text.includes("Spring Saturdays"), page.text);
+    assert.deepEqual(buttons(page.html).filter((each) => /\bprimary\b/.test(classOf(each))).map((each) => each.text), ["Go to this one"]);
+  });
+
+  test("a week already over, opened by its address with nothing offered and nothing said: the course's home, as the older page sent them; a week still running is drawn", async () => {
+    // Midweek: their own session has started, another of the week's is still to come.
+    mock.timers.setTime(new Date("2027-02-10T12:00:00Z").getTime());
+    const running = await draw("mo", pages.miss, { searchParams: { week: "1" } });
+    assert.equal(running.to, null, running.to);
+    // Two weeks on: every session of week 1 has started, and nothing is offered or said for it.
+    mock.timers.setTime(new Date("2027-02-22T12:00:00Z").getTime());
+    const { fourChoices: view } = await answersFor("mo", 1);
+    assert.equal(view?.weekNumber, 1, "the answer is about the week asked");
+    assert.deepEqual(
+      [view.own.started, view.swap.sessions.every((each) => each.over), view.swap.offered, view.online.offered, view.miss.offered, view.miss.told, view.online.said],
+      [true, true, false, false, false, false, false],
+    );
+    const past = await draw("mo", pages.miss, { searchParams: { week: "1" } });
+    assert.equal(past.to, home());
+  });
+
+  test("the page's two presses write where the sheet's wrote: joining online on the session they are due at, the miss on their own", async () => {
+    // Their own week: their own group's session, as the sheet wrote it (`view.own`).
+    const own = (await answersFor("mo")).fourChoices;
+    assert.deepEqual(own.online.at, { groupId: own.own.groupId, sessionKey: own.own.sessionKey });
+    // A week they swapped: the host's session, as the host's card wrote it (the card's "Joining online" answer).
+    assert.equal((await w.call("mo", routes.swap.POST, { runId: SPRING }, { body: { weekNumber: 1, groupId: THURSDAYS }, course: true })).status, 200);
+    const answers = await answersFor("mo");
+    const visiting = answers.fourChoices;
+    assert.deepEqual(visiting.online.at, { groupId: THURSDAYS, sessionKey: "w01" });
+    assert.deepEqual(visiting.online.at, { groupId: answers.joiningOnline.groupId, sessionKey: answers.joiningOnline.sessionKey });
+    assert.equal(visiting.online.offered, true);
+    // The page's press bodies are the base's: the online word with the session, the miss with its session and nothing else.
+    const code = readFileSync(join(import.meta.dirname, "..", "src", "features", "courses", "fourChoices", "MissForm.tsx"), "utf8");
+    assert.match(code, /writes\.joiningOnline\(\{ groupId: onlineAt\.groupId, sessionKey: onlineAt\.sessionKey, online: true \}\)/);
+    assert.match(code, /\.cantMakeIt\(\{ groupId: view\.own\.groupId, sessionKey: view\.own\.sessionKey, cantMakeIt: true \}\)/);
+    // And that press writes the word on the host's register, as before.
+    const said = await w.call("mo", routes.joiningOnline.POST, { groupId: visiting.online.at.groupId }, { body: { sessionKey: visiting.online.at.sessionKey, online: true }, course: true });
+    assert.equal(said.status, 200, JSON.stringify(said.body));
+    assert.ok(world.db.read(`courseAttendance/${SPRING}__${THURSDAYS}__w01`)?.onlineSaid?.mo, "the word is on the host's register");
+    // The page for the week draws Join online for it.
+    assert.equal((await w.call("mo", routes.joiningOnline.POST, { groupId: THURSDAYS }, { body: { sessionKey: "w01", online: false }, course: true })).status, 200);
+    const page = await draw("mo", pages.miss, { searchParams: { week: "1" } });
+    assert.match(page.text, /Join online/);
+  });
+
+  test("no card on an intake's course draws an online press: their own, a week they swapped into, a visit staff arranged; a word said already keeps its way back", async () => {
+    const { JOINING_ONLINE, IN_THE_ROOM_AFTER_ALL } = await online();
+    const noOnlinePress = (card, where) => {
+      assert.ok(!card.text.includes(JOINING_ONLINE), `${where}: ${card.text}`);
+      assert.match(card.html, /data-four-choices/, `${where}: Can’t make it is offered`);
+    };
+    noOnlinePress(await homeCard("mo", { answers: { ...(await w.call("mo", routes.nextSession.GET, { runId: SPRING }, { course: true })).body, viewAs: false } }), "their own card");
+    // Their own swap: the swap's card.
+    assert.equal((await w.call("mo", routes.swap.POST, { runId: SPRING }, { body: { weekNumber: 1, groupId: THURSDAYS }, course: true })).status, 200);
+    const swapped = await homeCard("mo", { answers: { ...(await w.call("mo", routes.nextSession.GET, { runId: SPRING }, { course: true })).body, viewAs: false } });
+    assert.match(swapped.text, /You’ve swapped for this week/);
+    noOnlinePress(swapped, "the card of a week they swapped into");
+    // Said it (on the page): the card says so, with its way back.
+    assert.equal((await w.call("mo", routes.joiningOnline.POST, { groupId: THURSDAYS }, { body: { sessionKey: "w01", online: true }, course: true })).status, 200);
+    const said = await homeCard("mo", { answers: { ...(await w.call("mo", routes.nextSession.GET, { runId: SPRING }, { course: true })).body, viewAs: false } });
+    assert.ok(said.text.includes(IN_THE_ROOM_AFTER_ALL), said.text);
+    // A visit the intake's lead arranged.
+    w.reset(Object.assign(intakeHubSeed(), { [`courseRuns/${SPRING}`]: { ...intakeHubSeed()[`courseRuns/${SPRING}`], status: "applications-open" } }));
+    const params = { roundId: TERM, programmeId: INTAKE, uid: "mo" };
+    const shown = await w.call("tess", routes.staffVisit.POST, params, { body: { weekNumber: 1, hostGroupId: THURSDAYS, preview: true }, course: true });
+    assert.equal(shown.status, 200, JSON.stringify(shown.body));
+    const arranged = await w.call("tess", routes.staffVisit.POST, params, { body: { weekNumber: 1, hostGroupId: THURSDAYS, emailCount: shown.body.preview.emails, overLimit: shown.body.preview.overLimit !== null }, course: true });
+    assert.equal(arranged.status, 200, JSON.stringify(arranged.body));
+    const visit = await homeCard("mo", { answers: { ...(await w.call("mo", routes.nextSession.GET, { runId: SPRING }, { course: true })).body, viewAs: false } });
+    assert.match(visit.text, /Arranged by Tess/);
+    noOnlinePress(visit, "a visit staff arranged");
+  });
+
+  test("asked to accept their group and not yet: offered nothing online, and the press is refused with nothing written; a word said before stays theirs to take back", async () => {
+    const { JOINING_ONLINE, IN_THE_ROOM_AFTER_ALL } = await online();
+    world.db.poke(placePath("mo"), { groupReplyBy: "2027-02-12" });
+    const card = await homeCard("mo", { answers: { ...(await w.call("mo", routes.nextSession.GET, { runId: SPRING }, { course: true })).body, viewAs: false } });
+    assert.ok(card.text.includes(ACCEPT_GROUP_FIRST), card.text);
+    assert.ok(!card.text.includes(JOINING_ONLINE), card.text);
+    const before = JSON.stringify(world.db.paths().sort().map((path) => [path, world.db.read(path)]));
+    const refused = await w.call("mo", routes.joiningOnline.POST, { groupId: TUESDAYS }, { body: { sessionKey: "w01", online: true }, course: true });
+    assert.deepEqual({ status: refused.status, body: JSON.parse(JSON.stringify(refused.body)) }, { status: 403, body: { error: ACCEPT_GROUP_FIRST } });
+    assert.equal(JSON.stringify(world.db.paths().sort().map((path) => [path, world.db.read(path)])), before, "nothing at all is written");
+    assert.deepEqual(world.mail, [], "nobody is emailed");
+    // A word said before they were asked: still shown, and taken back.
+    world.db.seed(`courseAttendance/${SPRING}__${TUESDAYS}__w01`, { runId: SPRING, groupId: TUESDAYS, weekNumber: 1, occurrence: 1, records: {}, held: true, onlineSaid: { mo: new Date("2027-02-07T10:00:00Z") } });
+    const saidCard = await homeCard("mo", { answers: { ...(await w.call("mo", routes.nextSession.GET, { runId: SPRING }, { course: true })).body, viewAs: false } });
+    assert.ok(saidCard.text.includes(IN_THE_ROOM_AFTER_ALL), saidCard.text);
+    const back = await w.call("mo", routes.joiningOnline.POST, { groupId: TUESDAYS }, { body: { sessionKey: "w01", online: false }, course: true });
+    assert.equal(back.status, 200, JSON.stringify(back.body));
+  });
+
+  describe("the meeting link on an intake's course reaches only somebody who said they are joining online, or everybody for a session held online", () => {
+    const LINK = "https://meet.example.invalid/spring-tue";
+    const HOST_LINK = "https://meet.example.invalid/spring-thu";
+    const withLinks = () => {
+      for (const [id, link] of [[TUESDAYS, LINK], [THURSDAYS, HOST_LINK]]) world.db.poke(`courseGroups/${id}`, { session: { ...world.db.read(`courseGroups/${id}`).session, meetingUrl: link } });
+    };
+    const overviewOf = async (who, runId = SPRING) => {
+      const read = await w.call(who, routes.overview.GET, { runId }, { course: true });
+      assert.equal(read.status, 200, JSON.stringify(read.body));
+      return read.body;
+    };
+    const linksIn = (body) => JSON.stringify(body).match(/https:\/\/meet\.example\.invalid\/[a-z-]+/g) ?? [];
+
+    test("not said: the answer carries no link, to a participant; the group's facilitator is handed it as before", async () => {
+      withLinks();
+      const mo = await overviewOf("mo");
+      assert.deepEqual(linksIn(mo), [], JSON.stringify(mo.group));
+      assert.equal(mo.group.meetingUrl, null);
+      assert.equal(mo.group.calendar.nextSession.meetingUrl, null);
+      const card = await homeCard("mo", { answers: { ...(await w.call("mo", routes.nextSession.GET, { runId: SPRING }, { course: true })).body, viewAs: false } });
+      assert.doesNotMatch(card.html, /meet\.example\.invalid/);
+      // The group's facilitator, reading the same overview: their group's link, the session's too, as before.
+      const fern = await overviewOf("fern");
+      const theirs = (fern.groups ?? []).find((each) => each.id === TUESDAYS);
+      assert.ok(theirs, JSON.stringify(fern.groups?.map((each) => each.id)));
+      assert.equal(theirs.meetingUrl, LINK);
+      assert.equal(theirs.calendar.nextSession.meetingUrl, LINK);
+    });
+
+    test("said they are joining online: the session's link is carried, and the card draws it", async () => {
+      withLinks();
+      assert.equal((await w.call("mo", routes.joiningOnline.POST, { groupId: TUESDAYS }, { body: { sessionKey: "w01", online: true }, course: true })).status, 200);
+      const mo = await overviewOf("mo");
+      assert.equal(mo.group.calendar.nextSession.meetingUrl, LINK);
+      assert.equal(mo.group.meetingUrl, LINK);
+      assert.ok(!linksIn(mo).includes(HOST_LINK), "never another group's");
+      const card = await homeCard("mo", { answers: { ...(await w.call("mo", routes.nextSession.GET, { runId: SPRING }, { course: true })).body, viewAs: false } });
+      assert.match(card.html, new RegExp(`href="${LINK}"`));
+      // Taken back: the next overview carries it no more.
+      assert.equal((await w.call("mo", routes.joiningOnline.POST, { groupId: TUESDAYS }, { body: { sessionKey: "w01", online: false }, course: true })).status, 200);
+      assert.deepEqual(linksIn(await overviewOf("mo")), [], "gone from the next overview");
+    });
+
+    test("taken back on the card: the card has the overview read again, which Home and the course page each provide, so the link goes at once", () => {
+      const SRC = join(import.meta.dirname, "..", "src");
+      const read = (...rel) => readFileSync(join(SRC, ...rel), "utf8");
+      const cards = read("features", "courses", "nextSession", "NextSessionCards.tsx");
+      assert.match(cards, /const refreshOverview = useOverviewRefresh\(\);/);
+      // Only on an intake's course, and only for a word taken back: a combined form's card reads nothing more.
+      assert.match(cards, /const hearSaid = \(view: JoiningOnlineView \| null\) => \(said: boolean\) => \{\n\s+if \(view\) setSaidBySession\([^\n]*\n(?:\s*\/\/[^\n]*\n)*\s+if \(intake && !said\) refreshOverview\(\);\n\s+\};/);
+      const home = read("app", "(app)", "dashboard", "HomeProgramme.tsx");
+      assert.match(home, /const \{ data, error, reload: reloadOverview \} = useRunOverview\(entry\.runId\);/);
+      assert.match(home, /<OverviewRefresh\.Provider value=\{reloadOverview\}>\s*<CardRefresh\.Provider value=\{reload\}>\s*<NextSessionCards/);
+      const page = read("features", "courses", "RunHome.tsx");
+      assert.match(page, /const \{ data, error, reload \} = useRunOverview\(runId\);/);
+      assert.match(page, /<OverviewRefresh\.Provider value=\{reload\}>\s*<RunHomeView /);
+    });
+
+    test("a press inside the provider reads the overview again; with no provider (See it as), nothing", async () => {
+      const refresh = await loadTs(join("features", "courses", "nextSession", "refresh.ts"));
+      let heard = 0;
+      let got = null;
+      const Probe = () => {
+        got = refresh.useOverviewRefresh();
+        return null;
+      };
+      renderToStaticMarkup(createElement(refresh.OverviewRefresh.Provider, { value: () => (heard += 1) }, createElement(Probe)));
+      got();
+      assert.equal(heard, 1);
+      renderToStaticMarkup(createElement(Probe));
+      got();
+      assert.equal(heard, 1);
+    });
+
+    test("a session held online for everybody: carried for everybody in the group, nobody saying anything", async () => {
+      withLinks();
+      world.db.poke(`courseGroups/${TUESDAYS}`, { sessionModes: { w01: "virtual" } });
+      const mo = await overviewOf("mo");
+      assert.equal(mo.group.calendar.nextSession.meetingUrl, LINK);
+    });
+
+    test("a week they swapped into: the host's link only once they said they are joining the host's session online", async () => {
+      withLinks();
+      assert.equal((await w.call("mo", routes.swap.POST, { runId: SPRING }, { body: { weekNumber: 1, groupId: THURSDAYS }, course: true })).status, 200);
+      let mo = await overviewOf("mo");
+      assert.equal(mo.visits?.[0]?.hostGroupId, THURSDAYS);
+      assert.equal(mo.visits[0].meetingUrl, null);
+      assert.ok(!linksIn(mo).includes(HOST_LINK), JSON.stringify(mo.visits));
+      assert.equal((await w.call("mo", routes.joiningOnline.POST, { groupId: THURSDAYS }, { body: { sessionKey: "w01", online: true }, course: true })).status, 200);
+      mo = await overviewOf("mo");
+      assert.equal(mo.visits[0].meetingUrl, HOST_LINK);
+    });
+
+    test("a combined form's course: the link is carried to everybody in the group, as before", async () => {
+      mock.timers.setTime(NOW.getTime());
+      const group = world.db.read(`courseGroups/${B}`);
+      world.db.poke(`courseGroups/${B}`, { session: { ...group.session, meetingUrl: "https://meet.example.invalid/autumn-b" } });
+      const chloe = await overviewOf("chloe", RUN.agi);
+      assert.equal(chloe.group.meetingUrl, "https://meet.example.invalid/autumn-b");
+    });
+  });
+
+  test("the page is keyed by the run and the week, so a page for another week starts with nothing of the last", () => {
+    const code = readFileSync(join(import.meta.dirname, "..", "src", "app", "(app)", "learn", "[runId]", "miss", "page.tsx"), "utf8");
+    assert.match(code, /<MissForm key=\{`\$\{access\.run\.id\}__\$\{view\.weekNumber\}`\}/);
   });
 });

@@ -134,6 +134,29 @@ export async function readFacilitatorApplicationsOfRun(db: Firestore, runId: str
   return (await readFacilitatorApplicationsOfRunWithDrafts(db, runId)).filter(facilitatorApplicationSent);
 }
 
+/**
+ * The OPEN OFFERS TO CO-FACILITATE on a run: sent applications decided `co-facilitator` that nobody has answered yet.
+ * Three equalities (`runId`, `kind`, `decision`), so no declared index, and never a draft or any other kind of the
+ * collection's documents; inside the caller's transaction when it hands one, so two offers made at once read each
+ * other's. Staff alone: the one reader for staff (`./applicationRead.ts`) calls it, to count the places they hold.
+ */
+export async function readOpenCoFacilitatorOffersOfRun(db: Firestore, runId: string, tx?: Transaction): Promise<FacilitatorApplication[]> {
+  if (!isAddressableId(runId)) return [];
+  const query = db
+    .collection(FACILITATING_COLLECTION)
+    .where("runId", "==", runId)
+    .where("kind", "==", FACILITATOR_APPLICATION_KIND)
+    .where("decision", "==", "co-facilitator");
+  const snap = tx ? await tx.get(query) : await query.get();
+  const out: FacilitatorApplication[] = [];
+  for (const doc of snap.docs) {
+    const application = normaliseFacilitatorApplication(doc.data() ?? {});
+    if (!application || doc.id !== facilitatorApplicationId(application.runId, application.uid) || application.runId !== runId) continue;
+    if (facilitatorApplicationSent(application) && application.decision === "co-facilitator" && application.answer === null) out.push(application);
+  }
+  return out;
+}
+
 /** The accounts that may apply to facilitate: as a facilitator may be. */
 const APPROVED_ROLES = ["member", "committee", "admin"] as const;
 export const mayApplyToFacilitate = (user: Pick<SessionUser, "role">): boolean => APPROVED_ROLES.some((role) => role === user.role);

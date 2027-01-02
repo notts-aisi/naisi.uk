@@ -1,6 +1,6 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
-import { readNamingProgramme } from "@/lib/courses/programmeLead";
+import { KIND_UNKNOWN, readCourse } from "@/lib/courses/fourChoices/intake";
 import { londonDateKey } from "@/lib/courses/weekPlan";
 import { excusedRequestUrl } from "@/lib/email/excusedEmail";
 import type { SessionUser } from "@/lib/firebase/session";
@@ -9,6 +9,7 @@ import { COURSE_REQUESTS_COLLECTION } from "@/lib/firestore/courseRequests";
 import { ADMIN_EMAILS_A_DAY, adminsToldTodayIn, askerNameForAdmins, emailAdminsWords } from "../excused/alert";
 import { aRequestWaits } from "../requests/oneAtATime";
 import { txReader } from "../visit/plan";
+import { COURSE_NOT_CHECKED } from "../fourChoices/words";
 import { ASK_REFUSAL } from "../visitRequest/words";
 import { choiceStateOf, groupsWithAPlace, readChangeFacts } from "./facts";
 import type { MoveAskPress } from "./model";
@@ -43,18 +44,27 @@ import { MOVE_ASK_REFUSAL, newMoveRequestEmailWords } from "./words";
 
 export type MoveAskOutcome =
   | { ok: true; request: { id: string; askedAt: string; toGroupId: string } }
-  | { ok: false; status: 404 | 409; error: string };
+  | { ok: false; status: 404 | 409 | 500; error: string };
 
-const refuse = (status: 404 | 409, error: string): MoveAskOutcome => ({ ok: false, status, error });
+const refuse = (status: 404 | 409 | 500, error: string): MoveAskOutcome => ({ ok: false, status, error });
 
 export async function askToChangeGroup(db: Firestore, user: SessionUser, runId: string, press: MoveAskPress, now: Date): Promise<MoveAskOutcome> {
-  const naming = await readNamingProgramme(db, runId).catch(() => null);
+  // The course's kind, read ONCE and BEFORE the transaction (`readCourse`,
+  // which never throws) and handed to the facts, so no term is read inside
+  // it: the programme whose ids the request keeps, and whether it is an
+  // intake's course, as a combined form's course has always been answered,
+  // with the per-course terms unread too. When the kind cannot be known the
+  // press is refused here, with one sentence: nothing is written and nobody
+  // is emailed.
+  const known = await readCourse(db, runId);
+  if (known.kind === KIND_UNKNOWN) return refuse(500, COURSE_NOT_CHECKED);
+  const naming = known.naming;
   const requestRef = db.collection(COURSE_REQUESTS_COLLECTION).doc();
   const todayKey = londonDateKey(now);
   let told: { fromName: string; toName: string } | null = null;
   const outcome = await db.runTransaction(async (tx): Promise<MoveAskOutcome> => {
     told = null;
-    const read = await readChangeFacts(txReader(tx), db, runId, user.uid, now, { names: false });
+    const read = await readChangeFacts(txReader(tx), db, runId, user.uid, now, { names: false }, known);
     // Nobody the staff move could move: one sentence, whatever the reason.
     if (!read.ok) return refuse(404, MOVE_ASK_REFUSAL.nothingToAsk);
     const { facts } = read;

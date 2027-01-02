@@ -3407,8 +3407,8 @@ export const ROUTES = {
         "whether they can make it) are checked before anything is read, so every signed-in persona meets the same " +
         "400 on an empty one. The caller's own seat is read once a whole body arrives. A press answers ok, told and " +
         "the ticket's sentence, and, only when it had the group's facilitators to email (an intake's course), " +
-        "emailed: whether every one of those emails went (the caller's own press, kept nowhere), false too when the " +
-        "course's kind could not be known and nobody was emailed. No persona here reaches a 2xx, so no fields list is kept.",
+        "emailed: whether every one of those emails went (the caller's own press, kept nowhere). A press whose course's " +
+        "kind cannot be known is refused with one sentence and writes nothing. No persona here reaches a 2xx, so no fields list is kept.",
     },
   },
   "/api/courses/groups/[groupId]/joining-online": {
@@ -3419,7 +3419,8 @@ export const ROUTES = {
         "whether they are joining it online) are checked before anything is read, so every signed-in persona meets " +
         "the same 400 on an empty one. The caller's own seat is read once a whole body arrives. The first time a " +
         "caller says it for a session, the group's facilitators are emailed after the write (never the caller); " +
-        "no refused press reaches that far.",
+        "no refused press reaches that far. On an intake's course somebody asked to accept their group who has not " +
+        "is refused 403 with one sentence before anything is written; nobody in the battery's world is asked.",
     },
   },
   "/api/courses/groups/[groupId]/check-in": {
@@ -4232,7 +4233,12 @@ export const ROUTES = {
       // on a combined form's, and for anybody else): their own group's
       // session and the week's other sessions, each with its day, start and
       // end as instants, room, its facilitators and whoever covers it named
-      // as the names rule names them to the caller; who saying they will
+      // as the names rule names them to the caller, and for each of the
+      // week's other sessions one boolean (`heldOnline`): whether it is held
+      // online for everybody that week, a fact of the session's own week and
+      // nobody's; `online.at`, the caller's own session joining online would
+      // be said on that week (their group's, or the host's in a week they go
+      // to another group's), by group id and register key; who saying they will
       // miss the week tells (`miss.facilitators`) and who a swap of theirs
       // told (`visiting.told`), the same names; and `visiting.theirOwn`, one
       // boolean inside it: whether the week's visit was the caller's own
@@ -4249,7 +4255,13 @@ export const ROUTES = {
       // the card chooses its buttons by; false on a combined form's course
       // and for a place in no group. It says only what kind of course their
       // own is. Nobody else's.
-      fields: ["cantMakeIt", "joiningOnline", "excused", "anotherSession", "viewAs", "fourChoices", "acceptGroupFirst", "onIntake"],
+      // `courseNotChecked` is present only when the caller's own course's
+      // kind could not be read at that moment, and is then one fixed
+      // sentence ("We couldn’t check your course just now. Try again in a
+      // moment."), every other answer being nothing; absent whenever the kind
+      // is known, as it always is in the battery's world. It says nothing of
+      // anybody. Nobody else's.
+      fields: ["cantMakeIt", "joiningOnline", "excused", "anotherSession", "viewAs", "fourChoices", "acceptGroupFirst", "onIntake", "courseNotChecked"],
       why:
         "Session required, then the programme page's own gate reads the run. The battery's id " +
         "addresses nothing, so every signed-in persona is told the run is missing. It writes nothing.",
@@ -6049,6 +6061,27 @@ export const ROUTES = {
         "A test of an email a decision on an application to facilitate sends. A view-as session is refused first, then the " +
         "session (401). Who may is read from the term before the body, and the battery's ids name no per-course term, so every " +
         "signed-in persona is told \"Not found\". The real answers are executed by tests/facilitator-decide.test.mjs.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/intakes/[intakeId]/facilitate/answer": {
+    POST: {
+      expect: signedIn(400, { rejected: 403 }),
+      why:
+        "A person's own answer to an offer to co-facilitate, through the applicant lane for an intake (requireIntakeApplicant): " +
+        "a view-as session is refused first, then a signed-out caller (401) and a rejected account (403). The body is read " +
+        "before anything else, so every other session meets the same 400 on an empty one (no answer). With an answer, the " +
+        "term is read before anything of the person, and anything but the caller's own offer is \"There is no offer here.\" " +
+        "(404), writing nothing. The real answers are executed by tests/co-facilitator-offer.test.mjs.",
+    },
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/co-facilitators/[uid]/put-back": {
+    POST: {
+      expect: signedIn(404),
+      why:
+        "Put a co-facilitator back to a participant, on an intake's list of co-facilitators. A view-as session is refused " +
+        "first, then the session (401). Who may (an admin or the intake's lead) is read from the term before the body, and " +
+        "the battery's ids name no per-course term, so every signed-in persona is told \"Not found\". Nothing is written " +
+        "and nobody is emailed. The real answers are executed by tests/co-facilitator-offer.test.mjs.",
     },
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/applications/[uid]/resend": {
@@ -9659,7 +9692,7 @@ export const REAL_ROUTES = {
     POST: bodyFirst("Then only the caller's own place on the run is read, and a cancel needs a visit of theirs in that week."),
   },
   "/api/courses/runs/[runId]/swap": {
-    POST: bodyFirst("Then only the caller's own place on the run is read, and a swap needs a place on an intake's course, which the world's combined form is not."),
+    POST: bodyFirst("Then the course's kind, then only the caller's own place on the run, is read, and a swap needs a place on an intake's course, which the world's combined form is not."),
   },
   "/api/courses/runs/[runId]/requests/move": {
     POST: bodyFirst("Then only the caller's own place on the run is read, and an ask needs a place the staff move could move."),
@@ -10702,6 +10735,16 @@ export const REAL_ROUTES = {
     POST: (() => {
       const why =
         "A test of an email a decision on an application to facilitate sends: the world's programmes are sections of a combined form, which hold no per-course intake, so every signed-in persona gets the one \"Not found\" before the body is read, and the real answers are executed by tests/facilitator-decide.test.mjs.";
+      return {
+        another: { anonymous: c(401, NO_SESSION), "*": c(404, why) },
+        theirs: { lead: c(404, why), facilitator: c(404, why), participant: c(404, why) },
+      };
+    })(),
+  },
+  "/api/admissions/forms/[roundId]/programmes/[programmeId]/facilitators/co-facilitators/[uid]/put-back": {
+    POST: (() => {
+      const why =
+        "Put a co-facilitator back to a participant: the world's programmes are sections of a combined form, which hold no per-course intake, so every signed-in persona gets the one \"Not found\" before anything is read of a standing, and the real answers are executed by tests/co-facilitator-offer.test.mjs.";
       return {
         another: { anonymous: c(401, NO_SESSION), "*": c(404, why) },
         theirs: { lead: c(404, why), facilitator: c(404, why), participant: c(404, why) },

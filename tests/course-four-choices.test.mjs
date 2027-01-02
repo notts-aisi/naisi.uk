@@ -583,7 +583,8 @@ describe("4. somebody asked to accept their group has none of the four; a course
     assert.deepEqual([answer.status, answer.body.error], [409, MEETS_IN_PERSON]);
     assert.equal(everything(), before);
     const view = await choicesOf("mo");
-    assert.deepEqual(view.online, { offered: false, said: false, refusal: MEETS_IN_PERSON });
+    // CHANGED ON PURPOSE: the answer also names the session joining online is said on, where the page's Join online writes (none here).
+    assert.deepEqual(view.online, { offered: false, said: false, refusal: MEETS_IN_PERSON, at: null });
     // Either: the press is as today's.
     world.db.poke(`intakeSettings/${TERM}__${INTAKE}`, { sessionsMode: "either" });
     assert.equal((await ask("mo", R.online.POST, { groupId: TUESDAYS }, { body: { sessionKey: "w01", online: true } })).status, 200);
@@ -699,7 +700,8 @@ describe("5. the facts the card draws", () => {
     assert.deepEqual([online.groupId, online.sessionKey], [THURSDAYS, "w02"]);
     const week2 = await fourChoicesFor(world.courseDb, { ...asked, online, weekNumber: 2 });
     assert.equal(week2.visiting.groupId, THURSDAYS);
-    assert.deepEqual(week2.online, { offered: true, said: false, refusal: null });
+    // CHANGED ON PURPOSE: the answer also names the session joining online is said on: the host's that week.
+    assert.deepEqual(week2.online, { offered: true, said: false, refusal: null, at: { groupId: THURSDAYS, sessionKey: "w02" } });
     // The route says the same for ?week=2 as the card's own path says for that week.
     const nextSession = await courseRoute("runs", "[runId]", "next-session");
     const byNumber = await call("mo", nextSession.GET, { runId: SPRING }, { course: true, query: "?week=2" });
@@ -709,6 +711,7 @@ describe("5. the facts the card draws", () => {
     // An answer about their own group's session that week is never offered on the card.
     const atHome = await fourChoicesFor(world.courseDb, { ...asked, online: { ...online, groupId: TUESDAYS }, weekNumber: 2 });
     assert.equal(atHome.online.offered, false);
+    assert.equal(atHome.online.at, null, "and names no session to say it on");
     // Thursdays meets online for everybody in week 2: nothing to say there, so nothing is offered, and never Tuesdays' instead.
     world.db.poke(`courseGroups/${THURSDAYS}`, { sessionModes: { w02: "virtual" } });
     const virtual = { ...asked, groups: groupsNow() };

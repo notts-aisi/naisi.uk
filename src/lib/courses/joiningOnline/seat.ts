@@ -24,30 +24,33 @@ import {
 } from "@/lib/firestore/courseEnrolments";
 import {
   GROUP_FIELD_LIMITS,
-  campusForWeek,
   normalizeCourseGroup,
-  sessionModeForWeek,
   type CourseGroupDoc,
 } from "@/lib/firestore/courseGroups";
 import { normalizeCourseRun, validateSubmissionUrl, type CourseRunDoc } from "@/lib/firestore/courses";
 import {
   EMPTY_ONLINE_LINE,
-  heldOnline,
   joiningOnlineState,
   type JoiningOnlineRequest,
   type JoiningOnlineState,
   type JoiningOnlineView,
   type OnlineLine,
 } from "./model";
+import { sessionHeldOnline } from "./heldOnline";
 import { tellFacilitatorsJoiningOnline, type JoiningOnlineTell } from "./tell";
 import { JOINING_ONLINE_REFUSAL } from "./words";
-import { joiningOnlineOffered, readIntakeOfRun, readSessionsMode } from "@/lib/courses/fourChoices/intake";
+import { KIND_UNKNOWN, hasTheChoices, intakeOf, joiningOnlineOffered, readCourseKind, readCourseKindOfGroup, readSessionsMode, type CourseKind } from "@/lib/courses/fourChoices/intake";
 import { dueSessionInWeek } from "@/lib/courses/fourChoices/model";
-import { MEETS_IN_PERSON } from "@/lib/courses/fourChoices/words";
+import { ACCEPT_GROUP_FIRST, COURSE_NOT_CHECKED, MEETS_IN_PERSON } from "@/lib/courses/fourChoices/words";
 
-/** Whether the run is an intake's course that meets in person (`sessionsMode`, read once through the intake that names it): then nobody joins online. A run a combined form names reads "either". */
-async function meetsInPerson(db: Firestore, runId: string): Promise<boolean> {
-  const intake = await readIntakeOfRun(db, runId);
+/**
+ * Whether the run is an intake's course that meets in person (`sessionsMode`,
+ * read through the intake the course's kind names): then nobody joins
+ * online. A run a combined form names reads "either". A press whose kind is
+ * not known never asks: it is refused before (`COURSE_NOT_CHECKED`).
+ */
+async function meetsInPerson(db: Firestore, kind: CourseKind): Promise<boolean> {
+  const intake = intakeOf(kind);
   return intake !== null && !joiningOnlineOffered(await readSessionsMode(db, intake));
 }
 
@@ -126,15 +129,6 @@ function lineOf(data: Record<string, unknown> | undefined, id: string, uid: stri
   };
 }
 
-/** Whether one session of the group is held online for everybody, from its own week. */
-function sessionHeldOnline(group: CourseGroupDoc, session: ResolvedSession): boolean {
-  // The week's mode is kept for the week's first session only (the override
-  // maps have no occurrence dimension; `src/lib/courses/sessions.ts`).
-  const mode = session.occurrence === 1 ? sessionModeForWeek(group, session.weekId) : null;
-  const campus = session.occurrence === 1 ? campusForWeek(group, session.weekId) : group.campus;
-  return heldOnline({ mode, campus, room: session.session.location });
-}
-
 /** Where one person stands on one session of their group, from its register. */
 function stateOn(group: CourseGroupDoc, session: ResolvedSession, line: OnlineLine, now: Date): JoiningOnlineState {
   return joiningOnlineState({
@@ -167,6 +161,8 @@ export async function joiningOnlineFor(
      * its week, by the card's own pairing (`dueSessionInWeek`).
      */
     weekNumber?: number;
+    /** The course's kind, when the card has read it already (`readCourseKind`); absent, read here when it is asked. */
+    kind?: CourseKind;
   },
 ): Promise<JoiningOnlineView | null> {
   const seat = input.enrolment;
@@ -185,7 +181,7 @@ export async function joiningOnlineFor(
   const state = stateOn(group, next, lineOf(snap.exists ? snap.data() : undefined, id, input.user.uid), input.now);
   if (state.kind !== "open" && state.kind !== "said" && state.kind !== "told") return null;
   // A course that meets in person offers nobody the choice; a word said before stays theirs to take back.
-  if (state.kind !== "said" && (await meetsInPerson(db, input.run.id))) return null;
+  if (state.kind !== "said" && (await meetsInPerson(db, input.kind !== undefined ? input.kind : await readCourseKind(db, input.run.id)))) return null;
   const startsAt = sessionInstants(next).startsAt;
   return {
     groupId: group.id,
@@ -198,9 +194,9 @@ export async function joiningOnlineFor(
 
 export type JoiningOnlineOutcome =
   | { ok: true; online: boolean; hasLink: boolean }
-  | { ok: false; status: 400 | 404 | 409; error: string };
+  | { ok: false; status: 400 | 403 | 404 | 409 | 500; error: string };
 
-const refuse = (status: 400 | 404 | 409, error: string): JoiningOnlineOutcome => ({ ok: false, status, error });
+const refuse = (status: 400 | 403 | 404 | 409 | 500, error: string): JoiningOnlineOutcome => ({ ok: false, status, error });
 
 const CLOSED: Record<Extract<JoiningOnlineState, { kind: "closed" }>["why"], string> = {
   started: JOINING_ONLINE_REFUSAL.started,
@@ -333,7 +329,15 @@ export async function recordJoiningOnline(
   request: JoiningOnlineRequest,
   now: Date,
 ): Promise<JoiningOnlineOutcome> {
-  const { outcome, tell } = await writeJoiningOnline(db, user, groupId, request, now);
+  // The course's kind, read ONCE and BEFORE the transaction, only for a press
+  // that says it (taking it back asks no kind), by the reader "Can't make it"
+  // reads it with. It never throws: a combined form's course is answered as
+  // it always was with the per-course terms unread too. When the kind cannot
+  // be known the press is refused here, with one sentence: nothing is
+  // written and nobody is told.
+  const known = request.online ? await readCourseKindOfGroup(db, groupId) : null;
+  if (known?.kind === KIND_UNKNOWN) return refuse(500, COURSE_NOT_CHECKED);
+  const { outcome, tell } = await writeJoiningOnline(db, user, groupId, request, now, known);
   // After the write and outside its transaction. It never throws, and what
   // it sends never changes the answer.
   if (outcome.ok && tell) await tellFacilitatorsJoiningOnline(db, tell);
@@ -352,6 +356,8 @@ async function writeJoiningOnline(
   groupId: string,
   request: JoiningOnlineRequest,
   now: Date,
+  /** The course's kind as read before the transaction, with the run it was read for; null when it was not read. */
+  known: { runId: string; kind: CourseKind } | null,
 ): Promise<Written> {
   const groupRef = db.collection("courseGroups").doc(groupId);
   return db.runTransaction(async (tx): Promise<Written> => {
@@ -385,7 +391,14 @@ async function writeJoiningOnline(
     const registerSnap = await tx.get(ref);
     const data = registerSnap.exists ? (registerSnap.data() ?? {}) : undefined;
     if (request.online) {
-      if (await meetsInPerson(db, run.id)) return only(refuse(409, MEETS_IN_PERSON));
+      // The kind read before the transaction, for this run; not known when that
+      // read named another run or none: refused, before anything is written.
+      const kind: CourseKind = known !== null && known.runId === run.id ? known.kind : KIND_UNKNOWN;
+      if (kind === KIND_UNKNOWN) return only(refuse(500, COURSE_NOT_CHECKED));
+      // On an intake's course, somebody asked to accept their group who has not is offered nothing online: the group
+      // answer comes first, as for every other choice there (`hasTheChoices`). A combined form's course asks nobody to accept.
+      if (intakeOf(kind) !== null && !hasTheChoices(seat)) return only(refuse(403, ACCEPT_GROUP_FIRST));
+      if (await meetsInPerson(db, kind)) return only(refuse(409, MEETS_IN_PERSON));
       const said = sayingOnlineOn({ group, session, data, registerId: ref.id, uid: user.uid, now });
       if (!said.ok) return only(refuse(409, said.error));
       // Already said: nothing written, nobody told again.

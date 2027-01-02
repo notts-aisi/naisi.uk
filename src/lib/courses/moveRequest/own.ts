@@ -12,6 +12,7 @@ import { aRequestWaits } from "../requests/oneAtATime";
 import { dbReader } from "../visit/plan";
 import type { OwnVisitRow } from "../visitRequest/own";
 import { approvedByWords, replyLineWords, rowLineWords, sentWhenWords, type OwnVisitRowState } from "../visitRequest/words";
+import { KIND_UNKNOWN, readCourse, type CourseRead } from "../fourChoices/intake";
 import { groupsWithAPlace, readChangeFacts, type ChangeFacts, type ChangeGroupChoice } from "./facts";
 import type { MoveRequestStanding } from "./standing";
 import { GROUPS_WITH_A_PLACE, MOVE_TO, changeGroupIntroWords, moveDeclinedMessageWords, moveRowTitleWords, movedInWords, movingWaitingWords } from "./words";
@@ -152,18 +153,31 @@ export async function changeGroupOf(db: Firestore, facts: ChangeFacts, now: Date
   };
 }
 
-/** The view for the programme page's card, or null for anybody the staff move could not move (`readChangeFacts`). */
+/**
+ * The course's kind for a page's read of the facts (`readCourse`, which never
+ * throws): a combined form's course is read as it always was with the
+ * per-course terms unread too. Null when the kind cannot be known: nothing
+ * is offered then, since the ask would be refused.
+ */
+async function courseForPage(db: Firestore, runId: string): Promise<CourseRead | null> {
+  const course = await readCourse(db, runId);
+  return course.kind === KIND_UNKNOWN ? null : course;
+}
+
+/** The view for the programme page's card, or null for anybody the staff move could not move (`readChangeFacts`), and when the course's kind cannot be known. */
 export async function changeGroupFor(
   db: Firestore,
   input: { user: SessionUser; run: CourseRunDoc; enrolment: CourseEnrolmentDoc | null; now: Date },
 ): Promise<ChangeGroupView | null> {
   if (!input.enrolment?.groupId || input.enrolment.uid !== input.user.uid) return null;
-  const read = await readChangeFacts(dbReader(db), db, input.run.id, input.user.uid, input.now, { names: false });
+  const course = await courseForPage(db, input.run.id);
+  if (!course) return null;
+  const read = await readChangeFacts(dbReader(db), db, input.run.id, input.user.uid, input.now, { names: false }, course);
   if (!read.ok) return null;
   return changeGroupOf(db, read.facts, input.now);
 }
 
-/** The form's page, as its server page draws it. */
+/** The form's page, as its server page draws it; `KIND_UNKNOWN` when the course's kind cannot be known (the page draws one sentence and nothing to press). */
 export type ChangeGroupPageView = {
   runId: string;
   /** The form, or null when nothing can be asked now (the page says so in one sentence). */
@@ -191,9 +205,11 @@ export async function changeGroupPageFor(
      */
     viewingAs: boolean;
   },
-): Promise<ChangeGroupPageView | null> {
+): Promise<ChangeGroupPageView | typeof KIND_UNKNOWN | null> {
   if (!input.enrolment?.groupId || input.enrolment.uid !== input.user.uid) return null;
-  const read = await readChangeFacts(dbReader(db), db, input.run.id, input.user.uid, input.now, { names: true });
+  const course = await courseForPage(db, input.run.id);
+  if (!course) return KIND_UNKNOWN;
+  const read = await readChangeFacts(dbReader(db), db, input.run.id, input.user.uid, input.now, { names: true }, course);
   if (!read.ok) return null;
   const card = await changeGroupOf(db, read.facts, input.now);
   if (!card.offer) return { runId: input.run.id, form: null, card };
@@ -207,6 +223,8 @@ export async function changeGroupPageFor(
     : await whyOfferedFor(db, {
         uid: input.user.uid,
         runId: input.run.id,
+        // The programme the page's one read found, so a combined form's course says why with the per-course terms unread too.
+        naming: course.naming,
         sessions: offered.map((choice) => {
           const group = read.facts.groups.find((each) => each.id === choice.groupId);
           const slot = group && group.session.startTimeLocal ? { weekday: group.session.weekday, startTimeLocal: group.session.startTimeLocal, durationMinutes: group.session.durationMinutes } : null;
