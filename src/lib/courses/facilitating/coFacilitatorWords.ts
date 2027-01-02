@@ -24,11 +24,15 @@ const greetingName = (firstName: string) => firstName.trim() || "there";
 // ---------------------------------------------------------------------------
 
 export const CO_FACILITATOR = "Co-facilitator";
-/** The choice's two lines, as the panel draws them under its word. */
-export const CO_FACILITATOR_LINE =
-  "Takes part in a group like anybody else, with the same register, work and certificate. Can also read the facilitators’ side of each week, and is placed with an experienced facilitator.";
-/** Said once the choice is made, over the day to answer by. */
+/** The choice's two lines, as the panel draws them under its word: a paragraph each. */
+export const CO_FACILITATOR_LINES: readonly string[] = [
+  "Takes part in a group like anybody else, with the same register, work and certificate.",
+  "Can also read the facilitators’ side of each week, and is placed with an experienced facilitator.",
+];
+/** The card's third paragraph, under its two lines: what choosing it does. */
 export const isAnOffer = (name: string) => `This is an offer. ${name} answers yes, or chooses to take part as a regular participant.`;
+/** Everything the Co-facilitator card says under its word, three paragraphs, naming the person. */
+export const coFacilitatorCard = (name: string): readonly string[] => [...CO_FACILITATOR_LINES, isAnOffer(name)];
 export const offerCoFacilitator = (name: string) => `Offer ${name} co-facilitator and email them`;
 /** The day the person is asked to answer by: the invitation's own label. */
 export const ANSWER_BY = "Answer by";

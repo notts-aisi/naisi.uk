@@ -122,6 +122,7 @@ const hand = createLoader({
   ]),
 });
 const { default: CoFacilitatorsList } = await hand.loadTs(join("features", "applications", "groups", "facilitators", "CoFacilitators.tsx"));
+const { default: DecidePanel } = await hand.loadTs(join("features", "applications", "facilitate", "FacilitatorDecidePanel.tsx"));
 
 /** The Facilitators view as far as the list: the rows the server last read, handed to the one list, keyed as the page keys it. */
 function ListPage({ rows: start, tested }) {
@@ -336,6 +337,42 @@ describe("1. the third outcome: an offer to co-facilitate", () => {
     assert.equal(after.view.decided, "Decided: Co-facilitator, offered by Tess Okoro, Tue 26 Jan.");
     assert.equal(after.view.answered, null);
     assert.equal((await readLib.readFacilitatorApplicationForStaff(world.db, CAST.lloyd, TERM, INTAKE, "rowan")).view.decided, after.view.decided, "a reviewer reads the decision");
+  });
+
+  test("the panel's Co-facilitator card says, inside the card, its two lines and that it is an offer: three paragraphs", async () => {
+    browser.router = { refresh() {} };
+    try {
+      const page = makeHandRenderer(HAND);
+      const tested = { yes: true, no: true, "co-facilitator": true };
+      await page.mount(h(DecidePanel, { termId: TERM, intakeId: INTAKE, uid: "rowan", first: "Rowan", tested, closed: null, offer: { refusal: null, line: null } }));
+      const cardOf = (value) => {
+        const walk = (nodes) => {
+          for (const node of nodes) {
+            if (typeof node === "string") continue;
+            if (node.type === "label" && node.children.some((child) => typeof child !== "string" && child.type === "input" && child.props.value === value)) return node;
+            const found = walk(node.children);
+            if (found) return found;
+          }
+          return null;
+        };
+        return walk(page.elements().filter((el) => el.type === "fieldset"));
+      };
+      const partsOf = (label) => {
+        const out = [];
+        const walk = (nodes) => nodes.forEach((node) => (typeof node === "string" ? null : node.props.className === "notePart" ? out.push(node.children.join("")) : walk(node.children)));
+        walk([label]);
+        return out;
+      };
+      assert.deepEqual(partsOf(cardOf("co-facilitator")), [...C.coFacilitatorCard("Rowan")]);
+      assert.deepEqual(partsOf(cardOf("co-facilitator")).at(-1), "This is an offer. Rowan answers yes, or chooses to take part as a regular participant.");
+      // Chosen: the offer's sentence is the card's, said once, and the day to answer by is asked.
+      cardOf("co-facilitator").children.find((child) => child.type === "input").props.onChange();
+      await page.settle();
+      assert.equal(page.text().split(C.isAnOffer("Rowan")).length - 1, 1);
+      assert.ok(page.text().includes(C.ANSWER_BY));
+    } finally {
+      browser.router = null;
+    }
   });
 
   test("somebody who holds a place already is offered it, with the line that says so; each other record refuses in its sentence, writing nothing", async () => {

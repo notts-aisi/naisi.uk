@@ -66,7 +66,8 @@ export const decidedLine = (decision: FacilitatorDecision, by: string, day: stri
 export type DecisionChoice = {
   decision: FacilitatorDecision;
   label: string;
-  line: string;
+  /** What the card says under its word, naming the person: a line, or paragraphs. */
+  line: (name: string) => string | readonly string[];
   /** The button once it is chosen, naming the person. */
   button: (name: string) => string;
   /** Whether the decider may write a note to the person with it. */
@@ -83,9 +84,9 @@ export const makeFacilitator = (name: string) => `Make ${name} a facilitator and
 export const sayNo = (name: string) => `Say no and email ${name}`;
 
 export const DECISION_CHOICES: readonly DecisionChoice[] = [
-  { decision: "facilitator", label: DECISION_WORD.facilitator, line: "Runs a group of their own.", button: makeFacilitator, note: false },
-  { decision: "co-facilitator", label: DECISION_WORD["co-facilitator"], line: C.CO_FACILITATOR_LINE, button: C.offerCoFacilitator, note: false },
-  { decision: "no", label: DECISION_WORD.no, line: "Tells them kindly, with your note if you add one.", button: sayNo, note: true },
+  { decision: "facilitator", label: DECISION_WORD.facilitator, line: () => "Runs a group of their own.", button: makeFacilitator, note: false },
+  { decision: "co-facilitator", label: DECISION_WORD["co-facilitator"], line: C.coFacilitatorCard, button: C.offerCoFacilitator, note: false },
+  { decision: "no", label: DECISION_WORD.no, line: () => "Tells them kindly, with your note if you add one.", button: sayNo, note: true },
 ];
 
 /** The line under every button that emails one person. */

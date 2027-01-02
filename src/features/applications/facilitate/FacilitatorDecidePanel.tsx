@@ -26,7 +26,8 @@ import styles from "./facilitatorDecide.module.css";
  * too. After a decision the page is drawn again from the server, which then
  * says what was decided and draws no panel.
  *
- * Co-facilitator is an offer: once chosen, the panel says so, asks for a day
+ * Co-facilitator is an offer, and its card says so under its two lines (three
+ * paragraphs, inside the card); once chosen, the panel asks for a day
  * to answer by (tomorrow or later), and says beside "Emails 1 person." the
  * place it takes (the server's line), or, where the person cannot be offered
  * it, the server's sentence and no button. An offer past the places set is
@@ -146,7 +147,7 @@ export default function FacilitatorDecidePanel({ termId, intakeId, uid, first, t
             name={`${noteId}-decision`}
             legend={D.YOUR_DECISION}
             ariaLabel={D.YOUR_DECISION}
-            options={D.DECISION_CHOICES.map((each) => ({ value: each.decision, label: each.label, note: each.line }))}
+            options={D.DECISION_CHOICES.map((each) => ({ value: each.decision, label: each.label, note: each.line(first) }))}
             value={choice}
             onChange={(value) => {
               setChoice(value);
@@ -164,7 +165,6 @@ export default function FacilitatorDecidePanel({ termId, intakeId, uid, first, t
           ) : null}
           {offering && !refusedOffer ? (
             <>
-              <p className={styles.quiet}>{C.isAnOffer(first)}</p>
               <Field id={`${noteId}-by`} label={C.ANSWER_BY}>
                 <Input
                   id={`${noteId}-by`}

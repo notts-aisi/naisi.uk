@@ -5,8 +5,11 @@ import styles from "./ChoiceCards.module.css";
 export type ChoiceCard<T extends string> = {
   value: T;
   label: string;
-  /** A muted second line under the card's words, part of what the card says. */
-  note?: string | null;
+  /**
+   * A muted second line under the card's words, part of what the card says; or several paragraphs, each on a line of
+   * its own inside the card.
+   */
+  note?: string | readonly string[] | null;
   /** This card cannot be chosen (the set says why, in its `note`); the others still can. */
   disabled?: boolean;
 };
@@ -33,13 +36,24 @@ type ChoiceCardsProps<T extends string> = {
   disabled?: boolean;
 };
 
+/** A card's own line as the row's description: the line, or each of its paragraphs on a line of its own; nothing for none. */
+function cardNote(note: ChoiceCard<string>["note"]): ReactNode {
+  if (typeof note === "string") return note || undefined;
+  if (!note || note.length === 0) return undefined;
+  return note.map((part, at) => (
+    <span key={`${at}:${part}`} className={styles.notePart}>
+      {part}
+    </span>
+  ));
+}
+
 /**
  * ONE OF A FEW, AS CARDS: a fieldset of the kit's round `OptionRow`s, each a
  * real radio with its whole row as the target, one or two a row, with a
  * legend, an optional line above, a note and an error below. A card may
- * carry a muted second line of its own (`note`, `OptionRow`'s description)
- * and may be one that cannot be chosen (`disabled`), drawn shut beside the
- * others.
+ * carry a muted second line of its own (`note`, `OptionRow`'s description),
+ * or several paragraphs of its own, and may be one that cannot be chosen
+ * (`disabled`), drawn shut beside the others.
  *
  * Controlled: `value` and `onChange`. Nothing chosen ticks no card, and there
  * is no card for "none": a set that starts empty is chosen into, never back
@@ -78,7 +92,7 @@ export default function ChoiceCards<T extends string>({
               checked={value === option.value}
               onChange={() => onChange(option.value)}
               disabled={disabled || option.disabled === true}
-              description={option.note || undefined}
+              description={cardNote(option.note)}
             >
               {option.label}
             </OptionRow>
@@ -146,7 +160,7 @@ export function TickCards<T extends string>({
               checked={value.includes(option.value)}
               onChange={(event) => toggle(option.value, event.currentTarget.checked)}
               disabled={disabled || option.disabled === true}
-              description={option.note || undefined}
+              description={cardNote(option.note)}
             >
               {option.label}
             </OptionRow>
