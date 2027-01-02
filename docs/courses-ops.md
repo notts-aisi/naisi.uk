@@ -8618,6 +8618,53 @@ The register's own figures (`rollupOfLines`) and the Sessions tab's numbers
 are unchanged: they still count a session that did not happen for nobody.
 Counting it as came and in person is the certificate's rule alone.
 
+### Presenting
+
+A course can count presenting towards its certificate: a switch on the rule,
+`presenting: true`, off unless switched on (absent when off, so a rule saved
+before it reads exactly as it did). While it is on the rule also keeps the
+occasion, `symposium: { name?, first, second }`: `name` is the occasion's
+name as it reads in a sentence, "the symposium" unless changed (one line, at
+most 40 characters, stored only when it differs), and `first` and `second`
+are its two dates, each a London day, a start time and a place, or null until
+set; a second date only with a first, and never more than two. One function
+answers the name (`occasionOf` in `words.ts`, `occasionAtLineStartOf` at the
+start of a line), and every word that names the occasion asks it. With
+presenting on, the sentence ends ", and present your work, in person at the
+symposium if you can", and the pieces' clause loses its "and". No date, time
+or place is in the words, so setting or moving a date changes neither the
+words nor their fingerprint; switching presenting on or off, or renaming the
+occasion, changes both.
+
+The requirement is that the person presented, in any of four ways, in this
+order of preference: in person at the occasion's first date; in person on
+its second date, where the course holds one; live over a video call; a video
+recorded beforehand, only when nothing live is possible (`PRESENTING_WAYS`).
+Saying nothing means the first way. Anybody choosing another way gives one
+line of why (at most 200 characters); nobody approves it. Each person's
+record is `courseFinishing/{runId}__{uid}__presenting`, of the kind
+`"intake-presenting"`: `chose` and `choseAt`, `why` and `whyHeld` (written
+only by the person's own choice, `writePresentingChoiceIn`), and
+`presented`, `presentedAt` and `byUid` (written only by
+`writePresentedIn`: a lead or an admin records it and which way, or undoes
+it, and nobody records their own). Facilitators read nothing of it and
+cannot record it. Nothing about a recorded video is stored on the site. The
+line of why is for the person, the course's standing leads and admins only;
+it is never emailed, logged, exported or put in the funder's file
+(`tests/certificate-presenting-one-writer.test.mjs`). It is deleted when the
+course closes, and at once when the person goes back to the first way or
+presenting is switched off (`readLinesOfWhyIn`, for both; nothing calls it
+yet). The record goes with the person's account, who recorded it is cleared
+when that account is deleted, and the run's destroy takes every record.
+
+During the course presenting moves nobody's state. At the end, "Meets the
+rule" needs a record that the person presented, in any of the four ways;
+without one they are short, "not presented". The end of such a course is the
+later of its last session and the end of the occasion's first date
+(`certificateEndOf`); with no first date set, the last session, as before. A
+standing carries the way chosen and the way recorded, never the line of why.
+No route, page or email reads or writes any of this on this branch.
+
 ### Readers
 
 `readIntakeRule` (the rule by its address), `readStandings` (everybody
