@@ -1205,9 +1205,9 @@ local job because they build the app; the browser step then reuses that build
 with `--skip-build`, and `run.mjs` rebuilds anyway if the values baked in
 differ from what it wants.
 
-**The local job runs on seven machines at once.** The fetch batteries run on
-one, and one part of the browser specs on each of six
-(`node scripts/run-e2e.mjs --local --shard N/6`, split by
+**The local job runs on ten machines at once.** The fetch batteries run on
+one, and one part of the browser specs on each of nine
+(`node scripts/run-e2e.mjs --local --shard N/9`, split by
 `scripts/e2e/lib/shard.mjs`). A run waits for its slowest part, so the specs
 are dealt by how long each takes (`SPEC_SECONDS`, read off a run's log),
 longest first, each to the part with the least work so far; a spec with no

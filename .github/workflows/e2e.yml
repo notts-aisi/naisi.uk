@@ -57,7 +57,7 @@ permissions:
   contents: read
 
 # THE CONCURRENCY GROUP, declared on the two jobs that drive the dev project
-# (`local` and `dev`) and on nothing else. `local` runs on seven machines at
+# (`local` and `dev`) and on nothing else. `local` runs on ten machines at
 # once, and only its part that borrows the shared setting below (`specs-1`)
 # joins the group; the other parts write only rows that carry their run id and
 # take a group of their own (see the `local` job).
@@ -93,13 +93,16 @@ permissions:
 jobs:
   local:
     name: Local mode (${{ matrix.part }})
-    # SEVEN MACHINES AT ONCE. One runs the fetch batteries (the persona battery
-    # among them); six each run one part of the browser specs
-    # (`--shard N/6`, scripts/e2e/lib/shard.mjs), dealt by how long each spec
+    # TEN MACHINES AT ONCE. One runs the fetch batteries (the persona battery
+    # among them); nine each run one part of the browser specs
+    # (`--shard N/9`, scripts/e2e/lib/shard.mjs), dealt by how long each spec
     # takes so that no part holds all the long ones: a run waits for its
-    # slowest part. Each builds and boots its own loopback server, so nothing
-    # is shared between them but the dev project, and `needs.local.result` is
-    # a success only when all seven are.
+    # slowest part. Nine because the longest spec then has a part to itself
+    # and that part is about as long as the others; with a tenth, a part's
+    # share would be shorter than that one spec, which no split can shorten.
+    # Each builds and boots its own loopback server, so nothing is shared
+    # between them but the dev project, and `needs.local.result` is a success
+    # only when all ten are.
     # Three conditions, for three different reasons. `result`, at the foot of
     # this file, decides what a skip MEANS for the pull request; this only
     # decides whether the suite can run.
@@ -154,17 +157,23 @@ jobs:
         include:
           - part: batteries
           - part: specs-1
-            shard: 1/6
+            shard: 1/9
           - part: specs-2
-            shard: 2/6
+            shard: 2/9
           - part: specs-3
-            shard: 3/6
+            shard: 3/9
           - part: specs-4
-            shard: 4/6
+            shard: 4/9
           - part: specs-5
-            shard: 5/6
+            shard: 5/9
           - part: specs-6
-            shard: 6/6
+            shard: 6/9
+          - part: specs-7
+            shard: 7/9
+          - part: specs-8
+            shard: 8/9
+          - part: specs-9
+            shard: 9/9
     runs-on: ubuntu-24.04
     # The persona battery asks every course hub gate about a programme each
     # persona leads, staffs or takes part in, and about another one: about
@@ -386,7 +395,7 @@ jobs:
           E2E_PERSONA_BATTERY: required
         run: npm run e2e:local
 
-      # A third of the browser specs, on a machine of its own. No
+      # One part of the browser specs, on a machine of its own. No
       # `--skip-build`: nothing on this machine has built the app yet, so
       # scripts/e2e/run.mjs builds it from the env written above.
       - name: Run the browser specs against a loopback server

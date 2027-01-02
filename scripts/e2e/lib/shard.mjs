@@ -1,7 +1,7 @@
 /**
  * WHICH BROWSER SPECS RUN ON WHICH MACHINE, when CI splits the suite.
  *
- * `node scripts/run-e2e.mjs --local --shard 2/6` runs the second of six
+ * `node scripts/run-e2e.mjs --local --shard 2/9` runs the second of nine
  * parts. Every spec lands in exactly one part, decided from the spec names
  * and how long each takes (`SPEC_SECONDS`), so the same names always split
  * the same way and a new spec module is placed without anybody editing a
@@ -59,48 +59,58 @@ export function parseShard(raw) {
 
 /**
  * How long each spec takes, in seconds, to seed, to drive and to clear up
- * after itself, to the nearest ten: read off one whole run of the suite in
- * CI, the first in six parts (13 November 2026). Only the proportions matter, so a number here is right
+ * after itself, to the nearest ten: the median of three whole runs of the
+ * suite in CI, in six parts (31 December 2026 to 2 January 2027), each spec's
+ * time read off its part's log from the start of its seed to the end of its
+ * teardown. Only the proportions matter, so a number here is right
  * for as long as it is roughly right; refresh the table from a run's log when
  * the parts drift apart. A spec that is not listed is taken as
  * `DEFAULT_SPEC_SECONDS`, so a new spec needs no entry to be placed.
  */
 export const SPEC_SECONDS = new Map([
-  ["applicant-funnel", 40],
+  ["applicant-funnel", 60],
   ["applicant-one-flow", 40],
-  ["applicant-signup", 20],
-  ["appointment-queue", 10],
-  ["course-hub-before-survey", 210],
-  ["course-hub-check-in", 120],
-  ["course-hub-correct-register", 170],
-  ["course-hub-coursework", 110],
-  ["course-hub-cover-register", 260],
-  ["course-hub-edit-a-week", 190],
-  ["course-hub-excused-weeks", 200],
-  ["course-hub-explainers-and-lead-notes", 140],
-  ["course-hub-facilitators-week", 130],
-  ["course-hub-group-time", 90],
-  ["course-hub-groups-go-out", 130],
-  ["course-hub-incubator-pitching-and-teams", 120],
-  ["course-hub-lead-week-three", 160],
-  ["course-hub-leaving", 330],
-  ["course-hub-programme-end", 190],
-  ["course-hub-programme-surveys", 90],
-  ["course-hub-remind", 160],
-  ["course-hub-sessions-and-work", 320],
-  ["course-hub-survey-admin", 100],
-  ["course-hub-week-one-before-groups", 300],
-  ["course-hub-week-review", 100],
-  ["course-hub-whole-term", 750],
-  ["course-hub-work-loop", 130],
-  ["coursework-notes", 70],
-  ["events-at-the-door", 100],
-  ["events-authoring", 70],
+  ["applicant-signup", 30],
+  ["appointment-queue", 30],
+  ["course-hub-before-survey", 170],
+  ["course-hub-board-rings", 90],
+  ["course-hub-board-select-several", 60],
+  ["course-hub-check-in", 150],
+  ["course-hub-correct-register", 200],
+  ["course-hub-coursework", 290],
+  ["course-hub-cover-register", 200],
+  ["course-hub-draw", 110],
+  ["course-hub-edit-a-week", 210],
+  ["course-hub-excused-weeks", 340],
+  ["course-hub-explainers-and-lead-notes", 180],
+  ["course-hub-facilitators-week", 170],
+  ["course-hub-group-time", 80],
+  ["course-hub-groups-go-out", 190],
+  ["course-hub-incubator-pitching-and-teams", 160],
+  ["course-hub-lead-week-three", 150],
+  ["course-hub-leaving", 300],
+  ["course-hub-person-page", 80],
+  ["course-hub-programme-end", 280],
+  ["course-hub-programme-surveys", 130],
+  ["course-hub-remind", 140],
+  ["course-hub-search", 130],
+  ["course-hub-sessions-and-work", 400],
+  ["course-hub-staff-move", 60],
+  ["course-hub-survey-admin", 90],
+  ["course-hub-visit", 90],
+  ["course-hub-week-one-before-groups", 340],
+  ["course-hub-week-review", 140],
+  ["course-hub-week-rooms", 100],
+  ["course-hub-whole-term", 840],
+  ["course-hub-work-loop", 160],
+  ["coursework-notes", 100],
+  ["events-at-the-door", 90],
+  ["events-authoring", 60],
   ["events-rsvp", 10],
   ["member-journey", 80],
-  ["membership-console", 20],
+  ["membership-console", 10],
   ["messages", 70],
-  ["register-push", 90],
+  ["register-push", 100],
   ["round-authoring", 30],
 ]);
 

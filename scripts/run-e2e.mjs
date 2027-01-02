@@ -8,7 +8,7 @@
  *   node scripts/run-e2e.mjs --local               against a server it starts
  *   node scripts/run-e2e.mjs --local --skip-build  reuse the previous build
  *   node scripts/run-e2e.mjs --spec applicant-funnel,events-rsvp
- *   node scripts/run-e2e.mjs --local --shard 2/6  one part of six, as CI runs it
+ *   node scripts/run-e2e.mjs --local --shard 2/9  one part of nine, as CI runs it
  *   node scripts/run-e2e.mjs --list                what it can run
  *   node scripts/run-e2e.mjs --teardown            tear down whatever the ledgers name, nothing else
  *   node scripts/run-e2e.mjs --sweep <runId,...>   remove a run's rows and accounts WITHOUT a ledger
