@@ -487,7 +487,8 @@ export async function loadByQuestion(db: Firestore, actor: SessionUser, input: B
             rating = {
               itemId: chosen.id,
               value: mine && !mine.changedSince ? mine.rating : null,
-              comment: mine?.comment ?? "",
+              // The note goes with a new number only while the answer is the one it was written about.
+              comment: mine && !mine.changedSince ? mine.comment : "",
               earlier: mine && mine.changedSince ? mine.rating : null,
             };
           }

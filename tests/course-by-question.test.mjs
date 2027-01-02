@@ -149,7 +149,7 @@ function combinedSeed() {
     [rowPath("farah", "k3-wa")]: answer("farah", DRAFT, { sent: null, saved: new Date("2026-11-16T20:00:00Z") }),
     [rowPath("chloe", "k3-tk")]: base("chloe", "k3-tk", "task", { responseType: "link", linkUrl: "https://example.com/gauge", text: "", firstSentAt: SENT, sentAt: SENT }),
     [rowPath("chloe", "k3-lb")]: base("chloe", "k3-lb", "linkBox", { responseType: "link", linkUrl: "https://example.com/chart?tide=high" }),
-    // Kofi was asked to accept his group and has not yet: named to the lead and admins alone.
+    // Kofi was asked to accept their group and has not yet: named to the lead and admins alone.
     [`courseEnrolments/${RUN.agi}__kofi`]: enrolment("kofi", B, { groupReplyBy: "2026-11-20" }),
     // Tom facilitates Group C, and holds a place in Group B.
     [`courseEnrolments/${RUN.agi}__tom`]: enrolment("tom", B),
@@ -479,6 +479,29 @@ describe("4. the presses", () => {
     assert.deepEqual(undone.read, []);
     assert.equal(w.world.db.read(recordPath("chloe")).teamRead?.["k3-wa"], undefined, "the mark is still there");
     assert.equal(w.world.db.read(`courseWorkRatings/${RUN.agi}__chloe__w03__claudia`).rating, 8, "Undo took the rating");
+  });
+
+  test("a number on an answer changed since its rating carries no note about the earlier version", async () => {
+    // Claudia rated the version Chloe had saved the day before, with a note about it; the answer has changed since.
+    w.world.db.seed(`courseWorkRatings/${RUN.agi}__chloe__w03__claudia`, {
+      runId: RUN.agi, uid: "chloe", weekId: "w03", weekNumber: 3, itemId: "k3-wa", rating: 4, comment: "About the draft before this one.",
+      aboutSavedAt: new Date("2026-11-15T09:00:00Z"), raterUid: "claudia", raterRole: "lead", programmeLabel: "AGI Strategy", createdAt: SENT, updatedAt: SENT,
+    });
+    const view = viewOf(await leadPage("claudia"));
+    const chloe = view.cards.find((card) => card.uid === "chloe");
+    assert.deepEqual(chloe.rating, { itemId: "k3-wa", value: null, comment: "", earlier: 4 });
+    const input = presses.numberPress({ runId: view.runId, weekId: view.weekId, pieceId: view.piece.id }, chloe, 6);
+    assert.equal(input.rating.comment, "");
+    const outcome = await saveAndNext(input, sendAs("claudia"));
+    assert.equal(outcome.ok, true, JSON.stringify(outcome));
+    const stored = w.world.db.read(`courseWorkRatings/${RUN.agi}__chloe__w03__claudia`);
+    assert.equal(stored.rating, 6);
+    assert.equal(stored.comment, "", "the note about the earlier version was saved with the new number");
+  });
+
+  test("Mark as read is the kit's 44px size", () => {
+    const source = readFileSync(join(SRC, "features", "courses", "coursework", "byQuestion", "ByQuestionColumn.tsx"), "utf8");
+    assert.match(source, /<Button type="button" variant="secondary" size="md"[^>]*onClick=\{\(\) => void markRead\(card\)\}>/);
   });
 
   test("a number pressed by somebody the ratings' gate refuses saves nothing and marks nothing", async () => {

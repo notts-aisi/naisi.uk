@@ -374,7 +374,7 @@ export default function ByQuestionColumn({ runId, weekId, weekNumber, viewerFirs
                 presses &&
                 card.state !== "read" &&
                 !mine.readNow && (
-                  <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={() => void markRead(card)}>
+                  <Button type="button" variant="secondary" size="md" disabled={busy} onClick={() => void markRead(card)}>
                     {MARK_AS_READ}
                   </Button>
                 )
