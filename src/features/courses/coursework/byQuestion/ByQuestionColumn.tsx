@@ -96,8 +96,8 @@ type Local = {
   /** The reader's point-out after a press; absent: as drawn. */
   pointedOut?: PointOutChoice | null;
   /**
-   * The server's answer to an Undo, with the card as it was handed when the
-   * answer came (`on`): it is drawn from that answer only while the card
+   * The server's answer to an Undo, with the card as it was handed when Undo
+   * was pressed (`on`): it is drawn from that answer only while the card
    * handed is that one, and from the page's fresh drawing once one comes.
    */
   undone?: UndoAnswer & { on: ByQuestionCard };
