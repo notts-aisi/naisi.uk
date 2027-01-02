@@ -596,6 +596,81 @@ test("the sender is always a reviewer and always staff", async () => {
   assert.equal(circulation.authorUid, "author1");
 });
 
+/** `users/author1` as the author's account reads today, the rest of the world unchanged. */
+function worldWithAuthor(account) {
+  return seedWorld({
+    "users/author1": {
+      uid: "author1",
+      email: "author@example.com",
+      displayName: "Ada Author",
+      ...account,
+    },
+  });
+}
+
+test("the worksheet's author is staff only while they meet the staff bar", async () => {
+  // The bar the rules and every staff route ask of `staffUids`: committee,
+  // admin, or `circulateWorksheet` on an account that stands. Each case sends
+  // the same worksheet; only the author's account differs.
+  const cases = [
+    ["a committee member", { role: "committee" }, true],
+    ["an admin", { role: "admin" }, true],
+    [
+      "a plain member holding circulateWorksheet",
+      { role: "member", permissions: { circulateWorksheet: true } },
+      true,
+    ],
+    ["somebody since moved to plain member", { role: "member" }, false],
+    [
+      "a rejected account that still carries the key",
+      { role: "rejected", permissions: { circulateWorksheet: true } },
+      false,
+    ],
+    ["an account still waiting", { role: "pending" }, false],
+  ];
+  for (const [who, account, stands] of cases) {
+    const db = worldWithAuthor(account);
+    const { circulationId } = await sendWorksheet(db, { reviewerUids: ["recip2"] });
+    const circulation = db.docs.get(`circulations/${circulationId}`);
+    assert.deepEqual(
+      circulation.staffUids,
+      stands ? ["sender1", "author1", "recip2"] : ["sender1", "recip2"],
+      `an author who is ${who}`,
+    );
+    // The circulation still says whose worksheet it is, and the library
+    // document is untouched: only who is staff follows the author's standing.
+    assert.equal(circulation.authorUid, "author1", `an author who is ${who}`);
+    assert.equal(db.docs.get("worksheets/ws1").authorUid, "author1");
+    assert.equal(pathsUnder(db, `circulations/${circulationId}/responses/`).length, 1);
+  }
+});
+
+test("an author with no account left is not staff, and the circulation is still made", async () => {
+  const db = seedWorld();
+  db.docs.delete("users/author1");
+  const { circulationId, added } = await sendWorksheet(db);
+  const circulation = db.docs.get(`circulations/${circulationId}`);
+  assert.equal(added, 1);
+  assert.deepEqual(circulation.staffUids, ["sender1"]);
+  assert.equal(circulation.authorUid, "author1");
+});
+
+test("a sender who wrote the worksheet is staff once, whatever the stored account says", async () => {
+  // The sender passed the permission on the live session, so they are staff
+  // as the sender; the author half adds nothing and removes nothing.
+  const db = seedWorld({
+    "worksheets/ws1": {
+      title: "Term plan",
+      description: "What we are doing this term.",
+      authorUid: "sender1",
+      private: false,
+      items: ITEMS,
+    },
+  });
+  const { circulationId } = await sendWorksheet(db);
+  assert.deepEqual(db.docs.get(`circulations/${circulationId}`).staffUids, ["sender1"]);
+});
+
 test("a recipient who is not committee or admin is skipped by name", async () => {
   const db = seedWorld();
   const res = await (async () => {

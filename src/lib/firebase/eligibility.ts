@@ -4,6 +4,7 @@ import {
   canCirculateWorksheet,
   canDraftCourse,
   isEligibleAdmissionsReviewer,
+  type UserPermissions,
 } from "@/lib/firestore/users";
 
 /**
@@ -91,13 +92,25 @@ function isLibraryUser(user: Pick<SessionUser, "role">): boolean {
   return user.role === "committee" || user.role === "admin";
 }
 
+/**
+ * What a bar reads of a person: the role, the SU flag and the permission keys,
+ * and nothing else. A live session carries all three, and so does a user
+ * document read for somebody who is not the caller, which is how a route asks
+ * whether a person it is about to NAME on a document would stand there
+ * (`readAccounts` in src/lib/worksheets/access.ts).
+ */
+export type StandingSubject = Pick<SessionUser, "role"> & {
+  readonly suRecognised?: boolean;
+  readonly permissions?: UserPermissions;
+};
+
 type StandingBar = {
   /** `collection.field`, exactly as the guard's scanner names it. */
   readonly field: string;
   /** The file that WRITES the array, and the bar it applies at that moment. */
   readonly appointedBy: string;
   /** The same bar, re-asked of the live session. */
-  readonly test: (user: SessionUser) => boolean;
+  readonly test: (user: StandingSubject) => boolean;
   /** Why the bar is this one and not a looser or a stricter one. */
   readonly why: string;
 };
@@ -335,20 +348,23 @@ export const AUTHORITY: Record<string, StandingBar> = {
   "circulations.staffUids": {
     field: "circulations.staffUids",
     appointedBy:
-      "src/app/api/worksheets/circulations/route.ts — the sender (canCirculate), the worksheet's " +
-      "author, and named reviewers checked with isEligibleRecipient",
+      "src/app/api/worksheets/circulations/route.ts: the sender (canCirculate), named reviewers " +
+      "checked with isEligibleRecipient, and the worksheet's author while their stored account " +
+      "meets this same bar (standsAsCirculationStaff)",
     test: (user) => isLibraryUser(user) || canCirculateWorksheet(user),
     why:
-      "Staff read every recipient's answers and the reviewer-only scores. Two bars put a uid in " +
-      "the array (the library tier for the author and the reviewers, `circulateWorksheet` for the " +
-      "sender, which a plain member may hold), so the live bar is the union of the two — " +
-      "narrowing it to the library tier would lock a member-sender out of the circulation they " +
-      "sent. The approved-account floor in `holdsStanding` is what keeps the permission half of " +
-      "that union from admitting an account that is no longer approved. The consequence " +
-      "worth saying out loud: revoking `circulateWorksheet` from a plain member ends their " +
-      "standing on circulations they already sent, not only their ability to send more. The " +
-      "circulation is never orphaned by that, because the worksheet's author is always staff and " +
-      "is always committee or an admin.",
+      "Staff read every recipient's answers and the reviewer-only scores. The reviewers are named " +
+      "under the library tier and the sender under `circulateWorksheet`, which a plain member may " +
+      "hold, so the live bar is the union of the two: narrowing it to the library tier would lock " +
+      "a member-sender out of the circulation they sent. The worksheet's author is named only " +
+      "while their stored account meets the same union, asked by the route before it writes. " +
+      "`isStaff()` and the two `isParentStaff()` helpers in firestore.rules ask the same union, so " +
+      "a page that reads client-direct and the route behind it agree. The approved-account floor " +
+      "in `holdsStanding` (and `isApprovedAccount()` inside `hasPerm()` in the rules) is what " +
+      "keeps the permission half of that union from admitting an account that is no longer " +
+      "approved. Revoking `circulateWorksheet` from a plain member ends their standing on " +
+      "circulations they already sent, not only their ability to send more. Admins reach every " +
+      "circulation whatever the array says.",
   },
 
   // ── Tasks ─────────────────────────────────────────────────────────────────
@@ -386,11 +402,13 @@ export type Authority = keyof typeof AUTHORITY;
  * means a new entry written as a bare permission test cannot admit a pending
  * or rejected account by omission.
  *
- * Exported for the guard, which executes each bar against every persona, and
- * for the rare gate that has already established membership some other way
- * (a query by `array-contains`, say) and needs only the standing half.
+ * Exported for the guard, which executes each bar against every persona, for
+ * the rare gate that has already established membership some other way (a
+ * query by `array-contains`, say) and needs only the standing half, and for a
+ * route about to name somebody on a document, which asks it of their stored
+ * account before it writes their uid.
  */
-export function holdsStanding(user: SessionUser, authority: Authority): boolean {
+export function holdsStanding(user: StandingSubject, authority: Authority): boolean {
   const bar = AUTHORITY[authority];
   if (!bar) throw new Error(`Unknown authority: ${String(authority)}`);
   if (!isApprovedAccount(user)) return false;

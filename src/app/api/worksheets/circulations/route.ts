@@ -30,7 +30,8 @@ import {
   isAddressableId,
   isEligibleRecipient,
   parseRecipientUids,
-  readRoles,
+  readAccounts,
+  standsAsCirculationStaff,
 } from "@/lib/worksheets/access";
 import { isAlreadyExists, mintRecipients, type MintResult } from "@/lib/worksheets/mint";
 import { notifyWorksheetEvent } from "@/lib/worksheets/notify";
@@ -249,16 +250,20 @@ export async function POST(req: Request) {
     CIRCULATION_LIMITS.maxReviewers,
   );
 
-  // One read for both lists: the recipients are subject to the v1 policy line,
-  // and so is anybody named as a reviewer, because a reviewer lands in
-  // `staffUids` and staff read EVERY recipient's answers. The picker only ever
-  // offers committee and admins, so this can only fire on a hand-made request,
-  // and it is a refusal rather than a silent drop precisely because of what the
-  // request was trying to do.
-  const roles = await readRoles(db, [...recipients.uids, ...namedReviewers]);
-  const ineligibleReviewer = namedReviewers.find(
-    (uid) => !isEligibleRecipient(roles.get(uid) ?? null),
-  );
+  // One read for everybody this send names: the recipients are subject to the
+  // v1 policy line, and so is anybody named as a reviewer, because a reviewer
+  // lands in `staffUids` and staff read EVERY recipient's answers. The picker
+  // only ever offers committee and admins, so this can only fire on a
+  // hand-made request, and it is a refusal rather than a silent drop precisely
+  // because of what the request was trying to do. The worksheet's author is in
+  // the same read, for the staff bar below.
+  const accounts = await readAccounts(db, [
+    ...recipients.uids,
+    ...namedReviewers,
+    worksheet.authorUid,
+  ]);
+  const roleOf = (uid: string) => accounts.get(uid)?.role ?? null;
+  const ineligibleReviewer = namedReviewers.find((uid) => !isEligibleRecipient(roleOf(uid)));
   if (ineligibleReviewer) {
     return NextResponse.json(
       { error: "Reviewers have to be committee members or admins." },
@@ -269,7 +274,7 @@ export async function POST(req: Request) {
   const eligible: string[] = [];
   const skipped: string[] = [];
   for (const uid of recipients.uids) {
-    if (isEligibleRecipient(roles.get(uid) ?? null)) eligible.push(uid);
+    if (isEligibleRecipient(roleOf(uid))) eligible.push(uid);
     else skipped.push(uid);
   }
   // A send where EVERYBODY was skipped still creates the circulation. The
@@ -296,9 +301,17 @@ export async function POST(req: Request) {
   // author shortens or splits that part first.
   const tooLong = worksheetBodiesRefusal(items);
   if (tooLong) return NextResponse.json({ error: tooLong }, { status: 400 });
+  // THE AUTHOR IS STAFF ONLY WHILE THEY STAND. `staffUids` is read under one
+  // bar by every staff route and every staff rule (committee, admin or
+  // `circulateWorksheet`, on an account that stands), so it is written under
+  // the same one: the worksheet's author is named only while their account
+  // meets it. An author who does not is left out and the send goes ahead; the
+  // circulation still records whose worksheet it is in `authorUid`. The sender
+  // and the reviewers need no second look: the sender passed `canCirculate` on
+  // the live session and the reviewers passed `isEligibleRecipient` above.
   const staffUids = circulationStaffUids({
     senderUid: actor.uid,
-    authorUid: worksheet.authorUid,
+    authorUid: standsAsCirculationStaff(accounts.get(worksheet.authorUid)) ? worksheet.authorUid : "",
     reviewerUids,
   });
 

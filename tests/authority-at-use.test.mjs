@@ -1479,6 +1479,15 @@ const RAW_PERMISSION_SITES = {
       "Shows or hides the add-recipients control. The recipients route applies `canCirculate`, " +
       "which is `canCirculateWorksheet`.",
   },
+  "src/lib/worksheets/access.ts": {
+    matches: 1,
+    role: "floored-locally",
+    why:
+      "`readAccounts` binds a stored user document's permission map to copy it, whole and " +
+      "unread, onto the account it hands back. Nothing here tests a key: the one consumer that " +
+      "decides anything with it is `standsAsCirculationStaff`, which asks `holdsStanding`, and " +
+      "that applies the roster floor before `canCirculateWorksheet` reads the key.",
+  },
   "src/lib/firebase/eligibility.ts": {
     matches: 1,
     role: "prose",
