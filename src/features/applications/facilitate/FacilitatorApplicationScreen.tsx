@@ -16,7 +16,8 @@ import styles from "./facilitatorDecide.module.css";
  * course; and, for a decider alone, their main campus, when they are free
  * and which groups they can make), "Their answers", and "Your decision" for
  * a decider. A reviewer is handed no main campus, week or groups, so neither
- * row is drawn for them. Once decided, under "Decision", the line saying what, by whom and when,
+ * row is drawn for them. Once decided, under "Decision", the line saying what, by whom and when
+ * (an offer to co-facilitate says who offered it, and to a decider what they answered),
  * and no panel; under it, while its email has not gone, the line saying so
  * to every reader, and for a decider "Send the email again". For a decider,
  * an undecided one whose person already facilitates the course reads
@@ -103,6 +104,7 @@ export default function FacilitatorApplicationScreen({ view }: { view: Facilitat
             <Card padding="lg" as="section" className={styles.card}>
               <h2 className={styles.cardTitle}>{D.DECISION}</h2>
               <p className={styles.decided}>{view.decided}</p>
+              {view.answered ? <p className={styles.quiet}>{view.answered}</p> : null}
               {view.email ? (
                 <>
                   <p className={view.email.again ? styles.problem : styles.quiet}>{view.email.line}</p>
@@ -127,12 +129,15 @@ export default function FacilitatorApplicationScreen({ view }: { view: Facilitat
           ) : view.decide ? (
             <Card padding="lg" className={styles.card}>
               <FacilitatorDecidePanel
+                // One application's choice, note and day: made afresh for another term, intake or person.
+                key={`${view.termId}/${view.intakeId}/${view.uid}`}
                 termId={view.termId}
                 intakeId={view.intakeId}
                 uid={view.uid}
                 first={view.first}
-                tested={view.decide.tested}
+                tested={{ ...view.decide.tested, "co-facilitator": view.offer?.tested ?? false }}
                 closed={view.decide.closed}
+                offer={{ refusal: view.offer?.refusal ?? null, line: view.offer?.line ?? null }}
               />
             </Card>
           ) : null}

@@ -2102,10 +2102,11 @@ const RECIPIENT_SOURCES = new Map([
     {
       reads: 1,
       origin: "caller",
-      filteredBy: "const kind = D.DECISION_EMAIL_KINDS.find((each) => each === body?.email);",
+      filteredBy: "const kind = D.TESTED_EMAIL_KINDS.find((each) => each === body?.email);",
       why:
-        "Which of the two emails a decision on an application to facilitate sends is to go as a test: \"yes\" or \"no\", which " +
-        "names nobody. The test goes to the address on the caller's own session and nowhere else.",
+        "Which email is to go as a test: one a decision on an application to facilitate sends (\"yes\", \"no\" or " +
+        "\"co-facilitator\") or putting a co-facilitator back (\"put-back\"), each of which names nobody. The test goes to the " +
+        "address on the caller's own session and nowhere else.",
     },
   ],
 ]);

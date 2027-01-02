@@ -5,9 +5,13 @@ import { useId, useState } from "react";
 import ChoiceCards from "@/components/ui/ChoiceCards";
 import CountedTextarea from "@/components/ui/CountedTextarea";
 import { HydratedUiButton } from "@/components/ui/Hydrated";
+import { Field, Input } from "@/components/ui/Input";
 import { useHydrated } from "@/hooks/useHydrated";
+import { sendAnywayLabel } from "@/lib/applications/intakes/decide/model";
 import type { FacilitatorDecision } from "@/lib/courses/facilitating/application";
+import * as C from "@/lib/courses/facilitating/coFacilitatorWords";
 import * as D from "@/lib/courses/facilitating/decideWords";
+import { londonDateKey } from "@/lib/courses/weekPlan";
 import styles from "./facilitatorDecide.module.css";
 
 /**
@@ -21,6 +25,17 @@ import styles from "./facilitatorDecide.module.css";
  * "Send a test to yourself" and the button stays shut; the route refuses it
  * too. After a decision the page is drawn again from the server, which then
  * says what was decided and draws no panel.
+ *
+ * Co-facilitator is an offer: once chosen, the panel says so, asks for a day
+ * to answer by (tomorrow or later), and says beside "Emails 1 person." the
+ * place it takes (the server's line), or, where the person cannot be offered
+ * it, the server's sentence and no button. An offer past the places set is
+ * answered with the house's question, and "Send anyway and email {Name}"
+ * makes it again with the yes.
+ *
+ * ITS STATE (the choice, the note, the day, a question it was asked) is about
+ * ONE application: the screen that draws it gives it a `key` from the term,
+ * the intake and the person, so another application's page never shows it.
  *
  * Beside it, `FacilitatorEmailAgain`: "Send the email again" under a decided
  * line whose email did not go, for an admin or the intake's lead, while no
@@ -38,6 +53,8 @@ type Props = {
   tested: Record<D.DecisionEmailKind, boolean>;
   /** Why it cannot be decided now (the course taken off its term, or a term that takes no writes), or null. */
   closed: string | null;
+  /** The Co-facilitator choice: why they cannot be offered it, or null, and the line beside "Emails 1 person.", or null. */
+  offer: { refusal: string | null; line: string | null };
 };
 
 type Said = { tone: "ok" | "problem"; text: string };
@@ -58,15 +75,20 @@ async function postTest(base: string, kind: D.DecisionEmailKind): Promise<{ ok: 
   }
 }
 
+/** A London civil date `days` after today: the earliest day an offer may ask them to answer by. */
+const dayFromToday = (days: number) => londonDateKey(new Date(Date.now() + days * 24 * 60 * 60 * 1000));
+
 const applicationsBase = (termId: string, intakeId: string) =>
   `/api/admissions/forms/${encodeURIComponent(termId)}/programmes/${encodeURIComponent(intakeId)}/facilitators/applications`;
 
-export default function FacilitatorDecidePanel({ termId, intakeId, uid, first, tested: testedAtFirst, closed }: Props) {
+export default function FacilitatorDecidePanel({ termId, intakeId, uid, first, tested: testedAtFirst, closed, offer }: Props) {
   const router = useRouter();
   const hydrated = useHydrated();
   const noteId = useId();
   const [choice, setChoice] = useState<FacilitatorDecision | null>(null);
   const [note, setNote] = useState("");
+  const [answerBy, setAnswerBy] = useState("");
+  const [question, setQuestion] = useState<string | null>(null);
   const [tested, setTested] = useState(testedAtFirst);
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<Said | null>(null);
@@ -74,6 +96,10 @@ export default function FacilitatorDecidePanel({ termId, intakeId, uid, first, t
   const chosen = D.DECISION_CHOICES.find((each) => each.decision === choice) ?? null;
   const kind = chosen ? D.EMAIL_OF[chosen.decision] ?? null : null;
   const needsTest = kind !== null && !tested[kind];
+  const offering = chosen?.decision === "co-facilitator";
+  // An offer to somebody who cannot be offered it draws the server's sentence and no button; one needs its day.
+  const refusedOffer = offering ? offer.refusal : null;
+  const readyToPress = !needsTest && (!offering || answerBy !== "");
 
   async function sendTest() {
     if (!kind) return;
@@ -85,12 +111,19 @@ export default function FacilitatorDecidePanel({ termId, intakeId, uid, first, t
     setBusy(false);
   }
 
-  async function decide() {
+  async function decide(anyway: boolean) {
     if (!chosen) return;
     setBusy(true);
     setSaid(null);
     try {
-      const { ok, data } = await post(`${base}/${encodeURIComponent(uid)}/decide`, { decision: chosen.decision, note: chosen.note ? note : "" });
+      const body = { decision: chosen.decision, note: chosen.note ? note : "", ...(offering ? { answerBy, anyway } : {}) };
+      const { ok, data } = await post(`${base}/${encodeURIComponent(uid)}/decide`, body);
+      // Past the places set, the server asks: the question, then the yes to it.
+      if (!ok && typeof data.question === "string") {
+        setQuestion(data.question);
+        return;
+      }
+      setQuestion(null);
       setSaid({ tone: ok ? "ok" : "problem", text: typeof data.said === "string" ? data.said : typeof data.error === "string" ? data.error : D.COULD_NOT_DECIDE });
       if (ok) router.refresh();
     } catch {
@@ -118,6 +151,7 @@ export default function FacilitatorDecidePanel({ termId, intakeId, uid, first, t
             onChange={(value) => {
               setChoice(value);
               setSaid(null);
+              setQuestion(null);
             }}
             // Shut until the page is live: a choice made before it is would be lost.
             disabled={busy || !hydrated}
@@ -128,7 +162,27 @@ export default function FacilitatorDecidePanel({ termId, intakeId, uid, first, t
               <CountedTextarea id={noteId} value={note} max={D.NOTE_MAX} rows={4} disabled={busy} onChange={(event) => setNote(event.target.value)} />
             </label>
           ) : null}
-          {chosen && needsTest && kind ? (
+          {offering && !refusedOffer ? (
+            <>
+              <p className={styles.quiet}>{C.isAnOffer(first)}</p>
+              <Field id={`${noteId}-by`} label={C.ANSWER_BY}>
+                <Input
+                  id={`${noteId}-by`}
+                  type="date"
+                  value={answerBy}
+                  min={dayFromToday(1)}
+                  disabled={busy}
+                  onChange={(event) => {
+                    setAnswerBy(event.currentTarget.value);
+                    setQuestion(null);
+                  }}
+                  required
+                />
+              </Field>
+            </>
+          ) : null}
+          {refusedOffer ? <p className={styles.problem}>{refusedOffer}</p> : null}
+          {chosen && needsTest && kind && !refusedOffer ? (
             <div className={styles.test}>
               <p className={styles.quiet}>{D.testFirstOf(kind)}</p>
               <HydratedUiButton type="button" variant="secondary" disabled={busy} onClick={() => void sendTest()}>
@@ -136,12 +190,23 @@ export default function FacilitatorDecidePanel({ termId, intakeId, uid, first, t
               </HydratedUiButton>
             </div>
           ) : null}
-          {chosen ? (
+          {chosen && !refusedOffer ? (
             <div className={styles.press}>
-              <HydratedUiButton type="button" variant="primary" fullWidth disabled={busy || needsTest} onClick={() => void decide()}>
-                {chosen.button(first)}
-              </HydratedUiButton>
-              <p className={styles.quiet}>{D.EMAILS_ONE}</p>
+              {question ? (
+                <>
+                  <p className={styles.problem} role="alert">
+                    {question}
+                  </p>
+                  <HydratedUiButton type="button" variant="primary" fullWidth disabled={busy || !readyToPress} onClick={() => void decide(true)}>
+                    {sendAnywayLabel({ name: first })}
+                  </HydratedUiButton>
+                </>
+              ) : (
+                <HydratedUiButton type="button" variant="primary" fullWidth disabled={busy || !readyToPress} onClick={() => void decide(false)}>
+                  {chosen.button(first)}
+                </HydratedUiButton>
+              )}
+              <p className={styles.quiet}>{offering && offer.line ? `${D.EMAILS_ONE} ${offer.line}` : D.EMAILS_ONE}</p>
             </div>
           ) : null}
         </>

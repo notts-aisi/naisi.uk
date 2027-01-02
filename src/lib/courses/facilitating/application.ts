@@ -2,6 +2,8 @@ import type { FormQuestion } from "@/lib/applications/intakes/formModel";
 import { normaliseFormQuestion } from "@/lib/applications/intakes/formNormalise";
 import { isId } from "@/lib/applications/keys";
 import { FACILITATING_COLLECTION } from "../facilitatorAsks/model";
+import { isValidDateKey } from "../weekPlan";
+import { CO_FACILITATOR_ANSWERS, type CoFacilitatorAnswer } from "./coFacilitatorWords";
 
 /**
  * AN APPLICATION TO FACILITATE A COURSE RUN: one person asking to facilitate
@@ -32,6 +34,13 @@ import { FACILITATING_COLLECTION } from "../facilitatorAsks/model";
  *    it, who made it, when, when they were told, and the words told them.
  *    Written empty when the record is made, and by the decision's own
  *    writer after that, never by the person's routes.
+ *  - `answerBy`, `answer`, `answeredAt`: an OFFER to co-facilitate
+ *    (`decision: "co-facilitator"`) is one the person answers. `answerBy` is
+ *    the London civil date the offer's email asks them to answer by, written
+ *    with the decision; `answer` ("yes" or "participant") and `answeredAt`
+ *    are written once, by the person's own answer
+ *    (`./coFacilitatorAnswer.ts`), and never changed after. Absent on every
+ *    other decision. Nothing lapses: an answer after the day is taken.
  *  - `sending`: `{ byUid, since }` while the decision's email is being sent
  *    (who is sending it and since when), else null or absent. The claim
  *    that makes that one email go once: taken in the decision's own
@@ -91,6 +100,11 @@ export type FacilitatorApplication = {
   sending: { byUid: string; since: Date } | null;
   /** When a send of the decision's email threw, so nobody can say whether it went; null otherwise. */
   emailThrewAt: Date | null;
+  /** An offer to co-facilitate: the day (a London civil date) its email asks them to answer by, or null. */
+  answerBy: string | null;
+  /** Their answer to that offer, once given, or null. */
+  answer: CoFacilitatorAnswer | null;
+  answeredAt: Date | null;
 };
 
 /** How long a claim on a decision's email is a send still at work: one older was left by a send that never finished. */
@@ -217,6 +231,9 @@ export function normaliseFacilitatorApplication(raw: unknown): FacilitatorApplic
     message: text(data.message),
     sending: sendingOf(data.sending),
     emailThrewAt: asDate(data.emailThrewAt),
+    answerBy: typeof data.answerBy === "string" && isValidDateKey(data.answerBy) ? data.answerBy : null,
+    answer: CO_FACILITATOR_ANSWERS.find((each) => each === data.answer) ?? null,
+    answeredAt: asDate(data.answeredAt),
   };
 }
 
@@ -225,6 +242,10 @@ export function facilitatorApplicationFor(raw: unknown, runId: string, uid: stri
   const application = normaliseFacilitatorApplication(raw);
   return application && application.runId === runId && application.uid === uid ? application : null;
 }
+
+/** An offer to co-facilitate that the person has not answered yet. */
+export const offerOpen = (application: Pick<FacilitatorApplication, "decision" | "answer"> | null): boolean =>
+  application !== null && application.decision === "co-facilitator" && application.answer === null;
 
 /** Whether it has been sent. */
 export const facilitatorApplicationSent = (application: Pick<FacilitatorApplication, "sentAt"> | null): boolean =>

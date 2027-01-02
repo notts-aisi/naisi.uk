@@ -1,6 +1,7 @@
 import { COULD_NOT_SEND_DECISION, testFirst } from "@/lib/applications/intakes/decide/model";
 import { peopleWords } from "@/lib/words/emails";
 import type { FacilitatorDecision } from "./application";
+import * as C from "./coFacilitatorWords";
 
 /**
  * EVERY SENTENCE OF READING AND DECIDING AN APPLICATION TO FACILITATE, in one
@@ -53,8 +54,9 @@ export const THIS_PERSON = "this person";
 
 /** Who decided, when their account has been deleted since. */
 export const DECIDER_GONE = "an account since deleted";
-/** "Decided: Facilitator, by {name}, {day}." once a decision is on the record. */
-export const decidedLine = (decision: FacilitatorDecision, by: string, day: string) => `Decided: ${DECISION_WORD[decision]}, by ${by}, ${day}.`;
+/** "Decided: Facilitator, by {name}, {day}." once a decision is on the record; an offer says who offered it. */
+export const decidedLine = (decision: FacilitatorDecision, by: string, day: string) =>
+  decision === "co-facilitator" ? C.offeredLine(by, day) : `Decided: ${DECISION_WORD[decision]}, by ${by}, ${day}.`;
 
 /**
  * THE DECISION PANEL'S CHOICES, IN ORDER: one entry each, so another outcome is
@@ -82,6 +84,7 @@ export const sayNo = (name: string) => `Say no and email ${name}`;
 
 export const DECISION_CHOICES: readonly DecisionChoice[] = [
   { decision: "facilitator", label: DECISION_WORD.facilitator, line: "Runs a group of their own.", button: makeFacilitator, note: false },
+  { decision: "co-facilitator", label: DECISION_WORD["co-facilitator"], line: C.CO_FACILITATOR_LINE, button: C.offerCoFacilitator, note: false },
   { decision: "no", label: DECISION_WORD.no, line: "Tells them kindly, with your note if you add one.", button: sayNo, note: true },
 ];
 
@@ -104,8 +107,13 @@ export const READ_THEIR_APPLICATION = "Read their application";
 // The emails
 // ---------------------------------------------------------------------------
 
-/** One email as it is drawn: its subject, its paragraphs and at most one button. */
-export type DecisionEmail = { subject: string; paragraphs: string[]; button: { label: string; href: string } | null };
+/** One email as it is drawn: its subject, its paragraphs, a button or none, and a second button beside it (the offer's alone). */
+export type DecisionEmail = {
+  subject: string;
+  paragraphs: string[];
+  button: { label: string; href: string } | null;
+  secondButton?: { label: string; href: string };
+};
 
 const greetingName = (firstName: string) => firstName.trim() || "there";
 
@@ -134,50 +142,77 @@ export function facilitatorNoEmail(values: { firstName: string; courseName: stri
   };
 }
 
-/** What one decision's email is drawn with: the person's first name, the course, the decider's note and their Home. */
-export type DecisionEmailValues = { firstName: string; courseName: string; note: string; link: string };
+/**
+ * What one decision's email is drawn with: the person's first name, the course, the decider's note, the page its
+ * button opens (their Home, or for an offer their own page of the application), the day an offer asks them to answer
+ * by, and (putting a co-facilitator back) their group.
+ */
+export type DecisionEmailValues = { firstName: string; courseName: string; note: string; link: string; answerBy: string; group: string };
 
 /**
- * EACH EMAIL, BY ITS KIND: what draws it, and whether its button opens their Home (so it cannot go from a copy of the
- * site that does not know its own address). Records over every kind, so a kind added to `DecisionEmailKind` without
- * its email fails the typecheck, never falls through to another's.
+ * EACH EMAIL, BY ITS KIND: what draws it, and whether it has a button to a page of this site (their Home, or the offer's
+ * own page), so it cannot go from a copy of the site that does not know its own address. Records over every kind, so a
+ * kind added to `DecisionEmailKind` without its email fails the typecheck, never falls through to another's.
  */
 export const DECISION_EMAIL: Record<DecisionEmailKind, (values: DecisionEmailValues) => DecisionEmail> = {
   yes: facilitatorYesEmail,
   no: facilitatorNoEmail,
+  "co-facilitator": C.coFacilitatorOfferEmail,
 };
-export const LINKS_HOME: Record<DecisionEmailKind, boolean> = { yes: true, no: false };
+export const LINKS_HOME: Record<DecisionEmailKind, boolean> = { yes: true, no: false, "co-facilitator": true };
+
+/**
+ * EVERY EMAIL A TEST TO YOURSELF IS TAKEN OF ON THIS PAGE'S TESTS: each decision's, and putting a co-facilitator back to
+ * a participant ("Your part in …"), which the Facilitators view's list of co-facilitators sends.
+ */
+export const TESTED_EMAIL: Record<TestedEmailKind, (values: DecisionEmailValues) => DecisionEmail> = { ...DECISION_EMAIL, "put-back": C.putBackEmail };
 
 /** The fixed values a test is drawn with, where a person's own would go: its fingerprint is taken with these. */
-export const DECISION_SAMPLE = { firstName: "Sample", courseName: "Sample course", link: "https://example.org/dashboard", note: "" };
+export const DECISION_SAMPLE = {
+  firstName: "Sample",
+  courseName: "Sample course",
+  link: "https://example.org/dashboard",
+  note: "",
+  answerBy: "Sample day",
+  group: "Sample group",
+};
 
 // ---------------------------------------------------------------------------
 // The test to yourself
 // ---------------------------------------------------------------------------
 
-/** Which email a test is of: the decision it goes with. */
-export type DecisionEmailKind = "yes" | "no";
-export const DECISION_EMAIL_KINDS: readonly DecisionEmailKind[] = ["yes", "no"];
+/** Which email a decision sends: the decision it goes with ("co-facilitator" is the offer's). */
+export type DecisionEmailKind = "yes" | "no" | "co-facilitator";
+export const DECISION_EMAIL_KINDS: readonly DecisionEmailKind[] = ["yes", "no", "co-facilitator"];
+/** Which email a test is of: each decision's, and putting a co-facilitator back. */
+export type TestedEmailKind = DecisionEmailKind | "put-back";
+export const TESTED_EMAIL_KINDS: readonly TestedEmailKind[] = [...DECISION_EMAIL_KINDS, "put-back"];
 
-/** The email each decision sends, every decision named: only these two decisions email today, and a co-facilitator's is not built. */
-export const EMAIL_OF: Record<FacilitatorDecision, DecisionEmailKind | null> = { facilitator: "yes", "co-facilitator": null, no: "no" };
+/** The email each decision sends, every decision named. */
+export const EMAIL_OF: Record<FacilitatorDecision, DecisionEmailKind | null> = { facilitator: "yes", "co-facilitator": "co-facilitator", no: "no" };
 
-export const TEST_LABEL: Record<DecisionEmailKind, string> = {
+export const TEST_LABEL: Record<TestedEmailKind, string> = {
   yes: "“You're facilitating”",
   no: "“Your application to facilitate”",
+  "co-facilitator": "“An offer for”",
+  "put-back": "“Your part in”",
 };
 export const SEND_A_TEST = "Send a test to yourself";
 /** The house refusal of an email not tested for this intake as it is worded now. */
-export const testFirstOf = (kind: DecisionEmailKind) => testFirst(TEST_LABEL[kind]);
-export const testWent = (kind: DecisionEmailKind, to: string) => `The ${TEST_LABEL[kind]} test went to ${to}.`;
+export const testFirstOf = (kind: TestedEmailKind) => testFirst(TEST_LABEL[kind]);
+export const testWent = (kind: TestedEmailKind, to: string) => `The ${TEST_LABEL[kind]} test went to ${to}.`;
 export const TEST_NOT_SENT = "Could not send the test. Try again.";
 
 // ---------------------------------------------------------------------------
 // After a decision
 // ---------------------------------------------------------------------------
 
-export const decidedAndEmailed = (decision: FacilitatorDecision, first: string) =>
-  decision === "facilitator" ? `Made ${first} a facilitator and emailed them.` : `Said no and emailed ${first}.`;
+const DECIDED_AND_EMAILED: Record<FacilitatorDecision, (first: string) => string> = {
+  facilitator: (first) => `Made ${first} a facilitator and emailed them.`,
+  "co-facilitator": C.offeredAndEmailed,
+  no: (first) => `Said no and emailed ${first}.`,
+};
+export const decidedAndEmailed = (decision: FacilitatorDecision, first: string) => DECIDED_AND_EMAILED[decision](first);
 export const decidedNotEmailed = (first: string) => `That’s decided, but the email to ${first} didn’t go.`;
 /** Nobody can say whether the decision's email reached them: the second sentence of the answer after a send that threw, and the card's line while its stamp stands. */
 export const emailMayHaveGone = (first: string) => `Nobody can say whether the email to ${first} went.`;
@@ -207,7 +242,7 @@ export const COULD_NOT_SEND = COULD_NOT_SEND_DECISION;
 // ---------------------------------------------------------------------------
 
 export const NOT_FOUND = "Not found";
-export const SAY_WHICH = "Choose Facilitator or No.";
+export const SAY_WHICH = "Choose Facilitator, Co-facilitator or No.";
 export const NOTE_TOO_LONG = "A note can be at most 1,000 characters.";
 export const SAY_WHICH_EMAIL = "Say which email to test.";
 export const ALREADY_DECIDED = "This application has been decided already.";

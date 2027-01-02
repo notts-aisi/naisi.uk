@@ -716,7 +716,7 @@ describe("11. the one reader for staff, both ways, and the one writer of a decis
   });
 
   test("the panel's choices are one list: each decision that emails has its email", () => {
-    assert.deepEqual(D.DECISION_CHOICES.map((each) => each.decision), ["facilitator", "no"]);
+    assert.deepEqual(D.DECISION_CHOICES.map((each) => each.decision), ["facilitator", "co-facilitator", "no"]);
     for (const choice of D.DECISION_CHOICES) assert.ok(D.EMAIL_OF[choice.decision], `${choice.decision} has no email`);
     assert.equal(D.makeFacilitator("Pia"), "Make Pia a facilitator and email them");
     assert.equal(D.sayNo("Pia"), "Say no and email Pia");

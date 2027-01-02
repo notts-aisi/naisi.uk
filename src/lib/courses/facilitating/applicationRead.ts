@@ -9,8 +9,15 @@ import { placingWeekOf } from "@/lib/applications/handover/paintedWeekOfAvailabi
 import { hasSessionTime } from "@/lib/applications/handover/times";
 import { roleOnIntake, type IntakeRole } from "@/lib/applications/intakes/access";
 import type { ReadOnlyQuestion } from "@/lib/applications/intakes/apply/mine";
-import { AVAILABILITY_COLLECTION, availabilityId, isIdPart } from "@/lib/applications/intakes/collections";
+import {
+  AVAILABILITY_COLLECTION,
+  INTAKE_APPLICATIONS_COLLECTION,
+  availabilityId,
+  intakeApplicationId,
+  isIdPart,
+} from "@/lib/applications/intakes/collections";
 import { facilitatorDecisionsTested } from "@/lib/applications/intakes/decide/facilitatorDecisionTest";
+import { readIntakePlaces } from "@/lib/applications/intakes/decide/places";
 import type { IntakeEntry } from "@/lib/applications/intakes/model";
 import { normalisePerCourseTerm } from "@/lib/applications/intakes/normalise";
 import { canMakeGroupsWords, groupNamesWords } from "@/lib/applications/intakes/placing/words";
@@ -29,13 +36,15 @@ import { finishedForMember, liveGroupsOf } from "@/lib/courses/finishing/record"
 import { londonDayLabel } from "@/lib/courses/londonLabels";
 import type { SessionUser } from "@/lib/firebase/session";
 import { firstWord } from "@/lib/firestore/applicationEmails";
-import { normalizeCourseEnrolment } from "@/lib/firestore/courseEnrolments";
+import { courseEnrolmentId, normalizeCourseEnrolment } from "@/lib/firestore/courseEnrolments";
 import { compareGroupsByMeeting, normalizeCourseGroup } from "@/lib/firestore/courseGroups";
 import { normalizeCourseRun, type CourseRunDoc } from "@/lib/firestore/courses";
 import { accountNamesOf, goByNameOf, nameForViewer } from "@/lib/names/staffName";
 import { decisionEmailState, type FacilitatorApplication, type FacilitatorDecision } from "./application";
 import { readFacilitatorApplication, readFacilitatorApplicationsOfRun } from "./applicationStore";
 import * as W from "./applyWords";
+import { REFUSAL_WORDS, placeOnIntake } from "./coFacilitatorPlace";
+import * as C from "./coFacilitatorWords";
 import * as D from "./decideWords";
 import { standingHolds } from "./standing";
 import { readStandingsOfRun } from "./standingStore";
@@ -113,6 +122,18 @@ import { NO_GROUP_YET, alreadyAFacilitator } from "./words";
  * course." where the panel would be, with no choices. Were the standing ever
  * ended (nothing ends one today), the same rule makes it to decide again. A
  * reviewer, who is shown no standing anywhere, reads it as before.
+ *
+ * ## An offer to co-facilitate
+ *
+ * For a decider while it is to decide, the Co-facilitator choice's facts
+ * (`offer`): whether its email is tested, where the person stands on the
+ * intake (`placeOnIntake`, the one answer the writer asks too), as the
+ * refusal's sentence or the line beside "Emails 1 person." ("{Name} takes 1
+ * of the {n} places left on the course.", from the places count, or "{Name}
+ * already holds a place on the course."). Once offered, the decided line
+ * says who offered it, and to a decider alone, once answered, what they
+ * answered and when (`answered`): being a co-facilitator is told to admins and
+ * the intake's leads, never to its reviewers.
  */
 
 /** An admin or the intake's lead: the two who decide. */
@@ -165,6 +186,9 @@ async function accountsOf(db: Firestore, uids: readonly string[]): Promise<Map<s
 
 const nameOf = (actor: SessionUser, account: DocumentSnapshot | undefined, fallback: string) =>
   nameForViewer(actor, accountNamesOf(account?.exists ? account.data() : {}), fallback);
+
+/** An offer to co-facilitate that the person has answered. */
+const offerAnswered = (application: Pick<FacilitatorApplication, "decision" | "answer">) => application.decision === "co-facilitator" && application.answer !== null;
 
 /** For a decider, who holds a standing on the run that has not ended; nobody, for a reviewer. */
 async function holdingStanding(db: Firestore, gate: FacilitatorGate): Promise<ReadonlySet<string>> {
@@ -219,8 +243,9 @@ export async function listFacilitatorApplications(
       appliedOn: each.sentAt ? D.appliedOn(londonDayLabel(each.sentAt)) : "",
       state: each.decision ? D.DECISION_WORD[each.decision] : already ? D.ALREADY_A_FACILITATOR : D.TO_DECIDE,
       toDecide: each.decision === null && !already,
-      emailDidntGo: decisionEmailState(each, now) === "not-gone",
-      emailMayHaveGone: decisionEmailState(each, now) === "unknown",
+      // An offer they answered asks them nothing more: its email is not spoken of.
+      emailDidntGo: !offerAnswered(each) && decisionEmailState(each, now) === "not-gone",
+      emailMayHaveGone: !offerAnswered(each) && decisionEmailState(each, now) === "unknown",
     };
   });
 }
@@ -258,7 +283,14 @@ export type FacilitatorApplicationView = {
   /** "{n} of {m} to decide" while this one is, and the next to decide (oldest sent first, round again), or null. */
   walk: { line: string | null; nextUid: string | null };
   /** For a decider while it is to decide: whether each email is tested, and why it cannot be decided now. Null for a reviewer. */
-  decide: { tested: Record<D.DecisionEmailKind, boolean>; closed: string | null } | null;
+  decide: { tested: Record<"yes" | "no", boolean>; closed: string | null } | null;
+  /**
+   * For a decider while it is to decide, the Co-facilitator choice: whether its email is tested, why they cannot be
+   * offered it (or null), and the line beside "Emails 1 person." (or null). Null for a reviewer.
+   */
+  offer: { tested: boolean; refusal: string | null; line: string | null } | null;
+  /** For a decider, an offer they answered: "Said yes, {day}" or "Chose to take part as a participant, {day}"; else null. */
+  answered: string | null;
   /**
    * Decided, and its email has not gone: the line every reader is shown, and for a decider while no claim on it stands,
    * the press that sends it again (which email, whether it is tested, and why it cannot go now). Null otherwise.
@@ -339,6 +371,32 @@ async function finishedTheCourseBefore(db: Firestore, uid: string, run: CourseRu
   return false;
 }
 
+const ANSWERED_ON: Record<NonNullable<FacilitatorApplication["answer"]>, (day: string) => string> = { yes: C.saidYesOn, participant: C.choseParticipantOn };
+
+/**
+ * The Co-facilitator choice's facts for a decider: where the person stands on the intake (their record there and
+ * their seat on the run), as the refusal's sentence or the line the board draws beside "Emails 1 person.".
+ */
+async function offerFactsOf(
+  db: Firestore,
+  gate: FacilitatorGate,
+  uid: string,
+  name: string,
+  tested: boolean,
+): Promise<NonNullable<FacilitatorApplicationView["offer"]>> {
+  const [recordSnap, seatSnap, places] = await Promise.all([
+    db.collection(INTAKE_APPLICATIONS_COLLECTION).doc(intakeApplicationId(gate.termId, gate.intakeId, uid)).get(),
+    db.collection("courseEnrolments").doc(courseEnrolmentId(gate.runId, uid)).get(),
+    readIntakePlaces(db, gate.termId, gate.intakeId),
+  ]);
+  const seat = seatSnap.exists ? normalizeCourseEnrolment(seatSnap.id, seatSnap.data() ?? {}) : null;
+  const place = placeOnIntake(recordSnap.exists ? { id: recordSnap.id, raw: (recordSnap.data() ?? {}) as Record<string, unknown> } : null, seat);
+  if (place.kind === "refused") return { tested, refusal: REFUSAL_WORDS[place.why](name), line: null };
+  if (place.kind === "holds") return { tested, refusal: null, line: C.holdsAPlaceAlready(name) };
+  const left = places && places.places !== null ? places.places - places.held : null;
+  return { tested, refusal: null, line: left !== null && left >= 1 ? C.takesAPlace(name, left) : null };
+}
+
 /** One sent application to facilitate, for the intake's staff: the page's facts, chosen for the caller's role. */
 export async function readFacilitatorApplicationForStaff(
   db: Firestore,
@@ -354,7 +412,8 @@ export async function readFacilitatorApplicationForStaff(
   const application = await readFacilitatorApplication(db, gate.runId, uid);
   if (!application || !application.sentAt || application.termId !== termId || application.intakeId !== intakeId) return notFound();
 
-  const emailState = decisionEmailState(application, now);
+  // An offer they answered asks them nothing more: its email is not spoken of, nor sent again.
+  const emailState = offerAnswered(application) ? null : decisionEmailState(application, now);
   const holding = await holdingStanding(db, gate);
   const alreadyFacilitates = application.decision === null && holding.has(uid);
   // Where and when they can be is a decider's alone: for a reviewer, neither their week nor the run's groups is read.
@@ -393,6 +452,10 @@ export async function readFacilitatorApplicationForStaff(
   const named = firstWord(goByNameOf(account?.exists ? account.data() : {}) ?? "") || firstWord(nameOf(actor, account, ""));
   const first = named || D.THIS_PERSON;
   const kind = decision !== null ? D.EMAIL_OF[decision] ?? null : null;
+  const offer =
+    decides(gate.role) && decision === null && !alreadyFacilitates && tested
+      ? await offerFactsOf(db, gate, uid, named || D.THIS_PERSON_START, tested["co-facilitator"])
+      : null;
   // The press, for a decider: never for a No whose person has since been made a facilitator by hand (the route refuses it too).
   const again = tested && kind && !(decision === "no" && holding.has(uid)) ? { kind, tested: tested[kind], closed: decisionClosedWhy(gate) } : null;
   const email: FacilitatorApplicationView["email"] =
@@ -426,7 +489,12 @@ export async function readFacilitatorApplicationForStaff(
         value: own(application.answers, question.id) ?? null,
       })),
       walk: { line: at >= 0 ? D.toDecideCount(at + 1, toDecide.length) : null, nextUid },
-      decide: tested && decision === null ? { tested, closed: decisionClosedWhy(gate) } : null,
+      decide: tested && decision === null ? { tested: { yes: tested.yes, no: tested.no }, closed: decisionClosedWhy(gate) } : null,
+      offer,
+      answered:
+        decides(gate.role) && application.answer !== null && application.answeredAt !== null
+          ? ANSWERED_ON[application.answer](londonDayLabel(application.answeredAt))
+          : null,
       email,
     },
   };
