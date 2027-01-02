@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Button from "@/components/ui/Button";
 import RatingScale, { typingIn } from "@/components/ui/RatingScale";
@@ -21,7 +22,18 @@ import { FEEDBACK_HINT, YOUR_FEEDBACK } from "@/lib/courses/feedback/words";
 import FeedbackWriter from "../../feedback/FeedbackWriter";
 import styles from "./byQuestion.module.css";
 import { saveAndNext } from "../saveAndNext";
-import { keyStep, madeTheMark, markReadPress, numberPress, pointOutPress, undoPress, type PointOutChoice, type PressPlace } from "./presses";
+import {
+  drawnWithNoMark,
+  keyStep,
+  markReadPress,
+  numberPress,
+  pointOutPress,
+  readingDrawn,
+  undoPress,
+  type PointOutChoice,
+  type PressPlace,
+  type UndoAnswer,
+} from "./presses";
 
 /**
  * THE COLUMN OF ONE QUESTION, A CARD A PERSON (reading by question, on an
@@ -38,9 +50,13 @@ import { keyStep, madeTheMark, markReadPress, numberPress, pointOutPress, undoPr
  *    card drawn read, which stays "Read" as drawn; a piece it did not mark
  *    says the route's own sentence. UNDO is offered only for a press that
  *    made the mark (a card drawn with none: `madeTheMark`), so no press here
- *    takes away a mark somebody else made; it takes the reader's own mark off,
- *    draws the card as the page drew it, and leaves the rating. A card acted
- *    on stays in the column, whatever the filter, until the page is left.
+ *    takes away a mark somebody else made; it takes the reader's own mark off
+ *    and leaves the rating. The card then says what the server answered (no
+ *    "Read" where the mark is gone, and Mark as read offered again), and the
+ *    page is drawn afresh (`router.refresh()`), so the card is drawn as a
+ *    fresh load draws it, with its chip, though a filter, a group or a saved
+ *    feedback drew the column again since the press. A card acted on stays in
+ *    the column, whatever the filter, until the page is left.
  *  - STANDOUT and NEEDS A HAND: the reader's own point-out on the piece,
  *    pressed again to take it off.
  *  - ADD FEEDBACK (a written answer) opens the site's feedback writer inside
@@ -77,13 +93,24 @@ type Local = {
   rating?: number;
   /** The reader's point-out after a press; absent: as drawn. */
   pointedOut?: PointOutChoice | null;
+  /**
+   * The server's answer to an Undo, with the card as it was handed when the
+   * answer came (`on`): it is drawn from that answer only while the card
+   * handed is that one, and from the page's fresh drawing once one comes.
+   */
+  undone?: UndoAnswer & { on: ByQuestionCard };
 };
 
 const IDLE: Local = { busy: false, error: null, readNow: false, undoable: false };
 
+/** The server's answer to the card's Undo, while the card handed is the one it was answered on; else null. */
+function undoneOf(card: ByQuestionCard, mine: Local | undefined): UndoAnswer | null {
+  return mine?.undone && mine.undone.on === card ? { read: mine.undone.read } : null;
+}
+
 /** What a press that the marks' route answered says on the card: read now, and whether Undo may take the mark off. */
-function markedNow(card: ByQuestionCard, marked: boolean): Pick<Local, "readNow" | "undoable"> {
-  return { readNow: marked && card.state !== "read", undoable: marked && madeTheMark(card.state) };
+function markedNow(card: ByQuestionCard, marked: boolean, undone: UndoAnswer | null): Pick<Local, "readNow" | "undoable"> {
+  return { readNow: marked && !readingDrawn(card, undone).read, undoable: marked && drawnWithNoMark(card, undone) };
 }
 
 /** A link a person handed in, as an address built here from its parts: https only, never as typed. Null for anything else. */
@@ -168,6 +195,7 @@ function Work({ card }: { card: ByQuestionCard }) {
 
 export default function ByQuestionColumn({ runId, weekId, weekNumber, viewerFirstName, piece, show, cards }: Props) {
   const hydrated = useHydrated();
+  const router = useRouter();
   const [local, setLocal] = useState<Record<string, Local>>({});
   /** Cards acted on this visit: they stay whatever the filter. */
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
@@ -223,7 +251,8 @@ export default function ByQuestionColumn({ runId, weekId, weekNumber, viewerFirs
       return;
     }
     const refused = outcome.notSaved.find((each) => each.id === piece.id);
-    patch(card.uid, { busy: false, rating, ...markedNow(card, !refused && outcome.read.includes(piece.id)), error: refused ? refused.error : null });
+    const marked = !refused && outcome.read.includes(piece.id);
+    patch(card.uid, { busy: false, rating, ...markedNow(card, marked, undoneOf(card, local[card.uid])), error: refused ? refused.error : null });
   }
 
   /** Mark as read, alone. */
@@ -237,7 +266,8 @@ export default function ByQuestionColumn({ runId, weekId, weekNumber, viewerFirs
       return;
     }
     const refused = outcome.notSaved.find((each) => each.id === piece.id);
-    patch(card.uid, { busy: false, ...markedNow(card, !refused && outcome.read.includes(piece.id)), error: refused ? refused.error : null });
+    const marked = !refused && outcome.read.includes(piece.id);
+    patch(card.uid, { busy: false, ...markedNow(card, marked, undoneOf(card, local[card.uid])), error: refused ? refused.error : null });
   }
 
   /** Undo: the reader's own mark taken off, for a press that made it; a rating stays. */
@@ -249,8 +279,10 @@ export default function ByQuestionColumn({ runId, weekId, weekNumber, viewerFirs
       patch(card.uid, { busy: false, error: outcome.error });
       return;
     }
-    // Drawn as the page drew it: its chip, and Mark as read offered again.
-    patch(card.uid, { busy: false, readNow: false, undoable: false });
+    // The card says what the server answered until the page hands it afresh, drawn as a fresh load draws it:
+    // the column may have been drawn again since the press, with the card handed read.
+    patch(card.uid, { busy: false, readNow: false, undoable: false, undone: { on: card, read: outcome.read.includes(piece.id) } });
+    router.refresh();
   }
 
   /** Standout or Needs a hand: set, or taken off when pressed again. */
@@ -279,6 +311,7 @@ export default function ByQuestionColumn({ runId, weekId, weekNumber, viewerFirs
         const isOutlined = index === at;
         const rating = mine.rating !== undefined ? mine.rating : (card.rating?.value ?? null);
         const pointed = mine.pointedOut !== undefined ? mine.pointedOut : card.pointedOut;
+        const reading = readingDrawn(card, undoneOf(card, mine));
         // The reader's own rating of an earlier version, handed only to a reader who rates.
         const earlier = card.rating ? card.rating.earlier : null;
         const nameId = `bq-${card.uid}-name`;
@@ -316,7 +349,7 @@ export default function ByQuestionColumn({ runId, weekId, weekNumber, viewerFirs
                     )}
                   </>
                 ) : (
-                  card.stateLabel && <span className={card.state === "late" ? styles.lateChip : styles.chip}>{card.stateLabel}</span>
+                  reading.label && <span className={card.state === "late" ? styles.lateChip : styles.chip}>{reading.label}</span>
                 )}
               </div>
             </div>
@@ -372,7 +405,7 @@ export default function ByQuestionColumn({ runId, weekId, weekNumber, viewerFirs
                 />
               ) : (
                 presses &&
-                card.state !== "read" &&
+                !reading.read &&
                 !mine.readNow && (
                   <Button type="button" variant="secondary" size="md" disabled={busy} onClick={() => void markRead(card)}>
                     {MARK_AS_READ}

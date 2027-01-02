@@ -40,7 +40,10 @@
  *     the question changed under it.
  *  8. Undo gives back what was there: offered only for a press that made the
  *     mark, so no press takes away a mark somebody else made; after it the
- *     card is drawn as the page drew it, and the rating stays.
+ *     card says what the server answered and the page is drawn afresh, so it
+ *     is drawn as a fresh load draws it though the column was drawn again
+ *     between the press and the Undo (held by drawing it again under the
+ *     mounted column), and the rating stays.
  *  9. Every lead who stands: with a co-lead who stands and one whose standing
  *     has ended, the co-lead reads and rates as the lead does, the lines
  *     that say who reads name every lead who stands, and the one whose
@@ -390,7 +393,8 @@ const hand = createLoader({
   stubs: new Map([
     ["react", stubSource(HAND)],
     ["server-only", "export {};"],
-    ["next/navigation", "export function useRouter() { return { push() {}, prefetch() {}, refresh() {} }; }"],
+    // A refresh is counted, so a test can see the page asked to be drawn afresh, and hand it the loader's view itself.
+    ["next/navigation", "export function useRouter() { return { push() {}, prefetch() {}, refresh() { globalThis.__byQuestionRefreshes = (globalThis.__byQuestionRefreshes ?? 0) + 1; } }; }"],
     ["next/link", "export default function Link(p) { return p.children ?? null; }"],
     ["@/components/ui/ProgressBar", "export default function ProgressBar() { return null; }"],
     ["@/components/ui/Modal", "export default function Modal() { return null; }"],
@@ -432,7 +436,7 @@ function withDocument() {
   };
 }
 
-/** The drawn card of `uid`, with its words and its buttons. */
+/** The drawn card of `uid`, with its words, its status (the chip, or what a press said) and its buttons. */
 function cardOf(r, uid) {
   const li = r.elements().find((el) => el.type === "li" && el.props["aria-labelledby"] === `bq-${uid}-name`);
   assert.ok(li, `no card for ${uid}`);
@@ -447,7 +451,8 @@ function cardOf(r, uid) {
   walk(li.children);
   const textOf = (nodes) => nodes.map((node) => (typeof node === "object" && node !== null ? textOf(node.children) : String(node))).join("");
   const button = (words) => inside.find((el) => el.type === "button" && textOf(el.children) === words) ?? null;
-  return { text: textOf(li.children), button };
+  const status = inside.find((el) => el.props["aria-live"] === "polite");
+  return { text: textOf(li.children), status: status ? textOf(status.children) : null, button };
 }
 
 describe("4. the presses", () => {
@@ -810,6 +815,108 @@ describe("8. Undo gives back what was there, and never takes away a mark it did 
   test("a press makes the mark only on a card drawn with none", () => {
     for (const state of ["sent", "late", "written"]) assert.equal(presses.madeTheMark(state), true, state);
     for (const state of ["read", "changed", "new-version", "asked-again", "started", "not-started"]) assert.equal(presses.madeTheMark(state), false, state);
+  });
+
+  /**
+   * One reader presses on `uid`'s late answer, the column is drawn again under
+   * Everybody (the same question, so the same column, handed the loader's cards
+   * afresh, the card now read), then Undo. Returns the card as drawn after the
+   * Undo, after the page is drawn afresh, and as a fresh load of that page draws it.
+   */
+  async function undoAfterRedraw({ who, uid, page, press }) {
+    const late = new Date("2026-11-17T20:30:00Z");
+    mock.timers.setTime(new Date("2026-11-18T12:00:00Z").getTime());
+    w.world.db.seed(rowPath(uid, "k3-wa"), answer(uid, ANSWERS[uid], { sent: late, saved: late }));
+    const query = { week: "3", question: "k3-wa" };
+    const everybody = { ...query, show: "everybody" };
+    const first = viewOf(await page(who, query));
+    const drawn = first.cards.find((card) => card.uid === uid);
+    assert.equal(drawn.state, "late");
+    assert.ok(drawn.stateLabel, "a late card drawn with no chip");
+    const { live, Holder } = holder((view) => createElement(HandView, { view }));
+    live.first = first;
+    const fetched = fetchAs(who);
+    const restore = withDocument();
+    globalThis.__byQuestionRefreshes = 0;
+    let afterUndo, refreshes, afterRefresh, fresh;
+    try {
+      const r = makeHandRenderer(HAND);
+      await r.mount(createElement(Holder));
+      cardOf(r, uid).button(press).props.onClick();
+      await r.settle();
+      const redrawn = viewOf(await page(who, everybody));
+      assert.equal(redrawn.cards.find((card) => card.uid === uid).state, "read", "the loader does not draw the card read after the press");
+      live.set(redrawn);
+      await r.settle();
+      assert.ok(cardOf(r, uid).text.includes(words.READ_SAVED_JUST_NOW), "the press was forgotten when the column was drawn again");
+      cardOf(r, uid).button(words.UNDO).props.onClick();
+      await r.settle();
+      afterUndo = cardOf(r, uid);
+      refreshes = globalThis.__byQuestionRefreshes;
+      // The router draws the page afresh: the loader's view as it is now, under the same address.
+      fresh = viewOf(await page(who, everybody));
+      live.set(fresh);
+      await r.settle();
+      afterRefresh = cardOf(r, uid);
+    } finally {
+      restore();
+      fetched.restore();
+    }
+    assert.equal(w.world.db.read(recordPath(uid)).teamRead?.["k3-wa"], undefined, "Undo left the mark");
+    // A fresh load of the page, drawn from nothing (after the drawing above is done with: the two share the hooks).
+    const restoreAgain = withDocument();
+    try {
+      const loaded = makeHandRenderer(HAND);
+      await loaded.mount(createElement(HandView, { view: fresh }));
+      return { drawn, afterUndo, refreshes, afterRefresh, freshCard: fresh.cards.find((card) => card.uid === uid), loaded: cardOf(loaded, uid) };
+    } finally {
+      restoreAgain();
+    }
+  }
+
+  test("a facilitator marks Chloe's late answer, the column is drawn again, then Undo: the card is drawn as a fresh load draws it, with Mark as read", async () => {
+    const seen = await undoAfterRedraw({ who: "sofia", uid: "chloe", page: groupPage, press: words.MARK_AS_READ });
+    // Before the page is drawn afresh: what the server answered, so no Read, and Mark as read offered again.
+    assert.equal(seen.afterUndo.status, "", `the card says ${JSON.stringify(seen.afterUndo.status)} after Undo`);
+    assert.ok(seen.afterUndo.button(words.MARK_AS_READ), "Mark as read is not offered after Undo");
+    assert.ok(!seen.afterUndo.button(words.UNDO), "Undo offered twice");
+    assert.equal(seen.refreshes, 1, "the page was not asked to be drawn afresh after Undo");
+    // Drawn afresh: exactly as a fresh load draws it, its late chip back.
+    assert.equal(seen.freshCard.state, "late");
+    assert.equal(seen.afterRefresh.status, seen.drawn.stateLabel);
+    assert.ok(seen.afterRefresh.button(words.MARK_AS_READ), "Mark as read is not offered once the page is drawn afresh");
+    assert.equal(seen.afterRefresh.text, seen.loaded.text);
+    assert.equal(seen.afterRefresh.status, seen.loaded.status);
+  });
+
+  test("the lead's number on Kofi's late answer, the column drawn again, then Undo: the card is drawn as a fresh load draws it, and the rating stays", async () => {
+    const seen = await undoAfterRedraw({ who: "claudia", uid: "kofi", page: leadPage, press: "7" });
+    assert.equal(seen.afterUndo.status, "", `the card says ${JSON.stringify(seen.afterUndo.status)} after Undo`);
+    assert.equal(seen.refreshes, 1, "the page was not asked to be drawn afresh after Undo");
+    assert.equal(seen.freshCard.state, "late");
+    assert.equal(seen.freshCard.rating.value, 7, "Undo took the rating");
+    assert.equal(seen.afterRefresh.status, seen.drawn.stateLabel);
+    assert.equal(seen.afterRefresh.text, seen.loaded.text);
+  });
+
+  test("what a card says of its reading follows the server's answer to an Undo only where the card handed disagrees with it", () => {
+    const card = (state, stateLabel) => ({ state, stateLabel });
+    // No Undo answered: as handed.
+    assert.deepEqual(presses.readingDrawn(card("read", "Read"), null), { read: true, label: "Read" });
+    assert.deepEqual(presses.readingDrawn(card("late", "Late by 1 day"), null), { read: false, label: "Late by 1 day" });
+    // The mark gone, the card handed before the Undo still read: not read, and its chip waits for the fresh drawing.
+    assert.deepEqual(presses.readingDrawn(card("read", "Read"), { read: false }), { read: false, label: null });
+    assert.deepEqual(presses.readingDrawn(card("changed", "Changed"), { read: false }), { read: false, label: null });
+    // The mark gone, the card handed with none: as handed.
+    assert.deepEqual(presses.readingDrawn(card("late", "Late by 1 day"), { read: false }), { read: false, label: "Late by 1 day" });
+    // A mark still there (somebody else's by then): read, whatever the card was handed with.
+    assert.deepEqual(presses.readingDrawn(card("read", "Read"), { read: true }), { read: true, label: "Read" });
+    assert.deepEqual(presses.readingDrawn(card("sent", null), { read: true }), { read: true, label: null });
+    // A press after such an answer makes the mark only where the answer says none is left.
+    assert.equal(presses.drawnWithNoMark(card("read", "Read"), { read: false }), true);
+    assert.equal(presses.drawnWithNoMark(card("late", "Late by 1 day"), { read: true }), false);
+    assert.equal(presses.drawnWithNoMark(card("read", "Read"), null), false);
+    assert.equal(presses.drawnWithNoMark(card("sent", null), null), true);
   });
 });
 
