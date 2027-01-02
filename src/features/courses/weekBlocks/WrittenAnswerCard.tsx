@@ -12,7 +12,7 @@ import type { WrittenAnswerBlock } from "@/lib/courses/weekBlocks/model";
 import { proseText } from "@/lib/courses/weekBlocks/prose";
 import { stopsSending, wordRuleOf, wordsAgainst, type PageWordRule } from "@/lib/courses/weekBlocks/wordRule";
 import { YOU_ANSWERED_AN_EARLIER_WORDING, earlierQuestionWords, type AskedWords } from "@/lib/courses/weekEdit/wordsThen";
-import { answerWords, countWords } from "@/lib/courses/writtenAnswers/model";
+import { answerWords, writtenWords } from "@/lib/courses/writtenAnswers/model";
 import { holdsAny, wordsElsewhere, type PlacedWords } from "@/lib/courses/weekWork/versions";
 import {
   ANSWER_NOT_SAVED,
@@ -354,9 +354,10 @@ function AnswerForm({
     saver.push(next);
   };
 
-  const words = "text" in value ? countWords(value.text) : answerWords("", value.boxes);
-  // Where the count stands against the range, and whether that stops Send: the one rule the routes ask too.
+  // Counted by the course's rule (`writtenWords`), as the routes count it: the number here is the one they hold.
   const rule = wordRuleOf(wordRule);
+  const words = "text" in value ? writtenWords(value.text, rule) : answerWords("", value.boxes, rule);
+  // Where the count stands against the range, and whether that stops Send: the one rule the routes ask too.
   const stand = wordsAgainst(words, block.words);
   const stopped = stopsSending(stand, rule);
   const pending = touched && valueKey(value) !== storedKey;
@@ -487,7 +488,7 @@ function AnswerForm({
           <p className={stopped ? own.countOver : own.count}>{wordCountWords(words, block.words)}</p>
         )}
       </div>
-      {("text" in stored ? countWords(stored.text) : answerWords("", stored.boxes)) > 0 && (
+      {("text" in stored ? writtenWords(stored.text, rule) : answerWords("", stored.boxes, rule)) > 0 && (
         <EarlierWording label={YOU_ANSWERED_AN_EARLIER_WORDING} words={earlierQuestionWords(askedThen, proseText(block.prompt))} />
       )}
 

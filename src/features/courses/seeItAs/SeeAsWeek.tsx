@@ -7,6 +7,7 @@ import type { PredictionsView } from "@/lib/courses/predictions/wire";
 import type { CourseRoutes } from "@/lib/courses/routes/model";
 import type { SeeAsRole } from "@/lib/courses/seeItAs/roles";
 import type { WeekBlock } from "@/lib/courses/weekBlocks/model";
+import { wordRuleOf } from "@/lib/courses/weekBlocks/wordRule";
 import type { CourseWeekDoc } from "@/lib/firestore/courses";
 import { SeeAsWrites, useSeeAsStore } from "../memberWrites";
 import { PageLinksProvider } from "../pageLinks";
@@ -62,7 +63,7 @@ export default function SeeAsWeek({
   /** The sealed predictions card this reader meets on this week, having sealed nothing, or null. */
   predictions?: PredictionsView | null;
 }) {
-  const store = useSeeAsStore(runId, weekNumber, predictions);
+  const store = useSeeAsStore(runId, weekNumber, predictions, wordRuleOf(payload.wordRule));
   const links = useMemo(() => seeAsPageLinks(runId, role, groupId), [runId, groupId, role]);
   // As the member's page hands it: Home's card, for somebody placed in a group, never before groups go out.
   const placed = payload.enrolment?.role === "learner" && !payload.beforeGroups && payload.group !== null;

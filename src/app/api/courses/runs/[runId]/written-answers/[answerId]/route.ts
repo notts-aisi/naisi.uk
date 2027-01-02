@@ -15,11 +15,12 @@ import { resolveWeekDoc } from "@/lib/courses/groupResolve";
 import { isBlockWeek } from "@/lib/courses/weekBlocks/model";
 import { weekWrittenAnswers } from "@/lib/courses/weekBlocks/reader";
 import { stopsChangeToSent, wordsAgainst } from "@/lib/courses/weekBlocks/wordRule";
-import { wordRuleOfRun } from "@/lib/courses/wordRuleOfRun";
+import { wordRuleReader } from "@/lib/courses/wordRuleOfRun";
 import {
   WRITTEN_ANSWER_LIMITS,
   answerPiece,
   answerWords,
+  countTurnsOnRule,
   isWordCountedAnswer,
   readWrittenAnswer,
 } from "@/lib/courses/writtenAnswers/model";
@@ -119,7 +120,10 @@ import type { ExerciseResponseWire } from "@/app/api/courses/runs/[runId]/exerci
  * THE LOG: the first save of a writing spell, and an emptied answer, go in
  * the work log (`courseWorkLog`).
  *
- * Counted in words, stored with `words`. Plain text, drawn as text nodes.
+ * Counted in words by the course's rule (`writtenWords`), stored with `words`:
+ * on an intake's course a run holding a letter or a digit, on every other
+ * course any run that is not white space, as always. Words that hold no
+ * letter or digit are kept, counted as none. Plain text, drawn as text nodes.
  *
  * ASKED FOR AGAIN (`src/lib/courses/askAgain/`): the first change after
  * somebody on the team asked for the answer again keeps the version asked
@@ -282,16 +286,22 @@ export async function PUT(
   } else if (boxes) {
     return NextResponse.json({ error: "This answer is one box: send it as text." }, { status: 400 });
   }
-  const words = answerWords(text, boxes);
+  // Its words by the course's rule (`writtenWords`), the rule read only when it decides the count: the two rules
+  // count these words differently. Ordinary prose counts the same under both, so most saves read nothing more.
+  const rule = wordRuleReader(db, runId);
+  const words = answerWords(text, boxes, countTurnsOnRule(text, boxes) ? await rule.count() : "combined");
+  // Nothing written, whatever the count: words that hold no letter or digit count as none on an intake's course,
+  // and are kept all the same. Under the combined form's count these are the same test, as they always were.
+  const nothingWritten = boxes ? Object.keys(boxes).length === 0 : text === "";
   // Where the block asks for words now: its labelled boxes' ids, none for an answer of one box.
   const asked = answer.boxes.map((box) => box.id);
   // A change to an answer already sent, over its most, is not saved on a combined form's course; on an
-  // intake's it is. The course's rule is read only for a count over the most, the one case it decides here.
+  // intake's it is. The course's rule is read for a count over the most, the one case it decides here.
   const stand = wordsAgainst(words, answer.words);
   let overStopsChange = false;
   if (stand.kind === "over") {
     try {
-      overStopsChange = stopsChangeToSent(stand, await wordRuleOfRun(db, runId));
+      overStopsChange = stopsChangeToSent(stand, await rule.held());
     } catch (err) {
       console.error("[courses written answer] word rule unread", runId, weekId, answerId, err);
       return NextResponse.json({ error: ANSWER_NOT_SAVED }, { status: 500 });
@@ -343,7 +353,7 @@ export async function PUT(
       const boxesGo = prior !== null && "boxes" in prior && boxIdsGo.length === Object.keys(storedBoxes).length;
       const heldElsewhere = prior !== null && holdsAny(wordsElsewhere(prior, asked));
 
-      if (words === 0) {
+      if (nothingWritten) {
         if (alreadySent) throw new AnswerError(ANSWER_SENT_CANNOT_EMPTY, 400);
         if (!prior) return null;
         logWork(tx, db, { ...logged, kind: "cleared" });

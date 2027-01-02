@@ -8,7 +8,8 @@ import type { PredictionsView } from "@/lib/courses/predictions/wire";
 import { SEE_AS_NO_CALENDAR_LINK } from "@/lib/courses/seeItAs/words";
 import { parseTimeAnswer, type TimeAnswerView } from "@/lib/courses/timeAnswer/model";
 import { savedWords } from "@/lib/courses/timeAnswer/words";
-import { countWords, answerWords } from "@/lib/courses/writtenAnswers/model";
+import { answerWords, writtenWords } from "@/lib/courses/writtenAnswers/model";
+import type { PageWordRule } from "@/lib/courses/weekBlocks/wordRule";
 import type { WrittenAnswerWire } from "@/lib/courses/writtenAnswers/wire";
 import { courseProgressId, type CourseProgressDoc, type ProgressItemKind } from "@/lib/firestore/courseProgress";
 import type { Answer } from "./excused/api";
@@ -225,9 +226,11 @@ function heldRow(weekId: string, itemId: string, fields: Partial<ExerciseRespons
  * the page's own state. Every write answers from memory, as the route would,
  * and goes nowhere.
  * `predictions` is the sealed card the page draws, if any: sealing or opening
- * it answers with the card as the route would hand it back.
+ * it answers with the card as the route would hand it back. `wordRule` is the
+ * course's, as the page's payload carries it: a written answer held here is
+ * counted by it, as its route would count it (`writtenWords`).
  */
-export function useSeeAsStore(runId: string, weekNumber: number, predictions: PredictionsView | null = null): SeeAsStore {
+export function useSeeAsStore(runId: string, weekNumber: number, predictions: PredictionsView | null = null, wordRule: PageWordRule = "combined"): SeeAsStore {
   const [rows, setRows] = useState<ReadonlyMap<string, ExerciseResponseWire>>(new Map());
   const [ticked, setTicked] = useState<ReadonlyMap<string, CourseProgressDoc>>(new Map());
   // The rows as last applied, for a write that builds on what is held (a task's link kept when its
@@ -307,7 +310,7 @@ export function useSeeAsStore(runId: string, weekNumber: number, predictions: Pr
           written: {
             ...before,
             boxes,
-            words: boxes ? answerWords("", boxes) : countWords(text ?? ""),
+            words: boxes ? answerWords("", boxes, wordRule) : writtenWords(text ?? "", wordRule),
             savedAt: at,
             editedAt: before.firstSentAt ? at : null,
           },
@@ -398,7 +401,7 @@ export function useSeeAsStore(runId: string, weekNumber: number, predictions: Pr
       withdrawMoveRequest: unsent,
       dismissMoveRequest: unsent,
     };
-  }, []);
+  }, [wordRule]);
 
   const byItemId = ticked as Map<string, CourseProgressDoc>;
   const ticks = useMemo<MaterialTicks>(

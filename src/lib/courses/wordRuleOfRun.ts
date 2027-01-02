@@ -10,13 +10,30 @@ import type { WordRule } from "@/lib/courses/weekBlocks/wordRule";
  * that, `runNamedByIntake`), "combined" on every other run. Asked by the week
  * page's payload, the written answer's save and Send, the week's old Submit,
  * a task's Finish, the reminders and Remind by hand: every place that holds
- * an answer to its words asks this and nothing else.
+ * an answer to its words, or counts a written answer's words
+ * (`writtenWords`), asks this and nothing else.
  *
  * Reads every term (two queries, one equality each), so a route asks it only
  * when the answer it holds has a fewest or a most to be held to.
  */
 export async function wordRuleOfRun(db: Firestore, runId: string): Promise<WordRule> {
   return (await runNamedByIntake(db, runId)) ? "intake" : "combined";
+}
+
+/**
+ * THE RULE AS ONE REQUEST READS IT: once at most, and only when it decides
+ * something. `count` is asked when the two rules count an answer's words
+ * differently (`countTurnsOnRule`, `writtenAnswers/model.ts`), `held` when
+ * the answer has a fewest or a most to be held to; one read serves both.
+ * When the read fails, `count` counts as a course of the older combined form
+ * always has, so such a course counts exactly as it always did whatever the
+ * database does; `held` throws, as the routes' other reads do, and the route
+ * answers its own failure.
+ */
+export function wordRuleReader(db: Firestore, runId: string): { count: () => Promise<WordRule>; held: () => Promise<WordRule> } {
+  let read: Promise<WordRule> | null = null;
+  const once = () => (read ??= wordRuleOfRun(db, runId));
+  return { count: () => once().catch((): WordRule => "combined"), held: once };
 }
 
 /**
