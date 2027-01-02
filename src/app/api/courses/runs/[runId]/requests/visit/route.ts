@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { isAddressableId } from "@/lib/addressableId";
-import { ownPlaceIsOnIntake, readCourseKind } from "@/lib/courses/fourChoices/intake";
+import { ownPlaceIsOnIntake, readCourse } from "@/lib/courses/fourChoices/intake";
 import { NO_MORE_REQUESTS } from "@/lib/courses/fourChoices/words";
 import { askForVisit } from "@/lib/courses/visitRequest/ask";
 import { parseVisitAsk } from "@/lib/courses/visitRequest/model";
@@ -31,6 +31,13 @@ import { getCurrentUser } from "@/lib/firebase/session";
  * answered 409 and one sentence (`NO_MORE_REQUESTS`), before anything is
  * written, and goes to another session from their session card instead
  * (`../../swap`). Requests stored before keep their states.
+ *
+ * The course's kind is read ONCE, before anything else of the press
+ * (`readCourse`, which never throws), and handed to the ask, whose
+ * transaction reads no term: a combined form's course is answered as it
+ * always was with the per-course terms unread too, and when the kind cannot
+ * be known the ask is taken all the same and the admins are not emailed. A
+ * failed read of the terms never refuses it.
  */
 
 type Ctx = { params: Promise<{ runId: string }> };
@@ -55,9 +62,10 @@ export async function POST(req: Request, ctx: Ctx) {
   const db = getAdminDb();
   if (!db) return NextResponse.json({ error: "Server not configured" }, { status: 500 });
 
-  if (await ownPlaceIsOnIntake(db, runId, user.uid, await readCourseKind(db, runId))) return NextResponse.json({ error: NO_MORE_REQUESTS }, { status: 409 });
+  const course = await readCourse(db, runId);
+  if (await ownPlaceIsOnIntake(db, runId, user.uid, course.kind)) return NextResponse.json({ error: NO_MORE_REQUESTS }, { status: 409 });
 
-  const outcome = await askForVisit(db, user, runId, parsed.value, new Date());
+  const outcome = await askForVisit(db, user, runId, parsed.value, new Date(), course);
   if (!outcome.ok) return NextResponse.json({ error: outcome.error }, { status: outcome.status });
   const answer: VisitAskAnswer = { ok: true, request: outcome.request };
   return NextResponse.json(answer);

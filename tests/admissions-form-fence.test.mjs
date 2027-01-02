@@ -7607,7 +7607,7 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/lib/courses/visit/plan.ts",
-    { doors: [], why: "readNamingProgramme for the programme's short name or whether it is an incubator, which an intake answers from its own entry; nothing addresses the term by its id" },
+    { doors: [], why: "readNamingProgramme for the programme's short name or whether it is an incubator, which an intake answers from its own entry, or the same read handed in by a press that made it before its transaction (readCourse); nothing addresses the term by its id" },
   ],
   // The People tab, a person's page, moving them, a one-week visit, the week
   // they joined their group and the notes about them, opened to an intake:
@@ -7712,7 +7712,7 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/lib/courses/visitRequest/ask.ts",
-    { doors: [], why: "stores the naming term's and programme's ids on the request it writes, for the Requests page to link to the programme's hub by; for an intake that is the intake's hub page" },
+    { doors: [], why: "stores the naming term's and programme's ids on the request it writes, for the Requests page to link to the programme's hub by; for an intake that is the intake's hub page; read once before its transaction (readCourse, handed in by the route) and handed to the facts" },
   ],
   [
     "src/lib/courses/visitRequest/page.ts",
@@ -8337,7 +8337,7 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/app/api/courses/runs/[runId]/requests/visit/route.ts",
-    { doors: [], why: "a press to go to another session: the course's kind read once for the run (readCourseKind), which refuses somebody whose own place is on an intake's course; hands nothing of the term on" },
+    { doors: [], why: "a press to go to another session: the course's kind read once for the run (readCourse), which refuses somebody whose own place is on an intake's course and is handed to the ask; hands nothing of the term on" },
   ],
   [
     "src/lib/courses/fourChoices/load.ts",
