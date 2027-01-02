@@ -970,6 +970,73 @@ const PARTICIPANT_KEYS = {
   groupName: "a group's name",
 };
 
+/** The keys of the switch and the line of weeks, as both weekly views hand them over. */
+const FRAME_KEYS = Object.fromEntries(
+  ["frame", "runId", "reader", "view", "views", "key", "label", "short", "href", "tiles", "weekNumber", "open", "marks", "tone", "words", "opens", "answered", "reports", "chosen", "heading"].map((key) => [key, PARTICIPANT_KEYS[key]]),
+);
+
+/**
+ * EVERY KEY FROM FACILITATORS HANDS ITS PAGE (the frame and the week), with
+ * why it is nobody's who answered a check-in: the reports are the
+ * facilitators' own words, by their names. Held both ways, as the
+ * participants' list is.
+ */
+const FACILITATOR_KEYS = {
+  ...FRAME_KEYS,
+  week: "the week open below the line",
+  line: "how many reports are in, of how many groups, and how many facilitators want a hand",
+  counts: "the same, as numbers",
+  in: "how many of the week's groups have a report in",
+  of: "how many of the week's groups meet",
+  cards: "the week's reports, a card each",
+  kind: "which kind of report a card is: in two parts, or of the eight questions",
+  id: "the report's own id",
+  anchorId: "where a link to this one report lands on the page",
+  writerName: "the facilitator who wrote it, by the names rule for the reader",
+  groupName: "a group's name",
+  sent: "the group, and the day and time the report was sent: a report's, never a check-in answer's",
+  isNew: "whether the report was sent after the reader last looked at this view",
+  wantsHand: "whether the facilitator wants a hand",
+  how: "how it went, in its word",
+  knowLabel: "the third answer's heading, naming every lead who stands",
+  forLead: "what the facilitator wrote for the leads",
+  hand: "whether a hand was asked for, and what would help",
+  wanted: "the same, yes or no",
+  note: "what would help, in the facilitator's words",
+  followUpSlot: "the named place for the card's next press, empty",
+  report: "an older report of the eight questions, whole, as the reports page draws it to the same readers",
+  notIn: "each session of the week that has ended with no report on it",
+  groupId: "the group's id",
+  sessionKey: "which of the group's sessions that week",
+  title: "the group's facilitators by the names rule for the reader, else the group's name",
+  met: "the group, and the day and time its session met",
+  remindSlot: "the named place for the card's reminder, empty",
+};
+
+/** EVERY KEY HOME'S FEEDBACK CARD IS HANDED, with why it is nobody's. Held both ways. */
+const HOME_KEYS = {
+  href: "the way to the week on From participants",
+  checkIn: "the week's check-in line",
+  label: "its words: which week",
+  value: "how many answered of how many were asked",
+  reports: "how many of the week's groups have a report in",
+  hand: "how many facilitators asked for a hand, in words",
+  comment: "one comment and the line under it, where the comments floor is met",
+  text: "the comment's words",
+  line: "how many comments the week has, and who can see who said what",
+};
+
+/**
+ * An older report of the eight questions is drawn whole, as the reports page
+ * draws it to the same readers, with the people it names: the walk takes its
+ * `report` as one value and does not look inside it.
+ */
+function wholeCardsAsOne(handed) {
+  const copy = structuredClone(handed);
+  for (const card of copy?.week?.cards ?? []) if (card.kind === "eight") card.report = "an older report of the eight questions, whole";
+  return copy;
+}
+
 /** Every key and value under `value`, with the path to it. */
 function walk(value, path = "", out = []) {
   if (Array.isArray(value)) value.forEach((each) => walk(each, `${path}[]`, out));
@@ -1022,6 +1089,57 @@ describe("G. the guards", () => {
     assert.ok(caught.some((problem) => problem.includes("respondent: somebody")), caught.join("\n"));
     assert.ok(caught.some((problem) => problem.endsWith("at: a time")), caught.join("\n"));
     assert.ok(caught.some((problem) => problem.startsWith(".who: somebody")), caught.join("\n"));
+  });
+
+  test("what From facilitators and Home's card hand their pages: only the keys listed, no time, no account and no name of anybody who answered a check-in, for the lead and an admin", async () => {
+    // An older report of the eight questions on week 1, beside Fern's in two parts, so both kinds of card are walked.
+    world.db.seed(`courseSessionReports/${SPRING}__${THURSDAYS}__w01__kai`, {
+      runId: SPRING,
+      groupId: THURSDAYS,
+      sessionKey: "w01",
+      weekNumber: 1,
+      occurrence: 1,
+      writerUid: "kai",
+      answers: { how: 4, wentWell: "The timeline exercise landed.", didnt: "", unclear: [], engaged: [], notRead: [], needsHand: [], forLead: "" },
+      parts: [],
+      coveringFor: [],
+      sentAt: new Date("2027-02-11T21:00:00Z"),
+      updatedAt: new Date("2027-02-11T21:00:00Z"),
+    });
+    const { loadHomeFeedback } = await loadTs(join("lib", "surveys", "feedbackTab", "home.ts"));
+    const seen = { facilitators: new Set(), home: new Set() };
+    for (const who of ["tess", "zach"]) {
+      const user = w.sessionFor(who);
+      const opened = await openFeedbackTab(world.db, user, TERM, INTAKE, NOW);
+      for (const asked of [1, 2, 3]) {
+        const handed = wholeCardsAsOne(await facilitatorsPage(world.db, opened, user, asked));
+        assert.deepEqual(namesSomebody(handed, FACILITATOR_KEYS), [], `${who}, week ${asked}`);
+        for (const { key } of walk(handed)) seen.facilitators.add(key);
+      }
+      const home = await loadHomeFeedback(world.db, user, { termId: TERM, intakeId: INTAKE, runId: SPRING, now: NOW });
+      assert.ok(home, who);
+      assert.deepEqual(namesSomebody(home, HOME_KEYS), [], `${who}, Home`);
+      for (const { key } of walk(home)) seen.home.add(key);
+    }
+    assert.deepEqual(Object.keys(FACILITATOR_KEYS).filter((key) => !seen.facilitators.has(key)), [], "listed for From facilitators and never handed over in this world");
+    assert.deepEqual(Object.keys(HOME_KEYS).filter((key) => !seen.home.has(key)), [], "listed for Home's card and never handed over in this world");
+  });
+
+  test("the two walks' own red cases: a planted account, name, time or unlisted key is caught on From facilitators and on Home's card", () => {
+    const facilitators = namesSomebody(
+      { week: { cards: [{ kind: "two-part", mentions: [{ uid: "mo", note: "x" }] }], notIn: [{ title: "Orla Venn", metAt: new Date() }] } },
+      FACILITATOR_KEYS,
+    );
+    for (const problem of ["mentions: a key", "uid: a key", "uid: somebody", "notIn[].title: somebody", "metAt: a time"]) {
+      assert.ok(facilitators.some((each) => each.includes(problem)), `${problem}\n${facilitators.join("\n")}`);
+    }
+    const home = namesSomebody({ comment: { text: "x", line: "y", from: "bram" }, at: new Date(), hand: "Bram Hollis" }, HOME_KEYS);
+    for (const problem of ["from: a key", "from: somebody", ".at: a time", ".hand: somebody"]) {
+      assert.ok(home.some((each) => each.includes(problem)), `${problem}\n${home.join("\n")}`);
+    }
+    // An older report's card is walked as one value: what it names is the reports page's, to the same readers.
+    const whole = wholeCardsAsOne({ week: { cards: [{ kind: "eight", report: { engaged: [{ uid: "mo" }] } }] } });
+    assert.equal(whole.week.cards[0].report, "an older report of the eight questions, whole");
   });
 
   test("the floors are asked of leadWeekOf alone: nothing under feedbackTab/ names a floor or compares a count with one", () => {
