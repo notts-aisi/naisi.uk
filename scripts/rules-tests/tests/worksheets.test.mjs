@@ -1299,3 +1299,186 @@ describe("circulations/{id}/reviews: staff only, because scores live here", () =
     );
   });
 });
+
+// ---------------------------------------------------------------------------
+// Who stands as staff: being named in `staffUids` AND meeting the staff bar
+// ---------------------------------------------------------------------------
+
+/**
+ * The staff bar is the one the routes ask of the same array: named in
+ * `staffUids` AND committee, admin or the holder of `circulateWorksheet`
+ * (`circulations.staffUids` in src/lib/firebase/eligibility.ts). So the
+ * circulation below names six people, and every door a staff member uses is
+ * tried as each of them, as a recipient and as a stranger.
+ *
+ *  - `standSender`: a committee member holding the permission, who sent it.
+ *  - `movedReviewer`: a reviewer the sender named, since moved to plain member.
+ *  - `movedAuthor`: the worksheet's author, since moved to plain member.
+ *  - `circulator` (the cast's): a plain member holding the permission.
+ *  - `refusedCirculator`: a rejected account that still carries the key.
+ *  - `waitingNamed`: a pending account named in the array.
+ *
+ * Only the first and the fourth stand. The recipient keeps exactly what the
+ * recipient's own doors give, and the stranger keeps nothing.
+ */
+describe("circulations: staff stand only while they meet the staff bar", () => {
+  const CIRC = "circ-standing";
+  const NAMED = [
+    "standSender",
+    "movedReviewer",
+    "movedAuthor",
+    "circulator",
+    "refusedCirculator",
+    "waitingNamed",
+  ];
+  const STANDING = new Set(["standSender", "circulator"]);
+
+  async function seedStanding() {
+    await seedCast();
+    await seedUser("standSender", {
+      role: "committee",
+      permissions: { circulateWorksheet: true },
+    });
+    await seedUser("movedReviewer", { role: "member" });
+    await seedUser("movedAuthor", { role: "member" });
+    await seedUser("refusedCirculator", {
+      role: "rejected",
+      permissions: { circulateWorksheet: true },
+    });
+    await seedUser("waitingNamed", { role: "pending" });
+    await seedUser("recipA", { role: "committee", suRecognised: false });
+    await seedUser("recipB", { role: "committee", suRecognised: false });
+    await seed(async (db) => {
+      const ref = db.collection("circulations").doc(CIRC);
+      await ref.set(
+        circulationDoc({
+          senderUid: "standSender",
+          authorUid: "movedAuthor",
+          reviewerUids: ["standSender", "movedReviewer"],
+          staffUids: NAMED,
+        }),
+      );
+      await ref
+        .collection("responses")
+        .doc("recipA")
+        .set(responseDoc("recipA", { circulationId: CIRC }));
+      await ref
+        .collection("responses")
+        .doc("recipB")
+        .set(responseDoc("recipB", { circulationId: CIRC }));
+      await ref.collection("reviews").doc("recipA").set({
+        perQuestion: {},
+        overall: "Kept for the staff.",
+        updatedAt: new Date(),
+        updatedByUid: "standSender",
+      });
+      await ref.get();
+    });
+  }
+
+  const circulation = (db) => db.collection("circulations").doc(CIRC);
+  const ownList = (db, uid) =>
+    db.collection("circulations").where("staffUids", "array-contains", uid).get();
+  const reviewWrite = (db, uid) =>
+    circulation(db).collection("reviews").doc("recipA").set({
+      perQuestion: {},
+      overall: "A note in the caller's own name.",
+      updatedAt: new Date(),
+      updatedByUid: uid,
+    });
+
+  for (const uid of NAMED) {
+    const stands = STANDING.has(uid);
+    const expect = stands ? assertSucceeds : assertFails;
+    const verb = stands ? "lets" : "refuses";
+
+    it(`${verb} ${uid} get the circulation`, async () => {
+      await seedStanding();
+      await expect(circulation(await asUser(uid)).get());
+    });
+
+    it(`${verb} ${uid} list it by their own uid`, async () => {
+      await seedStanding();
+      const snap = await expect(ownList(await asUser(uid), uid));
+      if (stands && snap.size !== 1) {
+        throw new Error(`expected ${uid}'s staff list to hold the circulation, got ${snap.size}`);
+      }
+    });
+
+    it(`${verb} ${uid} read a recipient's response, and list them all`, async () => {
+      await seedStanding();
+      const db = await asUser(uid);
+      await expect(circulation(db).collection("responses").doc("recipA").get());
+      await expect(circulation(db).collection("responses").get());
+    });
+
+    it(`${verb} ${uid} read a review, and write one`, async () => {
+      await seedStanding();
+      const db = await asUser(uid);
+      await expect(circulation(db).collection("reviews").doc("recipA").get());
+      await expect(reviewWrite(db, uid));
+    });
+  }
+
+  it("keeps the recipient's own doors as they are, and no staff door", async () => {
+    await seedStanding();
+    const db = await asUser("recipA");
+    await assertSucceeds(circulation(db).get());
+    await assertSucceeds(circulation(db).collection("responses").doc("recipA").get());
+    await assertFails(circulation(db).collection("responses").doc("recipB").get());
+    await assertFails(circulation(db).collection("responses").get());
+    await assertFails(circulation(db).collection("reviews").doc("recipA").get());
+    await assertFails(reviewWrite(db, "recipA"));
+    // Their own-uid list is legal and empty, as the characterisation above
+    // says: it can only match circulations they are staff on.
+    const snap = await assertSucceeds(ownList(db, "recipA"));
+    if (snap.size !== 0) throw new Error(`expected an empty list, got ${snap.size}`);
+  });
+
+  it("keeps the recipient's autosave, on the same circulation", async () => {
+    await seedStanding();
+    const db = await asUser("recipA");
+    await assertSucceeds(
+      circulation(db)
+        .collection("responses")
+        .doc("recipA")
+        .update({ answers: { q1: "An answer." }, updatedAt: new Date() }),
+    );
+  });
+
+  it("gives a stranger on the committee nothing", async () => {
+    await seedStanding();
+    const db = await asUser("committee2");
+    await assertFails(circulation(db).get());
+    await assertFails(circulation(db).collection("responses").doc("recipA").get());
+    await assertFails(circulation(db).collection("responses").get());
+    await assertFails(circulation(db).collection("reviews").doc("recipA").get());
+    await assertFails(reviewWrite(db, "committee2"));
+    const snap = await assertSucceeds(ownList(db, "committee2"));
+    if (snap.size !== 0) throw new Error(`expected an empty list, got ${snap.size}`);
+  });
+
+  it("gives a signed-out visitor nothing", async () => {
+    await seedStanding();
+    const db = await asAnon();
+    await assertFails(circulation(db).get());
+    await assertFails(circulation(db).collection("responses").doc("recipA").get());
+    await assertFails(circulation(db).collection("reviews").doc("recipA").get());
+  });
+
+  it("lets an admin who is named nowhere reach every door", async () => {
+    await seedStanding();
+    const db = await asUser("admin1");
+    await assertSucceeds(circulation(db).get());
+    await assertSucceeds(circulation(db).collection("responses").get());
+    await assertSucceeds(circulation(db).collection("reviews").doc("recipA").get());
+    await assertSucceeds(reviewWrite(db, "admin1"));
+  });
+
+  it("lets staff who stand edit the copy, and refuses the two since moved", async () => {
+    await seedStanding();
+    await assertSucceeds(circulation(await asUser("circulator")).update({ title: "Renamed" }));
+    await assertFails(circulation(await asUser("movedReviewer")).update({ title: "Renamed" }));
+    await assertFails(circulation(await asUser("movedAuthor")).update({ title: "Renamed" }));
+  });
+});

@@ -1,6 +1,10 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
-import { isNamedWithStanding } from "@/lib/firebase/eligibility";
+import {
+  holdsStanding,
+  isNamedWithStanding,
+  type StandingSubject,
+} from "@/lib/firebase/eligibility";
 import type { Role, SessionUser } from "@/lib/firebase/session";
 import {
   CIRCULATION_LIMITS,
@@ -8,7 +12,7 @@ import {
   normalizeCirculation,
   type CirculationDoc,
 } from "@/lib/firestore/circulations";
-import { canCirculateWorksheet } from "@/lib/firestore/users";
+import { canCirculateWorksheet, type UserPermissions } from "@/lib/firestore/users";
 
 /**
  * WHO MAY DO WHAT TO A CIRCULATION, in one place.
@@ -84,9 +88,10 @@ export async function loadCirculation(
  * Admins are resource-independent, matching `isAdmin()` in `firestore.rules`.
  *
  * Membership of the array is half the answer. The other half is the person's
- * standing now: the live bar the two appointment paths applied (the library
- * tier for the author and the reviewers, `circulateWorksheet` for the sender)
- * is asked again here, through `isNamedWithStanding`.
+ * standing now: the union of the bars the appointment paths applied (the
+ * library tier for the reviewers, `circulateWorksheet` for the sender, either
+ * for the author) is asked again here, through `isNamedWithStanding`.
+ * `isStaff()` and `isParentStaff()` in `firestore.rules` ask the same union.
  */
 export function isCirculationStaff(
   circulation: Pick<CirculationDoc, "staffUids">,
@@ -152,7 +157,15 @@ export function isEligibleRecipient(role: Role | null): boolean {
 }
 
 /**
- * The stored role of each uid, or null where there is no user document.
+ * What a route keeps of a stored user document: the role, the SU flag and the
+ * permission keys, which is everything a standing bar asks and nothing it
+ * does not.
+ */
+export type StoredAccount = StandingSubject;
+
+/**
+ * The stored account of each uid, or null where there is no user document or
+ * it carries no role.
  *
  * ADDRESSED READS, never a query: the uids come from a request body, so a
  * query over them would be a way to ask the users collection questions. One
@@ -160,17 +173,58 @@ export function isEligibleRecipient(role: Role | null): boolean {
  * comes back as null rather than as an error, because "you named somebody who
  * does not exist" is a skip and not a failure.
  */
+export async function readAccounts(
+  db: Firestore,
+  uids: string[],
+): Promise<Map<string, StoredAccount | null>> {
+  const out = new Map<string, StoredAccount | null>();
+  // De-duplicated: the lists a route hands over overlap (a reviewer who is also
+  // a recipient, an author who is both), and each person is one document.
+  const wanted = [...new Set(uids.filter((uid) => typeof uid === "string" && uid.length > 0))];
+  if (wanted.length === 0) return out;
+  const snaps = await db.getAll(...wanted.map((uid) => db.collection("users").doc(uid)));
+  for (const snap of snaps) {
+    const data = snap.exists ? (snap.data() ?? {}) : null;
+    const role = data?.role;
+    if (!data || typeof role !== "string") {
+      out.set(snap.id, null);
+      continue;
+    }
+    const perms = data.permissions;
+    out.set(snap.id, {
+      role: role as Role,
+      suRecognised: data.suRecognised === true,
+      permissions:
+        perms && typeof perms === "object" && !Array.isArray(perms)
+          ? (perms as UserPermissions)
+          : {},
+    });
+  }
+  return out;
+}
+
+/** The stored role of each uid, or null: `readAccounts`, reduced to the role. */
 export async function readRoles(
   db: Firestore,
   uids: string[],
 ): Promise<Map<string, Role | null>> {
   const out = new Map<string, Role | null>();
-  const wanted = uids.filter((uid) => typeof uid === "string" && uid.length > 0);
-  if (wanted.length === 0) return out;
-  const snaps = await db.getAll(...wanted.map((uid) => db.collection("users").doc(uid)));
-  for (const snap of snaps) {
-    const role = snap.exists ? (snap.data() ?? {}).role : null;
-    out.set(snap.id, typeof role === "string" ? (role as Role) : null);
+  for (const [uid, account] of await readAccounts(db, uids)) {
+    out.set(uid, account?.role ?? null);
   }
   return out;
+}
+
+/**
+ * Would this STORED account stand as a circulation's staff?
+ *
+ * The bar `isCirculationStaff` asks of a live session (`circulations.staffUids`
+ * in eligibility.ts: committee, admin or `circulateWorksheet`, on an account
+ * that stands), asked of somebody who is not the caller. The circulate route
+ * asks it of the worksheet's author before it names them in `staffUids`, so the
+ * array is written under the same bar every staff route and every staff rule
+ * reads it with.
+ */
+export function standsAsCirculationStaff(account: StoredAccount | null | undefined): boolean {
+  return account ? holdsStanding(account, "circulations.staffUids") : false;
 }

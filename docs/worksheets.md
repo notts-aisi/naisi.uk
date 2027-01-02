@@ -20,7 +20,11 @@ extending it. Where the owner's brief was silent the choice made is marked
   response. Feedback that is returned is copied onto the response.
 - **Staff** of a circulation: the sender, the reviewers the sender named, the
   worksheet's author, and admins. Stored as `staffUids` on the circulation
-  because every rule and every list query keys off one array.
+  because every rule and every list query keys off one array. Being named is
+  half of it: a person named in `staffUids` is staff while they are also
+  committee, an admin, or a holder of `circulateWorksheet` on an account that
+  stands. The rules, the server and the Storage rule on image answers ask
+  that one bar (see "Who counts as staff" under Firestore rules).
 - **Recipient**: a person a circulation was sent to. Recipients are committee
   members today. Nothing in the model requires that: a recipient is a
   response document and a task, whatever their role.
@@ -210,9 +214,9 @@ New blocks in `firestore.rules`, in this order after `taskTemplates`:
   or Firestore refuses the whole listen (shape rule); admins list unfiltered.
 - `worksheetFolders/{id}`: read, create, update, delete for
   committee-or-admin; `name.size() <= 60`.
-- `circulations/{id}`: read if admin, `uid in staffUids`, or a response
-  document exists at `responses/{uid}` (the recipient's proof, one `exists()`
-  per get). No client create or delete. Update by admin or staff, keys
+- `circulations/{id}`: read if admin, staff (named in `staffUids` and
+  meeting the staff bar, below), or a response document exists at
+  `responses/{uid}` (the recipient's proof, one `exists()` per get). No client create or delete. Update by admin or staff, keys
   limited to `title, description, items, reviewConfig, notifications, dueDate,
   itemsEditedAt, updatedAt`, `items.size() <= 100`. Everything else
   (`staffUids`, `reviewerUids`, counters, status) is written by routes.
@@ -227,8 +231,42 @@ New blocks in `firestore.rules`, in this order after `taskTemplates`:
   keys `perQuestion, overall, updatedAt, updatedByUid`;
   `overall.size() <= 4000`; delete by admin.
 
-`hasPerm('circulateWorksheet')` is added beside `canDraftCourse` for
-completeness, though no rule keys off it in v1 (circulating is a route).
+`canCirculateWorksheet()` (`hasPerm('circulateWorksheet')`) sits beside
+`canDraftCourse`. Circulating is a route, so no rule gates sending on it; it is
+one half of the staff bar below.
+
+### Who counts as staff
+
+One bar, asked in the Firestore rules, on the server and in the Storage rule
+on image answers:
+
+- **Named** in the circulation's `staffUids`, AND
+- **committee or an admin** (`hasRole(['committee', 'admin'])`), OR the holder
+  of **`circulateWorksheet`** (`canCirculateWorksheet()`, whose `hasPerm()`
+  admits an admin and otherwise applies the roster floor to the key).
+
+In `firestore.rules` it is `isStaff()` on the circulation and `isParentStaff()`
+on `responses` and on `reviews`. On the server it is the
+`circulations.staffUids` bar in `src/lib/firebase/eligibility.ts`, asked by
+`isCirculationStaff` in every staff route. In `storage.rules` it is the staff
+branch of the `worksheet-uploads` read (see Storage). Admins reach every
+circulation whatever the array says.
+
+So a person who is named and has since been moved to plain member, without the
+permission, reads and writes nothing as staff in any of them: not the
+circulation, not the responses, not the reviews, not the image answers. A
+plain member who holds `circulateWorksheet` and sent the circulation stands. A
+recipient's own doors (the circulation by their response, their own response,
+its autosave, their own image answers) are a separate branch of the rules and
+do not depend on this bar.
+
+When a circulation is made, `POST /api/worksheets/circulations` names the
+sender (who passed `circulateWorksheet` on the live session), the reviewers
+(who passed the library tier), and the worksheet's author only while the
+author's stored account meets the same bar. An author who does not is left out
+of `staffUids` and the circulation is made; `authorUid` on the circulation
+records whose worksheet it is. A stored `staffUids` is never
+rewritten afterwards: the bar is asked at every use.
 
 ## Storage
 
@@ -240,7 +278,9 @@ Two new paths in `storage.rules`:
   staff (`storage.rules` has the exact condition), under 5 MB, `image/*` and
   not SVG.
 - `worksheet-uploads/{circulationId}/{uid}/{file}`: image answers. Read for
-  the recipient, the circulation's staff and admins; **no client write**. The
+  the recipient, the circulation's staff (named in `staffUids` and meeting the
+  staff bar: committee, admin, or a member holding `circulateWorksheet`) and
+  admins; **no client write**. The
   file goes through `POST /api/worksheets/circulations/{id}/upload`, which
   checks the magic bytes (PNG, JPEG, GIF, WebP; SVG refused), enforces the
   5 MB cap after the client's `browser-image-compression` pass, writes with

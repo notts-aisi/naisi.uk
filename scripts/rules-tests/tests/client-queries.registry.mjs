@@ -103,6 +103,11 @@ export const PERSONAS = [
     uid: "approver-event",
     data: { role: "member", permissions: { approveEvent: true } },
   },
+  {
+    key: "member+circulateWorksheet",
+    uid: "circulator-ws",
+    data: { role: "member", permissions: { circulateWorksheet: true } },
+  },
 ];
 
 /** Every entry must give each of these an outcome. Nothing may be silent. */
@@ -134,6 +139,14 @@ const EVENT_STAFF = {
   "member+draftEvent": "allowed",
   "member+approveEvent": "allowed",
 };
+
+/**
+ * The plain member who sends worksheets. Named in a circulation's staffUids,
+ * they meet the staff bar through the permission alone; named nowhere, the
+ * permission buys them nothing on somebody else's send.
+ */
+const WORKSHEET_SENDER = { "member+circulateWorksheet": "allowed" };
+const WORKSHEET_SENDER_REFUSED = { "member+circulateWorksheet": "refused" };
 
 /** Somebody who is not the persona under test, for "not mine" fixtures. */
 const OTHER = "someone-else";
@@ -2185,17 +2198,18 @@ export const REGISTRY = [
     path: "circulations",
     clauses: ["where(staffUids,array-contains)"],
     reason:
-      "The Sent tab on /worksheets: every circulation the viewer is staff on, which is wider than the ones they sent because a reviewer needs the door to the sends they are expected to read. `allow list: if isAdmin() || isStaff()` and the staff half is resource-dependent, so `array-contains` on staffUids is what discharges it and the listen is refused wholesale without it. `isStaff()` tests the staff list and an approved account rather than a committee role, so the fixture names each persona as staff and every approved one is allowed. The tab sits on /worksheets, behind the library's committee and admin gate.",
+      "The Sent tab on /worksheets: every circulation the viewer is staff on, which is wider than the ones they sent because a reviewer needs the door to the sends they are expected to read. `allow list: if isAdmin() || isStaff()` and the staff half is resource-dependent, so `array-contains` on staffUids is what discharges it and the listen is refused wholesale without it. `isStaff()` asks the staff bar: named in staffUids AND committee, admin or `circulateWorksheet`, the bar the routes ask of the same array. The fixture names each persona as staff, so a committee member, an admin and a holder of the permission are allowed, and a plain member without it is refused. The tab sits on /worksheets, behind the library's committee and admin gate.",
     outcomes: {
       "signed-out": "refused",
-      // Refused because the named branches carry the approved-account floor:
-      // being on the roster of a document is not a grant that outlives
-      // the account. See isApprovedAccount() in firestore.rules.
+      // Refused, with the plain member, because being named in staffUids
+      // is half of the staff bar: the other half is committee, admin or
+      // `circulateWorksheet`, and a pending account holds none of them.
       pending: "refused",
-      member: "allowed",
+      member: "refused",
       committee: "allowed",
       "su-committee": "allowed",
       admin: "allowed",
+      ...WORKSHEET_SENDER,
     },
     seed: async (db, p) => {
       await db.doc(`circulations/${CIRC_ID}`).set(circulationDoc({ staffUids: [p.uid] }));
@@ -2209,17 +2223,18 @@ export const REGISTRY = [
     path: "circulations",
     clauses: ["where(worksheetId,==)", "where(staffUids,array-contains)"],
     reason:
-      "The circulations of ONE worksheet, listed under the editor so an author can see where their questions have gone. `worksheetId` narrows it and `staffUids array-contains` is the clause the list rule is proved from, exactly as on the Sent tab. Equality plus array-contains with no orderBy merges from the automatic single-field indexes, so this shape owes no composite index and tests/firestore-indexes.test.mjs agrees; the sort is client-side for the same reason.",
+      "The circulations of ONE worksheet, listed under the editor so an author can see where their questions have gone. `worksheetId` narrows it and `staffUids array-contains` is the clause the list rule is proved from, exactly as on the Sent tab. Equality plus array-contains with no orderBy merges from the automatic single-field indexes, so this shape owes no composite index and tests/firestore-indexes.test.mjs agrees; the sort is client-side for the same reason. The list asks `isStaff()`, the staff bar (named AND committee, admin or `circulateWorksheet`), so a plain member named without the permission is refused.",
     outcomes: {
       "signed-out": "refused",
-      // Refused because the named branches carry the approved-account floor:
-      // being on the roster of a document is not a grant that outlives
-      // the account. See isApprovedAccount() in firestore.rules.
+      // Refused, with the plain member, because being named in staffUids
+      // is half of the staff bar: the other half is committee, admin or
+      // `circulateWorksheet`, and a pending account holds none of them.
       pending: "refused",
-      member: "allowed",
+      member: "refused",
       committee: "allowed",
       "su-committee": "allowed",
       admin: "allowed",
+      ...WORKSHEET_SENDER,
     },
     seed: async (db, p) => {
       await db.doc(`circulations/${CIRC_ID}`).set(circulationDoc({ staffUids: [p.uid] }));
@@ -2240,17 +2255,18 @@ export const REGISTRY = [
     docShape:
       "One circulation whose `staffUids` names the caller: the sender, the worksheet's author, or a reviewer they named. That array is written by the routes only, and every staff rule keys off it.",
     reason:
-      "The circulation page's document listen at /worksheets/[worksheetId]/circulations/[circulationId]. `get` and `list` are split on this collection precisely so this call can admit a recipient as well as staff without putting an exists() inside a list rule, where it would blow the twenty-document access budget once a Sent tab grew past twenty rows. The recipient half is the paired entry.",
+      "The circulation page's document listen at /worksheets/[worksheetId]/circulations/[circulationId]. `get` and `list` are split on this collection precisely so this call can admit a recipient as well as staff without putting an exists() inside a list rule, where it would blow the twenty-document access budget once a Sent tab grew past twenty rows. The staff half asks `isStaff()`: named in staffUids AND committee, admin or `circulateWorksheet`, so a plain member named without the permission is refused. The recipient half is the paired entry.",
     outcomes: {
       "signed-out": "refused",
-      // Refused because the named branches carry the approved-account floor:
-      // being on the roster of a document is not a grant that outlives
-      // the account. See isApprovedAccount() in firestore.rules.
+      // Refused, with the plain member, because being named in staffUids
+      // is half of the staff bar: the other half is committee, admin or
+      // `circulateWorksheet`, and a pending account holds none of them.
       pending: "refused",
-      member: "allowed",
+      member: "refused",
       committee: "allowed",
       "su-committee": "allowed",
       admin: "allowed",
+      ...WORKSHEET_SENDER,
     },
     seed: async (db, p) => {
       await db.doc(`circulations/${CIRC_ID}`).set(circulationDoc({ staffUids: [p.uid] }));
@@ -2288,17 +2304,18 @@ export const REGISTRY = [
     path: "circulations/{circulationId}/responses",
     clauses: [],
     reason:
-      "The recipient table on the circulation page: every response on one send, unfiltered. Staff read the whole subcollection and the rule discharges that with ONE get() of the parent circulation however many rows come back, which is why no clause is written and why none would help. Ordering is client-side by addedAt, because an orderBy would drop any response written without the field from the listen entirely, and a recipient missing from the table is a person nobody chases.",
+      "The recipient table on the circulation page: every response on one send, unfiltered. Staff read the whole subcollection and the rule discharges that with ONE get() of the parent circulation however many rows come back, which is why no clause is written and why none would help. The gate is `isParentStaff()`, the staff bar (named AND committee, admin or `circulateWorksheet`), so a plain member named without the permission is refused. Ordering is client-side by addedAt, because an orderBy would drop any response written without the field from the listen entirely, and a recipient missing from the table is a person nobody chases.",
     outcomes: {
       "signed-out": "refused",
-      // Refused because the named branches carry the approved-account floor:
-      // being on the roster of a document is not a grant that outlives
-      // the account. See isApprovedAccount() in firestore.rules.
+      // Refused, with the plain member, because being named in staffUids
+      // is half of the staff bar: the other half is committee, admin or
+      // `circulateWorksheet`, and a pending account holds none of them.
       pending: "refused",
-      member: "allowed",
+      member: "refused",
       committee: "allowed",
       "su-committee": "allowed",
       admin: "allowed",
+      ...WORKSHEET_SENDER,
     },
     seed: async (db, p) => {
       await db.doc(`circulations/${CIRC_ID}`).set(circulationDoc({ staffUids: [p.uid] }));
@@ -2321,6 +2338,7 @@ export const REGISTRY = [
       committee: "refused",
       "su-committee": "refused",
       admin: "allowed",
+      ...WORKSHEET_SENDER_REFUSED,
     },
     seed: async (db, p) => {
       await db.doc(`circulations/${CIRC_ID}`).set(circulationDoc());
@@ -2364,17 +2382,18 @@ export const REGISTRY = [
     docShape:
       "Somebody else's response, addressed by their uid: what WorksheetTaskPanel passes when a reviewer opens the task (task.completerUids[0]), and what the response drawer reads on the circulation page.",
     reason:
-      "The staff half of the same call, and the fixture is what decides which branch runs. This one takes `isParentStaff()`, which costs one get() of the parent circulation, so a caller who is neither the owner nor staff is refused, and a caller whose parent circulation does not exist is refused by evaluation error rather than served an empty document. The cross-recipient refusal itself (one recipient reading another's answers) is proven in scripts/rules-tests/tests/worksheets.test.mjs; what this entry adds is that the hook's own shape reaches the staff branch.",
+      "The staff half of the same call, and the fixture is what decides which branch runs. This one takes `isParentStaff()`, which costs one get() of the parent circulation and asks the staff bar (named AND committee, admin or `circulateWorksheet`), so a caller who is neither the owner nor staff who stands is refused, a plain member named without the permission among them, and a caller whose parent circulation does not exist is refused by evaluation error rather than served an empty document. The cross-recipient refusal itself (one recipient reading another's answers) is proven in scripts/rules-tests/tests/worksheets.test.mjs; what this entry adds is that the hook's own shape reaches the staff branch.",
     outcomes: {
       "signed-out": "refused",
-      // Refused because the named branches carry the approved-account floor:
-      // being on the roster of a document is not a grant that outlives
-      // the account. See isApprovedAccount() in firestore.rules.
+      // Refused, with the plain member, because being named in staffUids
+      // is half of the staff bar: the other half is committee, admin or
+      // `circulateWorksheet`, and a pending account holds none of them.
       pending: "refused",
-      member: "allowed",
+      member: "refused",
       committee: "allowed",
       "su-committee": "allowed",
       admin: "allowed",
+      ...WORKSHEET_SENDER,
     },
     seed: async (db, p) => {
       await db.doc(`circulations/${CIRC_ID}`).set(circulationDoc({ staffUids: [p.uid] }));
@@ -2391,17 +2410,18 @@ export const REGISTRY = [
     docShape:
       "The review of ONE recipient, at a document id that is the reviewed person's uid: the per-question feedback and the per-question scores ReviewPanel writes client-direct while staff read the answers beside it.",
     reason:
-      "The staff half of the review panel, opened from the response drawer on the circulation page. The gate is `isParentStaff()`, one get() of the parent circulation's staffUids, so the fixture puts the persona on that list and every approved hat is admitted by it: being asked to review a circulation is the permission, not a role. Addressed, never listed, so one reviewer cannot page through every judgement filed on a send. Registered as its own entry rather than riding useResponse's because the two subcollections have DIFFERENT read rules and only this one refuses the person it is about, which is the entry below.",
+      "The staff half of the review panel, opened from the response drawer on the circulation page. The gate is `isParentStaff()`, one get() of the parent circulation's staffUids and the staff bar beside it (committee, admin or `circulateWorksheet`), so the fixture puts the persona on that list and each hat that meets the bar is admitted: a plain member named without the permission is refused, exactly as the routes refuse them. Addressed, never listed, so one reviewer cannot page through every judgement filed on a send. Registered as its own entry rather than riding useResponse's because the two subcollections have DIFFERENT read rules and only this one refuses the person it is about, which is the entry below.",
     outcomes: {
       "signed-out": "refused",
-      // Refused because the named branches carry the approved-account floor:
-      // being on the roster of a document is not a grant that outlives
-      // the account. See isApprovedAccount() in firestore.rules.
+      // Refused, with the plain member, because being named in staffUids
+      // is half of the staff bar: the other half is committee, admin or
+      // `circulateWorksheet`, and a pending account holds none of them.
       pending: "refused",
-      member: "allowed",
+      member: "refused",
       committee: "allowed",
       "su-committee": "allowed",
       admin: "allowed",
+      ...WORKSHEET_SENDER,
     },
     seed: async (db, p) => {
       await db.doc(`circulations/${CIRC_ID}`).set(circulationDoc({ staffUids: [p.uid] }));
@@ -2426,6 +2446,7 @@ export const REGISTRY = [
       committee: "refused",
       "su-committee": "refused",
       admin: "allowed",
+      ...WORKSHEET_SENDER_REFUSED,
     },
     seed: async (db, p) => {
       await db.doc(`circulations/${CIRC_ID}`).set(circulationDoc());
