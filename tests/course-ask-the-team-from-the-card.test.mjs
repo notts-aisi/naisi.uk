@@ -1242,6 +1242,93 @@ describe("8. every standing lead of the course is sent the admins' email about a
     assert.equal(world.mail.length, 0);
   });
 
+  /**
+   * What a lead was drawn and answered at the commit before a lead could have
+   * this switch: the page handed `RequestsList` neither switch (it read the
+   * viewer's account for an admin alone), and the route answered every
+   * non-admin, whatever the body, 403 "Forbidden", writing nothing.
+   */
+  async function drawnAndAnsweredAsBefore(who, label) {
+    const before = w.everything();
+    const loaded = await loadRequestsPage(world.courseDb, w.sessionOf(who), new Date());
+    assert.equal(loaded.status, "ok", `${label}: reaches the Requests page as a lead`);
+    assert.equal(loaded.view.viewer, "lead", label);
+    const drawn = await w.draw(requestsPage, who, {}, {});
+    assert.deepEqual([drawn.element.props.emailMe, drawn.element.props.emailMeTeam], [null, null], `${label}: handed a switch`);
+    assert.equal(drawn.html, renderToStaticMarkup(createElement(RequestsList, { view: loaded.view, emailMe: null, emailMeTeam: null })), `${label}: not the page as before`);
+    assert.ok(!drawn.text.includes("Email me"), label);
+    for (const body of [{ on: true, which: "team" }, { on: false, which: "team" }, { on: true }, { on: true, which: "excused" }, {}]) {
+      const answer = await switchTo(who, body);
+      assert.deepEqual([answer.status, answer.body], [403, { error: "Forbidden" }], `${label}: ${JSON.stringify(body)}`);
+    }
+    assert.equal(w.everything(), before, `${label}: wrote something`);
+  }
+
+  test("a lead of a combined form's course alone, or of a run being destroyed alone, is drawn and answered exactly as before: no switch, and 403", async () => {
+    // Tess leads a course of the combined form alone (the shared world's other programme, which names its own run).
+    const term = read(`admissionRounds/${TERM}`);
+    assert.ok(!JSON.stringify(term.programmes).includes('"tess"'), "Tess leads something on the per-course term");
+    await drawnAndAnsweredAsBefore("tess", "the lead of a combined form's course");
+    // Whatever their own account holds, no message could email them, so it is not offered.
+    world.db.poke("users/tess", { requestEmails: { team: true } });
+    await drawnAndAnsweredAsBefore("tess", "the lead of a combined form's course, with the field stored");
+    // Claudia's only course is being destroyed: the card can carry it no more.
+    world.db.poke(`courseRuns/${RUN.agi}`, { destroying: true });
+    await drawnAndAnsweredAsBefore("claudia", "the lead of a run being destroyed");
+    world.db.poke(`courseRuns/${RUN.agi}`, { destroying: false });
+    // And back: the lead of a course an intake names has it.
+    const drawn = await w.draw(requestsPage, "claudia", {}, {});
+    assert.equal(drawn.element.props.emailMe, null);
+    assert.equal(drawn.element.props.emailMeTeam, false);
+  });
+
+  test("the line under the switch: an admin's word for word as it was, and a lead's own", async () => {
+    const LEAD_LINE = "When somebody on a course you lead sends the team a message from a card asking for their work again: who, what it’s about and when, never what they wrote.";
+    const ADMIN_LINE = "When somebody sends the team a message: who, what it’s about and when, never what they wrote.";
+    assert.equal(words.EMAIL_ME_ABOUT_MESSAGES_LEAD_LINE, LEAD_LINE);
+    assert.equal(words.EMAIL_ME_ABOUT_MESSAGES_LINE, ADMIN_LINE);
+    for (const banned of [/—|–/, /\brun\b/i, /\bround\b/i, /\bprogramme\b/i, /\bform\b/i]) assert.doesNotMatch(LEAD_LINE, banned, String(banned));
+    const admin = await w.draw(requestsPage, "ada", {}, {});
+    assert.ok(admin.text.includes(`Email me about messages to the team ${ADMIN_LINE}`) || (admin.text.includes("Email me about messages to the team") && admin.text.includes(ADMIN_LINE)), admin.text);
+    assert.ok(!admin.text.includes(LEAD_LINE), "an admin reads the lead's line");
+    assert.ok(admin.text.includes("Email me about new requests"), "an admin lost the first switch");
+    const lead = await w.draw(requestsPage, "claudia", {}, {});
+    assert.ok(lead.text.includes("Email me about messages to the team"), lead.text);
+    assert.ok(lead.text.includes(LEAD_LINE), lead.text);
+    assert.ok(!lead.text.includes(ADMIN_LINE), "a lead reads the admins' line");
+  });
+
+  test("anybody below the lead's bar is refused before anything is read, whatever the body", async () => {
+    const asked = [];
+    const [collection, getAll] = [world.db.collection, world.db.getAll];
+    world.db.collection = (name) => {
+      asked.push(name);
+      return collection.call(world.db, name);
+    };
+    world.db.getAll = (...refs) => {
+      asked.push("getAll");
+      return getAll.apply(world.db, refs);
+    };
+    try {
+      for (const who of ["rahul", "farah", "chloe"]) {
+        assert.equal(w.sessionOf(who).role, "member", who);
+        for (const body of [{ on: true, which: "team" }, {}]) {
+          asked.length = 0;
+          const answer = await switchTo(who, body);
+          assert.deepEqual([answer.status, answer.body], [403, { error: "Forbidden" }], who);
+          assert.deepEqual(asked, [], `${who}: read ${asked.join(", ")}`);
+        }
+      }
+      // Against that: a lead who meets the bar is read for.
+      asked.length = 0;
+      assert.equal((await switchTo("claudia", { on: true, which: "team" })).status, 200);
+      assert.ok(asked.length > 0, "the watch sees no read at all");
+    } finally {
+      world.db.collection = collection;
+      world.db.getAll = getAll;
+    }
+  });
+
   test("the leads are read through the one reader of a run's leads, after the commit, a failed read telling no lead", () => {
     const askCode = stripSource(readFileSync(join(SRC, "lib", "courses", "teamAsk", "ask.ts"), "utf8"), { keepStrings: true });
     assert.match(askCode, /press\.topic !== ACCESS_TOPIC && aboutRunId !== null\s*\?\s*\(await readRunLeads\(db, aboutRunId\)\.catch\(\(\): RunLead\[\] => \[\]\)\)\.map\(\(lead\) => lead\.uid\)/);

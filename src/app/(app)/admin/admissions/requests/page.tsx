@@ -1,7 +1,7 @@
 import { Refusal } from "@/features/applications/editor/Refusals";
 import RequestsList from "@/features/courses/requests/RequestsList";
 import { NO_REQUESTS_HERE, NO_REQUESTS_HERE_LINE } from "@/lib/courses/registerCorrection/pageWords";
-import { loadRequestsPage } from "@/lib/courses/requests/load";
+import { leadsACourseACardCarries, loadRequestsPage } from "@/lib/courses/requests/load";
 import { wantsRequestEmails } from "@/lib/courses/excused/alert";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
@@ -59,10 +59,14 @@ export default async function RequestsPage({
   // An admin's own switch for the email about new requests to be excused:
   // drawn for admins alone, who are the only people emailed about one.
   // And the second, about messages to the team, off unless they switch it on:
-  // drawn for a lead too, whom a message an "asked again" card sends about a
-  // course they lead emails under it as it emails an admin.
-  const own = db ? ((await db.collection("users").doc(user.uid).get()).data() ?? {}) : null;
-  const emailMe = own && loaded.view.viewer === "admin" ? wantsRequestEmails(own) : null;
+  // drawn for a lead too, but only one who stands as the lead of a course a
+  // message from an "asked again" card can carry, which emails them under it
+  // as it emails an admin. Any other lead is drawn exactly what they were
+  // before, with neither switch, and their account is not read.
+  const admin = loaded.view.viewer === "admin";
+  const teamSwitch = admin || (db !== null && (await leadsACourseACardCarries(db, user)));
+  const own = db && teamSwitch ? ((await db.collection("users").doc(user.uid).get()).data() ?? {}) : null;
+  const emailMe = own && admin ? wantsRequestEmails(own) : null;
   const emailMeTeam = own ? wantsRequestEmails(own, "team") : null;
   return <RequestsList view={loaded.view} emailMe={emailMe} emailMeTeam={emailMeTeam} />;
 }

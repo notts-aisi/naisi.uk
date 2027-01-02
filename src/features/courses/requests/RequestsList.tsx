@@ -52,8 +52,9 @@ import styles from "./Requests.module.css";
  * the rows of the one kind of message they read, those an "asked again" card
  * sent about a course they lead, and the section is drawn for them with
  * those rows alone. An admin also has a second switch, "Email me about
- * messages to the team", off unless they switch it on, and so does a lead,
- * whom a message a card sends about their course emails under it.
+ * messages to the team", off unless they switch it on, and so does a lead
+ * of a course a card's message can carry, whom such a message emails under
+ * it; the line under it is their own.
  *
  * ACCESS NEEDS are an admin's alone, in their own section before messages,
  * tagged "Admins only": who, "Access needs", when, who has it or who
@@ -88,7 +89,7 @@ export default function RequestsList({
 }: {
   view: RequestsPageView;
   emailMe?: boolean | null;
-  /** An admin's or a lead's own switch for the email about messages to the team; null draws none. */
+  /** An admin's own switch for the email about messages to the team, or a lead's where a card's message can email them; null draws none. */
   emailMeTeam?: boolean | null;
 }) {
   const [tab, setTab] = useState<Tab>(view.counts.waiting > 0 || view.counts.handling === 0 ? "waiting" : "handling");
@@ -387,7 +388,7 @@ export default function RequestsList({
             onChange={(next) => void switchTeamEmails(next)}
             disabled={!hydrated || teamEmailsBusy}
             label={T.EMAIL_ME_ABOUT_MESSAGES}
-            description={T.EMAIL_ME_ABOUT_MESSAGES_LINE}
+            description={view.viewer === "admin" ? T.EMAIL_ME_ABOUT_MESSAGES_LINE : T.EMAIL_ME_ABOUT_MESSAGES_LEAD_LINE}
           />
           {teamEmailsProblem && (
             <p className={styles.problem} role="status">

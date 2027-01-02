@@ -359,10 +359,12 @@ visits' own.
 
 **A message to the team, to the admins, has a second switch, off unless
 switched on.** When a member sends the team a message from Ask the team
-(`src/lib/courses/teamAsk/ask.ts`), only an admin who switched on "Email me
+(`src/lib/courses/teamAsk/ask.ts`), each admin who switched on "Email me
 about messages to the team" on the Requests page is emailed
 (`users/{uid}.requestEmails.team`, OFF unless a stored `true`; the switch
-above and its default are unchanged), through the same send
+above and its default are unchanged), and, for a message from an "asked
+again" card, the course's standing leads who switched on the same switch
+(below), through the same send
 (`emailAdminsWords`, `which: "team"`), never the sender: who, what it is about
 and when, and the way to its page. NEVER what they wrote. Its rows carry
 `kind: "course-request"` with an empty `referenceId`, because a message
@@ -379,9 +381,14 @@ nobody. A message sent from an "asked again" card that carries its course,
 which that course's leads read too (docs/courses-ops.md, "Ask the team"),
 also emails every standing lead of that course (read after the commit
 through `readRunLeads`, passed to the same send as `leadUids`): the same
-email, the same kind, under the same switch on the lead's own account, which
-the Requests page draws for a lead too and the switch route writes for
-somebody who leads a course (`which: "team"` alone). A lead who is also an
+email, the same kind, under the same switch on the lead's own account, OFF
+unless a stored `true`, so no lead is emailed until they switch it on. The
+Requests page draws that switch, under a line of the lead's own, and the
+switch route writes it (`which: "team"` alone), only for somebody who stands
+as the lead of a course such a message can carry (the card's own test:
+there, not being destroyed, named by an intake of a per-course term;
+`leadsACourseACardCarries`); a lead of a combined form's course alone, or of
+a run being destroyed alone, has neither, as before. A lead who is also an
 admin is sent one; the sender none; an access-needs ask never reaches a
 lead, and a message from anywhere else reaches the admins alone. A failed
 send to a lead never fails the message. The lead's reply is

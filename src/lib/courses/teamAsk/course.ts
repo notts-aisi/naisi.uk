@@ -61,9 +61,12 @@ import { goesToWords } from "./words";
  * the course is gone, is refused as before. No facilitator, reviewer or
  * member reads one.
  *
- * WHO IS TOLD: nobody new. The admins who switched on "Email me about
- * messages to the team" are emailed as for any message; the lead reads it on
- * the Requests page.
+ * WHO IS TOLD: the admins who switched on "Email me about messages to the
+ * team", as for any message, and every standing lead of the course who
+ * switched on the same switch on their own account (`./ask.ts`, through
+ * `readRunLeads`). A lead is offered that switch only where a card can email
+ * them (`coursesACardCanCarry`). The course's standing leads read the
+ * message on the Requests page, whether or not they are emailed.
  */
 
 /** Most groups a run has, read to know whom it has facilitating. */
@@ -194,4 +197,22 @@ export async function coursesTheirLeadReads(db: Firestore, runIds: readonly stri
   if (wanted.length === 0) return [];
   const snaps = await db.getAll(...wanted.map((id) => db.collection("courseRuns").doc(id)));
   return snaps.filter((snap) => snap.exists && snap.data()?.destroying !== true).map((snap) => snap.id);
+}
+
+/**
+ * Of these runs, those a message sent from a card can carry, and so email
+ * their standing leads about: the card's own test of a course
+ * (`courseTheSenderMayName`), the run there and not being destroyed
+ * (`coursesTheirLeadReads`) and named by an intake of a per-course term
+ * (`runNamedByIntake`). A combined form's course, and a run being destroyed,
+ * is never one. Asked by the Requests page and the switch route of a lead's
+ * runs (`ledRuns`), so the switch is drawn and accepted only where it can
+ * email them.
+ */
+export async function coursesACardCanCarry(db: Firestore, runIds: readonly string[]): Promise<string[]> {
+  const carried: string[] = [];
+  for (const runId of await coursesTheirLeadReads(db, runIds)) {
+    if (await runNamedByIntake(db, runId)) carried.push(runId);
+  }
+  return carried;
 }

@@ -214,9 +214,16 @@ export const MESSAGES_WHO_SEES =
 export const ACCESS_SECTION = "Access needs";
 export const ADMINS_ONLY = "Admins only";
 
-/** The second switch, off unless switched on. */
+/** The second switch, off unless switched on. The line under it is an admin's; a lead reads their own. */
 export const EMAIL_ME_ABOUT_MESSAGES = "Email me about messages to the team";
 export const EMAIL_ME_ABOUT_MESSAGES_LINE = "When somebody sends the team a message: who, what it’s about and when, never what they wrote.";
+/**
+ * The line a lead reads under the same switch. True of `./ask.ts`: a lead is
+ * emailed only about a message sent from an "asked again" card about a
+ * course they lead, and the email never holds what was written.
+ */
+export const EMAIL_ME_ABOUT_MESSAGES_LEAD_LINE =
+  "When somebody on a course you lead sends the team a message from a card asking for their work again: who, what it’s about and when, never what they wrote.";
 
 /** A row's or a page's state chip. */
 export const STAFF_CHIP = { waiting: "Waiting", handling: "Being handled", replied: "Replied" } as const;

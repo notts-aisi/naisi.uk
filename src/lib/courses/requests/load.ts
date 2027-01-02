@@ -3,7 +3,7 @@ import type { Firestore } from "firebase-admin/firestore";
 import { listTermsForHub } from "@/lib/applications/handover/run";
 import { own } from "@/lib/applications/keys";
 import { leadsOf } from "@/lib/applications/leads";
-import { namingProgrammeIn, programmeLedBy, type NamingProgramme } from "@/lib/courses/programmeLead";
+import { meetsLeadBar, namingProgrammeIn, programmeLedBy, type NamingProgramme } from "@/lib/courses/programmeLead";
 import { gateGroupRegister, isAddressableId } from "@/lib/courses/registerAccess";
 import { lineOf, sameLine, wordsOf } from "@/lib/courses/registerCorrection/model";
 import { resolveSessions } from "@/lib/courses/sessions";
@@ -27,7 +27,7 @@ import { normalizeExcusedRequest, type ExcusedRequestDoc } from "@/lib/firestore
 import { normalizeVisitRequest, type VisitRequestDoc } from "@/lib/firestore/courseMemberRequests";
 import { visitRequestRows } from "@/lib/courses/visitRequest/page";
 import { normalizeAccessNeeds, normalizeTeamMessage, type AccessNeedsDoc, type TeamMessageDoc, type TeamTopic } from "@/lib/firestore/courseTeamAsks";
-import { coursesTheirLeadReads } from "@/lib/courses/teamAsk/course";
+import { coursesACardCanCarry, coursesTheirLeadReads } from "@/lib/courses/teamAsk/course";
 import { accessNeedsRows, teamMessageRows } from "@/lib/courses/teamAsk/page";
 import { normalizeMoveRequest, type MoveRequestDoc } from "@/lib/firestore/courseMemberRequests";
 import { moveRequestRows } from "@/lib/courses/moveRequest/page";
@@ -176,14 +176,18 @@ async function ledRuns(db: Firestore, actor: SessionUser): Promise<{ runIds: str
 }
 
 /**
- * Whether somebody who is not an admin leads at least one course, as the
- * Requests page decides it shows them anything (`ledRuns`, each run held to
- * the lead's gate): who has "Email me about messages to the team" beside the
- * admins, because a message an "asked again" card sends about a course they
- * lead emails them as it emails an admin.
+ * Whether somebody who is not an admin stands as the lead of at least one
+ * course a message from an "asked again" card can carry (`ledRuns`, each run
+ * held to the lead's gate, then the card's own test, `coursesACardCanCarry`):
+ * who has "Email me about messages to the team" beside the admins, because
+ * such a message emails them as it emails an admin. A lead of a combined
+ * form's course alone, or of a run being destroyed alone, has no such course,
+ * and so no switch. Nobody below the lead's bar is read for at all.
  */
-export async function leadsACourse(db: Firestore, actor: SessionUser): Promise<boolean> {
-  return (await ledRuns(db, actor)).runIds.length > 0;
+export async function leadsACourseACardCarries(db: Firestore, actor: SessionUser): Promise<boolean> {
+  if (!meetsLeadBar(actor)) return false;
+  const led = await ledRuns(db, actor);
+  return (await coursesACardCanCarry(db, led.runIds)).length > 0;
 }
 
 /** Everything a list of requests names, read once. */

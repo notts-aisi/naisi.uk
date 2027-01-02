@@ -5490,7 +5490,8 @@ public footer already gives the society's address.
   Admins read it as any message. Who is emailed: the admins who switched it
   on, and every standing lead of that course who switched on the same
   switch, "Email me about messages to the team", which the Requests page
-  draws for a lead too (docs/notifications.md). It goes with the account; a lead's reply
+  draws, under a line of their own, only for a lead of a course such a
+  message can carry (docs/notifications.md). It goes with the account; a lead's reply
   stays when the lead's account goes, as an admin's does. The course's
   leads are named to the person through `src/lib/courses/askAgain/lead.ts`,
   whose one line reads them.
