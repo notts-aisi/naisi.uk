@@ -44,10 +44,9 @@
  *     and each reader reads what the policy says.
  *  E. The weeks and after the end (to Fri 11 Dec). Every register typed and
  *     finished by its facilitator in its own week, Callum taken off after
- *     week 2, the survey at the end sent and answered (Kofi saying no to
- *     sharing with Kairos on its form), the rule for who finished set, each
- *     group's fellows rated. Who finished, the head, the Kairos report and
- *     its file, public numbers (published and taken down), This term in
+ *     week 2, the survey at the end sent and answered, the rule for who
+ *     finished set, each group's fellows rated. Who finished, the head, the
+ *     Kairos report of totals, public numbers (published and taken down), This term in
  *     numbers and certificates say the same numbers, each with the base it
  *     rests on.
  *
@@ -323,7 +322,6 @@ async function loadRoutes() {
   R.takeDown = await route("surveys/public-numbers/take-down");
   R.termTotals = await route("surveys/term/totals");
   R.ratings = await route("courses/groups/[groupId]/ratings");
-  R.kairosExport = await route("kairos/export");
 }
 const P = {};
 async function loadPages() {
@@ -790,7 +788,7 @@ async function tellTheStory() {
       q_c9: { type: "choices", optionIds: ["o_none"] },
     }),
     dev: await answerAfter("dev", { q_q1: scale(6), q_q3: scale(5), q_c4: scale(5), q_a1: choice("o_sped") }),
-    kofi: await answerAfter("kofi", { q_c1: choice("o_stage4"), q_q1: scale(8), q_a5: words("I dropped a module for it.", true) }, { kairos: false }),
+    kofi: await answerAfter("kofi", { q_c1: choice("o_stage4"), q_q1: scale(8), q_a5: words("I dropped a module for it.", true) }),
   };
 
   // ---- After the end: Thu 10 Dec ---------------------------------------------------
@@ -827,15 +825,6 @@ async function tellTheStory() {
     rahulOwnGroupOnly: await rate("rahul", A, "bea", { f5: "no" }),
   };
   seen.kairos = await draw(P.kairos, "zach", { roundId: ROUND, programmeId: AGI });
-  const exportsBeforeKairos = docsUnder("dataExports/").length;
-  world.user = sessionFor("zach");
-  const kairosFile = await R.kairosExport.POST(
-    new Request("https://naisi.invalid/api/kairos/export", { method: "POST", body: JSON.stringify({ roundId: ROUND, programmeId: AGI }) }),
-    { params: Promise.resolve({}) },
-  );
-  seen.kairosFile = { status: kairosFile.status, text: await kairosFile.text() };
-  seen.kairosFileRecords = docsUnder("dataExports/").slice(exportsBeforeKairos);
-  seen.kairosFileByLead = await call("claudia", R.kairosExport.POST, {}, { body: { roundId: ROUND, programmeId: AGI } });
   const programmeKey = { programme: `${ROUND}.${AGI}` };
   seen.publicNumbersPage = await draw(P.publicNumbers, "zach", {}, { searchParams: programmeKey });
   const [editor] = seen.publicNumbersPage.element ? find(seen.publicNumbersPage.element, "PublicNumbersEditor") : [];
@@ -1572,36 +1561,17 @@ describe("E. The term's end: registers, Who finished, the head, the Kairos repor
   });
 });
 
-describe("E. Kairos: the ratings at the end, a no said on the survey's form, the report and the file agree", () => {
+describe("E. Kairos: the ratings at the end and the report of totals agree", () => {
   test("each group's facilitators rate its fellows and the lead rates one; a facilitator is refused another group's", () => {
     for (const key of ["rahulAmara", "sofiaKofi", "claudiaBea", "tomDev"]) assert.equal(seen.ratings[key].status, 200, key);
     assert.deepEqual(seen.ratings.rahulOwnGroupOnly, { status: 403, body: { error: "You can rate the fellows of a group you facilitate." } });
   });
 
-  test("the report: 2 strong yes of the 4 rated, of the 6 on it at the end; 1 of the 2 sharing, Kofi having said no", () => {
+  test("the report: 2 strong yes of the 4 rated, of the 6 on it at the end, in one figure that says nothing of sharing", () => {
     assert.ok(seen.kairos.text.includes("Rated strong yes for a more demanding next step 2 of 4 (50%) n = 4 rated of the 6 on it at the end"));
-    assert.ok(seen.kairos.text.includes("Of those, sharing their details with Kairos 1 of 2 (50%) n = 2"));
+    assert.ok(!seen.kairos.text.includes("sharing their details"), "the report counts who shares with Kairos");
+    assert.ok(!seen.kairos.text.includes("Download the Kairos file"), "the report offers the named file");
     assert.deepEqual(seen.afterAnswers.kofi, { status: 200, body: { ok: true } });
-  });
-
-  test("the file: one row for each of the 6 on it at the end who did not say no (Kofi left out), the same marks Who finished shows", () => {
-    assert.equal(seen.kairosFile.status, 200);
-    // Each by the name they go by, though an admin downloads it: the Kairos
-    // file keeps that name until a decision of its own says otherwise, and is
-    // never named by the staff rule an admin's screens follow.
-    assert.deepEqual(seen.kairosFile.text.trim().split("\n"), [
-      "Name,Programme,Sessions attended,Of,Finished,Ratings,Engagement (1 to 5),Grasp (1 to 5),Drive (1 to 5),Next step",
-      "Amara,AGI Strategy,6,6,Yes,1,5,,,Strong yes",
-      "Bea,AGI Strategy,5,6,Yes,1,,,,Yes",
-      "Dev,AGI Strategy,4,6,Yes,1,,,,Maybe",
-      "Tariq,AGI Strategy,3,6,No,0,,,,",
-      "Zach,AGI Strategy,6,6,Yes,0,,,,",
-    ]);
-    assert.deepEqual(
-      seen.kairosFileRecords.map(({ kind, actorUid, rowCount, filename }) => ({ kind, actorUid, rowCount, filename })),
-      [{ kind: "kairos", actorUid: "zach", rowCount: 5, filename: "kairos-agi-strategy-2026-12-10.csv" }],
-    );
-    assert.deepEqual(seen.kairosFileByLead, { status: 403, body: { error: "Only an admin can download the Kairos file." } });
   });
 });
 

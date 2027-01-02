@@ -232,7 +232,7 @@ export const ANSWER_WORDS = {
 /**
  * The line under a survey's intro: every question needs an answer unless it
  * is marked optional, and, on a form with a box asking the person's
- * permission (a consent block, the Kairos box, the quote tick), that those
+ * permission (a consent block, the quote tick), that those
  * boxes are up to them.
  */
 export function answerRuleWords(asksPermission: boolean): string {

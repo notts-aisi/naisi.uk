@@ -17,7 +17,8 @@ import { ownCardOf } from "../feedback/model";
 import { resolveWeekDoc } from "../groupResolve";
 import { copyGroupIdFor } from "../weekCopy";
 import { facilitatesOnRun } from "../writtenAnswers/access";
-import { isBlockWeek, partsOf } from "../weekBlocks/model";
+import { closesWithAnswer, closesWithLink, isBlockWeek, partsOf } from "../weekBlocks/model";
+import { weekTaskBlocks } from "../weekBlocks/reader";
 import { londonDateKey } from "../weekPlan";
 import { ownSessionSource } from "../weekWork/own";
 import { weekDueOf } from "../weekWork/sessionDue";
@@ -124,6 +125,8 @@ export async function askedAgainCardsFor(db: Firestore, input: OwnCardsInput): P
     const dueAt = weekDueOf(source, weekNumber).at;
     const facts = pieceFactsOf({ pieces, rows, owner: { runId: run.id, uid: user.uid }, dueAt, now, asks: asksFactsOf(asks) });
     const partOf = new Map(partsOf(week.blocks).flatMap((part) => part.blocks.map((child) => [child.id, part.id] as const)));
+    // The week's tasks closed by a tick alone: handed in again, they have nothing to change and no versions to open.
+    const tickAlone = new Set(weekTaskBlocks(week).filter(({ block }) => !closesWithLink(block.closes) && !closesWithAnswer(block.closes)).map(({ block }) => block.id));
     for (const piece of facts) {
       const ask = latestAskOf(asks, piece.id) as AskEntry;
       if (!isHandedInKind(piece.kind)) continue;
@@ -191,6 +194,7 @@ export async function askedAgainCardsFor(db: Firestore, input: OwnCardsInput): P
           remind: remindersRun && ask.remindedAt === null && remindOn > londonDateKey(ask.at) && londonDateKey(now) <= remindOn,
           // The course rides along, so the message reaches its lead as well as the admins (`teamAsk/course.ts` decides again).
           askTheTeamHref: askTheTeamAboutHref(run.id),
+          tickAlone: kind === "task" && tickAlone.has(piece.id),
         }),
       });
     }

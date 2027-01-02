@@ -79,6 +79,7 @@ import {
 import { wordRuleOf, type PageWordRule } from "@/lib/courses/weekBlocks/wordRule";
 import { wordsWhereAsked } from "@/lib/courses/writtenAnswers/model";
 import { facilitatorTaskReadersWords, taskReadersWords } from "@/lib/courses/handIns/words";
+import type { TaskAsk } from "@/lib/courses/askAgain/card";
 import { leadNamesOf, leadsAndAdminsWords, type LeadNames } from "@/lib/courses/leadNames";
 import {
   boxesFilled,
@@ -295,6 +296,8 @@ type Props = {
    * to do, so nothing new is said here.
    */
   readOnlyPieces?: ReadonlySet<string>;
+  /** A task's latest ask for it again, by its block id, from the person's own reader of their asks (`askedAgainCardsFor`): what its card offers Finish again by. */
+  taskAsks?: ReadonlyMap<string, TaskAsk>;
   /** The programme's Start here and Glossary, linked under the title when the run has them. */
   guide?: GuideLinks | null;
   /**
@@ -344,6 +347,7 @@ export default function BlockWeek({
   leadCards = null,
   pieceCards,
   readOnlyPieces,
+  taskAsks,
   guide = null,
   routes = null,
   predictions = null,
@@ -847,6 +851,7 @@ export default function BlockWeek({
                 pairs,
                 pieceCards,
                 readOnlyPieces,
+                taskAsks,
               })
             }
           />
@@ -1840,6 +1845,8 @@ type ChildContext = {
   pieceCards?: ReadonlyMap<string, ReactNode>;
   /** The pieces drawn read only, by block id: a piece asked for again whose new version has been read. */
   readOnlyPieces?: ReadonlySet<string>;
+  /** A task's latest ask for it again, by its block id. */
+  taskAsks?: ReadonlyMap<string, TaskAsk>;
 };
 
 type AnswerReaders = { kind: "facilitators"; names: string[]; alsoRead?: string[] } | { kind: "lead"; leadName: LeadNames };
@@ -2036,6 +2043,7 @@ function renderPartChildAlone(child: PartChild, rest: PartChild[], ctx: ChildCon
             due={ctx.due}
             now={ctx.now}
             onSaved={ctx.ownRows.apply}
+            asked={ctx.taskAsks?.get(child.id) ?? null}
           />
         ),
       };

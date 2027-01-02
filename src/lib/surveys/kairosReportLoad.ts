@@ -6,8 +6,6 @@ import { listSentApplications } from "@/lib/applications/staffRepo";
 import { headcountOf } from "@/lib/courses/finishing/headcount";
 import { readFinishing } from "@/lib/courses/finishing/record";
 import { readRunRecords } from "@/lib/courses/programmeAttendance";
-import { kairosChoicesOf } from "@/lib/kairos/choice";
-import { sharesWithKairos } from "@/lib/kairos/model";
 import type { KairosProgramme } from "@/lib/kairos/programmes";
 import { isProgrammeAudience } from "@/lib/firestore/surveys";
 import { readRunRatings } from "@/lib/ratings/store";
@@ -27,7 +25,7 @@ import { SURVEY_STAGES } from "./templates";
  *  - the run's register rows, as an admin sees them: who started (on the
  *    programme at its end, and who left after a register marked them), and
  *    who finished, from the finished record;
- *  - the ratings given at the end, and who has not said no to sharing.
+ *  - the ratings given at the end.
  *
  * Admins only ask here; the page decides that first. Every read is one
  * equality on one field, or an addressed read, so none needs a declared
@@ -42,10 +40,9 @@ export async function loadKairosReport(db: Firestore, programme: KairosProgramme
   // Who started, who was there at the end and who finished: the one count
   // This term in numbers shows too.
   const { end, started, atEnd, finished } = headcountOf(records, finishing, now);
-  const [applications, ratings, choices, all] = await Promise.all([
+  const [applications, ratings, all] = await Promise.all([
     form ? listSentApplications(db, form) : Promise.resolve([]),
     readRunRatings(db, programme.runId),
-    kairosChoicesOf(db, atEnd.map((row) => row.uid)),
     listSurveys(db),
   ]);
 
@@ -84,6 +81,5 @@ export async function loadKairosReport(db: Firestore, programme: KairosProgramme
     lastDay: end.lastDay,
     surveys,
     rated,
-    sharing: new Set(atEnd.map((row) => row.uid).filter((uid) => sharesWithKairos(choices.get(uid)))),
   });
 }

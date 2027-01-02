@@ -510,10 +510,6 @@ const ASKS_LESS = new Map([
     { below: [APPROVED], kind: "own", why: "Reads only the caller's own places, runs left, cards and surveys, each read by their uid." },
   ],
   [
-    "src/app/(app)/profile/page.tsx",
-    { below: [APPROVED], kind: "own", why: "Reads only the caller's own profile and their own sharing choice, read by their uid." },
-  ],
-  [
     "src/app/(app)/learn/draw/[groupId]/page.tsx",
     { below: [APPROVED], kind: "door", why: "Asks the session, then the group named in the address, then drawGate decides from the caller's own place on it and refuses everybody else before the roster is read." },
   ],

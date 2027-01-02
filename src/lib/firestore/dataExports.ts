@@ -78,8 +78,10 @@ export type DataExportKind =
   /** One survey's answers, with the names of the people who sent them. */
   | "survey-answers"
   /**
-   * The Kairos file for one programme: the name, programme record and ratings
-   * of everybody on it at the end who has not said no to sharing with Kairos.
+   * The Kairos file for one programme, with names, programme records and
+   * ratings. NO ROUTE MAKES IT ANY MORE, and nothing can log a new one
+   * (`RETIRED_DATA_EXPORT_KINDS`); the kind stays known so the rows already
+   * written still read, and draw, as the "Kairos file" they were.
    */
   | "kairos";
 
@@ -93,6 +95,21 @@ export const DATA_EXPORT_KINDS: DataExportKind[] = [
   "survey-answers",
   "kairos",
 ];
+
+/**
+ * The kinds the log still reads but no route writes: the export they named is
+ * gone. {@link logExport} refuses one, so a row of such a kind is always one
+ * written while its export was made.
+ */
+export const RETIRED_DATA_EXPORT_KINDS = ["kairos"] as const satisfies readonly DataExportKind[];
+
+/** A kind a route may log today: every kind but a retired one. */
+export type LoggableDataExportKind = Exclude<DataExportKind, (typeof RETIRED_DATA_EXPORT_KINDS)[number]>;
+
+/** Whether a kind is one no route writes any more. */
+export function isRetiredDataExportKind(kind: unknown): boolean {
+  return (RETIRED_DATA_EXPORT_KINDS as readonly unknown[]).includes(kind);
+}
 
 /** The label for a kind this build has never heard of. */
 export const UNKNOWN_DATA_EXPORT_LABEL = "Unrecognised export";
@@ -172,9 +189,9 @@ export const DATA_EXPORT_SCOPE_KEYS: (keyof DataExportScope)[] = [
   "surveyId",
 ];
 
-/** What a route hands {@link logExport}. `at` is stamped server-side. */
+/** What a route hands {@link logExport}. `at` is stamped server-side. A retired kind is not one. */
 export type DataExportEntry = {
-  kind: DataExportKind;
+  kind: LoggableDataExportKind;
   actorUid: string;
   actorName: string;
   scope: DataExportScope;
@@ -267,12 +284,16 @@ export function normalizeDataExport(id: string, data: Raw): DataExportDoc {
  * the request itself presented. Every export route calls
  * `assertNotImpersonating()` before reaching here, so every row today is
  * written with `false`.
+ *
+ * A RETIRED KIND IS REFUSED, thrown before anything is written, so no new row
+ * can claim an export the site no longer makes.
  */
 export async function logExport(
   db: Firestore,
   entry: DataExportEntry,
   { viaImpersonation = false }: { viaImpersonation?: boolean } = {},
 ): Promise<string> {
+  if (isRetiredDataExportKind(entry.kind)) throw new Error(`dataExports: "${entry.kind}" is a kind no route makes any more`);
   const ref = await db.collection(DATA_EXPORTS_COLLECTION).add({
     kind: entry.kind,
     actorUid: entry.actorUid,

@@ -5,10 +5,8 @@
  * Three views, each its own address under the intake's own:
  *  - From participants, the tab's own address (`feedback`);
  *  - From facilitators (`feedback/facilitators`);
- *  - The whole course, which leads where `WHOLE_COURSE_SEGMENT` says. Until
- *    that view has a page of its own it leads to the Surveys tab's Before
- *    view, which still opens for an intake: this one constant is the place
- *    that changes when it does.
+ *  - The whole course (`feedback/course`), where `WHOLE_COURSE_SEGMENT`
+ *    says: the one constant every way to it reads.
  *
  * A week is chosen by `?week=3` on either of the first two; anything else
  * opens the week the tab chooses (`chosenWeekOf` in `./tiles.ts`).
@@ -19,8 +17,8 @@ export type FeedbackView = "participants" | "facilitators" | "course";
 /** The three views, in the order the switch draws them. */
 export const FEEDBACK_VIEWS: readonly FeedbackView[] = ["participants", "facilitators", "course"];
 
-/** Where "The whole course" leads, under the intake's own address, until it has a page of its own. */
-export const WHOLE_COURSE_SEGMENT = "surveys/before";
+/** Where "The whole course" leads, under the intake's own address. */
+export const WHOLE_COURSE_SEGMENT = "feedback/course";
 
 /** The intake's own address, with no trailing slash. */
 export function intakeBasePath(roundId: string, programmeId: string): string {

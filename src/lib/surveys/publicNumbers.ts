@@ -33,7 +33,7 @@ import type { SurveyStage } from "./templates";
  *  - ONLY THE PROGRAMME'S OWN SURVEYS: its before survey, its survey at the
  *    end and its follow-ups (the loader, `./publicNumbersLoad.ts`, reads
  *    nothing else). Never the survey about leaving, a survey after an event,
- *    the anonymous form, the ratings or the Kairos file.
+ *    the anonymous form or the ratings.
  *  - NO THRESHOLD (Zach, 26 Oct 2026). Admins choose what is published and
  *    when; every number carries how many answers it rests on, and the block's
  *    closing line says how many answered at the end and at the start too.

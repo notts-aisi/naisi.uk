@@ -1437,10 +1437,17 @@ const BUILT = new Map([
     },
   ],
   [
+    "src/features/applications/feedback/course/WholeCourse.tsx",
+    {
+      built: ["card.href", "card.questionsHref", "card.resultsHref", "link.href"],
+      from: "The whole course's ways to a survey: its results page under the intake's tab, or an admin's page of its questions, each built in `course.ts` from the term's, the intake's and the survey's ids, encoded",
+    },
+  ],
+  [
     "src/features/applications/surveys/SurveysViews.tsx",
     {
       built: ["surveysViewPath(roundId, programmeId, view)"],
-      from: "the Surveys tab's own views (Overview, Before, Check-ins, Facilitators' reports, End, Follow-ups), from `surveysViewPath` and the form's and the programme's ids, encoded",
+      from: "the Surveys tab's own views (Overview, Before, Check-ins, Facilitators' reports, End, Follow-ups; on an intake, The whole course and Facilitators' reports), from `surveysViewPath` (The whole course's through the Feedback tab's `feedbackViewPath`) and the form's and the programme's ids, encoded",
     },
   ],
   [

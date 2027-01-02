@@ -388,16 +388,6 @@ export const SURVEY_LIMITS = {
 } as const;
 
 /**
- * Whether a survey's form ends with the Kairos choice: every programme
- * survey does (before, at the end, and the follow-ups), whatever its items,
- * so no edit can take the way to say no off a form. A later kind of survey
- * (one after an event) does not ask it.
- */
-export function asksKairos(survey: Pick<SurveyDoc, "audience">): boolean {
-  return survey.audience.kind === "programme" || survey.audience.kind === "followUps";
-}
-
-/**
  * Whether a survey's long answers each carry the box "You can quote this,
  * without my name". Exactly the surveys whose confidential box says that
  * comments ticked to be quoted may go in reports or on the site: a

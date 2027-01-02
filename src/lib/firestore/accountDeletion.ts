@@ -137,9 +137,9 @@ export type AccountDeletionSummary = {
    */
   surveyAnswersNamesTakenOff: number;
   /**
-   * The account's Kairos choice (`kairosChoices/{uid}`): whether its name and
-   * programme record may go to Kairos. Deleted, since with the account gone
-   * there is nothing of theirs left to share.
+   * The account's Kairos choice (`kairosChoices/{uid}`): what it last said
+   * about its name and programme record going to Kairos, which nothing asks
+   * or reads any more. Deleted with the account while one is left.
    */
   kairosChoiceDeleted: boolean;
   /**
@@ -2776,10 +2776,11 @@ export async function deleteAccountCascade(
     partialFailure = true;
   }
 
-  // 1f. THE KAIROS CHOICE. Whether the account's name and programme record
-  //     may go to Kairos (`kairosChoices/{uid}`, `src/lib/kairos/choice.ts`):
-  //     one document at the uid, deleted. BEST-EFFORT like 1e, with the 207
-  //     keeping the registration row so the sweep is retried.
+  // 1f. THE KAIROS CHOICE. What the account last said about its name and
+  //     programme record going to Kairos (`kairosChoices/{uid}`,
+  //     `src/lib/kairos/choice.ts`), which nothing asks or reads any more:
+  //     one document at the uid, deleted while one is left. BEST-EFFORT like
+  //     1e, with the 207 keeping the registration row so the sweep is retried.
   try {
     summary.kairosChoiceDeleted = await deleteKairosChoice(db, uid);
   } catch (err) {

@@ -1760,12 +1760,6 @@ const NOT_COVERED = {
     coverWhen:
       "When the events authoring spec (scripts/e2e-fixtures/events-authoring.mjs, written when the editor was reshaped on 1 November 2026) is extended to it, in the pull request that next changes it.",
   },
-  "/api/kairos/export": {
-    reason:
-      "Surveys: the Kairos file; tests/kairos-file.test.mjs reads the file as an admin, its every refusal, the dataExports row written before it on each press, and the refusal when the row cannot be written.",
-    coverWhen:
-      "When an end-to-end spec downloads a file anywhere on the site, so the download path is driven in a browser once for all of them.",
-  },
   "/api/members/roster": {
     reason:
       "The members roster feeds a directory that is feature-flagged off, so nothing renders from it today.",
@@ -1905,12 +1899,6 @@ const NOT_COVERED = {
       "Surveys: a follow-ups consent changed signed in; tests/surveys-routes.test.mjs changes it as the person the survey was sent to and is refused for everybody else, signed out and during view-as.",
     coverWhen:
       "When the end-to-end fixtures seed a term after decision day with a run whose sessions are dated, so a spec can make, send and answer a survey.",
-  },
-  "/api/account/kairos": {
-    reason:
-      "Surveys: the Kairos choice changed on the profile; tests/kairos-choice.test.mjs changes it both ways as the person signed in and is refused signed out, with a body that is not a yes or no, and during view-as.",
-    coverWhen:
-      "When the profile spec reaches the sections under the notification grid, so a browser presses the button and reads the line change.",
   },
   "/api/surveys/term/totals": {
     reason:
@@ -2171,15 +2159,15 @@ const NOT_COVERED = {
   },
   "/(app)/admin/(admin-only)/surveys/kairos": {
     reason:
-      "Surveys: the Kairos page, each programme with its file and report; tests/kairos-file.test.mjs renders it before and after a run's last session.",
+      "Surveys: the Kairos page, each programme with the way to its report of totals; tests/kairos-file.test.mjs renders it before and after a run's last session, with no button and no sentence about a file.",
     coverWhen:
-      "When the end-to-end fixtures seed a run whose last session is over, so a spec can open the file and the report.",
+      "When the end-to-end fixtures seed a run whose last session is over, so a spec can open the report.",
   },
   "/(app)/admin/(admin-only)/surveys/kairos/[roundId]/[programmeId]": {
     reason:
       "Surveys: the Kairos report, fourteen measures in totals; tests/kairos-report.test.mjs counts each on a made-up programme and renders the page over a programme's three surveys, its register and its ratings.",
     coverWhen:
-      "When the end-to-end fixtures seed a run whose last session is over, so a spec can open the file and the report.",
+      "When the end-to-end fixtures seed a run whose last session is over, so a spec can open the report.",
   },
   "/(app)/admin/(admin-only)/surveys/public-numbers": {
     reason:
@@ -2762,6 +2750,12 @@ const NOT_COVERED = {
       "An intake's Feedback tab, From facilitators: a week's session reports as cards, wants a hand and new first, then the groups with none in. Rendered by tests/feedback-tab.test.mjs for the intake's lead, an admin and its reviewer, from a seeded intake with reports in two parts; no browser spec drives it yet.",
     coverWhen:
       "When the end-to-end fixtures can seed an intake whose facilitators have sent reports in two parts, so a browser spec can open the view as its lead.",
+  },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/feedback/course": {
+    reason:
+      "An intake's Feedback tab, The whole course: the surveys before and after, how each reading landed, anonymous feedback for admins and why people gave a place back or left. Rendered by tests/feedback-course.test.mjs for the intake's lead, a co-lead, an admin, its reviewer, a facilitator, a member and the lead of another course, from a seeded intake with paired surveys, ratings and a leaving survey; no browser spec drives it yet.",
+    coverWhen:
+      "When the end-to-end fixtures can seed an intake with its before and after surveys answered and a leaving survey opened, so a browser spec can open the view as its lead and an admin.",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/free": {
     reason:

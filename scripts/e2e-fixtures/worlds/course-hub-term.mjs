@@ -2662,8 +2662,9 @@ function reminderMarkersOf(state) {
  *    each person, about the survey) and the send counters
  *    (`surveyCounterIdsOf`);
  *  - an answer, by a person's link or signed in: one `surveyAnswers` row
- *    (`surveyId` on it), their row stamped, and their Kairos choice only when
- *    they changed its box (`kairosChoices`, by their uid);
+ *    (`surveyId` on it) and their row stamped; no answer keeps a Kairos
+ *    choice now, and one an older run left (`kairosChoices`, by their uid)
+ *    is counted and cleared;
  *  - a consent changed later: their row;
  *  - the download with names: one `dataExports` row (`scope.surveyId`);
  *  - Close it now: the survey document itself.
@@ -2890,7 +2891,7 @@ export async function teardownTerm(state) {
     await deleteQuery(fixtureQuery("recordOpenings").where("surveyId", "==", id));
   }
   for (const id of surveyCounterIdsOf(state, surveyIds)) await fixtureDoc("courseNudges", id).delete();
-  // Each account's Kairos choice, by its uid: an answer keeps one only when its box was changed.
+  // Each account's Kairos choice, by its uid: no answer keeps one now, and one an older run left goes.
   for (const account of accounts) await fixtureDoc("kairosChoices", account.uid).delete();
 
   // The fixture's own records.

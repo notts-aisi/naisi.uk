@@ -3,7 +3,6 @@ import RunBlank from "@/features/applications/groups/RunBlank";
 import RatingsBoard from "@/features/ratings/RatingsBoard";
 import styles from "@/features/ratings/ratings.module.css";
 import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
-import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
 import { loadRatingsView } from "@/lib/ratings/view";
@@ -59,8 +58,8 @@ export default async function ProgrammeRatingsPage({
     <div className={styles.page}>
       <header className={styles.head}>
         <h2 className={styles.title}>{RATINGS_WORDS.runTitle}</h2>
-        {/* The Kairos file and report read the combined forms alone: an intake's ratings reach neither, so its page does not say they do. */}
-        <p className={styles.intro}>{RATINGS_WORDS.readerIntroFor(!isPerCourseReading(outcome.form))}</p>
+        {/* No rating goes anywhere with a name, so the line says nothing about where ratings go, for an intake or a programme. */}
+        <p className={styles.intro}>{RATINGS_WORDS.readerIntro}</p>
       </header>
       <RatingsBoard view={view} showGroupNames />
     </div>

@@ -139,10 +139,12 @@ const {
   DATA_EXPORT_KIND_LABEL,
   DATA_EXPORT_LIMITS,
   DATA_EXPORT_SCOPE_KEYS,
+  RETIRED_DATA_EXPORT_KINDS,
   UNKNOWN_DATA_EXPORT_LABEL,
   compactScope,
   dataExportKindLabel,
   isDataExportKind,
+  isRetiredDataExportKind,
   logExport,
   normalizeDataExport,
 } = await loadTs("lib/firestore/dataExports.ts");
@@ -199,11 +201,32 @@ describe("DataExportKind", () => {
       // Surveys (docs/surveys.md): one survey's answers with the names of the
       // people who sent them, scoped by `surveyId`.
       "survey-answers",
-      // The Kairos file (docs/surveys.md, "The Kairos choice"): one
-      // programme's people who have not said no to sharing with Kairos,
-      // scoped by `roundId` and `runId`.
+      // The Kairos file, with names: no route makes it any more, and the
+      // kind is RETIRED (below), kept so the rows already written still read.
       "kairos",
     ]);
+  });
+
+  test("the Kairos file's kind is retired: still known, so a row already written reads and draws as it did", () => {
+    assert.deepEqual([...RETIRED_DATA_EXPORT_KINDS], ["kairos"]);
+    assert.equal(isRetiredDataExportKind("kairos"), true);
+    assert.equal(isRetiredDataExportKind("roster"), false);
+    assert.equal(isDataExportKind("kairos"), true, "a past row of the Kairos file would read as an unrecognised export");
+    const at = new Date("2026-12-10T12:00:00Z");
+    const past = normalizeDataExport("row-k", {
+      kind: "kairos",
+      actorUid: "admin1",
+      actorName: "A Nother Admin",
+      scope: { roundId: "term-one__r1", runId: "run-one__u1" },
+      rowCount: 5,
+      filename: "kairos-a-programme-2026-12-10.csv",
+      at,
+      viaImpersonation: false,
+    });
+    assert.equal(past.kindKnown, true);
+    assert.equal(dataExportKindLabel(past.kind), "Kairos file");
+    assert.deepEqual(past.scope, { roundId: "term-one__r1", runId: "run-one__u1" });
+    assert.equal(past.rowCount, 5);
   });
 
   test("every kind has a label", () => {
@@ -243,6 +266,15 @@ describe("logExport", () => {
     assert.deepEqual(data.scope, { runId: "precourse-autumn-2026__aa11bb22" });
     assert.equal(data.viaImpersonation, false);
     assert.deepEqual(data.at, { __sentinel: SERVER_TIMESTAMP });
+  });
+
+  test("refuses a retired kind before anything is written", async () => {
+    const db = makeDb();
+    await assert.rejects(() => logExport(db, { ...ENTRY, kind: "kairos" }), /no route makes any more/);
+    assert.equal(db.writes.length, 0, "a row of a retired kind was written");
+    // Every other kind is written as before.
+    for (const kind of DATA_EXPORT_KINDS.filter((each) => !isRetiredDataExportKind(each))) await logExport(db, { ...ENTRY, kind });
+    assert.equal(db.writes.length, DATA_EXPORT_KINDS.length - RETIRED_DATA_EXPORT_KINDS.length);
   });
 
   test("THROWS when the write fails, so the route can refuse the export", async () => {

@@ -67,9 +67,8 @@ kind of survey starts with, changed by an admin).
   reason. Worksheets' `required` field is never read (every survey stored
   before the rule carries `required: false`, which means nothing), so the
   open surveys became required with no data migration. **Consent boxes are
-  never required** and have no switch: the follow-ups box, "Don’t share my
-  details with Kairos" and "You can quote this, without my name". Consent is
-  freely given.
+  never required** and have no switch: the follow-ups box and "You can quote
+  this, without my name". Consent is freely given.
 - **Nothing is kept before "Send my answers"**: no draft, no record of when the
   survey was opened or for how long, and no IP address, ever.
   `tests/surveys-no-tracking.test.mjs` walks every survey file for that.
@@ -175,9 +174,8 @@ the incubator's research (`strand`: alignment or governance), picked when its
 survey is made; its survey at the end takes its before survey's.
 
 P1 (the email registered with) and P2 (the programme) are not asked: the site
-knows both. The questionnaire's second opt-in, sharing with Kairos, is shared
-by default instead, with a way to say no at the end of every programme
-survey's form (see "The Kairos choice").
+knows both. The questionnaire's second opt-in, sharing with Kairos, is not
+asked: nothing with a name goes to Kairos (see "The Kairos choice").
 
 **Optional by default: the questions that do not apply to everybody.** The
 site cannot show a question only to some people, so these template text
@@ -348,57 +346,34 @@ about it reaches the admins but the count on the send button.
 
 ## The Kairos choice
 
-NAISI shares each person's name and programme record (the sessions they
-came to, whether they finished, and the ratings they were given at the end)
-with Kairos, its funder, BY DEFAULT, and the privacy policy says so (Zach,
-26 Oct 2026). Every programme survey's form ends with a way to say no,
-beside the sentence that sharing helps NAISI make its case to its funders
-and sponsors, and the person's profile has the same choice.
+Nothing with a person's name goes to Kairos, so nothing asks about it. The
+site once made a file with names, programme records and ratings for Kairos,
+and every programme survey's form and the profile carried a way to say no. The file, the survey's box, the profile's section and its route
+are gone.
 
-- **One record per person**, `kairosChoices/{uid}` (`src/lib/kairos/`),
-  server-only in both directions. Shared until the person says no: most
-  people have no document, and no document reads as shared. It keeps their
-  latest word (`shared`), when (`at`) and where (`via`: `survey` or
-  `settings`). `kairosChoicesOf` is its one reader and `writeKairosChoice`
-  its one writer; `tests/kairos-choice.test.mjs` walks the tree for anything
-  else that names it.
-- **On the form**: every programme survey (`asksKairos`: before, at the end
-  and the follow-ups, whatever their items, so no edit takes it off) ends its
-  last page with "Sharing with Kairos" and the box "Don’t share my details
-  with Kairos", ticked before the person touches it only when their record
-  already says no. The form sends the choice only when the person changed the
-  box there, so a form left open never puts back a choice changed elsewhere;
-  it is kept with the answers, in their transaction. A test link draws it
-  unticked and keeps nothing.
-- **Not on a course's own survey.** A survey of a course that takes its own
-  applications (an intake of a per-course term) ends with no Kairos box:
-  nothing of such a course goes to Kairos (the owner, 26 Dec 2026), so the
-  box's sentence would be untrue there. The answer page and both answer
-  routes decide it from the survey's own term (`asksKairosHere` in
-  `src/lib/surveys/courseTerm.ts`), and an answer to such a survey that
-  sends a choice anyway is refused whole, with nothing kept, so no answer to
-  one ever sets or changes the person's Kairos choice. It fails closed: the
-  box is drawn, and a choice taken, only while the survey's own combined
-  form is found, so a survey still open after its term was destroyed, of
-  either kind, draws no box and refuses a choice.
-- **On the profile**: the same choice, changed by `POST /api/account/kairos`
-  on the caller's own record. Refused during view-as.
-- **Saying no** stops only what goes to Kairos with the person's name (the
-  Kairos file leaves them out). Admins still see their answers, and the
-  answers still count in the totals.
-- **Deleting an account** deletes its choice (step 1f).
+- **The record**, `kairosChoices/{uid}` (`src/lib/kairos/model.ts`), one
+  document per person who ever changed the choice, server-only in both
+  directions. Nothing reads or writes it. The documents written before stay
+  until they are deleted: with the person's account (`deleteKairosChoice` in
+  `src/lib/kairos/choice.ts`, step 1f of the account's deletion, the one
+  thing in `src` that touches the collection), or all at once by the script
+  an admin runs by hand (`scripts/delete-kairos-choices.mjs`, in
+  docs/courses-ops.md). `tests/kairos-choice.test.mjs` walks the tree for
+  anything else that names it.
+- **No survey draws the box**, of either kind of term. An answer that still
+  carries a choice as a yes or a no (`kairos` in the body, from a form left
+  open in a tab) is kept with the choice dropped: nothing of it is stored,
+  logged or counted, and the answer stores exactly what the same answer
+  without it stores, so nobody loses what they typed. A `kairos` that is
+  neither is refused as a body the route cannot read, and nothing is kept.
+- **Profile has no Kairos section**, and `POST /api/account/kairos` is gone.
+- **The download log keeps its past**: `kairos` stays a known kind of
+  `dataExports` row, so a row written when the file was made still reads and
+  is drawn as a "Kairos file" download on the Exports tab. It is retired:
+  `logExport` refuses it, so no new one can be written.
 
-**The Kairos file** (`POST /api/kairos/export`, `src/lib/kairos/file.ts`), from
-Numbers › Reports › Kairos: admins only, once a programme's last session is
-over, one row per person on it at its end (the register's rows, leavers left
-out) who has not said no, with their name, the programme, the sessions they
-came to and of how many, whether they finished (`recordOf`, the lead's
-decision or the rule's suggestion), how many ratings they were given and each
-rating question's answers in its own column, several joined by "; ". Never an
-email address, who gave a rating, or a survey answer. Every press is a
-download the site records before it hands the file over (`dataExports`, kind
-`kairos`, scope `roundId` and `runId`), and it is refused when that record
-cannot be written.
+**The Kairos page** (Numbers › Reports › Kairos) lists each programme of a
+combined form that names a run, with "See the report". No file is made.
 
 **The Kairos report** (Numbers › Reports › Kairos › a programme,
 `src/lib/surveys/kairosReport.ts`, read by `kairosReportLoad.ts`): the
@@ -611,8 +586,8 @@ One page, two doors: `/survey/<secret>` with no sign-in, and
 The cards on Home, My programmes, week 1 and the page that says somebody left
 link the first, the person's own link (see The cards). The page shows the programme, the title and intro, "Every question
 needs an answer unless it’s marked optional." (followed by "The boxes asking
-your permission are up to you." on a form with a consent box, the Kairos box
-or the quote tick: `answerRuleWords`), the confidential box, the questions a
+your permission are up to you." on a form with a consent box or the quote
+tick: `answerRuleWords`), the confidential box, the questions a
 page (a section) at a time with Back and Next, an optional question marked
 "(optional)", "Send my answers", and "It closes on Wed 4 Nov. Once sent, your
 answers can’t change."
@@ -676,8 +651,8 @@ or deleted: what they send later is added beside them.
   shows the person with no point yet; "How valuable was each part?" (any one
   line answers it) is blank only when no line has a point, and then shows
   every line. A line hidden from the person (the facilitators line, to a
-  facilitator) is never theirs. A consent box, the Kairos choice and the
-  quote tick are never blanks.
+  facilitator) is never theirs. A consent box and the quote tick are never
+  blanks.
 - **The press** (`POST /api/surveys/[surveyId]/people/[who]/blanks`, body
   `{ questions }`, `pressBlanks` in `src/lib/surveys/blanksStore.ts`): admins
   only, view-as refused first, the session and the admin bar, then the body,
@@ -929,7 +904,7 @@ reminder the morning after).
   (`checkInSurveyId`), so two presses make one. Its rows and answers are
   `surveyPeople` and `surveyAnswers` as every survey's, and an answer keeps
   exactly what every survey's does. Every reader that tells kinds apart asks
-  `isCheckIn`, so none reads it as a programme's before survey: no Kairos box,
+  `isCheckIn`, so none reads it as a programme's before survey: no consent box,
   no quote tick, and the lead's survey pages never read it (`LEAD_READS`): the
   lead reads check-ins only a whole week at a time, floored (below).
 - **Who opens it**: the group's live facilitators and admins, the register's
@@ -1313,10 +1288,12 @@ check-ins open and the `surveys-check-in-weeks` job fixes its weeks as a
 programme's: an intake reads its check-ins and its reports on its Feedback
 tab, which is in the Surveys tab's place on its bar (below, "The Feedback tab
 on an intake"). The tab's own address forwards an intake's lead and admins
-there; Before, End, Follow-ups, Facilitators' reports (whole, with part one's
-notes about people) and one survey's results still open here, their row of
-views drawing Before, Facilitators' reports, End and Follow-ups for one
-(`surveysViewsFor`), and Check-ins says there is no programme here. The admin area is closed during a view-as session,
+there, and Before, End and Follow-ups forward them to its The whole course;
+Facilitators' reports (whole, with part one's notes about people) and one
+survey's results still open here, their row of views drawing two for one
+(`surveysViewsFor`): The whole course, once, in the place of the three that
+forward to it (named and led to as the Feedback tab's switch does), then
+Facilitators' reports; and Check-ins says there is no programme here. The admin area is closed during a view-as session,
 and no page writes.
 
 **Its views**, each an address under the tab, in a row each page draws once
@@ -1462,9 +1439,9 @@ session.
 
 **Three views**, a switch at the top, each its own address: From participants
 (the tab's own), From facilitators (`/feedback/facilitators`) and The whole
-course, which leads where one constant says (`WHOLE_COURSE_SEGMENT` in
-`src/lib/surveys/feedbackTab/paths.ts`: the Surveys tab's Before view until
-it has a page of its own). Under the switch, **the line of weeks**: one tile a
+course (`/feedback/course`, where one constant says: `WHOLE_COURSE_SEGMENT`
+in `src/lib/surveys/feedbackTab/paths.ts`). Under the switch of the first
+two, **the line of weeks**: one tile a
 week that has a session, each with how many answered its check-in (once the
 week is fixed), how many of its sessions' reports are in (one report a
 session, counted by `reportedSessionsByWeek` as "Not in yet" counts them), and "This week",
@@ -1538,6 +1515,58 @@ report sent after the reader's last look there. The record is closed to every br
 with its reader's account (`deleteCourseLookedAtOf`, one equality on `uid`)
 and with the run's destroy (by `runId`).
 
+**The whole course** (`src/lib/surveys/feedbackTab/course.ts`, drawn by
+`src/features/applications/feedback/course/WholeCourse.tsx`) has no line of
+weeks and reads nothing from the address but the term and the intake, behind
+the same gate. Nothing new is stored, and nothing on it is marked new. What
+it draws, and who is handed it:
+
+- **Before the course**, for the lead and admins: the intake's before survey
+  once it has gone out, how many answered of how many it went to, and the
+  questions the survey at the end asks again (its own once made, else its
+  template's), each as totals from its Results (`resultsView`, with no floor,
+  as on the survey's own page), folded; "Read every question" leads to the
+  survey's results under the Surveys tab. "Not sent yet" or "Not made yet."
+  otherwise.
+- **After the course**, for the lead and admins: the survey at the end, made
+  or not, sent or not, with how many answered; once somebody has, each
+  question asked both times with how it changed for the people who answered
+  both, in the Results' own words (`change`), or the Results' sentence once
+  names have come off. Before that, what will show, with "An anonymous form at
+  the end asks what to keep, change and drop." only where the course has its
+  anonymous form taking answers (`anonymousFormLinkFor`, whose link is not kept). "See the questions" leads an admin to the
+  admins' page of its questions; the lead has no such page.
+- **How each reading landed**, for the lead and admins: each reading somebody
+  rated on the week pages, by week, "Rated {average} of 5 by {n}" from three
+  ratings, else "Shows from 3" and how many so far (`readSourceLandings` in
+  `src/lib/courses/sourceRatings.ts`, the retrospective's count and floor).
+  A reading nobody rated is left out; with none rated the card is not drawn.
+- **Anonymous feedback**, for ADMINS ALONE: every kept entry naming the
+  course (`readKeptNaming` in `src/lib/societyFeedback/admin.ts`: two
+  equalities on the entry's course, never the admins' page's window of the
+  current term, so a course of an earlier term reads its own), in the order
+  the admins' page lists them, their words and nothing else (no day, id,
+  note or mark). Nothing of it is read for the lead, and the lead's page has
+  no such card.
+- **Why people gave a place back or left**, the leaving survey's written
+  answers from the first, in the order of their words, never of when they
+  came. An admin reads each with "Whose is this?" (`SeeWho`), which names its
+  writer only through the survey's own route, the opening recorded first; the
+  answer's id is the only thing beside it. The lead reads the words alone,
+  with no name, key, survey id, week, time or group and no press, as the lead
+  reads them on the survey's own results page and as the leaving survey's
+  box tells the person who leaves (the course's leads read the answers
+  without the name). Both read how many gave a place back before the course
+  began, from the intake's People list (`loadEverybodyOnIntake`, its own
+  gate), a count only.
+
+Nothing on it carries an answer's time or day. Its beacon is mounted as the
+first two views mount theirs, once, with no key, and is handed the draw's
+moment (`drawnAt`, taken before the page reads anything) as theirs are. `tests/feedback-course.test.mjs`
+holds it as every reader, with a co-lead who stands and one whose standing has
+ended, walks what its loader hands each reader against a list of its keys,
+both ways, with a red case, and holds the forwards.
+
 **Home's Feedback card** on the intake's home (`loadHomeFeedback`): the newest
 fixed week's check-in count, its reports, how many facilitators asked for a
 hand, and one comment, the first of the week's in the order of their words,
@@ -1560,7 +1589,7 @@ tied to, and can take them down at any time.
 - **Only the programme's own surveys** (`src/lib/surveys/publicNumbersLoad.ts`):
   its before survey, its survey at the end and its follow-ups, one per stage.
   Never the survey about leaving, a survey after an event, the anonymous form,
-  the ratings or the Kairos file, even where they hold the same question ids.
+  the ratings or the Kairos report, even where they hold the same question ids.
 - **The numbers** (`src/lib/surveys/publicNumbers.ts`, `MEASURES`): a fixed
   list, each a sentence true of the counting beside it, read by the
   questionnaire's fixed ids: would recommend it (Q1, 9 or 10 out of 10), getting

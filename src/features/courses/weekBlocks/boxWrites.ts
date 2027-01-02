@@ -104,16 +104,19 @@ export function putLinkBox(args: { runId: string; weekId: string; boxId: string;
 
 /**
  * "Finish the task" (`POST /api/courses/runs/[runId]/tasks/[taskId]/finish`):
- * resolves to when it was first finished, or rejects with the route's own
- * sentence (what to add first), or the connection's when no answer came back.
+ * resolves to when it was first finished, or, for a task asked for again, to
+ * its latest finish; or rejects with the route's own sentence (what to add
+ * first), or the connection's when no answer came back. `askedAt` is the
+ * moment of the ask the card drew Finish again for, sent only then: the route
+ * hands the task in again for that ask alone.
  */
-export async function finishTask(args: { runId: string; weekId: string; taskId: string }): Promise<string> {
+export async function finishTask(args: { runId: string; weekId: string; taskId: string; askedAt?: string }): Promise<string> {
   let res: Response;
   try {
     res = await fetch(`/api/courses/runs/${encodeURIComponent(args.runId)}/tasks/${encodeURIComponent(args.taskId)}/finish`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ weekId: args.weekId }),
+      body: JSON.stringify({ weekId: args.weekId, ...(args.askedAt !== undefined ? { askedAt: args.askedAt } : {}) }),
     });
   } catch {
     throw new Error(FINISH_FAILED);

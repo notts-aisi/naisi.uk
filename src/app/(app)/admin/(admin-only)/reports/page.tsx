@@ -4,7 +4,7 @@ import PageHead from "@/components/ui/PageHead";
 import { AdminPage } from "@/features/admin/adminList";
 import styles from "@/features/reports/reports.module.css";
 import { getCurrentUser } from "@/lib/firebase/session";
-import { KAIROS_FILE_WORDS } from "@/lib/kairos/words";
+import { KAIROS_PAGE_WORDS } from "@/lib/kairos/words";
 import { REPORTS_WORDS } from "@/lib/reports/words";
 import { PUBLIC_NUMBERS_WORDS } from "@/lib/surveys/publicNumbersWords";
 import { canRunSurveys } from "@/lib/surveys/repo";
@@ -20,7 +20,7 @@ export const dynamic = "force-dynamic";
 const REPORTS = [
   { href: "/admin/surveys/term", title: TERM_WORDS.link, line: REPORTS_WORDS.term },
   { href: "/admin/surveys/public-numbers", title: PUBLIC_NUMBERS_WORDS.title, line: PUBLIC_NUMBERS_WORDS.lede },
-  { href: "/admin/surveys/kairos", title: KAIROS_FILE_WORDS.title, line: KAIROS_FILE_WORDS.lede },
+  { href: "/admin/surveys/kairos", title: KAIROS_PAGE_WORDS.title, line: KAIROS_PAGE_WORDS.lede },
 ] as const;
 
 /**

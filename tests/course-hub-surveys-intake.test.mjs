@@ -37,7 +37,7 @@
  *
  * Held:
  *
- *  1. Before, End, Follow-ups, one survey's results, the facilitators'
+ *  1. One survey's results, the facilitators'
  *     reports, Ratings and the anonymous answers open for an admin and the
  *     intake's lead, through the hub's loader for a term of either kind
  *     (`loadHubProgrammeRun`); the intake's reviewer is told each is the
@@ -45,8 +45,10 @@
  *     programme are shown there is no programme here; everybody else, the
  *     intake's facilitators among them, is sent away by the admissions pages'
  *     gate. The tab's own address sends an intake's lead and admins on to
- *     Before, the first view that opens for one, and the row of views draws
- *     only the four that open; Check-ins stays shut to an intake, an admin
+ *     Feedback, and Before, End and Follow-ups send them on to Feedback's The
+ *     whole course (CHANGED ON PURPOSE, January 2027: that view is held by
+ *     tests/feedback-course.test.mjs), and the row of views draws the four it
+ *     drew before; Check-ins stays shut to an intake, an admin
  *     included: its view is not drawn for an intake yet, though the
  *     scheduler's job fixes an intake's weeks as a programme's. A combined
  *     form's Overview and row are as before.
@@ -55,8 +57,8 @@
  *     Autumn lead reads them; never a check-in's answer, another programme's
  *     survey, a source rated by fewer than three, or an anonymous answer from
  *     today. The reports and Ratings name people as they do for an Autumn
- *     lead; Ratings does not say an intake's ratings go to Kairos, which reads
- *     the combined forms alone, and says so for a combined form as before.
+ *     lead; Ratings does not say ratings go to Kairos, for an intake or a
+ *     combined form: nothing with a name goes there.
  *  3. Every route the opened views send (a rating, from Ratings), as every
  *     kind of reader: who it lets through, refusing everybody else before
  *     anything is written, a view-as session first; it emails nobody.
@@ -106,6 +108,7 @@ const w = await makeWeeksTabWorld("__surveysIntake");
 const { world, draw, tabsPage, call, courseRoute, loadTs } = w;
 
 const PAGES = {
+  course: await tabsPage("feedback", "course", "page.tsx"),
   overview: await tabsPage("surveys", "page.tsx"),
   checkIns: await tabsPage("surveys", "check-ins", "page.tsx"),
   before: await tabsPage("surveys", "before", "page.tsx"),
@@ -298,11 +301,20 @@ const everything = () => JSON.stringify(world.db.paths().sort().map((path) => [p
 const ask = (who, handler, params, { body, query = "", viewAs = false } = {}) => call(who, handler, params, { body, course: true, query, viewAs });
 const at = (over = {}) => ({ roundId: TERM, programmeId: INTAKE, ...over });
 
-/** Every view that opens to an intake, with its address and what its reviewer is told. */
-const OPENED = [
+/**
+ * The views that forward an intake's lead and admins to Feedback's The whole
+ * course, with what their reviewer is told (CHANGED ON PURPOSE, January 2027:
+ * they opened for an intake until that view was built).
+ */
+const WHOLE_COURSE = `${INTAKE_PATH}/feedback/course`;
+const FORWARDED = [
   ["Before", PAGES.before, at(), LEAD_TAB_WORDS.refusalTitle],
   ["End", PAGES.end, at(), LEAD_TAB_WORDS.refusalTitle],
   ["Follow-ups", PAGES.followUps, at(), LEAD_TAB_WORDS.refusalTitle],
+];
+
+/** Every view that opens to an intake, with its address and what its reviewer is told. */
+const OPENED = [
   ["one survey's results", PAGES.results, at({ surveyId: AFTER }), LEAD_RESULTS_WORDS.notYours],
   ["the facilitators' reports", PAGES.reports, at(), RUN_REPORTS_WORDS.refusalTitle],
   ["Ratings", PAGES.ratings, at(), "Only the programme’s lead and admins can open Ratings"],
@@ -342,12 +354,15 @@ const rowFor = (base, segments) => segments.map((segment) => `${base}/surveys${s
 // ---------------------------------------------------------------------------
 
 describe("1. the Surveys tab's views, for an intake", () => {
-  for (const [label, Page, params, refusal] of OPENED) {
-    test(`${label}: open for the intake's lead and an admin, the reviewer told it is theirs, everybody else as on an Autumn programme`, async () => {
+  for (const [label, Page, params, refusal] of [...FORWARDED, ...OPENED]) {
+    const forwards = FORWARDED.some((row) => row[0] === label);
+    test(`${label}: ${forwards ? "forwarded to The whole course" : "open"} for the intake's lead and an admin, the reviewer told it is theirs, everybody else as on an Autumn programme`, async () => {
       const before = everything();
       for (const [who, what] of PERSONAS) {
         const page = await draw(who, Page, params);
-        if (who === "zach" || who === "tess") {
+        if ((who === "zach" || who === "tess") && forwards) {
+          assert.equal(page.to, WHOLE_COURSE, what);
+        } else if (who === "zach" || who === "tess") {
           assert.equal(page.to, null, what);
           assert.ok(!page.text.includes("There is no programme here"), `${what}: ${page.text}`);
           assert.ok(!page.html.includes(PROGRAMME_PATH), `${what}: a link into Autumn's programme`);
@@ -402,21 +417,23 @@ describe("1. the Surveys tab's views, for an intake", () => {
     assert.ok(!autumn.text.includes("There is no programme here"), autumn.text);
   });
 
-  test("on every view that opens to an intake, the row of views draws the four that open, for its lead and an admin; a combined form's draws all six", async () => {
-    assert.deepEqual(surveysViewsFor(true), ["before", "reports", "end", "follow-ups"]);
+  test("on every view that opens to an intake, the row of views draws The whole course once, in the place of the three that forward to it, then Facilitators' reports, for its lead and an admin; a combined form's draws all six", async () => {
+    assert.deepEqual(surveysViewsFor(true), ["course", "reports"]);
     assert.deepEqual(surveysViewsFor(false), ["overview", "before", "check-ins", "reports", "end", "follow-ups"]);
-    const intakeRow = rowFor(INTAKE_PATH, ["/before", "/reports", "/end", "/follow-ups"]);
+    const intakeRow = [`${INTAKE_PATH}/feedback/course`, `${INTAKE_PATH}/surveys/reports`];
     for (const who of ["tess", "zach"]) {
-      for (const [label, Page, params] of [
-        ["Before", PAGES.before, at()],
-        ["End", PAGES.end, at()],
-        ["Follow-ups", PAGES.followUps, at()],
-        ["one survey's results", PAGES.results, at({ surveyId: AFTER })],
-        ["a survey that is not the intake's", PAGES.results, at({ surveyId: AUTUMN_AFTER })],
-        ["the facilitators' reports", PAGES.reports, at()],
+      // Before, End and Follow-ups forward to The whole course, so draw no row for an intake.
+      for (const [label, Page, params, current] of [
+        ["one survey's results", PAGES.results, at({ surveyId: AFTER }), "The whole course"],
+        ["a survey that is not the intake's", PAGES.results, at({ surveyId: AUTUMN_AFTER }), null],
+        ["the facilitators' reports", PAGES.reports, at(), "Facilitators’ reports"],
       ]) {
         const page = await draw(who, Page, params);
         assert.deepEqual(rowOf(page.html), intakeRow, `${who}, ${label}`);
+        // In the Feedback tab's own word for the view, and the view the page belongs to marked current.
+        const nav = /<nav[^>]*aria-label="Surveys views"[^>]*>(.*?)<\/nav>/s.exec(page.html)[1];
+        assert.deepEqual([...nav.matchAll(/<a [^>]*>([^<]*)<\/a>/g)].map((match) => match[1]), ["The whole course", "Facilitators’ reports"], `${who}, ${label}`);
+        assert.deepEqual([...nav.matchAll(/<a [^>]*aria-current="page"[^>]*>([^<]*)<\/a>/g)].map((match) => match[1]), current ? [current] : [], `${who}, ${label}`);
         // Nothing on the page leads to the Overview or Check-ins, which are shut to an intake.
         assert.ok(!page.html.includes(`href="${INTAKE_PATH}/surveys"`) && !page.html.includes(`href="${INTAKE_PATH}/surveys/check-ins"`), `${who}, ${label}`);
       }
@@ -433,14 +450,20 @@ describe("1. the Surveys tab's views, for an intake", () => {
 // ---------------------------------------------------------------------------
 
 describe("2. what each opened view hands the intake's lead", () => {
-  test("Before: the intake's before survey with how many answered, and nobody's name, address or row", async () => {
+  // CHANGED ON PURPOSE (January 2027): an intake's Before, End and Follow-ups forward to Feedback's The whole
+  // course, which draws the before survey's count, how the answers changed at the end, the ratings of the readings
+  // (from three) and the leaving survey's words, held as every reader by tests/feedback-course.test.mjs.
+  test("Before, End and Follow-ups forward an intake's lead and admins to The whole course, reading nothing, and it draws the intake's own surveys and sources, naming nobody", async () => {
     for (const who of ["tess", "zach"]) {
-      const page = await draw(who, PAGES.before, at());
-      assert.ok(page.text.includes("AGI Strategy, Spring 2027: before"), page.text);
-      assert.ok(page.text.includes("3 of 4 answered"), page.text);
-      assert.match(page.html, new RegExp(`href="${INTAKE_PATH}/surveys/${BEFORE}"`), "the way to its results");
-      assert.ok(!page.text.includes("Autumn 2026"), "Autumn's survey on the intake's view");
-      assertNamesNobody(served(page), `${who}, Before`);
+      const before = everything();
+      for (const Page of [PAGES.before, PAGES.end, PAGES.followUps]) assert.equal((await draw(who, Page, at())).to, WHOLE_COURSE, who);
+      assert.equal(everything(), before, `${who}: a forward wrote something`);
+      const page = await draw(who, PAGES.course, at());
+      assert.ok(page.text.includes("Before the course 3 of 4 answered") && page.text.includes("After the course 3 of 4 answered"), page.text);
+      assert.match(page.html, new RegExp(`href="${INTAKE_PATH}/surveys/${BEFORE}"`), "the way to the before survey's results");
+      assert.ok(page.text.includes("Week 2 reading one"), `${who}: the source three rated`);
+      assert.ok(!page.text.includes("Autumn 2026") && !page.text.includes(SAID.autumn) && !page.text.includes(SAID.checkIn), who);
+      assertNamesNobody(served(page), `${who}, The whole course`);
     }
   });
 
@@ -468,28 +491,8 @@ describe("2. what each opened view hands the intake's lead", () => {
     assert.ok(crossed.text.includes(LEAD_RESULTS_WORDS.notHere) && !crossed.text.includes(SAID.spring));
   });
 
-  test("End: the intake's surveys, its comments, and the sources rated by three or more on its run, never one rated by fewer", async () => {
+  test("Follow-ups: the intake's follow-up's results, from the first answer, name nobody", async () => {
     for (const who of ["tess", "zach"]) {
-      const page = await draw(who, PAGES.end, at());
-      assert.ok(page.text.includes("AGI Strategy, Spring 2027: at the end"), page.text);
-      assert.ok(page.text.includes(SAID.spring), `${who}: the comment`);
-      assert.ok(page.text.includes("Week 2 reading one"), `${who}: the source three rated`);
-      assert.ok(!page.text.includes("Week 2 reading two"), `${who}: a source two rated`);
-      assert.match(page.html, new RegExp(`href="${INTAKE_PATH}/ratings"`), "the way to Ratings");
-      assert.match(page.html, new RegExp(`href="${INTAKE_PATH}/anonymous-feedback"`), "the way to the anonymous answers");
-      assert.ok(!page.text.includes(SAID.autumn) && !page.text.includes(SAID.checkIn), who);
-      assertNamesNobody(served(page), `${who}, End`);
-    }
-  });
-
-  test("Follow-ups: the intake's follow-up with how many answered, and nobody's name, address or account id", async () => {
-    for (const who of ["tess", "zach"]) {
-      const page = await draw(who, PAGES.followUps, at());
-      assert.ok(page.text.includes("AGI Strategy, Spring 2027: 6 months on"), page.text);
-      assert.ok(page.text.includes("2 of 4 answered"), page.text);
-      assert.match(page.html, new RegExp(`href="${INTAKE_PATH}/surveys/${FOLLOW_UP}"`), "the way to its results");
-      assertNamesNobody(served(page), `${who}, Follow-ups`);
-      // Its results, from the first answer, name nobody either.
       const results = await draw(who, PAGES.results, at({ surveyId: FOLLOW_UP }));
       assert.ok(results.text.includes("AGI Strategy, Spring 2027: 6 months on"), results.text);
       assertNamesNobody(served(results), `${who}, the follow-up's results`);
@@ -527,25 +530,22 @@ describe("2. what each opened view hands the intake's lead", () => {
     }
   });
 
-  test("Ratings never tells an intake's lead or admins that its ratings go to Kairos, and a combined form's says so as before", async () => {
+  test("Ratings never tells anybody that ratings go to Kairos, an intake's or a combined form's", async () => {
     const kairos = /Kairos/;
     for (const who of ["tess", "zach"]) {
       const page = await draw(who, PAGES.ratings, at());
       assert.doesNotMatch(page.html, kairos, `${who}: Kairos on an intake's Ratings`);
-      // The line's other two sentences stand, and nothing is said in the Kairos sentence's place.
-      assert.ok(page.text.includes(RATINGS_WORDS.readerIntroFor(false)), page.text);
-      assert.ok(!page.text.includes(RATINGS_WORDS.readerIntro), who);
+      assert.ok(page.text.includes(RATINGS_WORDS.readerIntro), page.text);
     }
     for (const who of ["claudia", "zach"]) {
       const autumn = await draw(who, PAGES.ratings, { roundId: ROUND, programmeId: AGI });
-      assert.ok(autumn.text.includes(RATINGS_WORDS.readerIntro), `${who}: ${autumn.text}`);
+      assert.doesNotMatch(autumn.html, kairos, `${who}: Kairos on a combined form's Ratings`);
       assert.match(
         autumn.text,
-        /What each group’s facilitators said about their fellows, and your own ratings of the facilitators\. Unless the person rated has said no, their ratings go to Kairos, one of our funders, with their name and never the rater’s\. Nobody is ever shown what was said about them\./,
+        /What each group’s facilitators said about their fellows, and your own ratings of the facilitators\. Nobody is ever shown what was said about them\./,
         who,
       );
     }
-    assert.equal(RATINGS_WORDS.readerIntroFor(true), RATINGS_WORDS.readerIntro);
   });
 
   test("the anonymous answers: the intake's, from a day that is over, and nothing from today", async () => {
@@ -753,16 +753,14 @@ describe("5. a facilitator who also takes part, the facilitator of an archived g
     await withFourStates();
     for (const who of ["tess", "zach"]) {
       for (const [label, Page, params] of [
-        ["Before", PAGES.before, at()],
-        ["End", PAGES.end, at()],
-        ["Follow-ups", PAGES.followUps, at()],
+        ["The whole course", PAGES.course, at()],
         ["the results at the end", PAGES.results, at({ surveyId: AFTER })],
       ]) {
         const page = await draw(who, Page, params);
         assertNamesNobody(served(page), `${who}, ${label}`, ["kai", "tomas", "iris", "rhea"]);
       }
-      // The survey at the end counts Kai's answer with the others', and names nobody.
-      assert.ok((await draw(who, PAGES.end, at())).text.includes("4 of 4 answered"), who);
+      // The survey at the end counts Kai's answer with the others', and names nobody (End forwards to The whole course).
+      assert.ok((await draw(who, PAGES.course, at())).text.includes("After the course 4 of 4 answered"), who);
       const ratings = await draw(who, PAGES.ratings, at());
       assert.ok(ratings.text.includes("Kai Robertson"), `${who}: Kai, a fellow of Spring Tuesdays`);
       for (const absent of ["Spring Fridays", "Tomas Rey", "Iris Walker", "Rhea Vance"]) {
@@ -778,7 +776,7 @@ describe("5. a facilitator who also takes part, the facilitator of an archived g
   test("what each of the four is handed: no view of the intake's surveys, sent away by the admissions pages' gate", async () => {
     await withFourStates();
     for (const who of ["kai", "tomas", "iris", "rhea"]) {
-      for (const [label, Page, params] of [...OPENED.map(([name, Page, params]) => [name, Page, params]), ["the tab", PAGES.overview, at()], ["Check-ins", PAGES.checkIns, at()]]) {
+      for (const [label, Page, params] of [...[...FORWARDED, ...OPENED].map(([name, Page, params]) => [name, Page, params]), ["the tab", PAGES.overview, at()], ["Check-ins", PAGES.checkIns, at()], ["The whole course", PAGES.course, at()]]) {
         assert.equal((await draw(who, Page, params)).to, "/dashboard", `${who}: ${label}`);
       }
     }

@@ -17,8 +17,7 @@ import { SURVEY_STAGES } from "./templates";
  * to `buildOffer`, which counts: the programme's OWN surveys, one per stage
  * (its before survey, its survey at the end, its follow-ups), their answers,
  * and how many each was sent to. Nothing else is read: never the survey about
- * leaving, a survey after an event, the anonymous form, the ratings or the
- * Kairos file.
+ * leaving, a survey after an event, the anonymous form or the ratings.
  *
  * A programme here is one of a term's form tied to a course, since the
  * course's page is where its numbers are shown.

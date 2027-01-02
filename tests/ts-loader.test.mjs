@@ -1199,6 +1199,12 @@ const USERS = new Map([
       "JSX and the resolver they call",
   ],
   [
+    "course-public-page-older-drawing.test.mjs",
+    "it renders the public course page (.tsx) on the server for a course no intake of a term of its own names, " +
+      "every part of its page typed and its kept reads handed in, and compares what the older drawing draws with a " +
+      "frozen render, because a change to the other drawing must never reach it",
+  ],
+  [
     "profile-study-changes.test.mjs",
     "it executes the function that builds the profile's save of a member's degree and graduation " +
       "(src/features/profile/studyChange.ts), the users normaliser and the words the admin's page " +
@@ -1665,6 +1671,15 @@ const USERS = new Map([
       "their reason, and which stay as they were, is decided by the cascade's step and the move's own sentences together. " +
       "`firebase-admin/firestore` is stubbed with the cascade store's sentinels, and `server-only`, `next/server` and the " +
       "Firebase handles the cascade's graph imports are stubbed so that nothing reaches a project",
+  ],
+  [
+    "course-ask-again.test.mjs",
+    "besides the facilitator week world's loader for the routes and pages, it loads a task's own card on the week page " +
+      "(TaskCard.tsx), the member writes and the card's own requests on their own with React's hooks drawn by hand " +
+      "(tests/lib/handRenderer.mjs) and every stylesheet stood in, so the card asked for again is pressed and its request " +
+      "reaches the real finish route; and, through a second such loader with the browser's doors stood in (the links, the " +
+      "router, the signed-in user, the client database reading the world), the week's own page (WeekView.tsx), so the ask " +
+      "reaches the task's card through the page's own tree while the page's reads go to the real routes",
   ],
   [
     "course-ask-access-needs.test.mjs",

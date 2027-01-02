@@ -33,10 +33,16 @@
  *  4. THE GUARD: every route that names the course's pages is listed, both
  *     ways, and each that takes the page from a person calls the one check
  *     before it writes; the check's sentences live in one file.
- *  5. WHAT THE FORM SAYS OF THE TWO DRAWINGS: the seven parts the page of a
- *     course in a term of its own does not draw (or draws for one kind of
- *     course alone) each say so, and which parts say so is held to that page
- *     as it draws each part, and to the older drawing, which draws them.
+ *  5. WHAT THE FORM SAYS OF THE TWO DRAWINGS: the two parts the page of a
+ *     course in a term of its own does not draw (Sample week and How the
+ *     term goes) each say so, and which parts say so is held to that page as
+ *     it draws each part, and to the older drawing, which draws them.
+ *  6. THE FIVE PARTS ON THAT PAGE: Sessions, Weekly hours, Membership, How
+ *     we select and Week by week, each drawn from what is typed, in that
+ *     order and under the form's own names, an empty one left out, How we
+ *     select once; one list of weeks (Week by week only while the intake's
+ *     own timeline has no weeks), a week of only spaces left out; and the
+ *     Membership part's example words.
  *
  * A co-lead of the intake who stands saves and opens exactly as its lead
  * does (2, 3); one whose standing has ended is refused.
@@ -828,8 +834,21 @@ const NAMES = { [COURSE_TWO]: "A made-up course invited from", "a-made-up-third_
  * drawing through the public reader, as `invitesFrom`, for an intake by
  * invitation whose page names one. Both of those are held to the code below.
  */
-function intakeDrawing(kind, page) {
-  const intake = {
+function intakeDrawing(kind, page, timeline = TIMELINES["with weeks"]) {
+  const whole = { ...normalizeCoursePage(COURSE.agi, {}), ...page };
+  return renderToStaticMarkup(PerCoursePage({ intake: intakeFor(kind, page, timeline), title: "A made-up course", lede: whole.headline.trim() || "A made-up tagline", page: whole, mine: null, now: NOW }));
+}
+
+/** The intake's own timeline, as the public reader hands it: with weeks of its own, and with none. */
+const TIMELINES = {
+  "with weeks": { phases: [], weeks: [{ number: 1, title: "A made-up week", summary: "A made-up summary.", phaseId: null }, { number: 2, title: "Another made-up week", summary: "", phaseId: null }] },
+  "with no weeks": { phases: [], weeks: [] },
+};
+const NO_WEEKS = TIMELINES["with no weeks"];
+
+/** The intake of one kind of course, as the public reader hands it to the page, for a page naming what it names. */
+function intakeFor(kind, page, timeline = TIMELINES["with weeks"]) {
+  return {
     termId: TERM,
     termLabel: "A made-up term",
     termStartsOn: "2027-05-24",
@@ -852,18 +871,19 @@ function intakeDrawing(kind, page) {
     applyBy: null,
     resultsBy: null,
     week1: "2027-05-24",
-    timeline: { phases: [], weeks: [{ number: 1, title: "A made-up week", summary: "A made-up summary.", phaseId: null }, { number: 2, title: "Another made-up week", summary: "", phaseId: null }] },
+    timeline,
   };
-  const whole = { ...normalizeCoursePage(COURSE.agi, {}), ...page };
-  return renderToStaticMarkup(PerCoursePage({ intake, title: "A made-up course", lede: whole.headline.trim() || "A made-up tagline", page: whole, mine: null, now: NOW }));
 }
 
-/** The kinds of course whose page of a term of its own draws this field: those whose page changes when the field does. */
-function drawnFor(field) {
+/**
+ * The kinds of course whose page of a term of its own draws this field: those whose page changes when the field does,
+ * with the intake's timeline in any of its states (`timelines`, every one unless named).
+ */
+function drawnFor(field, timelines = Object.keys(TIMELINES)) {
   return Object.entries(KINDS)
     .filter(([, kind]) => {
       const page = { ...FULL, invitesFromCourseId: kind.invitesFromCourseId };
-      return intakeDrawing(kind, page) !== intakeDrawing(kind, { ...page, [field]: otherOf(field, page[field]) });
+      return timelines.some((state) => intakeDrawing(kind, page, TIMELINES[state]) !== intakeDrawing(kind, { ...page, [field]: otherOf(field, page[field]) }, TIMELINES[state]));
     })
     .map(([name]) => name);
 }
@@ -871,29 +891,38 @@ function drawnFor(field) {
 /** The older drawing: everything of the course's public page after it returns the page of a course in a term of its own. */
 const OLDER_DRAWING = PUBLIC_COURSE_PAGE.slice(PUBLIC_COURSE_PAGE.indexOf("<PerCoursePage"));
 
+/** The line How we select carried while the page of a course in a term of its own drew it for one kind of course alone. */
+const SELECTION_LINE_BEFORE = "shown only for a course by invitation that invites from no other course";
+
 describe("5. what the form says of the two drawings of the course's public page", () => {
-  test("the words, and each of the seven parts draws its own line after its hint, and no other part draws either", async () => {
+  test("the words, and each of the two parts draws its line after its hint, and no other part draws it", async () => {
     assert.equal(W.notShownThere, "Not shown on the page of a course in a term of its own.");
-    assert.equal(W.selectionShownThere, "On the page of a course in a term of its own, shown only for a course by invitation that invites from no other course.");
+    assert.equal("selectionShownThere" in W, false, "How we select has no line of its own any more");
     const parts = await editorParts();
-    const NOT_SHOWN = ["Sessions", "Weekly hours", "Membership", "Week by week", "Sample week", "How the term goes"];
+    const NOT_SHOWN = ["Sample week", "How the term goes"];
     for (const [part, text] of Object.entries(parts)) {
-      const line = NOT_SHOWN.includes(part) ? W.notShownThere : part === "How we select" ? W.selectionShownThere : null;
-      for (const each of [W.notShownThere, W.selectionShownThere]) assert.equal(text.includes(each), each === line, `${part}: ${each}`);
+      assert.equal(text.includes(W.notShownThere), NOT_SHOWN.includes(part), `${part}: ${W.notShownThere}`);
+      assert.equal(text.includes(SELECTION_LINE_BEFORE), false, `${part}: no line about one kind of course`);
     }
-    // Where a part has a hint of its own, the line follows it.
+    // Each of the two has a hint of its own, and the line follows it.
     for (const [part, hint] of [
-      ["Sessions", W.sessionsHint],
-      ["Weekly hours", W.weeklyHoursHint],
-      ["Week by week", W.themesHint],
       ["Sample week", W.sampleHint],
       ["How the term goes", W.journeyHint],
     ]) {
       assert.ok(parts[part].indexOf(hint) >= 0 && parts[part].indexOf(hint) < parts[part].indexOf(W.notShownThere), `${part}: its hint, then the line`);
     }
+    // The other parts keep their own hints. Sessions and Weekly hours have nothing after them; Week by week's is
+    // followed by a line of its own about when an intake's page shows the part, held by its own test below.
+    for (const [part, hint] of [
+      ["Sessions", W.sessionsHint],
+      ["Weekly hours", W.weeklyHoursHint],
+      ["Week by week", W.themesHint],
+    ]) {
+      assert.ok(parts[part].includes(hint), `${part}: its hint`);
+    }
   });
 
-  test("which parts say so follows the drawings: a part the page of a course in a term of its own never draws says so, How we select says when it is drawn, and the older drawing draws each of them", async () => {
+  test("which parts say so follows the drawings: a part the page of a course in a term of its own never draws says so, and the older drawing draws each of them", async () => {
     // How the two reach that page by another way than the page's fields, held to the code that does it.
     assert.match(PUBLIC_COURSE_PAGE, /<PerCoursePage\s+intake=\{intake\}\s+title=\{[^}]+\}\s+lede=\{page\.headline\.trim\(\) \|\| found\.course\.tagline\}\s+page=\{page\}/);
     assert.match(PUBLIC_INTAKES, /entry\.joinMode === "invitation"/);
@@ -904,22 +933,164 @@ describe("5. what the form says of the two drawings of the course's public page"
     assert.deepEqual(PARTS.flatMap((each) => each.fields).sort(), fields, "every field of the form is in one part");
     assert.deepEqual(Object.keys(P.publicPageFieldsOf(storedNow())).sort(), fields, "and they are the fields the page saves");
     for (const { part, fields: own } of PARTS) {
-      const drawn = [...new Set(own.flatMap(drawnFor))].sort();
-      // Drawn for no kind of course: it says it is not shown. Drawn only for a course by invitation that invites from
-      // no other course: it says so. Anything else is drawn for a course of that kind, and its own hints say which.
-      const line = drawn.length === 0 ? W.notShownThere : drawn.length === 1 && drawn[0] === "by invitation, inviting from no course" ? W.selectionShownThere : null;
-      for (const each of [W.notShownThere, W.selectionShownThere]) {
-        assert.equal(parts[part].includes(each), each === line, `${part} (drawn for: ${drawn.join(", ") || "none"}): ${each}`);
-      }
+      const drawn = [...new Set(own.flatMap((field) => drawnFor(field)))].sort();
+      // Drawn for no kind of course: it says it is not shown. Anything else is drawn for a course of that kind, and
+      // its own hints say which.
+      const notShown = drawn.length === 0;
+      assert.equal(parts[part].includes(W.notShownThere), notShown, `${part} (drawn for: ${drawn.join(", ") || "none"}): ${W.notShownThere}`);
       // A part that says the page of a course in a term of its own leaves it out is drawn by the older drawing.
-      if (line) for (const field of own) assert.match(OLDER_DRAWING, new RegExp(`\\bpage\\.${field}\\b`), `${part}: the older drawing draws ${field}`);
+      if (notShown) for (const field of own) assert.match(OLDER_DRAWING, new RegExp(`\\bpage\\.${field}\\b`), `${part}: the older drawing draws ${field}`);
     }
   });
 
   test("red cases, through the same functions: a field the page of a course in a term of its own starts drawing is found drawn, and a part found once only", () => {
-    assert.deepEqual(drawnFor("sessionsText"), [], "today, drawn for no kind of course");
-    assert.deepEqual(drawnFor("howSelectionWorks"), ["by invitation, inviting from no course"]);
-    assert.deepEqual(drawnFor("whoItIsFor").length, 3);
+    assert.deepEqual(drawnFor("sampleWeekNumber"), [], "drawn for no kind of course");
+    assert.deepEqual(drawnFor("journey"), [], "drawn for no kind of course");
+    for (const field of ["sessionsText", "weeklyHoursText", "membershipExpectation", "howSelectionWorks", "weeklyThemes", "whoItIsFor"]) {
+      assert.deepEqual(drawnFor(field).length, 3, `${field}: drawn for every kind of course`);
+    }
+    // Week by week is drawn for every kind of course, and only while the intake's timeline has no weeks.
+    assert.deepEqual(drawnFor("weeklyThemes", ["with weeks"]), [], "a timeline with weeks is the one list");
+    assert.deepEqual(drawnFor("weeklyThemes", ["with no weeks"]).length, 3, "no timeline weeks: Week by week is the list");
     assert.throws(() => partsOf('<label for="public-page-headline"></label>'), /its start found once/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 6. The five parts on the page of a course in a term of its own
+// ---------------------------------------------------------------------------
+
+/** The five, in the page's order: the form's name for each, the field it is typed in, and the words FULL types there. */
+const FIVE = [
+  { name: "Sessions", field: "sessionsText", words: FULL.sessionsText },
+  { name: "Weekly hours", field: "weeklyHoursText", words: FULL.weeklyHoursText },
+  { name: "Membership", field: "membershipExpectation", words: FULL.membershipExpectation },
+  { name: "How we select", field: "howSelectionWorks", words: FULL.howSelectionWorks },
+  { name: "Week by week", field: "weeklyThemes", words: FULL.weeklyThemes[0].title },
+];
+/** A part's name as the page draws it: a card's title, or the section's heading. */
+const headingOf = (html, name) => {
+  const card = html.indexOf(`<h3 class="cardTitle">${name}</h3>`);
+  return card >= 0 ? card : html.indexOf(`>${name}</h2>`);
+};
+const emptied = (field) => (field === "weeklyThemes" ? [] : "");
+
+describe("6. the page of a course in a term of its own draws the five parts, and the Membership part's example words", () => {
+  test("every part typed, the intake's timeline with no weeks: the five are drawn, in their order, each under the form's own name; Sample week and How the term goes are not", () => {
+    assert.deepEqual(FIVE.map(({ name }) => name), [W.sessions, W.weeklyHours, W.membership, W.selection, W.themes], "the form's own names");
+    for (const [kind, fields] of Object.entries(KINDS)) {
+      const html = intakeDrawing(fields, { ...FULL, invitesFromCourseId: fields.invitesFromCourseId }, NO_WEEKS);
+      for (const { name, words } of FIVE) assert.equal(html.split(words).length - 1, 1, `${kind}: ${name}'s words, once`);
+      // How we select stands under the label of a course by invitation that invites from no other course, and is no card there.
+      const drawnAsParts = kind === "by invitation, inviting from no course" ? FIVE.filter(({ name }) => name !== "How we select") : FIVE;
+      const at = drawnAsParts.map(({ name }) => headingOf(html, name));
+      for (const [i, place] of at.entries()) assert.ok(place >= 0, `${kind}: ${drawnAsParts[i].name} is named`);
+      assert.deepEqual([...at].sort((a, b) => a - b), at, `${kind}: in the order Sessions, Weekly hours, Membership, How we select, Week by week`);
+      if (kind === "by invitation, inviting from no course") {
+        assert.equal(headingOf(html, "How we select"), -1, "no card of its own");
+        assert.ok(html.indexOf(FULL.howSelectionWorks) < html.indexOf("cards-heading"), "under the label, in the head");
+      }
+      // After the three cards, and, on a course by invitation, before the card that closes them.
+      assert.ok(html.indexOf(FULL.whatYouLeaveWith) < headingOf(html, "Sessions"), `${kind}: after the three`);
+      if (kind !== "people apply") assert.ok(headingOf(html, "Membership") < html.indexOf("Already invited?"), `${kind}: the closing card stays last`);
+      // The two the older drawing alone draws.
+      assert.doesNotMatch(html, /A made-up step|journey-heading|sample-week-heading|A typical week/, `${kind}: no journey and no sample week`);
+    }
+  });
+
+  test("one list of weeks: the intake's timeline when it has weeks, else Week by week, else neither", () => {
+    const theme = FULL.weeklyThemes[0];
+    const timelineDrawn = (html) => html.includes('id="timeline-heading"');
+    const weekByWeekDrawn = (html) => html.includes('id="week-by-week-heading"');
+    for (const [kind, fields] of Object.entries(KINDS)) {
+      const page = { ...FULL, invitesFromCourseId: fields.invitesFromCourseId };
+      // A timeline with weeks and themes typed: the timeline is the one list, and nothing of the themes is drawn.
+      const both = intakeDrawing(fields, page, TIMELINES["with weeks"]);
+      assert.ok(timelineDrawn(both) && both.includes("A made-up week"), `${kind}: the timeline`);
+      assert.ok(!weekByWeekDrawn(both) && !both.includes(theme.title) && !both.includes(theme.blurb), `${kind}: no Week by week beside it`);
+      // The four cards are drawn beside it as before.
+      for (const { name } of FIVE.slice(0, 3)) assert.ok(headingOf(both, name) >= 0, `${kind}: ${name} beside the timeline`);
+      // No timeline weeks and themes typed: Week by week is the list.
+      const themesOnly = intakeDrawing(fields, page, NO_WEEKS);
+      assert.ok(!timelineDrawn(themesOnly), `${kind}: no timeline`);
+      assert.ok(weekByWeekDrawn(themesOnly) && themesOnly.includes(theme.title) && themesOnly.includes(theme.blurb), `${kind}: Week by week`);
+      // Neither: no list of weeks at all.
+      const neither = intakeDrawing(fields, { ...page, weeklyThemes: [] }, NO_WEEKS);
+      assert.ok(!timelineDrawn(neither) && !weekByWeekDrawn(neither), `${kind}: neither`);
+    }
+  });
+
+  test("the form's hint under Week by week says nothing of where it is drawn, a line after it says when an intake's page shows the part, and no line says it is not shown", async () => {
+    const parts = await editorParts();
+    assert.ok(parts["Week by week"].includes(W.themesHint));
+    assert.ok(parts["Week by week"].includes(W.themesShownWhen), "a lead who types themes is told when an intake's page draws them");
+    assert.match(W.themesShownWhen, /^On the page of a course in a term of its own, shown only while /, "the line is about that page alone, so it stays true of the older drawing");
+    assert.equal(parts["Week by week"].includes(W.notShownThere), false);
+    assert.doesNotMatch(W.themesHint, /shown|drawn|timeline|term of its own|always|never/i, "a hint that stays true of both drawings");
+  });
+
+  test("a part left empty is left out, and the others are drawn as before", () => {
+    const kind = KINDS["people apply"];
+    for (const { name, field, words } of FIVE) {
+      const html = intakeDrawing(kind, { ...FULL, [field]: emptied(field) }, NO_WEEKS);
+      assert.equal(headingOf(html, name), -1, `${name}: not named`);
+      assert.ok(!html.includes(words), `${name}: nothing of it`);
+      for (const other of FIVE.filter((each) => each.name !== name)) assert.ok(headingOf(html, other.name) >= 0, `${name} empty: ${other.name} still drawn`);
+    }
+    // Words of nothing but spaces are empty too.
+    const blank = intakeDrawing(kind, { ...FULL, sessionsText: "   \n ", membershipExpectation: " " }, NO_WEEKS);
+    assert.equal(headingOf(blank, "Sessions"), -1);
+    assert.equal(headingOf(blank, "Membership"), -1);
+    // All five empty: the page is the page it was before the five were drawn, the three cards and nothing after them.
+    const none = intakeDrawing(kind, Object.fromEntries(Object.entries(FULL).map(([field, value]) => [field, FIVE.some((each) => each.field === field) ? emptied(field) : value])), NO_WEEKS);
+    for (const { name } of FIVE) assert.equal(headingOf(none, name), -1, `${name}: not named`);
+    assert.ok(none.includes("What you leave with"));
+  });
+
+  test("Week by week draws each week's title and blurb trimmed, leaves out a week of only spaces, links no week's page, and is where Read about the course first goes when nothing else is", () => {
+    const themes = [
+      { weekNumber: 1, title: "A made-up theme of its own", blurb: "A made-up blurb of its own." },
+      { weekNumber: 2, title: "", blurb: "A made-up blurb under no title." },
+      { weekNumber: 3, title: "   ", blurb: " \n " },
+      { weekNumber: 4, title: "  A made-up theme with spaces round it  ", blurb: "   " },
+      { weekNumber: 5, title: "", blurb: "" },
+    ];
+    const kind = KINDS["people apply"];
+    const html = intakeDrawing(kind, { ...FULL, weeklyThemes: themes }, NO_WEEKS);
+    const section = html.slice(html.indexOf('aria-labelledby="week-by-week-heading"'));
+    const list = section.slice(0, section.indexOf("</section>"));
+    assert.ok(list.includes("Week 1") && list.includes("A made-up theme of its own") && list.includes("A made-up blurb of its own."));
+    assert.ok(list.includes("Week 2") && list.includes("To be confirmed") && list.includes("A made-up blurb under no title."), "an untitled week with a blurb, as the older drawing words it");
+    // A title or a blurb of only spaces draws nothing: a week left with neither is left out, and no heading or line is blank.
+    assert.ok(!list.includes("Week 3") && !list.includes("Week 5"), "a week with neither title nor blurb is left out");
+    assert.ok(list.includes('<h3 class="title">A made-up theme with spaces round it</h3></div>'), "the title trimmed, and no blurb under it");
+    assert.doesNotMatch(list, /<h3 class="title">\s*<\/h3>|<p class="blurb">\s*<\/p>/, "no blank heading and no blank line");
+    assert.equal(list.split('<li class="item">').length - 1, 3, "three weeks drawn");
+    assert.doesNotMatch(list, /<a /, "no week linked");
+    // Every week of only spaces: no Week by week at all.
+    const blankOnly = intakeDrawing(kind, { ...FULL, weeklyThemes: [themes[2], themes[4]] }, NO_WEEKS);
+    assert.ok(!blankOnly.includes('id="week-by-week-heading"'));
+    // With no timeline and no card, Read about the course first goes to Week by week.
+    const bare = Object.fromEntries(Object.entries(FULL).map(([field, value]) => [field, typeof value === "string" && field !== "timelineStyle" ? "" : value]));
+    const onlyThemes = renderToStaticMarkup(
+      PerCoursePage({
+        intake: { ...intakeFor(kind, bare), timeline: { phases: [], weeks: [] } },
+        title: "A made-up course",
+        lede: "",
+        page: { ...normalizeCoursePage(COURSE.agi, {}), ...bare, weeklyThemes: themes, faq: [] },
+        mine: null,
+        now: NOW,
+      }),
+    );
+    assert.match(onlyThemes, /<a href="#about"/);
+    assert.match(onlyThemes, /<section id="about"[^>]*aria-labelledby="week-by-week-heading"/);
+  });
+
+  test("the Membership part's example words are the sentence the owner approved, whole, and the earlier example is gone", async () => {
+    const SENTENCE = "We expect everyone who takes a place to join the society through the Students’ Union. Nobody is kept off a course for not being a member.";
+    assert.equal(W.membershipPlaceholder, SENTENCE);
+    const parts = await editorParts();
+    assert.ok(parts.Membership.includes(`placeholder="${SENTENCE}"`), "the Membership box's example");
+    assert.ok(!Object.values(parts).some((text) => text.includes("We ask everyone who takes a place to join the society.")));
   });
 });

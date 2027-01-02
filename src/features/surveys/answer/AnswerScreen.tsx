@@ -82,7 +82,7 @@ export default function AnswerScreen({ screen }: { screen: Screen }) {
 
       {screen.consent && <ConsentPanel panel={screen.consent} />}
 
-      <SurveyForm pages={survey.pages} closing={survey.closing} submit={survey.submit} testWords={STATE_WORDS.test} kairos={survey.kairos} send={survey.send} />
+      <SurveyForm pages={survey.pages} closing={survey.closing} submit={survey.submit} testWords={STATE_WORDS.test} send={survey.send} />
     </div>
   );
 }

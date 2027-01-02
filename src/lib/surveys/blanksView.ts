@@ -76,7 +76,6 @@ export async function blanksScreenFor(
       pages: answerPagesOf(shown, { offered, piped: {}, asked: [], hiddenLines: found.hidden }),
       closing: closingWords(survey.closesAt),
       submit: { ...input.submit, blanks: true },
-      kairos: null,
     },
     consent: null,
   };

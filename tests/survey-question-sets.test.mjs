@@ -608,6 +608,7 @@ describe("6. the tree: every survey made from a template reads its set, and noth
         ["src/lib/surveys/templates.ts", "where the templates are written"],
         ...SETS.map((file) => [file, "the question sets: the code's template, with its set's words over it"]),
         ["src/app/(app)/admin/(admin-only)/surveys/new/page.tsx", "New survey's cards count each stage's questions: a set changes their words, never how many"],
+        ["src/lib/surveys/feedbackTab/course.ts", "The whole course: which questions the survey at the end asks again, by id, before that survey is made; a set changes a programme stage's words, never its ids"],
       ])],
       [/\beventTemplateItems\(/, new Map([
         ["src/lib/surveys/events/template.ts", "where the standard questions are written"],

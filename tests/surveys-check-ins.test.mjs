@@ -240,10 +240,10 @@ describe("1. the rules: the window, who it is for, its questions, its id and its
     const bare = items.surveyQuestionsOf(template.checkInItems({ parts: [], hasReading: false }));
     assert.deepEqual(bare.map((each) => each.id), ["q_ci_useful", "q_ci_most", "q_ci_better", "q_ci_unclear", "q_ci_confident"]);
     assert.deepEqual(bare.find((each) => each.id === "q_ci_unclear").options.map((option) => option.id), ["o_ci_else", "o_ci_nothing"]);
-    // No consent box, no quote tick and no Kairos box.
+    // No consent box and no quote tick (and no survey asks about Kairos).
     assert.deepEqual(items.consentItemsOf(list), []);
     assert.equal(records.asksQuotes({ kind: "checkIn" }), false);
-    assert.equal(records.asksKairos({ audience: { kind: "checkIn", roundId: "r", programmeId: "p", groupId: "g", sessionKey: "w02", weekNumber: 2 } }), false);
+    assert.equal("asksKairos" in records, false);
   });
 
   test("its id is worked out from the session, is a survey id, and reads one way inside a person's row", () => {
@@ -639,7 +639,7 @@ describe("4. answering it, by the person's own link or signed in", () => {
     assert.deepEqual(screen.survey.intro, ["Group B, today at 6pm."]);
     assert.equal(screen.survey.rule, "", "no rule line: its one optional question says so beside it");
     assert.equal(screen.survey.send, "Send check-in");
-    assert.equal(screen.survey.kairos, null);
+    assert.ok(!("kairos" in screen.survey));
     assert.equal(screen.survey.pages.length, 1);
     assert.deepEqual(screen.survey.box.points.slice(0, 3), [
       "Only NAISI’s admins see who said what.",

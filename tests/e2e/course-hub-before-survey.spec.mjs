@@ -175,14 +175,10 @@ function boxPoints({ facilitators, namesOff }) {
 const BOX_HEADING = "Confidential";
 const BOX_NOTE = "We ask who you are so we can compare your answers at the start and the end.";
 
-/** The Kairos choice the form ends with (`KAIROS_FORM_WORDS` in src/lib/kairos/words.ts). */
-const KAIROS = Object.freeze({
+/** The Kairos choice a survey's form ended with until no survey asked it: its heading and its box, drawn nowhere now. */
+const KAIROS_GONE = Object.freeze({
   heading: "Sharing with Kairos",
-  what: "We share your name and your record on this programme with Kairos, our funder: how many sessions you came to, whether you finished, and how you were rated at the end.",
-  why: "Sharing helps us make our case to our funders and sponsors, so leaving it on helps NAISI.",
   box: "Don’t share my details with Kairos",
-  after:
-    "Saying no stops only what goes to Kairos with your name. We still see your answers, and they still count in our totals. You can change this at any time on your profile.",
 });
 
 /** Changing the follow-ups later, on a person's own page (`CONSENT_WORDS.followUps`). */
@@ -269,7 +265,7 @@ const EDITS = Object.freeze({
  * is pressed once: two menus, pick any, a described point, a percentage (by
  * keyboard: the slider beside it is no stop on the way), pick up to three,
  * two scales of 1 to 7, a number, an agreement grid, and a short answer;
- * then she ticks the follow-ups box. Nobody touches the Kairos box.
+ * then she ticks the follow-ups box. No survey draws a Kairos box.
  */
 const ADA_SAYS = Object.freeze({
   q_p3_level: { menu: "Undergraduate, second year" },
@@ -916,7 +912,7 @@ test(
      * A survey answered page by page, as `does` says, then sent: each page
      * named by its heading and its place ("Page 2 of 5"), only its own
      * questions shown, Next between them; the follow-ups box ticked or not;
-     * the Kairos box read and left as it was. Hands back what the press sent.
+     * no Kairos box anywhere on the last page. Hands back what the press sent.
      *
      * `blank` is a question first left blank: its page's Next (or, on the
      * last page, Send) is pressed with it blank, which keeps the person
@@ -965,7 +961,7 @@ test(
           await next.click();
           continue;
         }
-        // The last page: the follow-ups box, the Kairos choice, and the closing line.
+        // The last page: the follow-ups box, no Kairos choice, and the closing line.
         const consent = region.getByRole("group", { name: PAGE.consent, exact: true });
         const [item] = page.consents;
         assert.ok(item, "the last page carries no consent");
@@ -973,9 +969,8 @@ test(
         const box = consent.getByRole("checkbox", { name: item.boxes[0].label, exact: true });
         assert.equal(await box.isChecked(), false, "the follow-ups box starts ticked");
         if (followUps) await press(box, "the follow-ups box");
-        const kairos = region.getByRole("group", { name: KAIROS.heading, exact: true });
-        assert.deepEqual(await textsOf(kairos.locator("p")), [KAIROS.what, KAIROS.why, KAIROS.after], "the Kairos choice's words");
-        assert.equal(await kairos.getByRole("checkbox", { name: KAIROS.box, exact: true }).isChecked(), false, "the Kairos box starts ticked for somebody whose record says nothing");
+        assert.equal(await region.getByRole("group", { name: KAIROS_GONE.heading, exact: true }).count(), 0, "the last page draws the Kairos choice");
+        assert.equal(await pg.getByRole("checkbox", { name: KAIROS_GONE.box, exact: true }).count(), 0, "the form draws the Kairos box");
         await region.getByText(PAGE.closing(closesDay), { exact: true }).waitFor({ timeout: WAIT_MS });
         const send = await whenEnabled(region.getByRole("button", { name: PAGE.send, exact: true }), PAGE.send);
         if (here) before = await refusedThenAnswered(region, send, page, before);
@@ -1520,7 +1515,7 @@ test(
           const sent = await answerSurvey(adaPage, now, ADA_SAYS, { followUps: true, sendsTo: "/api/surveys/answer" });
           const expected = expectedAnswers(now, ADA_SAYS);
           assert.equal(Object.keys(expected).length, BEFORE.questions, "Ada's plan skips a question");
-          assert.deepEqual(Object.keys(sent).sort(), ["answers", "consents", "token"], "the page sent more than the answers, the box and the link, or the Kairos box it never touched");
+          assert.deepEqual(Object.keys(sent).sort(), ["answers", "consents", "token"], "the page sent more than the answers, the box and the link, or a Kairos choice");
           assert.equal(sent.token, link.slice("/survey/".length), "the page sent another person's link");
           assert.deepEqual(comparable(sent.answers), expected, "the answers the page sent");
           assert.deepEqual(sent.consents, { followUps: true }, "the follow-ups box the page sent");
@@ -1537,7 +1532,7 @@ test(
           );
           const row = (await rowsOf()).get(ada.uid);
           assert.deepEqual([row.answered, row.consents], [true, { followUps: true }], "Ada's row does not say she answered, or what her box said");
-          assert.equal(await kairosChoiceOf(ada), false, "a Kairos box left as it was kept a choice");
+          assert.equal(await kairosChoiceOf(ada), false, "an answer kept a Kairos choice");
         },
       );
 
@@ -1616,7 +1611,7 @@ test(
           "Ben's answers as kept: by his own link, signed in or not",
         );
         assert.equal((await rowsOf()).get(ben.uid)?.consents?.followUps, false, "Ben's row does not say no to follow-ups");
-        assert.equal(await kairosChoiceOf(ben), false, "a Kairos box left as it was kept a choice");
+        assert.equal(await kairosChoiceOf(ben), false, "an answer kept a Kairos choice");
 
         // Home again, drawn whole (its session is there): nothing waits for Ben.
         await benPage.goto(`${origin}/dashboard`, { waitUntil: "domcontentloaded" });
@@ -1641,7 +1636,7 @@ test(
         const expected = expectedAnswers(now, DAN_SAYS);
         assert.equal(Object.keys(expected).length, BEFORE.questions, "Dan's plan leaves a question blank");
         // Signed in, the session says who: the request carries no link.
-        assert.deepEqual(Object.keys(sent).sort(), ["answers", "consents"], "the signed-in page sent a link, or the Kairos box it never touched");
+        assert.deepEqual(Object.keys(sent).sort(), ["answers", "consents"], "the signed-in page sent a link, or a Kairos choice");
         assert.deepEqual(comparable(sent.answers), expected, "the answers the page sent");
         assert.deepEqual(sent.consents, { followUps: true }, "the follow-ups box the page sent");
         keptFor.set("dan", expected);
@@ -1652,7 +1647,7 @@ test(
           "Dan's answers as kept: signed in",
         );
         assert.equal((await rowsOf()).get(dan.uid)?.consents?.followUps, true, "Dan's row does not say yes to follow-ups");
-        assert.equal(await kairosChoiceOf(dan), false, "a Kairos box left as it was kept a choice");
+        assert.equal(await kairosChoiceOf(dan), false, "an answer kept a Kairos choice");
         // The page then says Dan answered.
         await danPage.reload({ waitUntil: "domcontentloaded" });
         await danPage.getByRole("heading", { level: 1, name: PAGE.answered.title, exact: true }).waitFor({ timeout: WAIT_MS });

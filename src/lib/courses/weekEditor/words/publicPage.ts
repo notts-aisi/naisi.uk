@@ -23,13 +23,10 @@ export const PUBLIC_PAGE_WORDS = {
 
   /**
    * Under each part the page of a course in a term of its own never draws
-   * (Sessions, Weekly hours, Membership, Week by week, Sample week and How the
-   * term goes), after the part's own hint: in the form's own phrase for that
-   * page, true whatever the course is.
+   * (Sample week and How the term goes), after the part's own hint: in the
+   * form's own phrase for that page, true whatever the course is.
    */
   notShownThere: "Not shown on the page of a course in a term of its own.",
-  /** Under How we select, which that page draws for one kind of course alone. */
-  selectionShownThere: "On the page of a course in a term of its own, shown only for a course by invitation that invites from no other course.",
 
   pitch: "The pitch",
   headline: "Headline",
@@ -55,11 +52,14 @@ export const PUBLIC_PAGE_WORDS = {
   leaveWith: "What you leave with",
   leaveWithPlaceholder: "A piece of your own work, and a clear idea of what to do next.",
   membership: "Membership",
-  membershipPlaceholder: "We ask everyone who takes a place to join the society.",
+  /** The owner's rule (2 Jan 2027): membership is expected and never bars anybody; the sentence is the approved one, whole. */
+  membershipPlaceholder: "We expect everyone who takes a place to join the society through the Students’ Union. Nobody is kept off a course for not being a member.",
 
   themes: "Week by week",
   addWeek: "Add a week",
   themesHint: "One line per week, written for someone deciding whether to apply.",
+  /** Set after the hint: an intake's own timeline, once it has weeks, is the one list of weeks its page draws. */
+  themesShownWhen: "On the page of a course in a term of its own, shown only while the intake has no weeks of its own.",
   noThemes: "No weekly themes yet.",
   week: "Week",
   title: "Title",

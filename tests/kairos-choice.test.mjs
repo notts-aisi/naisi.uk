@@ -1,23 +1,23 @@
 /**
- * THE KAIROS CHOICE, THROUGH ITS REAL ROUTES AND PAGES (src/lib/kairos/):
- * shared with Kairos by default, a way to say no at the end of every
- * programme survey's form and on the person's profile, kept on one record
- * per person that one function reads and one function writes, and gone with
- * the account.
+ * THE KAIROS CHOICE IS NO LONGER ASKED, READ OR WRITTEN (src/lib/kairos/).
+ * No survey's form draws the box, no answer keeps a choice (one from a form
+ * left open is dropped, and the answer kept without it), Profile has no
+ * section and its route is gone. The documents written before then are kept
+ * only until they are deleted: with the person's account, which still deletes
+ * one, or by the script an admin runs by hand (tests/delete-kairos-choices.test.mjs).
  *
- * Callers: a fellow who keeps the default, one who said no, one who changed
- * back; a member who holds no place; somebody signed out; a test link; and a
- * view-as session, which changes nothing.
+ * Callers: a fellow who kept the default, one who said no; a member who
+ * holds no place; somebody signed out; a test link; and a view-as session,
+ * which changes nothing.
  *
  * The world is `tests/lib/surveyWorld.mjs` (AGI Strategy on Thu 29 Oct 2026;
  * every send answers each required question plainly, `everyRequired`, as the
- * answer routes insist since 30 Oct 2026,
- * week 1), with the profile page's browser-only neighbours stubbed. Run with
- * `npm test`.
+ * answer routes insist since 30 Oct 2026, week 1), with the profile page's
+ * browser-only neighbours stubbed. Run with `npm test`.
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { NOW, RUN, makeSurveyWorld, surveySeed } from "./lib/surveyWorld.mjs";
@@ -38,11 +38,17 @@ const PROFILE_NEIGHBOURS = [
 
 const w = await makeSurveyWorld("__kairosChoice", PROFILE_NEIGHBOURS);
 const { routes, call } = w;
-const kairosRoute = await w.loadTs(join("app", "api", "account", "kairos", "route.ts"));
 const profilePage = (await w.loadTs(join("app", "(app)", "profile", "page.tsx"))).default;
-const { KAIROS_FORM_WORDS, KAIROS_SETTING_WORDS, KAIROS_REFUSAL } = await w.loadTs(join("lib", "kairos", "words.ts"));
-const { normalizeKairosChoice, sharesWithKairos } = await w.loadTs(join("lib", "kairos", "model.ts"));
-const { kairosIn } = await w.loadTs(join("features", "surveys", "answer", "SurveyForm.tsx"));
+
+/** Every source file under src, by its path from the repository's root. */
+const files = [...walkSource(join(REPO_ROOT, "src"))].map((file) => file.slice(REPO_ROOT.length + 1));
+/** A file's code, its comments taken out. */
+const code = (file) =>
+  readFileSync(join(REPO_ROOT, file), "utf8")
+    .replace(/\/\*[\s\S]*?\*\//g, " ")
+    .replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
+/** The source files whose code matches `pattern`, sorted. */
+const naming = (pattern) => files.filter((file) => pattern.test(code(file))).sort();
 
 /** The clock, set to `at` for one test: Date only. */
 function clock(t, at = NOW) {
@@ -65,142 +71,195 @@ async function sentSurvey(stage = "before", emails = 4) {
 
 const linkPage = (id, uid) => w.page(w.pages.link, { params: Promise.resolve({ token: w.tokenOf(id, uid) }) });
 
-/** The Kairos block of a page's markup, from its legend to the end of its fieldset. */
-function kairosBlock(html) {
-  const start = html.indexOf(`>${KAIROS_FORM_WORDS.heading}</legend>`);
-  if (start === -1) return null;
-  return html.slice(start, html.indexOf("</fieldset>", start));
+// ---------------------------------------------------------------------------
+// No survey asks it
+// ---------------------------------------------------------------------------
+
+/** What a whole answer to AGI Strategy's before survey stored before the survey's box came out, less the choice it kept. */
+const STORED_ANSWER = {
+  surveyId: "auto-1",
+  roundId: "autumn-2026__sm4llt3rm",
+  respondent: { kind: "account", uid: "amara" },
+  answers: {
+    q_p3_level: { type: "choice", optionId: "o_ug1" },
+    q_p3_subject: { type: "choice", optionId: "o_cs" },
+    q_p4: { type: "choices", optionIds: ["o_course"] },
+    q_p5: { type: "choices", optionIds: ["o_fair"] },
+    q_c1: { type: "choice", optionId: "o_stage0" },
+    q_c2: { type: "percent", value: 0 },
+    q_c3: { type: "choices", optionIds: ["o_research"] },
+    q_c4: { type: "scale", value: 1 },
+    q_c5: { type: "scale", value: 1 },
+    q_c6: { type: "number", value: 0 },
+    q_c7: { type: "lines", values: { l_next: 1, l_contribute: 1 } },
+    q_c8: { type: "choices", optionIds: ["o_risk"] },
+    q_c9: { type: "choices", optionIds: ["o_applied"] },
+    q_p6: { type: "text", text: "Nothing to add." },
+  },
+  sentAt: "2026-10-29T09:00:00.000Z",
+  via: "link",
+  afterFirstSession: false,
+};
+/** The person's row after that answer, less its secret and the press that sent it. */
+const STORED_ROW = {
+  surveyId: "auto-1",
+  roundId: "autumn-2026__sm4llt3rm",
+  respondent: { kind: "account", uid: "amara" },
+  sentAt: "2026-10-29T09:00:00.000Z",
+  delivery: "sent",
+  remindedAt: null,
+  reminders: 0,
+  answered: true,
+  consents: { followUps: true },
+  consentsAt: "2026-10-29T09:00:00.000Z",
+};
+
+/** Every record a call changed, by path, as plain data. */
+async function changedBy(run) {
+  const before = new Map(w.world.db.paths().map((path) => [path, JSON.stringify(w.world.db.read(path))]));
+  const result = await run();
+  const changed = {};
+  for (const path of w.world.db.paths()) {
+    const now = JSON.stringify(w.world.db.read(path));
+    if (before.get(path) !== now) changed[path.startsWith("surveyAnswers/") ? "surveyAnswers/(new)" : path] = JSON.parse(now);
+  }
+  for (const path of before.keys()) if (!w.world.db.paths().includes(path)) changed[path] = "(deleted)";
+  return { result, changed };
 }
 
-/** Whether the box that says no is ticked in the drawn form. */
-function boxTicked(block) {
-  const input = /<input[^>]*name="kairos\.no"[^>]*>/.exec(block);
-  assert.ok(input, "the block has no box that says no");
-  return /\schecked=""/.test(input[0]);
-}
-
-// ---------------------------------------------------------------------------
-// The record: shared until the person says no
-// ---------------------------------------------------------------------------
-
-describe("the record is shared until the person says no", () => {
-  test("no document, a document that is not whole and a yes all read as shared; only a stored no does not", () => {
-    assert.equal(sharesWithKairos(null), true);
-    assert.equal(sharesWithKairos(undefined), true);
-    assert.equal(sharesWithKairos(normalizeKairosChoice("amara", { uid: "bea", shared: false })), true, "a document whose uid is not its own id says nothing");
-    assert.equal(sharesWithKairos(normalizeKairosChoice("amara", { uid: "amara", shared: "no" })), true, "a no that is not a no says nothing");
-    assert.equal(sharesWithKairos(normalizeKairosChoice("amara", { uid: "amara", shared: true })), true);
-    assert.equal(sharesWithKairos(normalizeKairosChoice("amara", { uid: "amara", shared: false })), false);
-  });
-
-  test("the form sends the choice only when the person changed the box from where it started", () => {
-    const form = (was, ticked) => {
-      const data = new FormData();
-      data.set("kairos.was", was);
-      if (ticked) data.set("kairos.no", "yes");
-      return data;
-    };
-    assert.equal(kairosIn(form("shared", false)), undefined, "left as it was: nothing sent");
-    assert.equal(kairosIn(form("shared", true)), false, "ticked: not shared");
-    assert.equal(kairosIn(form("no", true)), undefined, "a no left as it was: nothing sent");
-    assert.equal(kairosIn(form("no", false)), true, "unticked again: shared");
-    assert.equal(kairosIn(new FormData()), undefined, "a form with no Kairos block sends nothing");
-  });
-});
-
-// ---------------------------------------------------------------------------
-// On every programme survey's form
-// ---------------------------------------------------------------------------
-
-describe("every programme survey's form ends with the choice, starting where the person's record stands", () => {
-  test("the before survey: unticked for a fellow who keeps the default, ticked for one who said no, with the sentence that sharing helps", async (t) => {
+describe("no survey draws the Kairos box, and no answer keeps a Kairos choice", () => {
+  test("a combined form's before survey, at the end and six months on: no box, by a personal link, signed in and on a test link, for somebody whose record says no as for anybody", async (t) => {
     clock(t);
     w.reset(surveySeed({ "kairosChoices/bea": said("bea", false) }));
-    const id = await sentSurvey();
-    const before = w.everything();
-    const amara = await linkPage(id, "amara");
-    const bea = await linkPage(id, "bea");
-    assert.equal(w.everything(), before, "opening the page wrote something");
-    for (const [page, who] of [[amara, "amara"], [bea, "bea"]]) {
-      for (const words of [KAIROS_FORM_WORDS.what, KAIROS_FORM_WORDS.why, KAIROS_FORM_WORDS.box, KAIROS_FORM_WORDS.after]) {
-        assert.ok(page.text.includes(words), `${who}'s form lacks: ${words}`);
-      }
-    }
-    assert.equal(boxTicked(kairosBlock(amara.html)), false, "the default is to share: the box that says no starts unticked");
-    assert.match(kairosBlock(amara.html), /name="kairos\.was" value="shared"/);
-    assert.equal(boxTicked(kairosBlock(bea.html)), true, "Bea said no: Bea's box starts ticked");
-    assert.match(kairosBlock(bea.html), /name="kairos\.was" value="no"/);
-    // The block is the last thing before Send, on the last page.
-    const block = amara.html.indexOf(`>${KAIROS_FORM_WORDS.heading}</legend>`);
-    const send = amara.html.indexOf("Send my answers");
-    assert.ok(block !== -1 && send !== -1 && block < send, "the choice is not drawn before Send");
-    assert.equal(amara.html.indexOf(`>${KAIROS_FORM_WORDS.heading}</legend>`, block + 1), -1, "the choice is drawn twice");
-  });
-
-  test("the survey at the end and the follow-ups carry it too, and a test link draws it unticked and reads nobody's record", async (t) => {
-    clock(t);
-    w.reset(surveySeed({ "kairosChoices/amara": said("amara", false) }));
     const before = await sentSurvey();
-    assert.equal((await call(null, routes.answerByLink.POST, {}, { body: { token: w.tokenOf(before, "amara"), answers: w.everyRequired(before), consents: { followUps: true } } })).status, 200);
+    const answered = await call(null, routes.answerByLink.POST, {}, { body: { token: w.tokenOf(before, "amara"), answers: w.everyRequired(before), consents: { followUps: true } } });
+    assert.equal(answered.status, 200, JSON.stringify(answered.body));
     const after = await sentSurvey("after", 4);
     const six = await sentSurvey("followUp6", 1);
-    for (const id of [after, six]) {
-      const page = await linkPage(id, "amara");
-      assert.equal(boxTicked(kairosBlock(page.html)), true, `${w.survey(id).kind}: Amara's no is where Amara's box starts`);
+    const drawn = [
+      await linkPage(before, "bea"),
+      await linkPage(before, "dev"),
+      await linkPage(after, "bea"),
+      await linkPage(six, "amara"),
+      await w.page(w.pages.signedIn, { params: Promise.resolve({ runId: RUN.agi, surveyId: after }) }, "bea"),
+      await w.page(w.pages.link, { params: Promise.resolve({ token: w.survey(after).testToken }) }),
+    ];
+    for (const page of drawn) {
+      assert.ok(page.html.includes("Send my answers") || page.text.includes("test"), page.text.slice(0, 200));
+      for (const gone of ["Sharing with Kairos", "Don’t share my details with Kairos", "Sharing helps us make our case", "kairos.no", "kairos.was"]) {
+        assert.ok(!page.html.includes(gone), `a survey's form still draws: ${gone}`);
+      }
     }
-    const test = await w.page(w.pages.link, { params: Promise.resolve({ token: w.survey(after).testToken }) });
-    assert.equal(boxTicked(kairosBlock(test.html)), false, "a test starts as the default");
   });
 
-  test("signed in, the same block, read for the person signed in", async (t) => {
+  test("the line under the intro speaks of the boxes only where a box or a tick is drawn", async (t) => {
+    clock(t);
+    w.reset(surveySeed());
+    const id = await sentSurvey();
+    const page = await linkPage(id, "amara");
+    // The before survey has its follow-ups box, so the line still says the boxes are up to the person.
+    assert.ok(page.text.includes(w.lib.words.ANSWER_WORDS.permission));
+    // The same survey with its consent box and its long answers (each drawn
+    // with the quote tick) taken out asks nobody's permission: the line says
+    // only that every question needs an answer.
+    const all = w.survey(id).items;
+    const bare = all.filter((item) => item.kind !== "consent" && !(item.kind === "question" && item.type === "longText"));
+    assert.ok(bare.length < all.length && bare.some((item) => item.kind === "question"), "the before survey has no box or long answer to take out, or nothing is left");
+    await w.world.db.collection("surveys").doc(id).update({ items: bare });
+    const without = await linkPage(id, "dev");
+    assert.ok(without.html.includes("Send my answers"), without.text.slice(0, 200));
+    assert.ok(without.text.includes(w.lib.words.ANSWER_WORDS.required), "the line under the intro is gone");
+    assert.ok(!without.text.includes(w.lib.words.ANSWER_WORDS.permission), "a survey with no box and no tick still says the boxes are up to the person");
+  });
+
+  test("a whole answer to a combined form's programme survey stores exactly what it stored before, less the choice", async (t) => {
+    clock(t);
+    w.reset(surveySeed());
+    const id = await sentSurvey();
+    assert.equal(id, STORED_ANSWER.surveyId, "the world's first survey has another id, so the recorded answer no longer describes it");
+    const { result, changed } = await changedBy(() =>
+      call(null, routes.answerByLink.POST, {}, { body: { token: w.tokenOf(id, "amara"), answers: w.everyRequired(id), consents: { followUps: true } } }),
+    );
+    assert.deepEqual([result.status, result.body], [200, { ok: true }]);
+    assert.deepEqual(Object.keys(changed).sort(), ["surveyAnswers/(new)", `surveyPeople/${id}__amara`]);
+    assert.deepEqual(changed["surveyAnswers/(new)"], STORED_ANSWER);
+    const { token, pressId, ...row } = changed[`surveyPeople/${id}__amara`];
+    assert.ok(token && pressId, "the row lost its secret or its press");
+    assert.deepEqual(row, STORED_ROW);
+    assert.equal(choiceOf("amara"), undefined, "an answer kept a Kairos choice");
+  });
+
+  /**
+   * One answer, sent in a world of its own (the before survey, sent to the
+   * four holding a place, with `seed` laid over), and what it changed: the
+   * records as data, and as the exact text each now holds, less the row's
+   * secret and its press, which every world draws afresh.
+   */
+  async function answerAlone(send, seed = {}) {
+    w.reset(surveySeed(seed));
+    const id = await sentSurvey();
+    const choices = Object.keys(seed).map((path) => {
+      assert.ok(w.world.db.read(path), `the world lost ${path}`);
+      return [path, JSON.stringify(w.world.db.read(path))];
+    });
+    const { result, changed } = await changedBy(() => send(id));
+    const bytes = JSON.stringify(
+      Object.entries(changed).map(([path, record]) => {
+        if (!path.startsWith("surveyPeople/")) return [path, record];
+        const { token, pressId, ...row } = record;
+        assert.ok(token && pressId, `${path} lost its secret or its press`);
+        return [path.replace(id, "(survey)"), row];
+      }),
+    );
+    // A choice stored before is just as it was: nothing of the one sent reached it.
+    for (const [path, was] of choices) assert.equal(JSON.stringify(w.world.db.read(path)), was, `${path} was changed by an answer`);
+    return { id, result, changed, bytes };
+  }
+
+  const byLink = (over) => (id) =>
+    call(null, routes.answerByLink.POST, {}, { body: { token: w.tokenOf(id, "amara"), answers: w.everyRequired(id), consents: { followUps: true }, ...over } });
+  const signedIn = (over) => (id) => call("bea", routes.answerSignedIn.POST, { surveyId: id }, { body: { answers: w.everyRequired(id), ...over } });
+
+  test("an answer that carries a yes or a no, from a form left open since the box came out, is kept exactly as the same answer without it, and nothing of the choice is stored", async (t) => {
+    clock(t);
+    const plainLink = await answerAlone(byLink({}));
+    const plainSignedIn = await answerAlone(signedIn({}));
+    for (const kairos of [false, true]) {
+      // Each person once said the other way, so a choice kept from this answer would show.
+      const seed = { "kairosChoices/amara": said("amara", !kairos), "kairosChoices/bea": said("bea", !kairos) };
+      const link = await answerAlone(byLink({ kairos }), seed);
+      assert.deepEqual([link.result.status, link.result.body], [200, { ok: true }], `by a link, ${kairos}`);
+      assert.deepEqual(Object.keys(link.changed).sort(), ["surveyAnswers/(new)", `surveyPeople/${link.id}__amara`], `by a link, ${kairos}: wrote somewhere else`);
+      assert.deepEqual(link.changed["surveyAnswers/(new)"], STORED_ANSWER, `by a link, ${kairos}: not the recorded answer`);
+      const { token, pressId, ...row } = link.changed[`surveyPeople/${link.id}__amara`];
+      assert.ok(token && pressId, `by a link, ${kairos}: the row lost its secret or its press`);
+      assert.deepEqual(row, STORED_ROW, `by a link, ${kairos}: not the recorded row`);
+      assert.equal(link.bytes, plainLink.bytes, `by a link, ${kairos}: stored other than the same answer without it`);
+      const signed = await answerAlone(signedIn({ kairos }), seed);
+      assert.deepEqual([signed.result.status, signed.result.body], [200, { ok: true }], `signed in, ${kairos}`);
+      assert.deepEqual(Object.keys(signed.changed).sort(), ["surveyAnswers/(new)", `surveyPeople/${signed.id}__bea`], `signed in, ${kairos}: wrote somewhere else`);
+      assert.equal(signed.bytes, plainSignedIn.bytes, `signed in, ${kairos}: stored other than the same answer without it`);
+    }
+  });
+
+  test("a Kairos value that is neither a yes nor a no is refused, as a body the route cannot read, and nothing is written", async (t) => {
     clock(t);
     w.reset(surveySeed({ "kairosChoices/amara": said("amara", false) }));
-    const id = await sentSurvey();
-    const page = await w.page(w.pages.signedIn, { params: Promise.resolve({ runId: RUN.agi, surveyId: id }) }, "amara");
-    assert.equal(boxTicked(kairosBlock(page.html)), true);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Kept with the answers
-// ---------------------------------------------------------------------------
-
-describe("the choice is kept with the answers, only when the person changed it", () => {
-  test("by a personal link: a no is kept on the person's own record, and leaving the box alone keeps nothing", async (t) => {
-    clock(t);
-    w.reset(surveySeed());
-    const id = await sentSurvey();
-    const amara = await call(null, routes.answerByLink.POST, {}, { body: { token: w.tokenOf(id, "amara"), answers: w.everyRequired(id), kairos: false } });
-    assert.equal(amara.status, 200, JSON.stringify(amara.body));
-    const kept = choiceOf("amara");
-    assert.equal(kept.uid, "amara");
-    assert.equal(kept.shared, false);
-    assert.equal(kept.via, "survey");
-    assert.ok(kept.at, "when it was said is kept");
-    const bea = await call(null, routes.answerByLink.POST, {}, { body: { token: w.tokenOf(id, "bea"), answers: w.everyRequired(id) } });
-    assert.equal(bea.status, 200);
-    assert.equal(choiceOf("bea"), undefined, "a fellow who kept the default has no record");
-  });
-
-  test("a choice that is not a yes or no is refused with the answers, and neither is kept", async (t) => {
-    clock(t);
-    w.reset(surveySeed());
     const id = await sentSurvey();
     const before = w.everything();
-    const refused = await call(null, routes.answerByLink.POST, {}, { body: { token: w.tokenOf(id, "amara"), answers: w.everyRequired(id), kairos: "no" } });
-    assert.equal(refused.status, 400);
-    assert.equal(w.everything(), before, "a refused answer kept something");
-  });
-
-  test("signed in, the choice is the caller's own, and a fellow who said no can change back", async (t) => {
-    clock(t);
-    w.reset(surveySeed({ "kairosChoices/amara": said("amara", false) }));
-    const before = await sentSurvey();
-    const back = await call("amara", routes.answerSignedIn.POST, { surveyId: before }, { body: { answers: w.everyRequired(before), kairos: true } });
-    assert.equal(back.status, 200, JSON.stringify(back.body));
-    assert.equal(choiceOf("amara").shared, true, "the later word is the one kept");
-    assert.equal(choiceOf("amara").via, "survey");
-    assert.equal(choiceOf("bea"), undefined, "nobody else's record changed");
+    for (const kairos of ["no", 0, null, {}, []]) {
+      const link = await changedBy(() => byLink({ kairos })(id));
+      assert.deepEqual(short(link.result), [400, w.lib.words.REFUSAL.body], `by a link, ${JSON.stringify(kairos)}`);
+      assert.deepEqual(link.changed, {}, `by a link, ${JSON.stringify(kairos)}: something was stored`);
+      const signed = await changedBy(() => signedIn({ kairos })(id));
+      assert.deepEqual(short(signed.result), [400, w.lib.words.REFUSAL.body], `signed in, ${JSON.stringify(kairos)}`);
+      assert.deepEqual(signed.changed, {}, `signed in, ${JSON.stringify(kairos)}: something was stored`);
+    }
+    assert.equal(w.everything(), before, "a refused answer wrote something");
+    // The same person, sending again without it, is answered as anybody is, and the stored choice stays as it was.
+    const stored = choiceOf("amara");
+    assert.equal((await byLink({})(id)).status, 200);
+    assert.deepEqual(choiceOf("amara"), stored);
   });
 
   test("a view-as session and a test link keep nothing", async (t) => {
@@ -219,60 +278,26 @@ describe("the choice is kept with the answers, only when the person changed it",
 // On the profile
 // ---------------------------------------------------------------------------
 
-describe("the profile shows the same choice and changes it", () => {
-  test("the section says where it stands for a fellow who kept the default, one who said no and one who changed back", async (t) => {
+describe("Profile has no Kairos section, and its route is gone", () => {
+  test("Profile draws no Kairos section for a fellow who kept the default, one who said no and a member with no place", async (t) => {
     clock(t);
-    w.reset(
-      surveySeed({
-        "kairosChoices/bea": said("bea", false),
-        "kairosChoices/dev": said("dev", true),
-      }),
-    );
-    const amara = await w.page(profilePage, {}, "amara");
-    assert.ok(amara.text.includes(KAIROS_SETTING_WORDS.heading));
-    assert.ok(amara.text.includes(KAIROS_SETTING_WORDS.shared));
-    assert.ok(amara.text.includes(KAIROS_SETTING_WORDS.note));
-    assert.match(amara.html, new RegExp(`<button type="button"[^>]*disabled=""[^>]*>${KAIROS_SETTING_WORDS.stop}</button>`), "the button waits for the page's script");
-    const bea = await w.page(profilePage, {}, "bea");
-    assert.ok(bea.text.includes(KAIROS_SETTING_WORDS.notShared));
-    assert.ok(bea.text.includes(KAIROS_SETTING_WORDS.start));
-    const dev = await w.page(profilePage, {}, "dev");
-    assert.ok(dev.text.includes(KAIROS_SETTING_WORDS.shared), "a fellow who changed back reads as shared");
-    const nobody = await w.page(profilePage, {}, "nobody");
-    assert.ok(nobody.text.includes(KAIROS_SETTING_WORDS.shared), "a member with no place sees the default too");
-  });
-
-  test("the route changes the caller's own record, either way, and nothing else", async (t) => {
-    clock(t);
-    w.reset(surveySeed());
-    const no = await call("amara", kairosRoute.POST, {}, { body: { shared: false } });
-    assert.deepEqual(no.body, { ok: true, shared: false });
-    assert.deepEqual({ ...choiceOf("amara"), at: null }, { uid: "amara", shared: false, at: null, via: "settings" });
-    const yes = await call("amara", kairosRoute.POST, {}, { body: { shared: true } });
-    assert.deepEqual(yes.body, { ok: true, shared: true });
-    assert.equal(choiceOf("amara").shared, true);
-    const nobody = await call("nobody", kairosRoute.POST, {}, { body: { shared: false } });
-    assert.equal(nobody.status, 200, "a member with no place may say no before they take part");
-    assert.equal(choiceOf("bea"), undefined);
-  });
-
-  test("signed out, a body that is not a yes or no, and a view-as session are refused and change nothing", async (t) => {
-    clock(t);
-    w.reset(surveySeed());
+    w.reset(surveySeed({ "kairosChoices/bea": said("bea", false) }));
     const before = w.everything();
-    assert.deepEqual(short(await call(null, kairosRoute.POST, {}, { body: { shared: false } })), [401, KAIROS_REFUSAL.notSignedIn]);
-    assert.deepEqual(short(await call("amara", kairosRoute.POST, {}, { body: { shared: "no" } })), [400, KAIROS_REFUSAL.body]);
-    assert.deepEqual(short(await call("amara", kairosRoute.POST, {}, { body: {} })), [400, KAIROS_REFUSAL.body]);
-    assert.equal((await call("amara", kairosRoute.POST, {}, { body: { shared: false }, viewAs: true })).status, 403);
-    assert.equal(w.everything(), before);
+    for (const who of ["amara", "bea", "nobody"]) {
+      const page = await w.page(profilePage, {}, who);
+      assert.ok(page.text.includes("Profile"), `${who}: the profile page did not draw`);
+      assert.ok(page.text.includes("Change when you’re free"), `${who}: the profile lost a section that stays`);
+      for (const gone of ["Sharing with Kairos", "Don’t share my details with Kairos", "Share my details with Kairos", "kairos-heading"]) {
+        assert.ok(!page.html.includes(gone), `${who}'s profile still draws: ${gone}`);
+      }
+    }
+    assert.equal(w.everything(), before, "drawing the profile wrote something");
   });
 
-  test("what the profile changed is where the next form starts", async (t) => {
-    clock(t);
-    w.reset(surveySeed());
-    const id = await sentSurvey();
-    await call("amara", kairosRoute.POST, {}, { body: { shared: false } });
-    assert.equal(boxTicked(kairosBlock((await linkPage(id, "amara")).html)), true);
+  test("the profile's route for the choice is gone, and nothing under src asks for it", () => {
+    assert.equal(existsSync(join(REPO_ROOT, "src", "app", "api", "account", "kairos")), false, "the profile's Kairos route is back");
+    assert.equal(existsSync(join(REPO_ROOT, "src", "features", "kairos", "KairosSetting.tsx")), false, "the profile's Kairos section is back");
+    assert.deepEqual(naming(/\/api\/account\/kairos|KairosSetting|KAIROS_SETTING_WORDS/), []);
   });
 });
 
@@ -308,54 +333,26 @@ describe("the choice goes with the account", () => {
 });
 
 // ---------------------------------------------------------------------------
-// One record, one reader, one writer
+// Nothing reads or writes it: only the account's deletion touches it
 // ---------------------------------------------------------------------------
 
-describe("one record per person, read by one function and written by one", () => {
-  const files = [...walkSource(join(REPO_ROOT, "src"))].map((file) => file.slice(REPO_ROOT.length + 1));
-  const code = (file) =>
-    readFileSync(join(REPO_ROOT, file), "utf8")
-      .replace(/\/\*[\s\S]*?\*\//g, " ")
-      .replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
-  const naming = (pattern) => files.filter((file) => pattern.test(code(file))).sort();
-
-  test("only the record's own module and its reader name the collection", () => {
+describe("nothing reads or writes the choice, and the account's deletion is the one thing that touches it", () => {
+  test("only the record's own module and its deleter name the collection", () => {
     assert.deepEqual(naming(/\bKAIROS_CHOICES_COLLECTION\b|["'`]kairosChoices["'`]/), [
       "src/lib/kairos/choice.ts",
       "src/lib/kairos/model.ts",
     ]);
   });
 
-  test("every caller of the reader and the writer is named, with why it may ask", () => {
-    const READERS = new Map([
-      ["src/lib/kairos/choice.ts", "the reader itself, and one person's answer built on it"],
-      ["src/lib/surveys/answerView.ts", "where a person's own form starts, read for the person whose page it is"],
-      ["src/app/(app)/profile/page.tsx", "the person's own profile, read for the person signed in"],
-      ["src/lib/kairos/file.ts", "the Kairos file, an admin's download, which leaves out everybody who said no"],
-      ["src/lib/surveys/kairosReportLoad.ts", "the Kairos report, an admin's page of totals: how many of the strongest share"],
-    ]);
-    const WRITERS = new Map([
-      ["src/lib/kairos/choice.ts", "the writer itself"],
-      ["src/lib/surveys/answer.ts", "the choice changed on the form, kept with the answers in one transaction, on the person's own record"],
-      ["src/app/api/account/kairos/route.ts", "the choice changed on the profile, on the caller's own record"],
-    ]);
-    const DELETERS = new Map([["src/lib/kairos/choice.ts", "the deleter itself"], ["src/lib/firestore/accountDeletion.ts", "the account's deletion"]]);
-    for (const [pattern, expected, what] of [
-      [/\bkairosChoicesOf\(/, READERS, "reading"],
-      [/\bwriteKairosChoice\(/, WRITERS, "writing"],
-      [/\bdeleteKairosChoice\(/, DELETERS, "deleting"],
-    ]) {
-      const found = naming(pattern);
-      const missing = [...expected.keys()].filter((file) => !found.includes(file));
-      const extra = found.filter((file) => !expected.has(file));
-      assert.deepEqual(missing, [], `${what} the Kairos choice: these no longer do, so take them off the list`);
-      assert.deepEqual(extra, [], `${what} the Kairos choice: add each with why it may to this list, or stop it`);
-    }
+  test("the choice's module holds a deleter and nothing that reads or writes a choice", () => {
+    const deleter = code("src/lib/kairos/choice.ts");
+    assert.deepEqual([...deleter.matchAll(/export (?:async )?function (\w+)/g)].map((m) => m[1]), ["deleteKairosChoice"]);
+    assert.doesNotMatch(deleter, /\.(?:set|update|create|add|getAll|where)\(/, "the choice's module reads many or writes a choice");
+    assert.doesNotMatch(code("src/lib/kairos/model.ts"), /export (?:async )?function/, "the record's module defines a reader again");
   });
 
-  test("the profile's route writes the caller's own record and calls the view-as guard first", () => {
-    const route = code("src/app/api/account/kairos/route.ts");
-    assert.match(route, /export async function POST\(req: Request\) \{\s*const blocked = await assertNotImpersonating\(\);\s*if \(blocked\) return blocked;/);
-    assert.match(route, /await writeKairosChoice\(db, \{ uid: actor\.uid, shared, via: "settings" \}\);/);
+  test("nothing under src reads, writes or weighs a choice, and the deleter's one caller is the account's deletion", () => {
+    assert.deepEqual(naming(/\bkairosChoicesOf\b|\bwriteKairosChoice\b|\bsharesWithKairos(?:Now)?\b|\bnormalizeKairosChoice\b/), []);
+    assert.deepEqual(naming(/\bdeleteKairosChoice\(/), ["src/lib/firestore/accountDeletion.ts", "src/lib/kairos/choice.ts"]);
   });
 });

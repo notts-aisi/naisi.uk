@@ -22,8 +22,8 @@
  *     and the lead, the Pangram chip for an admin alone, none of it in a
  *     facilitator's page, and nothing about the reader's own answer.
  *  4. Never to the person or a facilitator: their pages, the one reader and
- *     every file that addresses the record, and never the Kairos file or the
- *     Ratings tab.
+ *     every file that addresses the record, and never the Kairos report or
+ *     the Ratings tab.
  *  5. Deleting: an account takes the ratings about it and those it gave; a
  *     run's destroy keeps them, counted, with the programme's name and the
  *     week.
@@ -645,18 +645,18 @@ describe("4. never to the person or a facilitator, and never to Kairos", () => {
     assert.match(store.slice(store.indexOf("export async function draftWeekNote(")), /^[^]{0,400}await openFor\(db, user, input, now\)/);
   });
 
-  test("the Kairos file and the Ratings tab never read them: Kairos gets the ratings at a programme's end alone", () => {
-    for (const file of [...walkSource(join(SRC, "lib", "kairos"))]) {
+  test("the Kairos report and the Ratings tab never read them: the report counts the ratings at a programme's end alone", () => {
+    for (const file of [...walkSource(join(SRC, "lib", "kairos")), join(SRC, "lib", "surveys", "kairosReport.ts"), join(SRC, "lib", "surveys", "kairosReportLoad.ts")]) {
       assert.doesNotMatch(readFileSync(file, "utf8"), /workRatings|courseWorkRatings|WorkRating/, `${relative(REPO_ROOT, file)} reads ratings for the team`);
     }
-    for (const file of [...walkSource(join(SRC, "lib", "ratings")), ...walkSource(join(SRC, "app", "api", "kairos"))]) {
+    for (const file of [...walkSource(join(SRC, "lib", "ratings"))]) {
       assert.doesNotMatch(readFileSync(file, "utf8"), /workRatings|courseWorkRatings|WorkRating/, `${relative(REPO_ROOT, file)} reads ratings for the team`);
     }
     const tabs = join(SRC, "app", "(app)", "admin", "admissions", "forms", "[roundId]", "programmes", "[programmeId]", "(tabs)", "ratings");
     for (const file of [...walkSource(tabs)]) {
       assert.doesNotMatch(readFileSync(file, "utf8"), /workRatings|courseWorkRatings|WorkRating|What the team said|Rating for the team/, `${relative(REPO_ROOT, file)} shows ratings for the team`);
     }
-    assert.match(read("src/lib/kairos/file.ts"), /readRunRatings\(db, programme\.runId\)/);
+    assert.match(read("src/lib/surveys/kairosReportLoad.ts"), /readRunRatings\(db, programme\.runId\)/);
   });
 });
 

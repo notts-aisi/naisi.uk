@@ -942,10 +942,6 @@ const MUST_GUARD = [
     "tears down the session account; the unfinished-only scope blocks the reachable view-as case, but the guard states the intent beside its sibling",
   ],
   [
-    "src/app/api/account/kairos/route.ts",
-    "changes the session account's own Kairos choice, whether its name and programme record go to Kairos, which during view-as would be the target member's word",
-  ],
-  [
     "src/app/api/account/reconsent/route.ts",
     "stamps the session account's consent record (an audit fact whose whole value is that the member made it) or deletes the account",
   ],

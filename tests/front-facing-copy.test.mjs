@@ -1,5 +1,5 @@
 /**
- * Three decisions about what the site says, held in place.
+ * Four decisions about what the site says, held in place.
  *
  * Run with `npm test` (Node's built-in runner, no emulator, no credentials).
  *
@@ -26,6 +26,13 @@
  *    and nothing else. Admin screens are the exception, and the whole of it:
  *    an admin IS the operator, and "edit the document in the Firebase
  *    console" is the right thing to tell one.
+ *
+ * 4. STUDENTS' UNION MEMBERSHIP IS EXPECTED AND NEVER BARS ANYBODY (the
+ *    owner's standing rule, 2 Jan 2027). Nothing the site says makes it a
+ *    condition of a place or of taking part. The course page form's example
+ *    for its Membership part says so in the words the owner approved. What a
+ *    course's lead types into that part is the lead's own, stored, and never
+ *    read here.
  */
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
@@ -197,5 +204,87 @@ describe("copy a member reads never names the operator's tools", () => {
     const message = copy.match(/"auth\/operation-not-allowed":\s*"([^"]+)"/);
     assert.ok(message, "the provider-disabled error is no longer mapped to friendly copy");
     assert.doesNotMatch(message[1], /enable|console|provider|firebase/i);
+  });
+});
+
+describe("Students' Union membership is expected and never bars anybody", () => {
+  // Membership said to be a condition: something a person must be, hold or do before they may take part.
+  const BODY = "(?:SU|Students[’']\\s*Union|society)";
+  const CONDITION = new RegExp(
+    [
+      // "You must be an SU member", "you have to hold Students’ Union membership".
+      `(must|need to|needs to|have to|has to|required to)\\s+(be|become|get|hold|have|buy)\\s+(an?\\s+)?${BODY}\\s+member(ship)?`,
+      // "Membership is required.", with or without what it is membership of.
+      `\\bmembership\\s+is\\s+(required|a\\s+condition|compulsory|mandatory|needed|essential|a\\s+requirement|a\\s+must)`,
+      // "You’ll need SU membership", "this course requires society membership"; a question ("Do I need SU membership?") is not one.
+      `(?<!\\b(?:do|does|did|will|would)\\s+(?:i|you|we|they|it|people)\\s+)\\b(need|needs|require|requires)\\s+(an?\\s+)?${BODY}\\s+membership`,
+      // "You need to join the society", "you have to join the SU".
+      `(must|need to|needs to|have to|has to)\\s+join\\s+the\\s+${BODY}`,
+      // "Join the SU to take your place", "join the society first before you accept".
+      `\\bjoin\\s+the\\s+${BODY}\\s+(first\\s+)?(to|before|in\\s+order\\s+to)\\s+(you\\s+)?(take|taking|keep|keeping|get|getting|hold|holding|accept|accepting|confirm|confirming|secure|securing|start|starting|join|joining|apply|applying)\\b`,
+      // "Only society members can apply", "only open to SU members".
+      `\\bonly\\s+(open\\s+to\\s+)?${BODY}\\s+members\\b`,
+      // "SU members only", "for Students’ Union members only".
+      `${BODY}[\\s-]+members?[\\s-]+only\\b`,
+      // "Without SU membership you cannot take part."
+      `\\bwithout\\s+(an?\\s+)?(${BODY}\\s+)?membership\\b[^.]{0,40}\\b(cannot|can[’']t|won[’']t\\s+be\\s+able|not\\s+be\\s+able|not\\s+eligible)`,
+    ].join("|"),
+    "i",
+  );
+  // The published legal texts are frozen archives with their own guard.
+  const FROZEN = "src/content/legal/";
+
+  test("no string or JSX text under src makes membership a condition", () => {
+    const offenders = [];
+    for (const file of walk(join(REPO_ROOT, "src"))) {
+      const path = posix(file);
+      if (path.startsWith(FROZEN)) continue;
+      const hit = copyOf(file).match(CONDITION);
+      if (hit) offenders.push(`${path}: "${hit[0]}"`);
+    }
+    assert.deepEqual(
+      offenders,
+      [],
+      "Membership is expected and never bars anybody. Where a sentence says so, use the Membership example's words whole.",
+    );
+  });
+
+  test("the detector sees a condition in copy, not the approved sentence, and ignores a comment", () => {
+    for (const said of [
+      "You must be an SU member to take a place.",
+      "SU membership is required.",
+      "You need to join the society first.",
+      "Only society members can apply.",
+      "You have to hold Students’ Union membership.",
+      // The shapes a narrower detector let through, and their like.
+      "Membership is required.",
+      "SU members only",
+      "You’ll need SU membership",
+      "join the SU to take your place",
+      "Places are for Students’ Union members only.",
+      "This course requires society membership.",
+      "You will need Students' Union membership to take part.",
+      "Join the society first before you accept your place.",
+      "You have to join the SU.",
+      "Sessions are only open to SU members.",
+      "SU-members-only sessions",
+      "Without SU membership you cannot take part.",
+      "Membership is a condition of your place.",
+    ]) {
+      assert.match(stripSource(`const m = ${JSON.stringify(said)};`, { keepStrings: true }), CONDITION, said);
+    }
+    for (const fine of [
+      "We expect everyone who takes a place to join the society through the Students’ Union. Nobody is kept off a course for not being a member.",
+      "We’d like everyone who takes part to get SU membership (£6 a year). It never stops you taking part.",
+      // A question about membership, and the words around it on the site today, are not conditions.
+      "Do I need SU membership?",
+      "Membership must not affect the decision, and a reviewer who can see it cannot prove to themselves that it did not.",
+      "Hide the paid-membership badge from reviewers",
+      "Join on the SU site",
+      "Your university email lets us match you to the SU’s membership list.",
+    ]) {
+      assert.doesNotMatch(stripSource(`const m = ${JSON.stringify(fine)};`, { keepStrings: true }), CONDITION, fine);
+    }
+    assert.doesNotMatch(stripSource("// you must be an SU member, it once said\nconst x = 1;", { keepStrings: true }), CONDITION);
   });
 });

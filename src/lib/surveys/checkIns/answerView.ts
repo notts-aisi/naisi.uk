@@ -49,7 +49,6 @@ export async function checkInSurveyFor(
     pages: input.pages,
     closing: survey.closesAt ? checkInClosingWords(survey.closesAt, input.now) : "",
     submit: input.submit,
-    kairos: null,
     send: CHECK_IN_PAGE_WORDS.send,
     bar: CHECK_IN_PAGE_WORDS.eyebrow,
   };

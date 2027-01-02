@@ -5,11 +5,8 @@ import { lastTaughtWeek } from "@/lib/courses/weekPlan";
 import { normalizeCourseRun } from "@/lib/firestore/courses";
 import { answerLimitOf, ratingScaleOf } from "@/lib/firestore/worksheets";
 import { asksQuotes, isCheckIn, type SurveyDoc, type SurveyPersonDoc } from "@/lib/firestore/surveys";
-import { kairosChoicesOf } from "@/lib/kairos/choice";
-import { sharesWithKairos } from "@/lib/kairos/model";
 import { checkInSurveyFor } from "./checkIns/answerView";
 import { consentSurveyIdFor, consentsAskedOf, followUpsHolderFor } from "./consent";
-import { asksKairosHere } from "./courseTerm";
 import {
   isLinesQuestion,
   isNumberQuestion,
@@ -122,14 +119,6 @@ export type AnswerSubmit =
   | { kind: "signed-in"; surveyId: string; blanks?: true }
   | { kind: "test" };
 
-/**
- * The Kairos choice at the end of the form, starting where the person's own
- * record stands: "no" ticks "Don't share my details with Kairos" before they
- * touch it, "shared" leaves it unticked. A test starts as shared, the
- * default, and keeps nothing.
- */
-export type AnswerKairos = { said: "shared" | "no" };
-
 export type AnswerSurvey = {
   /** "Fellowship: AGI Strategy", "Week 1". */
   eyebrow: string[];
@@ -144,8 +133,6 @@ export type AnswerSurvey = {
   /** "It closes on Wed 4 Nov. Once sent, your answers can’t change.", the second sentence alone for a leaving survey. */
   closing: string;
   submit: AnswerSubmit;
-  /** The Kairos choice the form ends with, on every programme survey; null on any other. */
-  kairos: AnswerKairos | null;
   /** The Send button's words where they are not "Send my answers": a check-in's "Send check-in". */
   send?: string;
   /** The page's own name in the bar above it where it is not "Survey": a check-in's "Check-in". */
@@ -281,15 +268,12 @@ export function answerPagesOf(survey: Pick<SurveyDoc, "items" | "kind">, persona
 
 /**
  * Whether the form has a box asking the person's permission: a consent
- * block's box, the Kairos box, or the quote tick under a long answer. Each is
- * theirs to tick or not, never required, and the line under the intro says so
- * where there is one.
+ * block's box, or the quote tick under a long answer. Each is theirs to tick
+ * or not, never required, and the line under the intro says so where there
+ * is one.
  */
-export function asksPermission(pages: readonly AnswerPage[], kairos: AnswerKairos | null): boolean {
-  return (
-    kairos !== null ||
-    pages.some((page) => page.consents.length > 0 || page.questions.some((question) => question.kind === "text" && question.quote))
-  );
+export function asksPermission(pages: readonly AnswerPage[]): boolean {
+  return pages.some((page) => page.consents.length > 0 || page.questions.some((question) => question.kind === "text" && question.quote));
 }
 
 /**
@@ -396,19 +380,6 @@ async function consentPanelFor(
 }
 
 /**
- * Where the Kairos choice starts for this person: their own record, read for
- * them alone through its one reader, on a programme survey of a combined
- * form. A course's own survey draws no Kairos box (`asksKairosHere`). A test
- * starts as shared and reads nobody's.
- */
-async function kairosFor(db: Firestore, survey: SurveyDoc, uid: string | null, submit: AnswerSubmit): Promise<AnswerKairos | null> {
-  if (!(await asksKairosHere(db, survey))) return null;
-  if (submit.kind === "test" || !uid) return { said: "shared" };
-  const choice = (await kairosChoicesOf(db, [uid])).get(uid);
-  return { said: sharesWithKairos(choice) ? "shared" : "no" };
-}
-
-/**
  * The page for one person, or a message instead of it. `uid` is the person
  * the box is about: theirs on a personal link or signed in, nobody's on a
  * test. `person` is their row on this survey, for what they can change here.
@@ -446,13 +417,12 @@ export async function answerScreenFor(
   if (isCheckIn(survey)) {
     return { state: "open", survey: await checkInSurveyFor(db, survey, { pages: answerPagesOf(survey), submit: input.submit, now: input.now }), consent: null };
   }
-  const [facts, offered, piped, eyebrow, consent, kairos, hiddenLines] = await Promise.all([
+  const [facts, offered, piped, eyebrow, consent, hiddenLines] = await Promise.all([
     confidentialFactsFor(db, survey, input.uid),
     profileOffersFor(db, survey, input.uid),
     pipedAnswersFor(db, survey, input.uid, test),
     eyebrowFor(db, survey),
     consentPanelFor(db, survey, person, input.submit, true, asked),
-    kairosFor(db, survey, input.uid, input.submit),
     hiddenLinesFor(db, survey, input.uid),
   ]);
   const box = confidentialPoints(facts);
@@ -463,12 +433,11 @@ export async function answerScreenFor(
       eyebrow,
       title: survey.title,
       intro: paragraphsOf(survey.intro),
-      rule: answerRuleWords(asksPermission(pages, kairos)),
+      rule: answerRuleWords(asksPermission(pages)),
       box: { heading: CONFIDENTIAL_HEADING, points: box.points, note: box.note },
       pages,
       closing: closingWords(survey.closesAt),
       submit: input.submit,
-      kairos,
     },
     consent,
   };

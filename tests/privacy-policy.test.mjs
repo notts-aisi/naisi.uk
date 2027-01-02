@@ -3691,10 +3691,7 @@ const surveyRecords = await loadTs("lib/firestore/surveys.ts");
 const checkInModel = await loadTs("lib/surveys/checkIns/model.ts");
 const checkInTemplate = await loadTs("lib/surveys/checkIns/template.ts");
 const checkInWords = await loadTs("lib/surveys/checkIns/words.ts");
-/** The Kairos file's layout. Pure: its route and its loader are read as source. */
-const kairosFileTable = await loadTs("lib/kairos/fileTable.ts");
-/** The Kairos choice's record and words, who rates whom, and the Kairos report's counting. All pure. */
-const kairosModel = await loadTs("lib/kairos/model.ts");
+/** The Kairos words, who rates whom, and the Kairos report's counting. All pure. */
 const kairosWords = await loadTs("lib/kairos/words.ts");
 const ratingRules = await loadTs("lib/ratings/rules.ts");
 const ratingModel = await loadTs("lib/ratings/model.ts");
@@ -5228,16 +5225,25 @@ describe("the course hub passage", () => {
     );
     assert.ok(logs.includes(" These record what staff did, not what you wrote,"), "the policy no longer says the staff logs record what staff did, not what was written");
     // Kind by kind, both ways: every route that writes the record is one of
-    // the five the policy names, and every kind it names has its route.
+    // the five the policy names, and every kind it names has its route, but
+    // the one the site no longer makes. The Kairos file with names came out:
+    // no route makes it, so the site does less than the sentence says until
+    // the next version, which the registry of what waits names. Its kind
+    // stays known to the log, so the rows already written still read.
     const RECORDED = new Map([
       ["src/app/api/admin/membership/export/route.ts", "membership lists"],
       ["src/app/api/worksheets/circulations/[circulationId]/export/route.ts", "a circulated worksheet&apos;s answers"],
       ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/attendance/export/route.ts", "a programme&apos;s attendance"],
       ["src/app/api/surveys/[surveyId]/export/route.ts", "a survey&apos;s answers with names"],
-      ["src/app/api/kairos/export/route.ts", "the Kairos file"],
     ]);
+    const NO_LONGER_MADE = ["the Kairos file"];
     const named = KINDS.slice(1, -1).replace(", and ", ", ").split(", ");
-    assert.deepEqual([...named].sort(), [...RECORDED.values()].sort(), "the kinds the policy names and the routes that record a download disagree");
+    assert.deepEqual(
+      [...named].sort(),
+      [...RECORDED.values(), ...NO_LONGER_MADE].sort(),
+      "the kinds the policy names, the routes that record a download and the kind no longer made disagree",
+    );
+    assert.equal(existsSync(join(REPO_ROOT, "src", "app", "api", "kairos")), false, "a route for the Kairos file is back, and the policy names no route for it");
     assert.equal(named.length, 5, "the policy says five kinds and names another number");
     assertExactlyTheseFiles(
       sourceFilesNaming(/\blogExport\(/).filter((file) => file !== "src/lib/firestore/dataExports.ts"),
@@ -5246,7 +5252,6 @@ describe("the course hub passage", () => {
         ["src/app/api/worksheets/circulations/[circulationId]/export/route.ts", "the answers to a circulated worksheet"],
         ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/attendance/export/route.ts", "a programme's attendance, for its lead and admins"],
         ["src/app/api/surveys/[surveyId]/export/route.ts", "a survey's answers with the names of the people who sent them, for admins alone"],
-        ["src/app/api/kairos/export/route.ts", "the Kairos file, for admins alone"],
       ]),
       "writing the record of a download",
       "The policy names the five kinds of download that are recorded. A download newly recorded is a sixth " +
@@ -5275,7 +5280,6 @@ describe("the course hub passage", () => {
       "src/app/api/worksheets/circulations/[circulationId]/export/route.ts",
       "src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/attendance/export/route.ts",
       "src/app/api/surveys/[surveyId]/export/route.ts",
-      "src/app/api/kairos/export/route.ts",
     ]) {
       const code = withoutComments(read(route));
       const logged = code.indexOf("await logExport(db, {");
@@ -5363,26 +5367,15 @@ describe("the course hub passage", () => {
       ),
       "the policy no longer says what the Kairos file holds, and never holds",
     );
-    const kairos = withoutComments(read("src/app/api/kairos/export/route.ts"));
-    const kairosAdmins = kairos.indexOf('if (actor.role !== "admin") return NextResponse.json({ error: KAIROS_FILE_WORDS.adminOnly }, { status: 403 });');
-    const kairosRead = kairos.indexOf("await loadKairosProgramme(db, roundId, programmeId)");
-    assert.ok(kairosAdmins !== -1 && kairosRead !== -1 && kairosAdmins < kairosRead, "the Kairos file is built before the caller is asked whether they are an admin");
-    const builds = withoutComments(read("src/lib/kairos/file.ts"));
-    assert.match(builds, /if \(!sharesWithKairos\(choices\.get\(row\.uid\)\)\) \{\s*leftOut \+= 1;\s*continue;\s*\}/, "the Kairos file no longer leaves out everybody who said no");
-    assert.match(builds, /\.filter\(\(row\) => row\.left === null\);/, "the Kairos file now holds somebody who left");
-    assert.match(builds, /finished: recordOf\(row, finishing, end\)\?\.finished === true,/);
-    const kairosTable = kairosFileTable.kairosFileTable("AGI Strategy", "fellowship", [
-      { name: "Amara Okafor", came: 6, of: 6, finished: true, ratings: [{ f2: 4, f5: "strongYes" }, { f2: 5 }] },
-    ]);
-    assert.deepEqual(
-      kairosTable.header,
-      ["Name", "Programme", "Sessions attended", "Of", "Finished", "Ratings", "Engagement (1 to 5)", "Grasp (1 to 5)", "Drive (1 to 5)", "Next step"],
-      "the Kairos file's columns changed, so the policy's list of what it holds may no longer be what it holds",
-    );
-    assert.deepEqual(kairosTable.rows[0], ["Amara Okafor", "AGI Strategy", 6, 6, "Yes", 2, "4; 5", "", "", "Strong yes"]);
-    assert.ok(!kairosTable.header.some((column) => /e-?mail|address|rater|rated by|answer/i.test(column)), "the Kairos file has a column for an address, a rater or a survey answer");
-    // tests/kairos-file.test.mjs downloads it as every caller, reads the
-    // record written first on each press, and is refused when it cannot be.
+    // The site does less than that sentence: no such file is made. Its
+    // route, its builder and its layout came out, so nothing sends Kairos a
+    // name, and the registry of what waits names this test until the next
+    // version says so.
+    for (const gone of ["src/app/api/kairos/export/route.ts", "src/lib/kairos/file.ts", "src/lib/kairos/fileTable.ts", "src/features/kairos/KairosFileButton.tsx"]) {
+      assert.equal(existsSync(join(REPO_ROOT, gone)), false, `${gone} is back, and a file with names would go to Kairos`);
+    }
+    // tests/kairos-file.test.mjs walks the tree for the file's address and
+    // builder, and draws the Kairos page with no button and no line about a file.
     assert.ok(existsSync(join(REPO_ROOT, "tests", "kairos-file.test.mjs")));
   });
 
@@ -7094,6 +7087,18 @@ describe("the course hub passage", () => {
           "draws the Feedback tab's switch and line of weeks it is handed: counts and words, never a name",
         ],
         [
+          "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/feedback/course/page.tsx",
+          "an intake's Feedback tab, The whole course, for its lead and admins (openFeedbackTab first): the before and after surveys' totals and how their answers changed, the readings' ratings, and the leaving survey's words from the first, the lead's without names or keys; never a name beside an answer",
+        ],
+        [
+          "src/features/applications/feedback/course/WholeCourse.tsx",
+          "draws The whole course it is handed: totals, counts and words, never a name; an admin's leaving answer has Whose is this?, which names its writer only through the survey's own recorded route",
+        ],
+        [
+          "src/features/applications/surveys/SurveysViews.tsx",
+          "draws the Surveys tab's row of views; on an intake its one way to The whole course, named in the Feedback tab's words and led to by its path helper; reads no survey, answer or row",
+        ],
+        [
           "src/features/applications/feedback/FeedbackRefusal.tsx",
           "draws the Feedback tab's refusals; reads no survey, answer or row",
         ],
@@ -7447,22 +7452,22 @@ describe("the course hub passage", () => {
       [
         "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/before/page.tsx",
         [
-          "the Surveys tab's Before view: the before survey's totals for its lead and admins, never a name, deciding nothing",
-          ["@/features/surveys/lead/LeadSurveysTab", "@/lib/surveys/leadTab", "@/lib/surveys/words"],
+          "the Surveys tab's Before view: the before survey's totals for its lead and admins, never a name, deciding nothing; for an intake, after the gate, it asks the Feedback tab's paths where The whole course is and forwards there",
+          ["@/features/surveys/lead/LeadSurveysTab", "@/lib/surveys/feedbackTab/paths", "@/lib/surveys/leadTab", "@/lib/surveys/words"],
         ],
       ],
       [
         "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/end/page.tsx",
         [
-          "the Surveys tab's End view: its surveys' totals and comments for its lead and admins, never a name, deciding nothing",
-          ["@/features/surveys/lead/LeadSurveysTab", "@/lib/surveys/leadTab", "@/lib/surveys/words"],
+          "the Surveys tab's End view: its surveys' totals and comments for its lead and admins, never a name, deciding nothing; for an intake, after the gate, it asks the Feedback tab's paths where The whole course is and forwards there",
+          ["@/features/surveys/lead/LeadSurveysTab", "@/lib/surveys/feedbackTab/paths", "@/lib/surveys/leadTab", "@/lib/surveys/words"],
         ],
       ],
       [
         "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/follow-ups/page.tsx",
         [
-          "the Surveys tab's Follow-ups view: the follow-ups' totals for its lead and admins, never a name, deciding nothing",
-          ["@/features/surveys/lead/LeadSurveysTab", "@/lib/surveys/leadTab", "@/lib/surveys/words"],
+          "the Surveys tab's Follow-ups view: the follow-ups' totals for its lead and admins, never a name, deciding nothing; for an intake, after the gate, it asks the Feedback tab's paths where The whole course is and forwards there",
+          ["@/features/surveys/lead/LeadSurveysTab", "@/lib/surveys/feedbackTab/paths", "@/lib/surveys/leadTab", "@/lib/surveys/words"],
         ],
       ],
       [
@@ -7602,6 +7607,27 @@ describe("the course hub passage", () => {
         [
           "draws the switch and the line of weeks it is handed, deciding nothing",
           ["@/lib/surveys/feedbackTab/frame", "@/lib/surveys/feedbackTab/words"],
+        ],
+      ],
+      [
+        "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/feedback/course/page.tsx",
+        [
+          "a reading of answers here: an intake's Feedback tab, The whole course, the before and after surveys' totals and the leaving survey's words for its lead and admins from the first, the lead's without names, deciding nothing",
+          ["@/lib/surveys/feedbackTab/course", "@/lib/surveys/feedbackTab/frame", "@/lib/surveys/feedbackTab/words"],
+        ],
+      ],
+      [
+        "src/features/applications/feedback/course/WholeCourse.tsx",
+        [
+          "draws the totals and words it is handed, never a name, deciding nothing",
+          ["@/features/surveys/charts/SeeWho", "@/lib/surveys/feedbackTab/course", "@/lib/surveys/feedbackTab/courseWords", "@/lib/surveys/words"],
+        ],
+      ],
+      [
+        "src/features/applications/surveys/SurveysViews.tsx",
+        [
+          "draws the row of views, an intake's way to The whole course in the Feedback tab's word and path, deciding nothing",
+          ["@/lib/surveys/feedbackTab/paths", "@/lib/surveys/feedbackTab/words"],
         ],
       ],
       [
@@ -8120,28 +8146,35 @@ describe("the course hub passage", () => {
     ]) {
       assert.ok(kairos.includes(sentence), `the policy's Sharing with Kairos no longer says: ${sentence}`);
     }
-    // "Unless you say no": no record, or one that is not whole, reads as shared.
-    assert.equal(kairosModel.sharesWithKairos(null), true);
-    assert.equal(kairosModel.sharesWithKairos(kairosModel.normalizeKairosChoice("amara", { uid: "amara", shared: false })), false);
-    assert.match(withoutComments(read("src/lib/kairos/model.ts")), /return choice\?\.shared !== false;/);
-    // "Every programme survey ends with a box to say no": every programme
-    // survey, whatever its items, ends its last page with the choice, in
-    // words that say sharing helps.
-    assert.match(withoutComments(read("src/lib/firestore/surveys.ts")), /return survey\.audience\.kind === "programme" \|\| survey\.audience\.kind === "followUps";/);
+    // "Unless you say no": the site does less than this until the next
+    // version. Nothing with a name goes to Kairos, so nothing weighs a
+    // choice: the record's module holds its name alone, and no reader is left.
+    assert.doesNotMatch(withoutComments(read("src/lib/kairos/model.ts")), /export (?:async )?function/, "the Kairos choice is read again");
+    assert.doesNotMatch(withoutComments(read("src/lib/kairos/choice.ts")), /kairosChoicesOf|writeKairosChoice|sharesWithKairos/, "the Kairos choice is read or written again");
+    // "Every programme survey ends with a box to say no": the site does less
+    // than this until the next version, which the registry of what waits
+    // names. No survey draws the box, since nothing with a name goes to
+    // Kairos, and an answer that carries a yes or a no (a form left open) is
+    // kept with the choice dropped: the one line that reads it refuses only
+    // a value that is neither, and nothing after it reads it, so no answer
+    // keeps one.
     const form = withoutComments(read("src/features/surveys/answer/SurveyForm.tsx"));
-    assert.match(form, /\{index === last && kairos && <KairosChoice kairos=\{kairos\} \/>\}/);
-    assert.match(form, /defaultChecked=\{kairos\.said === "no"\}/, "the box no longer starts where the person's record stands");
-    assert.equal(kairosWords.KAIROS_FORM_WORDS.why, "Sharing helps us make our case to our funders and sponsors, so leaving it on helps NAISI.");
-    assert.equal(kairosWords.KAIROS_FORM_WORDS.box, "Don’t share my details with Kairos");
-    // "And the same choice is on your profile": the page draws it for the
-    // person signed in, and its route changes their own record alone.
-    assert.match(withoutComments(read("src/app/(app)/profile/page.tsx")), /<KairosSetting shared=\{shared\} \/>/);
-    const route = withoutComments(read("src/app/api/account/kairos/route.ts"));
-    assert.match(route, /await writeKairosChoice\(db, \{ uid: actor\.uid, shared, via: "settings" \}\);/);
-    assert.match(route, /const blocked = await assertNotImpersonating\(\);\s*if \(blocked\) return blocked;/);
-    // "You can change it at any time, and the next file goes by it": the
-    // file reads every choice when it is made.
-    assert.match(withoutComments(read("src/lib/kairos/file.ts")), /kairosChoicesOf\(db, uids\),/);
+    assert.doesNotMatch(form, /kairos/i, "a survey's form draws the Kairos box again");
+    assert.ok(!("KAIROS_FORM_WORDS" in kairosWords), "the words of the survey's Kairos box are back");
+    const answering = withoutComments(read("src/lib/surveys/answer.ts"));
+    const dropped = 'if (kairos !== undefined && typeof kairos !== "boolean") return { ok: false, status: 400, error: REFUSAL.body };';
+    assert.ok(answering.includes(dropped), "an answer's Kairos choice is read other than to refuse a value that is neither a yes nor a no");
+    assert.doesNotMatch(answering.slice(answering.indexOf(dropped) + dropped.length), /kairos/i, "an answer that carries a Kairos choice keeps something of it again");
+    assert.doesNotMatch(answering, /writeKairosChoice/, "an answer keeps a Kairos choice again");
+    // "And the same choice is on your profile": the site does less than this
+    // too until the next version. Profile draws no Kairos section and its
+    // route is gone, so nothing changes a choice there.
+    assert.doesNotMatch(withoutComments(read("src/app/(app)/profile/page.tsx")), /kairos/i, "Profile draws the Kairos choice again");
+    assert.equal(existsSync(join(REPO_ROOT, "src", "app", "api", "account", "kairos")), false, "the profile's Kairos route is back");
+    // "You can change it at any time, and the next file goes by it": no file
+    // is made any more, so no next file goes by anything (the site does less
+    // than the sentence until the next version).
+    assert.equal(existsSync(join(REPO_ROOT, "src", "lib", "kairos", "file.ts")), false, "the Kairos file with names is back");
     // "Saying no changes nothing else: your survey answers still count in our
     // totals" (and, v14 added, admins still see them): nothing that shows or
     // counts answers reads the choice.
@@ -8165,7 +8198,7 @@ describe("the course hub passage", () => {
     );
     assert.match(withoutComments(read("src/lib/firestore/accountDeletion.ts")), /summary\.kairosChoiceDeleted = await deleteKairosChoice\(db, uid\);/);
     assertWalkFinds(sourceFilesNaming(/\bdeleteKairosChoice\(/).filter((file) => file !== "src/lib/kairos/choice.ts"), ["src/lib/firestore/accountDeletion.ts"], "deleting the choice about Kairos");
-    assert.match(withoutComments(read("src/lib/kairos/choice.ts")), /\.collection\(KAIROS_CHOICES_COLLECTION\)\.doc\(uid\)/, "the Kairos choice is no longer one record for the person, which every programme's file reads");
+    assert.match(withoutComments(read("src/lib/kairos/choice.ts")), /\.collection\(KAIROS_CHOICES_COLLECTION\)\.doc\(uid\)/, "the Kairos choice is no longer one record for the person, which the account's deletion deletes");
     // "These never name anybody": the report, run with people in it, carries
     // no uid out.
     const funders = hubPassageOf("<strong>Funders and sponsors.</strong>");
@@ -8186,7 +8219,6 @@ describe("the course hub passage", () => {
       lastDay: "Wed 9 Dec",
       surveys: [],
       rated: [{ uid: "uid-amara-okafor", ratings: [{ f5: "strongYes" }] }],
-      sharing: new Set(["uid-amara-okafor"]),
     });
     assert.ok(!JSON.stringify(report).includes("uid-amara-okafor"), "the report carries a person out");
     // "For an incubator we may also pass on the links its people give us, in
@@ -11776,7 +11808,11 @@ describe("v15 lets the people running a programme rate written work for each oth
       (file) => file.startsWith("src/lib/kairos/") || file.startsWith("src/app/api/kairos/") || file.startsWith("src/lib/ratings/") || file.includes("/(tabs)/ratings/"),
     );
     assertWalkFinds(kairos, [], "reading ratings for the team in the Kairos file or the Ratings tab", "the Kairos file, or the Ratings tab, reads ratings for the team");
-    assert.match(read("src/lib/kairos/file.ts"), /readRunRatings\(db, programme\.runId\),/, "the Kairos file no longer reads the ratings at a programme's end");
+    // No file with names is made any more (the site does less than the
+    // sentence above until the next version): the ratings reach Kairos only
+    // as the report's totals, which read them and never name anybody.
+    assert.equal(existsSync(join(REPO_ROOT, "src", "lib", "kairos", "file.ts")), false, "the Kairos file with names is back");
+    assert.match(read("src/lib/surveys/kairosReportLoad.ts"), /readRunRatings\(db, programme\.runId\),/, "the Kairos report no longer reads the ratings at a programme's end");
   });
 
   test("\"while you are a member\" and \"the notes and ratings about you, the ratings you gave\": a run's destroy keeps them, an account takes them both ways, and nothing else deletes them", () => {
