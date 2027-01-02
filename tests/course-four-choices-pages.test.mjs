@@ -75,7 +75,7 @@ const { normalizeCourseRun } = await loadTs(join("lib", "firestore", "courses.ts
 const { normalizeCourseGroup } = await loadTs(join("lib", "firestore", "courseGroups.ts"));
 const { normalizeCourseEnrolment } = await loadTs(join("lib", "firestore", "courseEnrolments.ts"));
 const words = await loadTs(join("lib", "courses", "fourChoices", "pageWords.ts"));
-const { ACCEPT_GROUP_FIRST, COURSE_NOT_CHECKED } = await loadTs(join("lib", "courses", "fourChoices", "words.ts"));
+const { ACCEPT_GROUP_FIRST, COURSE_NOT_CHECKED, NO_MORE_REQUESTS } = await loadTs(join("lib", "courses", "fourChoices", "words.ts"));
 const LearnHome = (await loadTs(join(LEARN, "page.tsx"))).default;
 const RunHomeView = (await loadTs(join("features", "courses", "RunHomeView.tsx"))).default;
 const NextSessionCards = (await loadTs(join("features", "courses", "nextSession", "NextSessionCards.tsx"))).default;
@@ -1258,5 +1258,173 @@ describe("18. the terms unread: each of a combined form's four choices is answer
     fresh();
     const working = await draw("chloe", LearnHome, { runId: RUN.agi });
     assert.equal(Object.hasOwn(working.element.props, "courseNotChecked"), false);
+  });
+});
+
+describe("19. a press that cannot tell the course's kind saves nothing, on either kind of course, however it arrives", () => {
+  /** A fresh world at `time`, as each test of this file starts. */
+  function fresh(time) {
+    mock.timers.setTime(time.getTime());
+    const seed = intakeHubSeed();
+    seed[`courseRuns/${SPRING}`] = { ...seed[`courseRuns/${SPRING}`], status: "applications-open" };
+    w.reset(seed);
+    world.viewAs = false;
+  }
+  /** Everything stored, but the email log, which `world.mail` says. */
+  const stored = () => JSON.stringify(world.db.paths().filter((path) => !path.startsWith("emailSends/")).sort().map((path) => [path, world.db.read(path)]));
+  /** Every request to be excused stored with a reason in it. */
+  const reasonsStored = () =>
+    world.db
+      .paths()
+      .filter((path) => path.startsWith("courseRequests/"))
+      .map((path) => world.db.read(path))
+      .filter((request) => request?.kind === "excused" && typeof request.reason === "string" && request.reason !== "");
+
+  /**
+   * While `run` runs, the first read of a group's own document fails and
+   * every later read works: the press's own read of the course before its
+   * transaction cannot be made, though everything after it reads.
+   */
+  async function groupReadFailsOnce(run) {
+    const stores = [...new Set([world.db, world.courseDb].filter(Boolean))];
+    const real = stores.map((store) => store.collection);
+    let failed = false;
+    const bound = (target, key) => {
+      const value = Reflect.get(target, key);
+      return typeof value === "function" ? value.bind(target) : value;
+    };
+    stores.forEach((store, index) => {
+      store.collection = function (name, ...rest) {
+        const collection = real[index].call(this, name, ...rest);
+        if (name !== "courseGroups") return collection;
+        return new Proxy(collection, {
+          get(target, key) {
+            if (key !== "doc") return bound(target, key);
+            return (...args) =>
+              new Proxy(target.doc(...args), {
+                get(ref, refKey) {
+                  if (refKey === "get" && !failed) {
+                    return async () => {
+                      failed = true;
+                      throw new Error("the group could not be read");
+                    };
+                  }
+                  return bound(ref, refKey);
+                },
+              });
+          },
+        });
+      };
+    });
+    const logged = mock.method(console, "error", () => {});
+    try {
+      return await run();
+    } finally {
+      stores.forEach((store, index) => (store.collection = real[index]));
+      logged.mock.restore();
+    }
+  }
+
+  const WAYS = {
+    "only the per-course terms failing": (run) => termsUnread(run),
+    "both reads failing": (run) => termsUnread(run, { all: true }),
+  };
+  const REFUSED = { status: 500, body: { error: COURSE_NOT_CHECKED } };
+  const answerOf = (answer) => ({ status: answer.status, body: JSON.parse(JSON.stringify(answer.body)) });
+
+  /** Mo's four presses on the intake's course, each as a crafted body sent straight at its route (the card offers the two requests nowhere there). */
+  const INTAKE = [
+    {
+      name: "asking to be excused",
+      byGroup: true,
+      press: () => w.call("mo", routes.excused.POST, { groupId: TUESDAYS }, { body: { inPerson: true, ownOnline: true, otherOnline: true, sessionKeys: ["w01"], reason: "A hospital appointment I cannot move." }, course: true }),
+    },
+    { name: "asking for another session", byGroup: false, press: () => w.call("mo", routes.visitAsk.POST, { runId: SPRING }, { body: { hostGroupId: THURSDAYS }, course: true }) },
+    { name: "joining online", byGroup: true, press: () => w.call("mo", routes.joiningOnline.POST, { groupId: TUESDAYS }, { body: { sessionKey: "w01", online: true }, course: true }) },
+    { name: "asking to move for good", byGroup: false, press: () => w.call("mo", routes.moveAsk.POST, { runId: SPRING }, { body: { toGroupId: THURSDAYS, reason: "My shifts moved to Tuesdays." }, course: true }) },
+  ];
+  /** Chloe's four presses on her combined form's course. */
+  const COMBINED = [
+    {
+      name: "asking to be excused",
+      byGroup: true,
+      press: () => w.call("chloe", routes.excused.POST, { groupId: B }, { body: { inPerson: true, ownOnline: true, otherOnline: true, sessionKeys: ["w04"], reason: "A field trip I cannot miss." }, course: true }),
+    },
+    { name: "asking for another session", byGroup: false, press: () => w.call("chloe", routes.visitAsk.POST, { runId: RUN.agi }, { body: { hostGroupId: C }, course: true }) },
+    { name: "joining online", byGroup: true, press: () => w.call("chloe", routes.joiningOnline.POST, { groupId: B }, { body: { sessionKey: "w04", online: true }, course: true }) },
+    { name: "asking to move for good", byGroup: false, press: () => w.call("chloe", routes.moveAsk.POST, { runId: RUN.agi }, { body: { toGroupId: C, reason: "My lab moved to that afternoon." }, course: true }) },
+  ];
+
+  test("an intake's course, with only the per-course terms failing and with both failing: each press is refused with the one sentence and nothing at all is written, no reason included", async () => {
+    for (const choice of INTAKE) {
+      for (const [way, reading] of Object.entries(WAYS)) {
+        fresh(MONDAY);
+        const before = stored();
+        const answer = answerOf(await reading(choice.press));
+        assert.deepEqual(answer, REFUSED, `${choice.name}, ${way}`);
+        assert.equal(stored(), before, `${choice.name}, ${way}: nothing at all is written`);
+        assert.deepEqual(world.mail, [], `${choice.name}, ${way}: nobody is emailed`);
+        assert.deepEqual(reasonsStored(), [], `${choice.name}, ${way}: no reason is stored`);
+      }
+    }
+  });
+
+  test("an intake's course with every read working: the crafted requests are refused as before and store no reason, and joining online and the move are answered as before", async () => {
+    const answers = [];
+    for (const choice of INTAKE) {
+      fresh(MONDAY);
+      const answer = answerOf(await choice.press());
+      answers.push([choice.name, answer.status]);
+      assert.deepEqual(reasonsStored(), [], `${choice.name}: no reason is stored`);
+    }
+    assert.deepEqual(answers, [["asking to be excused", 409], ["asking for another session", 409], ["joining online", 200], ["asking to move for good", 200]]);
+    fresh(MONDAY);
+    assert.deepEqual(answerOf(await INTAKE[0].press()), { status: 409, body: { error: NO_MORE_REQUESTS } });
+  });
+
+  test("a combined form's course: with the kind known each press stores what it stores with every read working, a reason to be excused included; with both reads failing it is refused and nothing at all is written", async () => {
+    for (const choice of COMBINED) {
+      fresh(NOW);
+      const working = answerOf(await choice.press());
+      const workingStored = stored();
+      const workingMail = JSON.stringify(world.mail);
+      assert.equal(working.status, 200, `${choice.name}: ${JSON.stringify(working.body)}`);
+      assert.notEqual(workingMail, "[]", `${choice.name}: with every read working somebody is emailed`);
+      fresh(NOW);
+      const unread = answerOf(await WAYS["only the per-course terms failing"](choice.press));
+      assert.deepEqual(unread, working, `${choice.name}: the kind known from the combined forms alone`);
+      assert.equal(stored(), workingStored, `${choice.name}: what is stored`);
+      assert.equal(JSON.stringify(world.mail), workingMail, `${choice.name}: who is emailed`);
+      fresh(NOW);
+      const before = stored();
+      const neither = answerOf(await WAYS["both reads failing"](choice.press));
+      assert.deepEqual(neither, REFUSED, `${choice.name}, both reads failing`);
+      assert.equal(stored(), before, `${choice.name}, both reads failing: nothing at all is written`);
+      assert.deepEqual(world.mail, [], `${choice.name}, both reads failing: nobody is emailed`);
+    }
+    // The kind known: the request to be excused keeps its reason and the programme's ids, as it always has.
+    fresh(NOW);
+    await WAYS["only the per-course terms failing"](COMBINED[0].press);
+    const [kept] = reasonsStored();
+    assert.equal(kept?.reason, "A field trip I cannot miss.");
+    assert.equal(kept?.status, "waiting");
+    assert.ok(kept?.roundId && kept?.programmeId, "the programme's ids, read from the combined forms alone");
+  });
+
+  test("the press's own read of the group failing a moment before (asking to be excused, joining online): refused with the one sentence and nothing written, on either kind of course", async () => {
+    const each = [
+      ...INTAKE.filter((choice) => choice.byGroup).map((choice) => ({ ...choice, time: MONDAY, course: "an intake's" })),
+      ...COMBINED.filter((choice) => choice.byGroup).map((choice) => ({ ...choice, time: NOW, course: "a combined form's" })),
+    ];
+    assert.equal(each.length, 4);
+    for (const choice of each) {
+      fresh(choice.time);
+      const before = stored();
+      const answer = answerOf(await groupReadFailsOnce(choice.press));
+      assert.deepEqual(answer, REFUSED, `${choice.name} on ${choice.course} course`);
+      assert.equal(stored(), before, `${choice.name} on ${choice.course} course: nothing at all is written`);
+      assert.deepEqual(world.mail, [], `${choice.name} on ${choice.course} course: nobody is emailed`);
+      assert.deepEqual(reasonsStored(), [], `${choice.name} on ${choice.course} course: no reason is stored`);
+    }
   });
 });
