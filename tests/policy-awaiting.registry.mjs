@@ -336,4 +336,15 @@ export const AWAITING = [
       "the surveys' own words and the policy agree: required unless optional, the three permission boxes never",
     ],
   },
+  {
+    id: "PL-033",
+    files: [
+      { file: "src/lib/courses/facilitating/applicationDecide.ts", walk: "deciding whether a place is a second place in a term" },
+      { file: "src/lib/courses/facilitating/coFacilitatorAnswer.ts", walk: "deciding whether a place is a second place in a term" },
+    ],
+    collections: [],
+    emails: ["kind:course-co-facilitator-answer", "kind:course-co-facilitator-put-back", "kind:course-facilitator-application-co-facilitator"],
+    services: [],
+    labels: [],
+  },
 ];
