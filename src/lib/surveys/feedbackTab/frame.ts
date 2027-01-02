@@ -4,7 +4,7 @@ import { loadHubProgrammeRun, type ProgrammeRunView } from "@/lib/applications/h
 import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
 import type { SessionUser } from "@/lib/firebase/session";
 import { FEEDBACK_VIEWS, feedbackViewPath, type FeedbackView } from "./paths";
-import { groupsMeetingIn, readFeedbackSource, type FeedbackReader, type FeedbackSource, type WeekSource } from "./source";
+import { readFeedbackSource, sessionsMeetingIn, sessionsReportedIn, type FeedbackReader, type FeedbackSource, type WeekSource } from "./source";
 import { chosenWeekOf, tilesOf, type TileFacts, type WeekTile } from "./tiles";
 import { FEEDBACK_WORDS, weekHeadingWords } from "./words";
 
@@ -81,7 +81,7 @@ export function tileFactsOf(week: WeekSource, news: number | null): TileFacts {
     begun: week.begun,
     fixed: week.fixed,
     answered: lead.state === "shown" || lead.state === "too-few" ? { answered: lead.answered, of: lead.of } : null,
-    reports: { in: week.reportsIn, of: groupsMeetingIn(week) },
+    reports: { in: sessionsReportedIn(week), of: sessionsMeetingIn(week) },
     firstSessionAt: week.sessions.find((session) => session.startsAt !== null)?.startsAt ?? null,
     news,
   };

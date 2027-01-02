@@ -3,13 +3,13 @@ import type { Firestore } from "firebase-admin/firestore";
 import type { SessionUser } from "@/lib/firebase/session";
 import { readWeekReports } from "./facilitators";
 import { feedbackViewPath } from "./paths";
-import { groupsMeetingIn, readFeedbackSource } from "./source";
+import { readFeedbackSource, sessionsMeetingIn, sessionsReportedIn } from "./source";
 import { answeredWords, homeCheckInWords, homeCommentLine, homeHandWords, homeReportsWords } from "./words";
 
 /**
  * HOME'S FEEDBACK CARD ON AN INTAKE, for its lead and admins: the newest
  * week whose check-ins are fixed, with how many answered, how many of its
- * groups' reports are in, how many facilitators asked for a hand, and one
+ * sessions' reports are in, how many facilitators asked for a hand, and one
  * comment, the first of the week's in the order of their words, drawn only
  * where the week's comments show on the tab (`leadWeekOf`'s floor, as the tab
  * reads it); then "Open feedback". No card until a week is fixed.
@@ -49,7 +49,7 @@ export async function loadHomeFeedback(
   return {
     href: feedbackViewPath(input.termId, input.intakeId, "participants", week.weekNumber),
     checkIn: { label: homeCheckInWords(week.weekNumber), value: answeredWords(week.lead.answered, week.lead.of) },
-    reports: homeReportsWords(week.reportsIn, groupsMeetingIn(week)),
+    reports: homeReportsWords(sessionsReportedIn(week), sessionsMeetingIn(week)),
     hand: hand > 0 ? homeHandWords(hand) : null,
     comment,
   };

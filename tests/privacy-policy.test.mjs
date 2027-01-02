@@ -5597,7 +5597,7 @@ describe("the course hub passage", () => {
     const surveysTab = "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/page.tsx";
     const ownPage = "src/app/(app)/learn/[runId]/group/[groupId]/report/page.tsx";
     assertExactlyTheseFiles(
-      sourceFilesNaming(/\b(?:readRunSessionReports|countRunSessionReports|countRunReportsByWeek|ownReportView|readOwnReport|loadReportPage|readReportLinesAbout)\(/),
+      sourceFilesNaming(/\b(?:readRunSessionReports|countRunSessionReports|countRunReportsByWeek|reportedSessionsByWeek|ownReportView|readOwnReport|loadReportPage|readReportLinesAbout)\(/),
       new Map([
         ["src/lib/courses/sessionReports/readers.ts", "the lead's and admins' reader and the Overview's counts, which ask nobody who is reading, so each caller decides that first"],
         ["src/lib/courses/sessionReports/context.ts", "the writer's own report, read by the id that names the writer"],
@@ -5623,7 +5623,7 @@ describe("the course hub passage", () => {
         // An intake's Feedback tab, for its lead and admins, after the tab's gate (openFeedbackTab).
         [
           "src/lib/surveys/feedbackTab/source.ts",
-          "an intake's Feedback tab's source, after its page's gate (an admin or the intake's lead, loadHubProgrammeRun): each week's count of reports and of the groups with one in (countRunReportsByWeek), never what a report says or who wrote it",
+          "an intake's Feedback tab's source, after its page's gate (an admin or the intake's lead, loadHubProgrammeRun): each week's count of reports and the sessions with one in (reportedSessionsByWeek), never what a report says or who wrote it",
         ],
         [
           "src/lib/surveys/feedbackTab/facilitators.ts",

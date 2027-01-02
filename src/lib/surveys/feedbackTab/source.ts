@@ -1,6 +1,6 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
-import { countRunReportsByWeek } from "@/lib/courses/sessionReports/readers";
+import { reportedSessionsByWeek } from "@/lib/courses/sessionReports/readers";
 import { readCheckInWeeks } from "@/lib/firestore/checkInWeeks";
 import type { CourseGroupDoc } from "@/lib/firestore/courseGroups";
 import { normalizeCourseWeek, type CourseRunDoc } from "@/lib/firestore/courses";
@@ -27,9 +27,11 @@ import { marksOf, ofProgramme, readRunWeeks, sessionsOf, weekNumbersOf } from ".
  *    not at all, not even how many have answered it so far. The floors are
  *    the lead's, asked of `leadWeekOf` alone: totals from three answers and
  *    comments from five, counted as people who answered the week.
- *  - THE REPORTS are counted here by week and group (`countRunReportsByWeek`,
- *    which reads no word of one); From facilitators reads them whole through
- *    the reports page's own reader.
+ *  - THE REPORTS are counted here by week and SESSION
+ *    (`reportedSessionsByWeek`, which reads no word of one): a report answers
+ *    for its own session, so "{r} of {g} reports are in" counts the same
+ *    thing as "Not in yet". From facilitators reads them whole through the
+ *    reports page's own reader.
  *
  * The answers read here carry their writer's account: they stay on the
  * server, in `WeekSource.sets`, and every view built from them hands the
@@ -70,8 +72,11 @@ export type WeekSource = {
   sessions: WeekGroupSession[];
   /** A session of it has started, or one of its check-ins exists. */
   begun: boolean;
-  /** How many of its groups have a report in on one of its sessions. */
-  reportsIn: number;
+  /**
+   * Each session with a sent report on it, as `sessionReportKey` makes it;
+   * counted against `sessions` by `sessionsReportedIn`.
+   */
+  reportedSessions: string[];
   /** How many reports it has, from any group. */
   reports: number;
 };
@@ -119,11 +124,11 @@ export async function readFeedbackSource(
   const read = await readRunWeeks(db, runId);
   if (!read) return null;
   const { run, groups } = read;
-  const [ofRun, frozen, titles, reportCounts] = await Promise.all([
+  const [ofRun, frozen, titles, reported] = await Promise.all([
     checkInsOfRun(db, run.id),
     readCheckInWeeks(db, run.id),
     weekTitles(db, run.id),
-    countRunReportsByWeek(db, run.id),
+    reportedSessionsByWeek(db, run.id),
   ]);
   const checkIns = ofProgramme(ofRun, roundId, programmeId);
   const sessions: WeekSession[] = sessionsOf(run, groups);
@@ -159,8 +164,7 @@ export async function readFeedbackSource(
         endsAt: session.endsAt,
       }))
       .sort((a, b) => (a.startsAt?.getTime() ?? Number.MAX_SAFE_INTEGER) - (b.startsAt?.getTime() ?? Number.MAX_SAFE_INTEGER) || a.groupName.localeCompare(b.groupName));
-    const counted = reportCounts.find((entry) => entry.weekNumber === weekNumber);
-    const meeting = new Set(own.map((session) => session.groupId));
+    const counted = reported.find((entry) => entry.weekNumber === weekNumber);
     return {
       weekNumber,
       title: titles.get(weekNumber) ?? "",
@@ -174,7 +178,7 @@ export async function readFeedbackSource(
       closedAt: lastClose(sets),
       sessions: own,
       begun: record !== null || weekHasBegun(weekNumber, sessions, marks, now),
-      reportsIn: (counted?.groupIds ?? []).filter((groupId) => meeting.has(groupId)).length,
+      reportedSessions: [...new Set((counted?.sessions ?? []).map((on) => sessionReportKey(on.groupId, on.sessionKey)))].sort(),
       reports: counted?.reports ?? 0,
     };
   });
@@ -182,7 +186,18 @@ export async function readFeedbackSource(
   return { run, groups, weeks, thisWeek: under.length > 0 ? under[under.length - 1].weekNumber : null };
 }
 
-/** How many groups meet in a week: the "of" of its reports. */
-export function groupsMeetingIn(week: Pick<WeekSource, "sessions">): number {
-  return new Set(week.sessions.map((session) => session.groupId)).size;
+/** One session of one group, as a report on it is counted: `{groupId}__{sessionKey}`. */
+export function sessionReportKey(groupId: string, sessionKey: string): string {
+  return `${groupId}__${sessionKey}`;
+}
+
+/** How many sessions meet in a week: the "of" of its reports, one report a session. */
+export function sessionsMeetingIn(week: Pick<WeekSource, "sessions">): number {
+  return week.sessions.length;
+}
+
+/** How many of a week's sessions have a report in: the "{r}" of "{r} of {g} reports are in". */
+export function sessionsReportedIn(week: Pick<WeekSource, "sessions" | "reportedSessions">): number {
+  const reported = new Set(week.reportedSessions);
+  return week.sessions.filter((session) => reported.has(sessionReportKey(session.groupId, session.sessionKey))).length;
 }

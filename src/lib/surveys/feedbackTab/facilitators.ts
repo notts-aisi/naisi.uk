@@ -8,7 +8,7 @@ import { sessionKey } from "@/lib/firestore/courses";
 import { accountNamesOf, nameForViewer, type NameViewer } from "@/lib/names/staffName";
 import { feedbackViewPath } from "./paths";
 import type { FeedbackSource, WeekSource } from "./source";
-import { groupsMeetingIn } from "./source";
+import { sessionReportKey, sessionsMeetingIn, sessionsReportedIn } from "./source";
 import type { FacilitatorsWeekView, NotInCard, ReportCardView } from "./types";
 import { metWords, reportsLine, sentWords } from "./words";
 
@@ -116,11 +116,10 @@ export async function facilitatorsWeekOf(
   const ordered = cards.map((card, at) => ({ card, at })).sort((a, b) => rank(a.card) - rank(b.card) || a.at - b.at).map(({ card }) => card);
 
   // Each session of the week that has ended with no report on it: a report answers for its own session.
-  const onSession = (groupId: string, key: string) => `${groupId}__${key}`;
-  const reported = new Set(listed.map((report) => onSession(report.groupId, sessionKey(report.weekNumber, report.occurrence))));
+  const reported = new Set(listed.map((report) => sessionReportKey(report.groupId, sessionKey(report.weekNumber, report.occurrence))));
   const ended = week.sessions.filter((session) => {
     const end = session.endsAt ?? session.startsAt;
-    return end !== null && end.getTime() <= now.getTime() && !reported.has(onSession(session.groupId, session.sessionKey));
+    return end !== null && end.getTime() <= now.getTime() && !reported.has(sessionReportKey(session.groupId, session.sessionKey));
   });
   const groups = new Map(source.groups.map((group) => [group.id, group] as const));
   const names = await facilitatorNames(db, [...new Set(ended.map((session) => session.groupId))].flatMap((groupId) => groups.get(groupId)?.facilitatorUids ?? []), input.viewer);
@@ -139,8 +138,9 @@ export async function facilitatorsWeekOf(
   const hand = ordered.filter((card) => card.wantsHand).length;
   return {
     weekNumber: week.weekNumber,
-    line: listed.length > 0 || notIn.length > 0 ? reportsLine(week.reportsIn, groupsMeetingIn(week), hand) : null,
-    counts: { in: week.reportsIn, of: groupsMeetingIn(week) },
+    // Sessions, as Not in yet counts them: a group that meets twice is two of the "of".
+    line: listed.length > 0 || notIn.length > 0 ? reportsLine(sessionsReportedIn(week), sessionsMeetingIn(week), hand) : null,
+    counts: { in: sessionsReportedIn(week), of: sessionsMeetingIn(week) },
     href: feedbackViewPath(input.roundId, input.programmeId, "facilitators", week.weekNumber),
     cards: ordered,
     notIn,

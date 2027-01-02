@@ -1157,14 +1157,15 @@ const READER_CALLERS = {
     "an intake's home, after its own gate (an admin or the intake's lead): which groups have a report on the week under way, the ids alone, never a word a report says or who wrote it",
   // An intake's Feedback tab, after its page's gate (`openFeedbackTab`: an admin or the intake's lead).
   "lib/surveys/feedbackTab/source.ts":
-    "an intake's Feedback tab's source, after its page's gate (an admin or the intake's lead): each week's count of reports and the groups with one in, the ids alone, never a word a report says or who wrote it",
+    "an intake's Feedback tab's source, after its page's gate (an admin or the intake's lead): each week's count of reports and the sessions with one in (`reportedSessionsByWeek`), the ids alone, never a word a report says or who wrote it",
   "lib/surveys/feedbackTab/facilitators.ts":
     "an intake's Feedback tab, From facilitators, and Home's Feedback card's count of hands asked for, after the tab's gate or the home's (an admin or the intake's lead): each report whole for those two, part two of a report in two parts alone, never part one's notes about people",
   "lib/courses/weekReview/gather.ts":
     "the admins' week review, after its admin-only door: a week's reports by account, held to each version 15 moment and labelled before Claude, and their picks as the site's own facts; never a note",
 };
 /** What reads a report: the readers and the own-report loaders. */
-const READERS = /\b(?:readRunSessionReports|countRunSessionReports|countRunReportsByWeek|countSessionReports|weekReportsForReview|ownReportView|readOwnReport|loadReportPage|readReportLinesAbout)\s*\(/;
+// ADDED: `reportedSessionsByWeek`, the sessions a run's sent reports answer for, for an intake's Feedback tab.
+const READERS = /\b(?:readRunSessionReports|countRunSessionReports|countRunReportsByWeek|reportedSessionsByWeek|countSessionReports|weekReportsForReview|ownReportView|readOwnReport|loadReportPage|readReportLinesAbout)\s*\(/;
 
 function sourceFiles(dir = SRC, out = []) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {

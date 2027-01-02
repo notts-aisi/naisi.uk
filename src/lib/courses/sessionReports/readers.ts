@@ -3,7 +3,7 @@ import type { Firestore } from "firebase-admin/firestore";
 import { firstNameOfUser, fullNameOfUser } from "@/lib/courses/programmeLead";
 import { sessionInstants, resolveSessions } from "@/lib/courses/sessions";
 import { compareGroupsByMeeting, normalizeCourseGroup, type CourseGroupDoc } from "@/lib/firestore/courseGroups";
-import { normalizeCourseRun, type CourseRunDoc } from "@/lib/firestore/courses";
+import { normalizeCourseRun, sessionKey as sessionKeyOf, type CourseRunDoc } from "@/lib/firestore/courses";
 import { mentionLineWords } from "@/lib/courses/facilitatorNotes/model";
 import {
   COURSE_SESSION_REPORTS_COLLECTION,
@@ -143,6 +143,26 @@ export async function weekReportsForReview(db: Firestore, runId: string, weekNum
   return (await sentReportsOfRun(db, runId))
     .filter((report) => report.weekNumber === weekNumber)
     .sort((a, b) => a.id.localeCompare(b.id));
+}
+
+/**
+ * THE SESSIONS A RUN'S SENT REPORTS ANSWER FOR, BY WEEK, oldest week first:
+ * for each week, how many sent reports it has and the session each is on (a
+ * report answers for its own session: its group, and the key of its week and
+ * occurrence). Nothing a report says, and nobody who wrote it. For an
+ * intake's Feedback tab, whose "{r} of {g} reports are in" counts sessions,
+ * as its "Not in yet" does; called after the tab's gate.
+ */
+export async function reportedSessionsByWeek(db: Firestore, runId: string): Promise<Array<{ weekNumber: number; reports: number; sessions: Array<{ groupId: string; sessionKey: string }> }>> {
+  const weeks = new Map<number, CourseSessionReportDoc[]>();
+  for (const report of await sentReportsOfRun(db, runId)) weeks.set(report.weekNumber, [...(weeks.get(report.weekNumber) ?? []), report]);
+  return [...weeks.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([weekNumber, list]) => ({
+      weekNumber,
+      reports: list.length,
+      sessions: list.map((report) => ({ groupId: report.groupId, sessionKey: sessionKeyOf(report.weekNumber, report.occurrence) })),
+    }));
 }
 
 /**

@@ -526,7 +526,7 @@ describe("3. From facilitators: a card a report, part two alone, then the groups
     assert.match(linksIn(navOf(page.html, "Weeks"))[0].text, /Week 1 1 new/);
   });
 
-  test("Not in yet counts from a session's end, and a report answers for its own session: a group that meets twice with one report in still shows its other session", async () => {
+  test("Not in yet counts from a session's end, and a report answers for its own session: a group that meets twice with one report in still shows its other session, and the week's line counts sessions too", async () => {
     // Tuesday of week 2 runs 6pm to 8pm: while it is under way nothing is said of its report; once it has ended it is not in.
     mock.timers.setTime(new Date("2027-02-16T19:00:00Z").getTime());
     const during = await draw("tess", PAGES.facilitators, at(), { searchParams: { week: "2" } });
@@ -557,6 +557,9 @@ describe("3. From facilitators: a card a report, part two alone, then the groups
       ],
     );
     assert.equal(view.cards.length, 1, "Fern's report, on Tuesday's session");
+    // The week's line counts the same sessions as Not in yet: three meet, one has its report in (by group it would say 1 of 2).
+    assert.deepEqual(view.counts, { in: 1, of: 3 });
+    assert.match(view.line, /^1 of 3 reports are in\./);
     // Each card its own key, a group's two sessions apart.
     const drawn = FacilitatorsWeek({ heading: null, week: view });
     const notInKeys = [drawn.props.children].flat(Infinity).filter((child) => child?.type?.name === "NotIn").map((child) => child.key);

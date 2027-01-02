@@ -1466,7 +1466,8 @@ course, which leads where one constant says (`WHOLE_COURSE_SEGMENT` in
 `src/lib/surveys/feedbackTab/paths.ts`: the Surveys tab's Before view until
 it has a page of its own). Under the switch, **the line of weeks**: one tile a
 week that has a session, each with how many answered its check-in (once the
-week is fixed), how many of its groups' reports are in, and "This week",
+week is fixed), how many of its sessions' reports are in (one report a
+session, counted by `reportedSessionsByWeek` as "Not in yet" counts them), and "This week",
 "Opens" with the day, or what is new; the chosen week (`?week=2`, else the newest
 week whose check-ins are fixed) open below. On a phone the line scrolls
 inside its own row.
@@ -1491,7 +1492,8 @@ week's reports through the reports page's own reader, a card a report: those
 that want a hand first, then the new, then the rest by group, then each
 session of the week that has ENDED with no report on it ("Not in yet"): a
 report answers for its own session, so a group that meets twice in a week
-with one report in still shows its other session. A report in two parts
+with one report in still shows its other session, and the week's line ("{r}
+of {g} reports are in.") counts the same sessions. A report in two parts
 draws part two alone: how it went, what the lead should know (naming every
 lead who stands, in one list, through `leadFirstNames` and `leadsInWords`),
 and whether the facilitator wants a hand with what would help; never part one's notes about people. An older report of
