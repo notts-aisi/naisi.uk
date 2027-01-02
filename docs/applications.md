@@ -3974,6 +3974,8 @@ about applying, and on the apply screen, under the lede of the screen it opens o
 Somebody holding a place on such a course is never told the combined form's fixed sentence about what a
 certificate needs (`certificateNeedsFor` says nothing for a run an intake names, whatever number is
 stored), and the Setup tab, which serves only a combined form's programme, offers no number for it.
+A course's own certificate rule, and where each person stands against it, is stored and read as
+`docs/courses-ops.md` says ("An intake's certificate rule, underneath").
 
 ### Email by stage
 

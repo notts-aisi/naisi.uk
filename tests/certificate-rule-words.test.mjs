@@ -69,7 +69,7 @@ describe("1. the sentence is built from the settings, and only here", () => {
   });
 
   test("a title is used exactly as the editor holds it, less its spaces at either end", () => {
-    assert.match(sentence({ pieces: [{ kind: "task", weekNumber: 2, name: "  your project  " }] }), /and hand in your project from week 2\./);
+    assert.match(sentence({ pieces: [{ kind: "task", weekNumber: 2, name: "  a study of tides  " }] }), /and hand in a study of tides from week 2\./);
   });
 
   test("a course that gives no certificate says nothing at all", () => {
@@ -149,16 +149,16 @@ async function save(settings, { weeks = WEEKS, byUid = "claudia", run = runOf() 
 }
 
 describe("4. the one writer", () => {
-  test("the first save: pieces from the weeks, taught from the plan, a share rounded up into the words, who saved it and when", async () => {
+  test("the first save: pieces from the weeks, taught from the plan, a share rounded up into the words (60% of 6 is 3.6: 4), who saved it and when", async () => {
     reset();
-    const result = await save({ gives: true, sessions: { as: "share", percent: 80 }, inPerson: 2 });
+    const result = await save({ gives: true, sessions: { as: "share", percent: 60 }, inPerson: 2 });
     const stored = world.db.read(RULE_PATH);
-    const sentence = `To earn the certificate, come to at least 5 of the 6 sessions, 2 of them in person, and hand in Map the harbour from week 2 and Your sketch of the lock from week 6.${AFTER}`;
+    const sentence = `To earn the certificate, come to at least 4 of the 6 sessions, 2 of them in person, and hand in Map the harbour from week 2 and Your sketch of the lock from week 6.${AFTER}`;
     assert.deepEqual(stored, {
       kind: "intake-rule",
       runId: RUN.agi,
       gives: true,
-      sessions: { as: "share", percent: 80 },
+      sessions: { as: "share", percent: 60 },
       inPerson: 2,
       pieces: [
         { weekId: "w02", blockId: "t2", kind: "task" },

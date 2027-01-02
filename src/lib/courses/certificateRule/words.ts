@@ -31,7 +31,7 @@ export function pieceNameWords(piece: Pick<NamedPiece, "kind" | "name">): string
   return piece.kind === "answer" ? WRITTEN_ANSWER_NAME : piece.name.trim();
 }
 
-/** "Plan a check from week 4", "the written answer from week 2". */
+/** "Map the harbour from week 3", "the written answer from week 2". */
 export function pieceInRuleWords(piece: NamedPiece): string {
   return `${pieceNameWords(piece)} from week ${piece.weekNumber}`;
 }
@@ -128,7 +128,7 @@ export type ShortFacts = {
   missing: readonly Pick<NamedPiece, "kind" | "name">[];
 };
 
-/** A part after the first starts lower case, as the parts are joined: "1 session short, no Plan a check". */
+/** A part after the first starts lower case, as the parts are joined: "1 session short, no Map the harbour". */
 function lowerFirst(words: string): string {
   return words.charAt(0).toLowerCase() + words.slice(1);
 }

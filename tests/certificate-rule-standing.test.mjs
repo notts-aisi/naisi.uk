@@ -104,7 +104,7 @@ describe("3. at the end", () => {
     ["short by two", ["in-room", "in-room", "in-room", "missed", "missed", "missed"], { pieces: piece(facts.none) }, "short", "1 session short, no Draw the route"],
     ["a register still not finished at the end counts as no session came to", ["in-room", "in-room", "in-room", W, "missed", "missed"], {}, "short", "1 session short"],
     ["joined late and meets: held to the same numbers", ["before-joined", "before-joined", "in-room", "in-room", "in-room", "in-room"], { joinedWeekNumber: 3 }, "meets", null],
-    ["joined late and short: the words begin with the week they joined", ["before-joined", "before-joined", "before-joined", "in-room", "in-room", "in-room"], { joinedWeekNumber: 4 }, "short", "Joined in week 4, 1 session short"],
+    ["joined late and short: the words begin with the week they joined", ["before-joined", "before-joined", "in-room", "in-room", "in-room", "missed"], { joinedWeekNumber: 3 }, "short", "Joined in week 3, 1 session short"],
   ];
   for (const [name, kinds, options, state, short] of cases) {
     test(name, () => {
@@ -151,10 +151,10 @@ describe("4. a counting piece counts once handed in, read or not, late or not, a
 
 describe("5. a share, and a course with no certificate", () => {
   test("a share of the taught sessions the rule said, rounded up", () => {
-    const rule = { gives: true, sessions: { as: "share", percent: 80 }, inPerson: 0, taught: 6 };
-    const answer = of(["in-room", "in-room", "in-room", "in-room", "missed", W], { rule });
-    assert.deepEqual([answer.needed, answer.inPersonNeeded, answer.state], [5, 0, "at-the-limit"]);
-    assert.equal(of(["in-room", "in-room", "in-room", "in-room", "missed", "missed"], { rule, over: true }).short, "1 session short");
+    const rule = { gives: true, sessions: { as: "share", percent: 60 }, inPerson: 0, taught: 6 };
+    const answer = of(["in-room", "in-room", "in-room", "missed", W, "missed"], { rule });
+    assert.deepEqual([answer.needed, answer.inPersonNeeded, answer.state], [4, 0, "at-the-limit"]);
+    assert.equal(of(["in-room", "in-room", "in-room", "missed", "missed", "missed"], { rule, over: true }).short, "1 session short");
   });
 
   test("no rule in person asks nothing in person", () => {

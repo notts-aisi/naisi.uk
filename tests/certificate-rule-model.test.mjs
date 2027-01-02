@@ -149,7 +149,7 @@ describe("3. the sessions needed, as a number", () => {
   const count = (atLeast, inPerson = 0) => ({ gives: true, sessions: { as: "count", atLeast }, inPerson });
 
   test("a share is rounded up and never above the taught sessions", () => {
-    assert.equal(model.sessionsNeededOf(share(80), 6), 5, "80% of 6 is 4.8: 5");
+    assert.equal(model.sessionsNeededOf(share(70), 8), 6, "70% of 8 is 5.6: 6");
     assert.equal(model.sessionsNeededOf(share(50), 6), 3, "a whole share is not rounded");
     assert.equal(model.sessionsNeededOf(share(1), 6), 1, "never below one");
     assert.equal(model.sessionsNeededOf(share(100), 6), 6);

@@ -8553,6 +8553,89 @@ One new rules block, `courseFinishing` shut to every browser (the two
 finishing routes are the only writers, and only the server reads it). No
 index: every query is one equality on one field.
 
+## An intake's certificate rule, underneath
+
+A course that takes its own applications (an intake of a per-course term)
+has a certificate rule of its own: whether it gives a certificate at all,
+the sessions needed (a number, or a share of the taught sessions), how many
+of them in person, and the coursework that counts. Nothing about one course
+is in code. The code is `src/lib/courses/certificateRule/` (the model, the
+words, the one writer, where somebody stands, the readers). Nothing draws it
+yet and nothing emails it: no page, route or email reads it on this branch.
+
+### What is stored, and why
+
+`courseFinishing/{runId}`, a document of its own kind, `"intake-rule"`, at
+the run's own id, so a run holds either the combined form's rule or an
+intake's, never both. Its fields: `gives`; `sessions` (`{ as: "count",
+atLeast }` or `{ as: "share", percent }`); `inPerson`; `pieces` (each `{
+weekId, blockId, kind }`); `taught`; `words` (the sentence people read);
+`fingerprint` (the first 16 hex characters of the words' SHA-256, `"none"`
+with no certificate); `setAt`, `firstSetAt` and `byUid` (who last saved it).
+Every reader of the combined form's rule reads only `"rule"`, so on such a
+run who finished, certificates at the end and the funder's file see no rule
+at all, and none of them can read a share or an in-person number as the
+combined form's number.
+
+The pieces and the words are stored, not worked out at each read: what
+people were told must not change because somebody switched a piece off or
+renamed it in the editor afterwards. They change only through the rule's own
+save. The one writer, `writeIntakeRuleIn`, builds everything nobody types at
+that save: the pieces switched on in the run's own weeks (a task, a link box
+or a written answer whose block carries `countsForCertificate: true`, read by
+`countingPiecesOf`; no key when off, so every week stored before it reads as
+it did), the taught sessions of the run's plan (a week with no session left
+out), the sentence (`certificateRuleSentence`) and its fingerprint. A share
+becomes a number once, in `sessionsNeededOf`: rounded up, never below one,
+never above the taught sessions. A course that gives no certificate stores
+no words, and says nothing anywhere.
+
+### Where somebody stands
+
+`standingOf` decides it, and nothing else does
+(`tests/certificate-rule-one-standing.test.mjs`). From each person's one
+line a week (`linesOf`):
+
+- came: in the room, online, and a session that did not happen (called off,
+  or a register that says it was not held);
+- in person: in the room, and a session that did not happen;
+- still to come: a register not finished yet, or a session to come;
+- a session that passed while its group was archived, with no register, did
+  not happen, as the Sessions tab says it.
+
+During the course somebody is **Past the rule** when what they came to and
+what is still to come cannot reach the sessions needed (or the same in
+person), **At the limit** while they still need something and need every
+session left for it, and **On track** otherwise. Coursework never puts
+anybody at the limit during the course. Once the run's last session is over
+they **Meet the rule**, or are short, with what is short in words ("1
+session short, no Map the harbour"; "Joined in week 3, …" for somebody who
+joined after a session they were due at). A piece counts once it is handed
+in, read or not, late or not, and stops counting only while it is asked for
+again with nothing new in.
+
+The register's own figures (`rollupOfLines`) and the Sessions tab's numbers
+are unchanged: they still count a session that did not happen for nobody.
+Counting it as came and in person is the certificate's rule alone.
+
+### Readers
+
+`readIntakeRule` (the rule by its address), `readStandings` (everybody
+taking part, for staff: one equality on the run for its groups, registers,
+places, answer rows and week records, and the run's own weeks for the
+pieces' names) and `readOwnStanding` (one person). They decide nothing about
+who may read: each is for a page or route behind its own gate, and hands
+back uids and counts, never a group or a name.
+
+Left for later: copying the rule when an intake starts from another term (no
+earlier term has one to copy); the certificate's face and photos.
+
+### Deploy
+
+No rules, index or storage rules change: the document is in the
+`courseFinishing` collection, which is shut to every browser already, and
+every query is one equality on one field.
+
 ## Certificates
 
 When a programme ends, its lead (or an admin) sends a certificate to
