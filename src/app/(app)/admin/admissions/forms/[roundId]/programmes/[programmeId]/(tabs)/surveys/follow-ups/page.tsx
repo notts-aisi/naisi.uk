@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { NoProgrammeHere, ReviewerRefusal } from "@/features/applications/editor/Refusals";
 import { SurveysFrame } from "@/features/applications/surveys/SurveysViews";
 import LeadSurveysTab from "@/features/surveys/lead/LeadSurveysTab";
@@ -5,6 +6,7 @@ import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
 import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
+import { feedbackViewPath } from "@/lib/surveys/feedbackTab/paths";
 import { leadSurveysTab } from "@/lib/surveys/leadTab";
 import { LEAD_TAB_WORDS } from "@/lib/surveys/words";
 
@@ -23,9 +25,10 @@ export const dynamic = "force-dynamic";
  * programme here. The admin area is closed during a view-as session
  * (`(app)/admin/layout.tsx`). The page writes nothing.
  *
- * AN INTAKE of a term whose courses each take their own applications is read
- * exactly as a programme is: its surveys are the ones whose audience names the
- * term and the intake.
+ * AN INTAKE of a term whose courses each take their own applications has
+ * no such view: its Feedback tab's The whole course is in its place, and this
+ * address forwards its admins and its lead, once the gate has answered,
+ * there. Nothing of its surveys is read here.
  */
 export default async function ProgrammeSurveysFollowUpsPage({
   params,
@@ -50,12 +53,12 @@ export default async function ProgrammeSurveysFollowUpsPage({
     );
   }
   const { view } = outcome;
-  // An intake's row of views draws only the views that open for one.
-  const perCourse = isPerCourseReading(outcome.form);
+  // An intake: its Feedback tab's The whole course is in this view's place.
+  if (isPerCourseReading(outcome.form)) redirect(feedbackViewPath(view.roundId, view.programmeId, "course"));
   const tab = await leadSurveysTab(db, { roundId: view.roundId, programmeId: view.programmeId, runId: view.run?.id ?? null }, new Date());
   const base = `/admin/admissions/forms/${encodeURIComponent(view.roundId)}/programmes/${encodeURIComponent(view.programmeId)}`;
   return (
-    <SurveysFrame roundId={view.roundId} programmeId={view.programmeId} perCourse={perCourse} current="follow-ups">
+    <SurveysFrame roundId={view.roundId} programmeId={view.programmeId} current="follow-ups">
       <LeadSurveysTab view={tab} base={base} stage="followUps" />
     </SurveysFrame>
   );

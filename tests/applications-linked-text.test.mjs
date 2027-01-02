@@ -1437,6 +1437,13 @@ const BUILT = new Map([
     },
   ],
   [
+    "src/features/applications/feedback/course/WholeCourse.tsx",
+    {
+      built: ["card.href", "card.questionsHref", "card.resultsHref", "link.href"],
+      from: "The whole course's ways to a survey: its results page under the intake's tab, or an admin's page of its questions, each built in `course.ts` from the term's, the intake's and the survey's ids, encoded",
+    },
+  ],
+  [
     "src/features/applications/surveys/SurveysViews.tsx",
     {
       built: ["surveysViewPath(roundId, programmeId, view)"],

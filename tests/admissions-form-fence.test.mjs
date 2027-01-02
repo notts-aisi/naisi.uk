@@ -714,6 +714,18 @@ const ROUND_SURFACES = {
       "one intake's Feedback tab, From facilitators. It reaches the round only through loadHubProgrammeRun, which reads a " +
       "combined form as the form's own loader does and answers 'none' for a round of the older kind",
   },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/feedback/course": {
+    kind: "form",
+    perCourse: "serves",
+    perCourseWhy:
+      "an intake's Feedback tab, The whole course, through openFeedbackTab and loadHubProgrammeRun, which read a term " +
+      "of either kind and serve an intake alone: the surveys whose audience names the term and the intake, the ratings " +
+      "on the run it names, anonymous feedback naming it (admins alone) and its People list's count of places given " +
+      "back; a combined form's programme is drawn as no programme here, its Surveys tab unchanged",
+    why:
+      "one intake's Feedback tab, The whole course. It reaches the round only through loadHubProgrammeRun, which reads a " +
+      "combined form as the form's own loader does and answers 'none' for a round of the older kind",
+  },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys": {
     kind: "form",
     perCourse: "serves",
@@ -7776,6 +7788,16 @@ const PER_COURSE_READERS = new Map([
     },
   ],
   [
+    "src/lib/surveys/feedbackTab/course.ts",
+    {
+      doors: [],
+      why:
+        "The whole course on an intake's Feedback tab, once openFeedbackTab has answered: the surveys whose audience names " +
+        "the term and the intake, the ratings on the run, anonymous feedback naming it for an admin, and the count of places " +
+        "given back through loadEverybodyOnIntake, its own gate; hands on words and counts, never the term",
+    },
+  ],
+  [
     "src/lib/surveys/feedbackTab/frame.ts",
     {
       doors: ["openFeedbackTab"],
@@ -8098,20 +8120,24 @@ const PER_COURSE_READERS = new Map([
     { doors: [], why: "an intake's Feedback tab, From facilitators: the session reports on the run the intake names, a week at a time; a combined form's programme is drawn as no programme here" },
   ],
   [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/feedback/course/page.tsx",
+    { doors: [], why: "an intake's Feedback tab, The whole course: the surveys before and after, the readings' ratings, anonymous feedback for admins and the leaving survey's answers, the lead's without names and from five; a combined form's programme is drawn as no programme here" },
+  ],
+  [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/page.tsx",
     { doors: [], why: "the Surveys tab's own address: for an intake, after the gate, it forwards the lead and admins to its Feedback tab, and reads nothing of the intake's surveys, check-ins or reports" },
   ],
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/before/page.tsx",
-    { doors: [], why: "the Surveys tab's Before view, for an intake as for a programme: the surveys whose audience names the term and the intake, totals and comments, never a name" },
+    { doors: [], why: "the Surveys tab's Before view, for a programme: the surveys whose audience names the term and the intake, totals and comments, never a name; for an intake, after the gate, it forwards the lead and admins to the Feedback tab's The whole course and reads nothing of its surveys" },
   ],
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/end/page.tsx",
-    { doors: [], why: "the Surveys tab's End view, for an intake as for a programme: the surveys whose audience names the term and the intake, and the sources people rated on the intake's run" },
+    { doors: [], why: "the Surveys tab's End view, for a programme: the surveys whose audience names the term and the intake, and the sources people rated on the intake's run; for an intake, after the gate, it forwards the lead and admins to the Feedback tab's The whole course and reads nothing of its surveys" },
   ],
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/follow-ups/page.tsx",
-    { doors: [], why: "the Surveys tab's Follow-ups view, for an intake as for a programme: the follow-ups whose audience names the term and the intake" },
+    { doors: [], why: "the Surveys tab's Follow-ups view, for a programme: the follow-ups whose audience names the term and the intake; for an intake, after the gate, it forwards the lead and admins to the Feedback tab's The whole course and reads nothing of its surveys" },
   ],
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/[surveyId]/page.tsx",

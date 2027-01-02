@@ -7087,6 +7087,14 @@ describe("the course hub passage", () => {
           "draws the Feedback tab's switch and line of weeks it is handed: counts and words, never a name",
         ],
         [
+          "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/feedback/course/page.tsx",
+          "an intake's Feedback tab, The whole course, for its lead and admins (openFeedbackTab first): the before and after surveys' totals and how their answers changed, the readings' ratings, and the leaving survey's words, the lead's without names or keys and from five; never a name beside an answer",
+        ],
+        [
+          "src/features/applications/feedback/course/WholeCourse.tsx",
+          "draws The whole course it is handed: totals, counts and words, never a name; an admin's leaving answer has Whose is this?, which names its writer only through the survey's own recorded route",
+        ],
+        [
           "src/features/applications/feedback/FeedbackRefusal.tsx",
           "draws the Feedback tab's refusals; reads no survey, answer or row",
         ],
@@ -7440,22 +7448,22 @@ describe("the course hub passage", () => {
       [
         "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/before/page.tsx",
         [
-          "the Surveys tab's Before view: the before survey's totals for its lead and admins, never a name, deciding nothing",
-          ["@/features/surveys/lead/LeadSurveysTab", "@/lib/surveys/leadTab", "@/lib/surveys/words"],
+          "the Surveys tab's Before view: the before survey's totals for its lead and admins, never a name, deciding nothing; for an intake, after the gate, it asks the Feedback tab's paths where The whole course is and forwards there",
+          ["@/features/surveys/lead/LeadSurveysTab", "@/lib/surveys/feedbackTab/paths", "@/lib/surveys/leadTab", "@/lib/surveys/words"],
         ],
       ],
       [
         "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/end/page.tsx",
         [
-          "the Surveys tab's End view: its surveys' totals and comments for its lead and admins, never a name, deciding nothing",
-          ["@/features/surveys/lead/LeadSurveysTab", "@/lib/surveys/leadTab", "@/lib/surveys/words"],
+          "the Surveys tab's End view: its surveys' totals and comments for its lead and admins, never a name, deciding nothing; for an intake, after the gate, it asks the Feedback tab's paths where The whole course is and forwards there",
+          ["@/features/surveys/lead/LeadSurveysTab", "@/lib/surveys/feedbackTab/paths", "@/lib/surveys/leadTab", "@/lib/surveys/words"],
         ],
       ],
       [
         "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/follow-ups/page.tsx",
         [
-          "the Surveys tab's Follow-ups view: the follow-ups' totals for its lead and admins, never a name, deciding nothing",
-          ["@/features/surveys/lead/LeadSurveysTab", "@/lib/surveys/leadTab", "@/lib/surveys/words"],
+          "the Surveys tab's Follow-ups view: the follow-ups' totals for its lead and admins, never a name, deciding nothing; for an intake, after the gate, it asks the Feedback tab's paths where The whole course is and forwards there",
+          ["@/features/surveys/lead/LeadSurveysTab", "@/lib/surveys/feedbackTab/paths", "@/lib/surveys/leadTab", "@/lib/surveys/words"],
         ],
       ],
       [
@@ -7595,6 +7603,20 @@ describe("the course hub passage", () => {
         [
           "draws the switch and the line of weeks it is handed, deciding nothing",
           ["@/lib/surveys/feedbackTab/frame", "@/lib/surveys/feedbackTab/words"],
+        ],
+      ],
+      [
+        "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/feedback/course/page.tsx",
+        [
+          "a reading of answers here: an intake's Feedback tab, The whole course, the before and after surveys' totals and the leaving survey's words for its lead and admins, the lead's without names and from five, deciding nothing",
+          ["@/lib/surveys/feedbackTab/course", "@/lib/surveys/feedbackTab/frame", "@/lib/surveys/feedbackTab/words"],
+        ],
+      ],
+      [
+        "src/features/applications/feedback/course/WholeCourse.tsx",
+        [
+          "draws the totals and words it is handed, never a name, deciding nothing",
+          ["@/features/surveys/charts/SeeWho", "@/lib/surveys/feedbackTab/course", "@/lib/surveys/feedbackTab/courseWords", "@/lib/surveys/words"],
         ],
       ],
       [

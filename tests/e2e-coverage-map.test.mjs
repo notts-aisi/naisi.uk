@@ -2751,6 +2751,12 @@ const NOT_COVERED = {
     coverWhen:
       "When the end-to-end fixtures can seed an intake whose facilitators have sent reports in two parts, so a browser spec can open the view as its lead.",
   },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/feedback/course": {
+    reason:
+      "An intake's Feedback tab, The whole course: the surveys before and after, how each reading landed, anonymous feedback for admins and why people gave a place back or left. Rendered by tests/feedback-course.test.mjs for the intake's lead, a co-lead, an admin, its reviewer, a facilitator, a member and the lead of another course, from a seeded intake with paired surveys, ratings and a leaving survey; no browser spec drives it yet.",
+    coverWhen:
+      "When the end-to-end fixtures can seed an intake with its before and after surveys answered and a leaving survey opened, so a browser spec can open the view as its lead and an admin.",
+  },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/free": {
     reason:
       "When people are free on an intake's Groups tab: when the people coming are free by hour and by campus, the groups outlined, the best time without a group, who has confirmed their week and where they can get to, and Ask N people. Rendered by tests/intake-when-free.test.mjs for an admin, the intake's lead and its reviewer, with its counts worked out from a seeded intake; no browser spec drives it yet.",

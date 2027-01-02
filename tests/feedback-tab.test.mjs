@@ -299,10 +299,10 @@ describe("1. the frame: who opens the tab, its three views and its line of weeks
         assert.ok(page.text.includes("Week 1 · Forecasts and their makers"), page.text);
         // The answer to week 2's open check-in is never handed over.
         assert.ok(!page.html.includes(SAID.openWeek), `${who}, ${view}`);
-        // The switch: each view its own address, the chosen week carried across; The whole course leads to Before for now.
+        // The switch: each view its own address, the chosen week carried across; The whole course has no week.
         assert.deepEqual(
           linksIn(navOf(page.html, "Feedback views")).map((link) => link.href),
-          [`${INTAKE_PATH}/feedback?week=1`, `${INTAKE_PATH}/feedback/facilitators?week=1`, `${INTAKE_PATH}/surveys/before`],
+          [`${INTAKE_PATH}/feedback?week=1`, `${INTAKE_PATH}/feedback/facilitators?week=1`, `${INTAKE_PATH}/feedback/course`],
         );
         // A week asked for by its number is opened; one that has no tile is not.
         const second = await draw(who, PAGES[view], at(), { searchParams: { week: "2" } });

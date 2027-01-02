@@ -6795,6 +6795,15 @@ export const PAGES = {
       "renders 'there is no programme here' with a 200. The lead persona is admitted as an approveCourse holder is " +
       "(appointing a lead sets the flag the tree reads), and with an address that names nothing is drawn the same not-here state.",
   },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/feedback/course": {
+    expect: everyone("dashboard", { anonymous: "login", pending: "pendingApproval", rejected: "home", admin: 200, approveCourse: 200, lead: 200 }),
+    why:
+      "The admissions tree's gate, then the programme layout's and the page's own: an intake's Feedback tab, The whole " +
+      "course, is its lead's and an admin's, so a reviewer is told so before any survey is read, and a programme the " +
+      "caller has no role on, one that does not exist, or a programme of a combined form (whose Surveys tab is unchanged), " +
+      "renders 'there is no programme here' with a 200. The lead persona is admitted as an approveCourse holder is " +
+      "(appointing a lead sets the flag the tree reads), and with an address that names nothing is drawn the same not-here state.",
+  },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys": {
     expect: everyone("dashboard", { anonymous: "login", pending: "pendingApproval", rejected: "home", admin: 200, approveCourse: 200, lead: 200 }),
     why:
@@ -10957,6 +10966,20 @@ export const REAL_PAGES = {
     },
     theirs: {
       lead: c("noProgramme", "The programme's own lead, on a combined form, which has no Feedback tab (From facilitators: an intake's alone): drawn 'there is no programme here'."),
+      facilitator: c("dashboard", "Facilitating one of the run's groups is not a role on the form: the admissions tree sends a plain member to the dashboard."),
+      participant: c("dashboard", "Holding a place is not a role on the form: the admissions tree sends a plain member to the dashboard."),
+    },
+  },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/feedback/course": {
+    another: {
+      ...PAGE_BASE,
+      "*": c("dashboard", "Not an admin, an approveCourse holder or anybody appointed on a form: the admissions tree sends them to the dashboard."),
+      admin: c("noProgramme", "An admin, on a programme of a combined form, which has no Feedback tab (The whole course: an intake's alone, its Surveys tab unchanged): drawn 'there is no programme here'."),
+      approveCourse: c("noProgramme", "Authors application forms, so the admissions tree admits them, but holds no role on this programme: drawn 'there is no programme here'."),
+      lead: c("noProgramme", "Appointed to lead a programme on another form, so admitted, but holds no role on this one: drawn 'there is no programme here'."),
+    },
+    theirs: {
+      lead: c("noProgramme", "The programme's own lead, on a combined form, which has no Feedback tab (The whole course: an intake's alone): drawn 'there is no programme here'."),
       facilitator: c("dashboard", "Facilitating one of the run's groups is not a role on the form: the admissions tree sends a plain member to the dashboard."),
       participant: c("dashboard", "Holding a place is not a role on the form: the admissions tree sends a plain member to the dashboard."),
     },

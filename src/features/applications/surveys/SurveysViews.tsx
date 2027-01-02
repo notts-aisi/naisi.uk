@@ -22,9 +22,11 @@ import styles from "./SurveysViews.module.css";
  * AN INTAKE of a term whose courses each take their own applications reads
  * its check-ins and its reports week by week on its Feedback tab, which is in
  * this tab's place on its bar: the tab's own address forwards an intake
- * there. Its Before, Facilitators' reports (whole, with part one's notes
- * about people), End and Follow-ups still open here, and their row draws
- * those four (`perCourse`); a combined form's row is all six.
+ * there, and its Before, End and Follow-ups forward to Feedback's The whole
+ * course. Its Facilitators' reports (whole, with part one's notes about
+ * people) and one survey's results still open here, and their row draws
+ * Before, Facilitators' reports, End and Follow-ups (`perCourse`); a
+ * combined form's row is all six.
  */
 
 export type SurveysView = "overview" | "before" | "check-ins" | "reports" | "end" | "follow-ups";
