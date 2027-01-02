@@ -22,7 +22,7 @@ import { courseEnrolmentId, normalizeCourseEnrolment } from "@/lib/firestore/cou
 import { accountNamesOf, goByNameOf, nameForViewer } from "@/lib/names/staffName";
 import { decisionEmailState, facilitatorApplicationFor, type FacilitatorApplication, type FacilitatorDecision } from "./application";
 import { homeUrl, sendFacilitatorDecisionEmail, type DecisionEmailFate } from "./applicationEmails";
-import { decides, decisionClosedWhy, gateOfTerm, readFacilitatorGate, type FacilitatorGate } from "./applicationRead";
+import { decides, decisionClosedWhy, gateOfTerm, openOffersTakingAPlace, readFacilitatorGate, type FacilitatorGate } from "./applicationRead";
 import { facilitatorApplicationRef, mayApplyToFacilitate } from "./applicationStore";
 import { REFUSAL_WORDS, placeOnIntake, type PlaceOnIntake } from "./coFacilitatorPlace";
 import * as C from "./coFacilitatorWords";
@@ -76,7 +76,10 @@ import { NO_SITE_ADDRESS, alreadyAFacilitator, askNotApproved, noAddress } from 
  * answer lets a second place through by; then the email checks; then,
  * past the places set on the course, the house's question ("That’s N offers
  * for M places. Send anyway?"), answered with an explicit yes (`anyway`),
- * never a refusal; and LAST, whether an admin decides about this person
+ * never a refusal, counting among the places held each open offer to
+ * co-facilitate that will give a place (`openOffersTakingAPlace`, read in
+ * this transaction), as the panel's line counts them; and LAST, whether an
+ * admin decides about this person
  * (`../../applications/intakes/decide/adminFirst.ts`), for anybody who is not
  * an admin. Its email, "An offer for {course}", goes under the same claim.
  *
@@ -211,10 +214,11 @@ async function offerCheckIn(tx: Transaction, db: Firestore, gate: FacilitatorGat
   const place = placeOnIntake(recordSnap.exists ? { id: recordSnap.id, raw: (recordSnap.data() ?? {}) as Record<string, unknown> } : null, seat);
   if (place.kind === "refused") return refuse(409, REFUSAL_WORDS[place.why](name));
   if (place.kind === "holds") return { ok: true, place: "holds", question: null, secondPlace: false };
-  const [settingsSnap, mine, holders] = await Promise.all([
+  const [settingsSnap, mine, holders, offered] = await Promise.all([
     tx.get(db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(termId, intakeId))),
     tx.get(db.collection(INTAKE_APPLICATIONS_COLLECTION).where("termId", "==", termId).where("uid", "==", uid)),
     readPlaceHolders(db, termId, intakeId, tx),
+    gate.entry.places !== null ? openOffersTakingAPlace(db, gate, tx) : Promise.resolve(0),
   ]);
   const settings = settingsSnap.exists ? normaliseIntakeSettings(settingsSnap.id, settingsSnap.data()) : null;
   const secondPlace = mine.docs.some((doc) => {
@@ -222,7 +226,10 @@ async function offerCheckIn(tx: Transaction, db: Firestore, gate: FacilitatorGat
     return other !== null && other.uid === uid && holdsAPlace(other) && isSecondPlaceBeside({ termId, intakeId }, other, alongsideOf(settings));
   });
   if (secondPlace && gate.role !== "admin") return { ok: false, status: 403, error: C.SECOND_PLACE_OFFER };
-  const over = overPlaces(countPlaces(gate.entry.places, holders, { termId, intakeId }), 1);
+  // The places held, and those the open offers to co-facilitate hold: an offer not answered yet takes a place as a
+  // place sent and not answered does, so a second offer for the last place is asked as a second send would be.
+  const held = countPlaces(gate.entry.places, holders, { termId, intakeId });
+  const over = overPlaces({ places: held.places, held: held.held + offered }, 1);
   return { ok: true, place: "none", question: over ? overPlacesQuestion(over) : null, secondPlace };
 }
 

@@ -666,7 +666,7 @@ const READS_APPLICATIONS = {
 describe("11. the one reader for staff, both ways, and the one writer of a decision", () => {
   const readers = [...walkSource(SRC)]
     .map(repoPath)
-    .filter((file) => /\breadFacilitatorApplications?OfRun(?:WithDrafts)?\s*\(|\breadFacilitatorApplication\s*\(/.test(codeOf(file)))
+    .filter((file) => /\breadFacilitatorApplications?OfRun(?:WithDrafts)?\s*\(|\breadFacilitatorApplication\s*\(|\breadOpenCoFacilitatorOffersOfRun\s*\(/.test(codeOf(file)))
     .sort();
 
   test("every file that reads applications to facilitate is listed with its reason, and every listed file reads them", () => {

@@ -94,6 +94,7 @@ const testLib = await loadTs(join("lib", "applications", "intakes", "decide", "f
 const deletion = await loadTs(join("lib", "firestore", "accountDeletion.ts"));
 const decideModel = await loadTs(join("lib", "applications", "intakes", "decide", "model.ts"));
 const replyRules = await loadTs(join("lib", "applications", "intakes", "apply", "replyRules.ts"));
+const placesLib = await loadTs(join("lib", "applications", "intakes", "decide", "places.ts"));
 
 // ---------------------------------------------------------------------------
 // The world
@@ -324,6 +325,40 @@ describe("1. the third outcome: an offer to co-facilitate", () => {
     const yes = await offer("tess", "rowan", { anyway: true });
     assert.equal(yes.status, 200);
     assert.equal(world.mail.length, 1);
+  });
+
+  test("an open offer holds a place: with one left and one offer out, the next panel draws no place left and its press is asked", async () => {
+    fresh({ places: 1 });
+    const lineFor = async (uid) => (await readLib.readFacilitatorApplicationForStaff(world.db, CAST.tess, TERM, INTAKE, uid)).view.offer.line;
+    assert.equal(await lineFor("rowan"), "Rowan takes the 1 place left on the course.");
+    assert.equal((await offer("tess", "rowan")).status, 200, "the first offer takes the last place");
+    assert.equal(await lineFor("sefa"), null, "no place left: no line says one is taken");
+    world.mail.length = 0;
+    const before = everything();
+    const asked = await offer("tess", "sefa");
+    assert.deepEqual([asked.status, asked.body.question], [409, "That’s 2 offers for 1 place. Send anyway?"]);
+    assert.equal(everything(), before, "asked, nothing written");
+    assert.equal(world.mail.length, 0);
+    const yes = await offer("tess", "sefa", { anyway: true });
+    assert.equal(yes.status, 200, "capacity warns and never blocks");
+    // A course's own count of its places is as it was: an offer to co-facilitate holds none there.
+    assert.equal((await placesLib.readIntakePlaces(world.db, TERM, INTAKE)).held, 0);
+  });
+
+  test("an offer once answered or put back stops counting: its place is counted once, as a place held", async () => {
+    fresh({ places: 2 });
+    const lineFor = async (uid) => (await readLib.readFacilitatorApplicationForStaff(world.db, CAST.tess, TERM, INTAKE, uid)).view.offer.line;
+    assert.equal((await offer("tess", "rowan")).status, 200);
+    assert.equal(await lineFor("juno"), "Juno takes the 1 place left on the course.", "the open offer holds one");
+    assert.equal((await answer("rowan", "yes")).status, 200);
+    assert.equal(await lineFor("juno"), "Juno takes the 1 place left on the course.", "answered: the place it gave, not the offer");
+    assert.equal((await putBack("tess", "rowan")).status, 200);
+    assert.equal(await lineFor("juno"), "Juno takes the 1 place left on the course.", "put back: the place stays, nothing more");
+    // An offer to somebody who holds a place already holds none beyond it.
+    world.db.seed(placePath("sefa"), handPlace("sefa"));
+    assert.equal((await offer("tess", "sefa")).status, 200);
+    assert.equal(await lineFor("juno"), null, "Rowan's place and Sefa's: none left");
+    assert.equal((await placesLib.readIntakePlaces(world.db, TERM, INTAKE)).held, 2);
   });
 
   test("a second place in the term is an admin's to offer: a lead is refused, an admin is not", async () => {

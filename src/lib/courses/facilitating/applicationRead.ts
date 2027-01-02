@@ -1,5 +1,5 @@
 import "server-only";
-import type { DocumentSnapshot, Firestore, QueryDocumentSnapshot } from "firebase-admin/firestore";
+import type { DocumentReference, DocumentSnapshot, Firestore, QueryDocumentSnapshot, Transaction } from "firebase-admin/firestore";
 import type { SessionSlot } from "@/lib/admissions/availability";
 import { isAddressableId } from "@/lib/addressableId";
 import { aboutYouFromAccount } from "@/lib/applications/applicant/account";
@@ -41,7 +41,7 @@ import { compareGroupsByMeeting, normalizeCourseGroup } from "@/lib/firestore/co
 import { normalizeCourseRun, type CourseRunDoc } from "@/lib/firestore/courses";
 import { accountNamesOf, goByNameOf, nameForViewer } from "@/lib/names/staffName";
 import { decisionEmailState, type FacilitatorApplication, type FacilitatorDecision } from "./application";
-import { readFacilitatorApplication, readFacilitatorApplicationsOfRun } from "./applicationStore";
+import { readFacilitatorApplication, readFacilitatorApplicationsOfRun, readOpenCoFacilitatorOffersOfRun } from "./applicationStore";
 import * as W from "./applyWords";
 import { REFUSAL_WORDS, placeOnIntake } from "./coFacilitatorPlace";
 import * as C from "./coFacilitatorWords";
@@ -374,8 +374,37 @@ async function finishedTheCourseBefore(db: Firestore, uid: string, run: CourseRu
 const ANSWERED_ON: Record<NonNullable<FacilitatorApplication["answer"]>, (day: string) => string> = { yes: C.saidYesOn, participant: C.choseParticipantOn };
 
 /**
+ * HOW MANY PLACES THE OPEN OFFERS TO CO-FACILITATE HOLD on an intake: each offer not answered yet, made on this intake,
+ * to somebody who holds nothing on it now (`placeOnIntake` says "none": their answer, either way, gives them a place).
+ * An offer to somebody who holds a place already takes none (theirs is counted among the places held), and one whose
+ * answer could only be refused takes none. Read in the caller's transaction when it hands one, so two offers made at
+ * once for the last place meet, as two sends of a place do. Counted beside the places held, both by the panel's line
+ * and by the question an offer past the places set asks; a course's own offers of a place are counted as before.
+ */
+export async function openOffersTakingAPlace(db: Firestore, gate: Pick<FacilitatorGate, "runId" | "termId" | "intakeId">, tx?: Transaction): Promise<number> {
+  const open = (await readOpenCoFacilitatorOffersOfRun(db, gate.runId, tx)).filter(
+    (each) => each.termId === gate.termId && each.intakeId === gate.intakeId && isIdPart(each.uid),
+  );
+  if (open.length === 0) return 0;
+  const get = (ref: DocumentReference) => (tx ? tx.get(ref) : ref.get());
+  const standings = await Promise.all(
+    open.map(async (each) => {
+      const [recordSnap, seatSnap] = await Promise.all([
+        get(db.collection(INTAKE_APPLICATIONS_COLLECTION).doc(intakeApplicationId(gate.termId, gate.intakeId, each.uid))),
+        get(db.collection("courseEnrolments").doc(courseEnrolmentId(gate.runId, each.uid))),
+      ]);
+      const seat = seatSnap.exists ? normalizeCourseEnrolment(seatSnap.id, seatSnap.data() ?? {}) : null;
+      return placeOnIntake(recordSnap.exists ? { id: recordSnap.id, raw: (recordSnap.data() ?? {}) as Record<string, unknown> } : null, seat);
+    }),
+  );
+  return standings.filter((place) => place.kind === "none").length;
+}
+
+/**
  * The Co-facilitator choice's facts for a decider: where the person stands on the intake (their record there and
- * their seat on the run), as the refusal's sentence or the line the board draws beside "Emails 1 person.".
+ * their seat on the run), as the refusal's sentence or the line beside "Emails 1 person.": the places left are the
+ * places set less those held and those the open offers to co-facilitate hold (`openOffersTakingAPlace`, as the
+ * offer's own question counts them). With none left, or no number set, there is no line.
  */
 async function offerFactsOf(
   db: Firestore,
@@ -393,7 +422,8 @@ async function offerFactsOf(
   const place = placeOnIntake(recordSnap.exists ? { id: recordSnap.id, raw: (recordSnap.data() ?? {}) as Record<string, unknown> } : null, seat);
   if (place.kind === "refused") return { tested, refusal: REFUSAL_WORDS[place.why](name), line: null };
   if (place.kind === "holds") return { tested, refusal: null, line: C.holdsAPlaceAlready(name) };
-  const left = places && places.places !== null ? places.places - places.held : null;
+  const offered = places && places.places !== null ? await openOffersTakingAPlace(db, gate) : 0;
+  const left = places && places.places !== null ? places.places - places.held - offered : null;
   return { tested, refusal: null, line: left !== null && left >= 1 ? C.takesAPlace(name, left) : null };
 }
 
