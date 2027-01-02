@@ -44,7 +44,10 @@ import styles from "./perCourse.module.css";
  * cards where it already stands under the label of a course by invitation
  * that invites from no other course. Week by week is a section of its own
  * after the cards: one row a week, its title and its blurb, and no link to a
- * week's page, since this page reads no published week. The page's sample
+ * week's page, since this page reads no published week. It is drawn only
+ * when the intake's own timeline has no weeks: the timeline starts as a copy
+ * of the same themes, so where it has weeks it is the one list of weeks, and
+ * the page never lists the weeks twice. The page's sample
  * week and its journey (How the term goes) are drawn by the older drawing
  * alone.
  *
@@ -138,7 +141,14 @@ export default function PerCoursePage({ intake, title, lede, page, mine, now }: 
   // The closing card of a course by invitation stays last.
   const allCards = invited ? [...cards.slice(0, -1), ...parts, ...cards.slice(-1)] : [...cards, ...parts];
   const drawnCards = allCards.filter((card) => card.body.trim().length > 0);
-  const themes = page.weeklyThemes;
+  // Week by week only when the intake's own timeline has no weeks: the timeline starts as a copy of these themes, so
+  // a timeline with weeks is the page's one list of weeks. Each title and blurb trimmed, a week left with neither out.
+  const themes =
+    weeks.length > 0
+      ? []
+      : page.weeklyThemes
+          .map((theme) => ({ ...theme, title: theme.title.trim(), blurb: theme.blurb.trim() }))
+          .filter((theme) => theme.title.length > 0 || theme.blurb.length > 0);
   const aboutId = weeks.length > 0 || drawnCards.length > 0 || themes.length > 0 ? "about" : null;
   const invitation = intake.invitesFrom ? invitationBox(title, intake.invitesFrom, page) : null;
   const closing = view.kind === "action" ? closingWords(view) : null;
