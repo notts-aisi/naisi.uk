@@ -631,6 +631,12 @@ const RIGHTLY_KEPT = new Map([
     ]),
   ],
   [
+    "src/app/(app)/admin/(admin-only)/members/[uid]/page.tsx",
+    new Map([
+      ["MemberPage > MemberItem", { outlives: ["from"], why: "its state is about the member the path names; `?from=` only chooses where the crumb leads back to, a prop drawn as it is" }],
+    ]),
+  ],
+  [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/attendance/page.tsx",
     new Map([
       ["ProgrammeAttendance", { outlives: ["group"], why: "which view (by person or by week) and which group are shown: `?group=` only names the group it starts on, and the page's own buttons choose in place after that; it writes nothing" }],
@@ -720,12 +726,6 @@ const RIGHTLY_KEPT = new Map([
  * the list above, so an entry is taken off as soon as its page is settled.
  */
 const NOT_YET_READ = new Map([
-  [
-    "src/app/(app)/admin/(admin-only)/members/[uid]/page.tsx",
-    new Map([
-      ["MemberPage > MemberItem", { outlives: ["from"], why: UNREAD }],
-    ]),
-  ],
   [
     "src/app/(app)/admin/(admin-only)/surveys/[surveyId]/chart/page.tsx",
     new Map([
