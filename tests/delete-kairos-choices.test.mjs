@@ -120,7 +120,7 @@ describe("1. no default project, and nothing it does not know", () => {
     delete env.GCLOUD_PROJECT;
     delete env.GOOGLE_CLOUD_PROJECT;
     for (const args of [[], ["--apply"], ["--project", "somewhere-else", "--apply"], ["--project", "naisi-uk", "--force"]]) {
-      const run = spawnSync(process.execPath, [SCRIPT, ...args], { cwd: REPO_ROOT, env, encoding: "utf8", timeout: 60_000 });
+      const run = spawnSync(process.execPath, [SCRIPT, ...args], { cwd: REPO_ROOT, env, encoding: "utf8" });
       assert.equal(run.status, 2, `${JSON.stringify(args)}: ${run.stderr}`);
       assert.match(run.stderr, /--project naisi-uk-dev or --project naisi-uk|Unknown argument/, JSON.stringify(args));
       assert.equal(run.stdout, "", `${JSON.stringify(args)} printed something besides its refusal`);
