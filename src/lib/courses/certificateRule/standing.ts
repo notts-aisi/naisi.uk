@@ -72,8 +72,8 @@ export type StandingInput = {
   pieces: readonly StandingPieceInput[];
   /** The run's last session is over (`runEndOf`). */
   over: boolean;
-  /** The week their place says they joined. */
-  joinedWeekNumber: number;
+  /** The week their place says they joined (`joinedWeekNumber` on the place). */
+  joinedFrom: number;
 };
 
 /** One counting piece of a person's, as their standing reports it. */
@@ -163,7 +163,7 @@ export function standingOf(input: StandingInput): Standing | null {
     return { weekId: piece.weekId, blockId: piece.blockId, kind: piece.kind, weekNumber: piece.weekNumber, name: piece.name, counts: pieceCounts(reading), reading };
   });
   const piecesCounting = pieces.filter((piece) => piece.counts).length;
-  const joinedWeek = joinedLate ? joinedFloor(input.joinedWeekNumber) : null;
+  const joinedWeek = joinedLate ? joinedFloor(input.joinedFrom) : null;
 
   let state: StandingState;
   let short: string | null = null;

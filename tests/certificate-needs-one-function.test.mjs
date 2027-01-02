@@ -193,6 +193,7 @@ const RULE_READERS = new Map([
   ["src/lib/firestore/courseDeletion.ts", "a run's cascade counts and drains the collection; reads no number to say"],
   ["src/lib/courses/certificateRule/model.ts", "an intake's rule: its id is the run's own, as the combined form's rule's is, and it is a kind of its own that no reader here reads as a number"],
   ["src/lib/courses/certificateRule/write.ts", "the one writer of an intake's rule, a kind of its own at the run's id; it refuses to write over the combined form's rule and reads no number of it"],
+  ["src/lib/courses/certificateRule/read.ts", "the readers of an intake's rule and of where people stand against it, called only behind a page's or a route's own gate; a combined form's rule reads as none there"],
 ]);
 
 describe("2. one function says what a certificate needs, and says nothing on a run an intake names", () => {

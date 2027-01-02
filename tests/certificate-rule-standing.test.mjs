@@ -45,7 +45,7 @@ const piece = (piece = facts.sent, ask) => [{ piece: PIECE, facts: { piece, ...(
 
 const lines = (...kinds) => kinds.map((kind) => ({ kind }));
 const of = (kinds, { over = false, pieces = piece(), rule = RULE, joinedWeekNumber = 1 } = {}) =>
-  standing.standingOf({ rule, lines: lines(...kinds), pieces, over, joinedWeekNumber });
+  standing.standingOf({ rule, lines: lines(...kinds), pieces, over, joinedFrom: joinedWeekNumber });
 const W = "waiting";
 
 describe("1. during the course", () => {
