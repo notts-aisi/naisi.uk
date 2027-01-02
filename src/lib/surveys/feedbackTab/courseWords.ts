@@ -52,17 +52,19 @@ export function soFarWords(ratings: number): string {
 }
 
 /**
- * What an admin reads over the leaving survey's answers: "From the leaving
- * survey. You see names because you’re an admin. Ada, who leads the course,
- * sees the same answers without them. The survey says so." Every lead who
- * stands is named, the verbs agreeing; with none, that sentence is left out.
+ * What an admin reads over the leaving survey's answers, where a name comes
+ * only through "Whose is this?", which records the opening first: "From the
+ * leaving survey. Only NAISI’s admins can see who said what, and each opening
+ * is recorded. Ada, who leads the course, sees the same answers without them.
+ * The survey says so." Every lead who stands is named, the verbs agreeing;
+ * with none, that sentence is left out.
  */
 export function adminLeavingLine(leads: LeadNames): string {
   const named = leadsInWords(leads);
   const lead = named
     ? ` ${named}, who ${leadsVerb(leads, "leads", "lead")} the course, ${leadsVerb(leads, "sees", "see")} the same answers without them.`
     : "";
-  return `From the leaving survey. You see names because you’re an admin.${lead} The survey says so.`;
+  return `From the leaving survey. Only NAISI’s admins can see who said what, and each opening is recorded.${lead} The survey says so.`;
 }
 
 /** "{n} people gave a place back before the course began. What they said is on Applications.", "person" for one. */

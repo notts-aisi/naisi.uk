@@ -335,7 +335,7 @@ describe("2. the cards", () => {
 
   test("why people gave a place back or left: an admin reads the words from the first, with Whose is this?; the lead reads them from the first too, without a way to a name; both in the order of their words", async () => {
     const admin = await draw("zach", PAGES.course, at());
-    assert.ok(admin.text.includes(`${COURSE_WORDS.leaving} 1 From the leaving survey. You see names because you’re an admin. Tess, who leads the course, sees the same answers without them. The survey says so.`), admin.text);
+    assert.ok(admin.text.includes(`${COURSE_WORDS.leaving} 1 From the leaving survey. Only NAISI’s admins can see who said what, and each opening is recorded. Tess, who leads the course, sees the same answers without them. The survey says so.`), admin.text);
     assert.ok(admin.text.includes(`“${SAID.leaving[0]}”`) && admin.text.includes("Whose is this?"), admin.text);
     assert.ok(admin.text.includes("1 person gave a place back before the course began. What they said is on Applications."), admin.text);
     const lead = await draw("tess", PAGES.course, at());
@@ -360,7 +360,7 @@ describe("2. the cards", () => {
     assert.ok((await draw("zach", PAGES.course, at())).text.includes("Tess, who leads the course, sees the same answers without them."));
     world.db.poke("users/tess", { suRecognised: false, role: "member" });
     const none = await draw("zach", PAGES.course, at());
-    assert.ok(none.text.includes("From the leaving survey. You see names because you’re an admin. The survey says so."), none.text);
+    assert.ok(none.text.includes("From the leaving survey. Only NAISI’s admins can see who said what, and each opening is recorded. The survey says so."), none.text);
   });
 });
 
@@ -375,7 +375,7 @@ describe("3. who receives what", () => {
       for (const who of ["tess", "yusuf"]) {
         if (who === "yusuf") coLeads("yusuf");
         const all = handed(await draw(who, PAGES.course, at()));
-        for (const words of [...SAID.anonymous, SAID.elsewhere, COURSE_WORDS.onlyAdmins, "Whose is this?", "SeeWho", "You see names"]) assert.ok(!all.includes(words), `${who}: ${words}`);
+        for (const words of [...SAID.anonymous, SAID.elsewhere, COURSE_WORDS.onlyAdmins, "Whose is this?", "SeeWho", "and each opening is recorded. Tess", "The survey says so."]) assert.ok(!all.includes(words), `${who}: ${words}`);
         assert.ok(all.includes(SAID.leaving[0]), `${who}: the first leaving answer's words`);
         assert.ok(!all.includes(LEAVING), `${who}: the leaving survey's id`);
         for (const [uid, name] of Object.entries({ ...ANSWERED, ...LEAVERS, ruth: "Ruth Calder" })) {
