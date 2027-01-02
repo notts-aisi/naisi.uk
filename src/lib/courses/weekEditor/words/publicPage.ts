@@ -58,6 +58,8 @@ export const PUBLIC_PAGE_WORDS = {
   themes: "Week by week",
   addWeek: "Add a week",
   themesHint: "One line per week, written for someone deciding whether to apply.",
+  /** Set after the hint: an intake's own timeline, once it has weeks, is the one list of weeks its page draws. */
+  themesShownWhen: "On the page of a course in a term of its own, shown only while the intake has no weeks of its own.",
   noThemes: "No weekly themes yet.",
   week: "Week",
   title: "Title",

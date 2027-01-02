@@ -435,7 +435,7 @@ export default function PublicPageEditor({ data }: { data: PublicPageEditorData 
               {W.addWeek}
             </HydratedUiButton>
           </div>
-          <p className={styles.hint}>{W.themesHint}</p>
+          <p className={styles.hint}>{hintThen(W.themesHint, W.themesShownWhen)}</p>
           {typed.themes.length === 0 && <p className={styles.empty}>{W.noThemes}</p>}
           <ol className={styles.rows}>
             {typed.themes.map((row, i) => (

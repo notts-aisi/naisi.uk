@@ -911,7 +911,8 @@ describe("5. what the form says of the two drawings of the course's public page"
     ]) {
       assert.ok(parts[part].indexOf(hint) >= 0 && parts[part].indexOf(hint) < parts[part].indexOf(W.notShownThere), `${part}: its hint, then the line`);
     }
-    // The other parts keep their own hints, and nothing after them.
+    // The other parts keep their own hints. Sessions and Weekly hours have nothing after them; Week by week's is
+    // followed by a line of its own about when an intake's page shows the part, held by its own test below.
     for (const [part, hint] of [
       ["Sessions", W.sessionsHint],
       ["Weekly hours", W.weeklyHoursHint],
@@ -1019,9 +1020,11 @@ describe("6. the page of a course in a term of its own draws the five parts, and
     }
   });
 
-  test("the form's hint under Week by week says nothing of where it is drawn, and no line says it is not shown", async () => {
+  test("the form's hint under Week by week says nothing of where it is drawn, a line after it says when an intake's page shows the part, and no line says it is not shown", async () => {
     const parts = await editorParts();
     assert.ok(parts["Week by week"].includes(W.themesHint));
+    assert.ok(parts["Week by week"].includes(W.themesShownWhen), "a lead who types themes is told when an intake's page draws them");
+    assert.match(W.themesShownWhen, /^On the page of a course in a term of its own, shown only while /, "the line is about that page alone, so it stays true of the older drawing");
     assert.equal(parts["Week by week"].includes(W.notShownThere), false);
     assert.doesNotMatch(W.themesHint, /shown|drawn|timeline|term of its own|always|never/i, "a hint that stays true of both drawings");
   });
