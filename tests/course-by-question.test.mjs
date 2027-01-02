@@ -907,18 +907,18 @@ describe("8. Undo gives back what was there, and never takes away a mark it did 
     const card = (state, stateLabel) => ({ state, stateLabel });
     // No Undo answered: as handed.
     assert.deepEqual(presses.readingDrawn(card("read", "Read"), null), { read: true, label: "Read" });
-    assert.deepEqual(presses.readingDrawn(card("late", "Late by 1 day"), null), { read: false, label: "Late by 1 day" });
+    assert.deepEqual(presses.readingDrawn(card("late", "Late by 6 days"), null), { read: false, label: "Late by 6 days" });
     // The mark gone, the card handed before the Undo still read: not read, and its chip waits for the fresh drawing.
     assert.deepEqual(presses.readingDrawn(card("read", "Read"), { read: false }), { read: false, label: null });
     assert.deepEqual(presses.readingDrawn(card("changed", "Changed"), { read: false }), { read: false, label: null });
     // The mark gone, the card handed with none: as handed.
-    assert.deepEqual(presses.readingDrawn(card("late", "Late by 1 day"), { read: false }), { read: false, label: "Late by 1 day" });
+    assert.deepEqual(presses.readingDrawn(card("late", "Late by 6 days"), { read: false }), { read: false, label: "Late by 6 days" });
     // A mark still there (somebody else's by then): read, whatever the card was handed with.
     assert.deepEqual(presses.readingDrawn(card("read", "Read"), { read: true }), { read: true, label: "Read" });
     assert.deepEqual(presses.readingDrawn(card("sent", null), { read: true }), { read: true, label: null });
     // A press after such an answer makes the mark only where the answer says none is left.
     assert.equal(presses.drawnWithNoMark(card("read", "Read"), { read: false }), true);
-    assert.equal(presses.drawnWithNoMark(card("late", "Late by 1 day"), { read: true }), false);
+    assert.equal(presses.drawnWithNoMark(card("late", "Late by 6 days"), { read: true }), false);
     assert.equal(presses.drawnWithNoMark(card("read", "Read"), null), false);
     assert.equal(presses.drawnWithNoMark(card("sent", null), null), true);
   });

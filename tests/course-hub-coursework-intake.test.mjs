@@ -2657,7 +2657,7 @@ describe("18. the sent line and the list's end say only what is so", () => {
   const sectionsOf = (desk) => desk.list.sections.map((section) => [section.key, section.people.map((person) => person.uid)]);
   const hrefOf = (desk, uid) => desk.list.sections.flatMap((section) => section.people).find((person) => person.uid === uid).href;
   const END = "That’s everybody in Spring Tuesdays for week 1.";
-  // Made up for this suite: after Fern's mark (9am), an ask at half past; a new version sent at quarter to ten.
+  // Made up for this suite, in the morning after the session: Fern's mark, then an ask, then a new version sent after the ask.
   const ASKED = new Date("2027-02-10T09:30:00Z");
   const SENT_AGAIN = new Date("2027-02-10T09:45:00Z");
 
@@ -2680,11 +2680,11 @@ describe("18. the sent line and the list's end say only what is so", () => {
   test("Save and next on the last to read opens somebody skipped above, never the Read name after it", async () => {
     reset();
     placed("aled", "Aled Pryce");
-    placed("wren", "Wren Tallis", { read: true });
+    placed("osric", "Osric Pell", { read: true });
     const desk = deskOf(await groupDesk("fern", "mo"));
-    assert.deepEqual(sectionsOf(desk), [["to-read", ["aled", "mo"]], ["read", ["wren"]]]);
+    assert.deepEqual(sectionsOf(desk), [["to-read", ["aled", "mo"]], ["read", ["osric"]]]);
     assert.equal(desk.list.left, 2);
-    assert.equal(desk.nav.next, hrefOf(desk, "wren"));
+    assert.equal(desk.nav.next, hrefOf(desk, "osric"));
     assert.equal(desk.nav.afterSave, hrefOf(desk, "aled"), "Save and next does not go back up to Aled");
     assert.equal(desk.list.everybodyRead, null);
     const pressed = await saveAndNextAsFern(desk);
@@ -2708,10 +2708,10 @@ describe("18. the sent line and the list's end say only what is so", () => {
 
   test("Save and next with nobody else left to read opens nobody and says the list's end, whoever is listed after", async () => {
     reset();
-    placed("wren", "Wren Tallis", { read: true });
+    placed("osric", "Osric Pell", { read: true });
     placed("ottilie", "Ottilie Crane", { read: true, asked: ASKED });
     const desk = deskOf(await groupDesk("fern", "mo"));
-    assert.deepEqual(sectionsOf(desk), [["to-read", ["mo"]], ["asked-again", ["ottilie"]], ["read", ["wren"]]]);
+    assert.deepEqual(sectionsOf(desk), [["to-read", ["mo"]], ["asked-again", ["ottilie"]], ["read", ["osric"]]]);
     assert.equal(desk.list.left, 1);
     assert.equal(desk.nav.afterSave, null);
     const pressed = await saveAndNextAsFern(desk);
