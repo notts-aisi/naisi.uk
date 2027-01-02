@@ -12,7 +12,9 @@ import styles from "./coFacilitatorOffer.module.css";
  * two buttons, "Yes, I’ll co-facilitate" and "I’d rather take part as a
  * participant". The answer counts only once pressed here (the person's own
  * route). Once answered, the sentence their answer's email says, drawn by the
- * server from the record.
+ * server from the record; while an answer could only be refused (what they
+ * held on the course changed since the offer), the sentence a press would be
+ * told, and no buttons.
  *
  * ITS STATE (a press at work, what the press was told) is about ONE offer:
  * the page gives it a `key` from the term and the intake of its address, so

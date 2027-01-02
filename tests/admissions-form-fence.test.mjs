@@ -8302,7 +8302,12 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/lib/courses/facilitating/applyPage.ts",
-    { doors: ["loadFacilitatePage"], why: "the page a person applies to facilitate on, read by the session's uid: the course's name, term and crest, its form's questions as fields and the person's own draft" },
+    {
+      doors: ["loadFacilitatePage"],
+      why:
+        "the page a person applies to facilitate on, read by the session's uid: the course's name, term and crest, its form's questions as fields and the person's own draft; " +
+        "for an open offer to co-facilitate, only whether it can still be answered, from their own record and seat",
+    },
   ],
   [
     "src/app/(public)/applications/[roundId]/[intakeId]/facilitate/page.tsx",

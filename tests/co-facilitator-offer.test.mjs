@@ -580,6 +580,15 @@ describe("2. the person's own answer", () => {
     const res = await answer("rowan", "yes");
     assert.deepEqual([res.status, res.body.error], [409, C.PLACE_CHANGED]);
     assert.equal(everything(), before);
+    // Their page draws the offer with no buttons, and the sentence a press of either would be told.
+    const page = await applyPage.loadFacilitatePage(world.db, CAST.rowan, TERM, INTAKE, new Date());
+    assert.deepEqual(page.offer, { state: "closed", title: `An offer for ${COURSE}`, line: C.PLACE_CHANGED });
+    // A place that ended after the offer: the same.
+    fresh();
+    assert.equal((await offer("tess", "sefa")).status, 200);
+    world.db.seed(placePath("sefa"), { ...handPlace("sefa"), reply: { answer: "cannot", at: new Date("2027-01-25T10:00:00Z"), reason: "" } });
+    assert.deepEqual((await applyPage.loadFacilitatePage(world.db, CAST.sefa, TERM, INTAKE, new Date())).offer.state, "closed");
+    assert.equal((await answer("sefa", "participant")).body.error, C.PLACE_CHANGED);
   });
 
   test("a place the hand-over cannot give, on a course still running, is told to try again, never that the course has closed", async () => {

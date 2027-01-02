@@ -86,9 +86,14 @@ export type CoFacilitatorAnswer = "yes" | "participant";
 
 /**
  * An offer to co-facilitate as the person's own page draws it: open, with its title and the words of its email between
- * the greeting and the buttons, or answered, with the sentence their answer's email says.
+ * the greeting and the buttons; answered, with the sentence their answer's email says; or closed, when an answer
+ * could only be refused, with the sentence a press would be told and no buttons.
  */
-export type SentOffer = { state: "open"; title: string; paragraphs: string[] } | { state: "answered"; title: string; line: string };
+export type SentOffer =
+  | { state: "open"; title: string; paragraphs: string[] }
+  | { state: "answered"; title: string; line: string }
+  /** Open, but an answer could only be refused (what they held changed since): the sentence a press would be told, no buttons. */
+  | { state: "closed"; title: string; line: string };
 export const CO_FACILITATOR_ANSWERS: readonly CoFacilitatorAnswer[] = ["yes", "participant"];
 
 /** The card's title: the email's subject. */

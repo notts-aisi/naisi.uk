@@ -7,7 +7,13 @@ import type { ReadOnlyQuestion } from "@/lib/applications/intakes/apply/mine";
 import type { AnswerValue } from "@/lib/applications/intakes/apply/model";
 import type { QuestionProps } from "@/lib/applications/intakes/apply/props";
 import { usualWeekOnFile } from "@/lib/applications/intakes/apply/timesOnFile";
-import { AVAILABILITY_COLLECTION, availabilityId, isIdPart } from "@/lib/applications/intakes/collections";
+import {
+  AVAILABILITY_COLLECTION,
+  INTAKE_APPLICATIONS_COLLECTION,
+  availabilityId,
+  intakeApplicationId,
+  isIdPart,
+} from "@/lib/applications/intakes/collections";
 import { termRefusesWrites } from "@/lib/applications/intakes/writable";
 import type { FormQuestion } from "@/lib/applications/intakes/formModel";
 import { own } from "@/lib/applications/keys";
@@ -21,9 +27,11 @@ import { londonDateKey } from "@/lib/courses/weekPlan";
 import type { ShownCrest } from "@/lib/crests/resolve";
 import type { SessionUser } from "@/lib/firebase/session";
 import { firstWord } from "@/lib/firestore/applicationEmails";
+import { courseEnrolmentId, normalizeCourseEnrolment } from "@/lib/firestore/courseEnrolments";
 import { goByNameOf } from "@/lib/names/staffName";
 import { isNamedWithStanding } from "@/lib/firebase/eligibility";
 import { isCollaboratorSession, readFacilitatorApplication, mayApplyToFacilitate } from "./applicationStore";
+import { placeOnIntake, type PlaceOnIntake } from "./coFacilitatorPlace";
 import * as C from "./coFacilitatorWords";
 import type { SentOffer } from "./coFacilitatorWords";
 import { isValidDateKey } from "@/lib/courses/weekPlan";
@@ -51,7 +59,10 @@ import { readStanding } from "./standingStore";
  *
  * Once sent, an offer to co-facilitate on it (`offer`) is theirs to answer on
  * this page: the offer's words while it is open, and once answered, the
- * sentence their answer's email says.
+ * sentence their answer's email says. While it is open, their own record on
+ * the intake and their own seat on the run are read, by the session's uid,
+ * only to say whether it can still be answered: when what they held changed
+ * since it was made, the card has no buttons and says why.
  */
 
 type Course = { courseName: string; term: string; shownCrest: ShownCrest };
@@ -88,8 +99,22 @@ export type FacilitatePage =
 
 const MISSING: FacilitatePage = { state: "missing" };
 
-/** The offer's day to answer by as the site says a day ("Sat 30 Jan"), or "" for none. */
+/** The offer's day to answer by as the site says a day (its short weekday, day and month), or "" for none. */
 const offerDay = (key: string | null) => (key && isValidDateKey(key) ? (formatRunStartShort(key) ?? key) : "");
+
+/**
+ * Where the person stands on the intake, as the answer to an offer to co-facilitate asks it (`placeOnIntake`): their
+ * OWN record there and their OWN seat on the run, both by the session's uid, read only to say whether the offer can
+ * still be answered. Nothing of either leaves this file, and no group is read or named.
+ */
+async function ownPlaceOnIntake(db: Firestore, termId: string, intakeId: string, runId: string, uid: string): Promise<PlaceOnIntake> {
+  const [recordSnap, seatSnap] = await Promise.all([
+    db.collection(INTAKE_APPLICATIONS_COLLECTION).doc(intakeApplicationId(termId, intakeId, uid)).get(),
+    db.collection("courseEnrolments").doc(courseEnrolmentId(runId, uid)).get(),
+  ]);
+  const seat = seatSnap.exists ? normalizeCourseEnrolment(seatSnap.id, seatSnap.data() ?? {}) : null;
+  return placeOnIntake(recordSnap.exists ? { id: recordSnap.id, raw: (recordSnap.data() ?? {}) as Record<string, unknown> } : null, seat);
+}
 
 function questionProps(question: FormQuestion): QuestionProps {
   return {
@@ -152,14 +177,18 @@ export async function loadFacilitatePage(db: Firestore, user: SessionUser, termI
       return name ? [name] : [];
     });
     const leadFirstName = leadNames.length > 1 ? leadNames : (leadNames[0] ?? null);
-    // An offer to co-facilitate is theirs to answer here: its email's words until they do, then what they chose.
+    // An offer to co-facilitate is theirs to answer here: its email's words until they do, then what they chose. One
+    // whose answer could only be refused (what they held on the course when it was made has changed since: a place that
+    // ended, an application or an offer of a place since) has no buttons: the sentence a press of either would be told.
     const title = C.offerTitle(course.courseName);
     const offer: SentOffer | null =
       application.decision !== "co-facilitator"
         ? null
-        : application.answer === null
-          ? { state: "open", title, paragraphs: C.offerMiddle(offerDay(application.answerBy)) }
-          : { state: "answered", title, line: C.ANSWER_LINE[application.answer](course.courseName) };
+        : application.answer !== null
+          ? { state: "answered", title, line: C.ANSWER_LINE[application.answer](course.courseName) }
+          : (await ownPlaceOnIntake(db, termId, intakeId, runId, user.uid)).kind === "refused"
+            ? { state: "closed", title, line: C.PLACE_CHANGED }
+            : { state: "open", title, paragraphs: C.offerMiddle(offerDay(application.answerBy)) };
     return {
       state: "sent",
       ...course,

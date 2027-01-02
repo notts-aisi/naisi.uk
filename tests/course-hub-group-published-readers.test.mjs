@@ -1251,6 +1251,14 @@ const READERS = {
       "the person's own answer to an offer to co-facilitate reads their own seat on the run only to say whether they hold a " +
       "place there already (or one that ended), and writes no seat: no group is read or shown",
   },
+  "lib/courses/facilitating/applyPage.ts": {
+    kind: "writer",
+    proof: ['db.collection("courseEnrolments").doc(courseEnrolmentId(runId, uid)).get(),'],
+    why:
+      "the person's own page of their application to facilitate reads their own seat on the run, by the session's uid, only " +
+      "to say whether an open offer to co-facilitate can still be answered (a seat that ended refuses it): nothing of the " +
+      "seat leaves the file, and no group is read, shown or named",
+  },
   "lib/courses/facilitating/coFacilitatorPutBack.ts": {
     kind: "told",
     asks: 1,
