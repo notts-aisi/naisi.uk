@@ -288,7 +288,7 @@ const COUNT_META: Record<string, CountMeta> = {
   finishing: {
     label: "Who finished",
     fate: "destroyed",
-    note: "The rule for who finished, and each change the programme's lead made to who did.",
+    note: "The rule for who finished, each change the programme’s lead made to who did, and each person’s record of how they presented.",
   },
   facilitating: {
     label: "Asks to facilitate",

@@ -1933,6 +1933,16 @@ const USERS = new Map([
       "with nothing stubbed",
   ],
   [
+    "certificate-rule-pieces.test.mjs",
+    "runs the blocks' normaliser and the reader of the pieces that count towards a certificate, .ts modules, as plain " +
+      "functions, with only server-only stubbed",
+  ],
+  [
+    "certificate-rule-standing.test.mjs",
+    "runs the one function for where somebody stands against an intake's certificate rule and the line it reads, .ts " +
+      "modules, as plain functions, with only server-only stubbed",
+  ],
+  [
     "course-piece-facts.test.mjs",
     "runs the one builder of a piece's facts and the state it feeds, .ts modules, as plain functions, with only server-only " +
       "stubbed",

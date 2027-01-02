@@ -151,7 +151,7 @@ export const NOT_KEYED_BY_A_GROUP: Readonly<Record<string, string>> = {
   courseProgress: "Each person's tick on each item: keyed by the run, the person and the item (`courseProgressId`).",
   courseExerciseResponses: "Each person's answer to an exercise: keyed by the run, the person and the exercise.",
   courseMaterialNotes: "A facilitator's notes on a week's material: keyed by the run and the week, not a group.",
-  courseFinishing: "The run's finishing rule and each person's decision: keyed by the run and the person.",
+  courseFinishing: "The run's finishing rule, each person's decision and each person's presenting record: keyed by the run and the person.",
   courseCertificates: "A certificate: keyed by the run, the person and its kind.",
   courseBestAnswers: "A best answer chosen for a week: keyed by the run, the week and the person.",
   coursePangramChecks: "A reading of a person's work: keyed by the run, the person and the piece of work.",

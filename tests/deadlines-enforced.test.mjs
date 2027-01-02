@@ -664,6 +664,9 @@ const DEADLINE_NAMES = new Map([
         "src/lib/courses/coursework/newVersionRead.ts",
         // An intake's Coursework grid hands each person's session to that builder, week by week.
         "src/lib/courses/coursework/gridLoad.ts",
+        // Where people stand against an intake's certificate rule hands it to that builder too; a piece handed in
+        // late still counts, so it refuses nothing.
+        "src/lib/courses/certificateRule/read.ts",
       ],
       promises: [
         {

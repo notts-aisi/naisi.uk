@@ -24,6 +24,20 @@
  *  4. The Setup tab and the rule's route serve no per-course term: as the
  *     intake's lead and as an admin, no card is drawn and a save is refused
  *     with nothing written.
+ *  5. AN INTAKE'S OWN SENTENCE ("To earn the certificate, …") is written in
+ *     one file and built by one function (`certificateRuleSentence` in
+ *     `src/lib/courses/certificateRule/words.ts`), whose callers are in a
+ *     registry with a reason each, both ways, with a red case. Its readers of
+ *     the stored rule are in the registry of section 2.
+ *  6. WHERE PRESENTING COUNTS, its clause ("present your work, in person at
+ *     {the occasion} if you can") and the occasion's name live in the words
+ *     file alone: no other file under src holds the word "symposium" in a
+ *     string, nor the clause's words; one function answers the name
+ *     (`occasionOf`, or `occasionAtLineStartOf` at the start of a line), so
+ *     no other file reads the name off a rule (`.symposium.name`, or `{ name }`
+ *     destructured from the occasion), and its askers and the
+ *     readers of the default name are in registries, both ways, with a red
+ *     case.
  */
 import { describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
@@ -32,7 +46,9 @@ import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import ts from "typescript";
 import { createLoader } from "./lib/tsLoader.mjs";
+import { stripSource } from "./lib/stripSource.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (path) => readFileSync(join(ROOT, path), "utf8");
@@ -186,6 +202,10 @@ const RULE_READERS = new Map([
   ["src/lib/surveys/term/load.ts", "the term's survey report, for staff; says no sentence to anybody taking part"],
   ["src/lib/firestore/accountDeletion.ts", "a deletion takes the person's decisions out; reads no number to say"],
   ["src/lib/firestore/courseDeletion.ts", "a run's cascade counts and drains the collection; reads no number to say"],
+  ["src/lib/courses/certificateRule/model.ts", "an intake's rule: its id is the run's own, as the combined form's rule's is, and it is a kind of its own that no reader here reads as a number"],
+  ["src/lib/courses/certificateRule/write.ts", "the one writer of an intake's rule, a kind of its own at the run's id; it refuses to write over the combined form's rule and reads no number of it"],
+  ["src/lib/courses/certificateRule/read.ts", "the readers of an intake's rule and of where people stand against it, and of the presenting records where presenting counts, called only behind a page's or a route's own gate; a combined form's rule reads as none there"],
+  ["src/lib/courses/certificateRule/presentingWrite.ts", "the writers of a person's presenting record and the deleter of lines of why: each reads an intake's rule by its address to know presenting counts, and a combined form's rule reads as none there"],
 ]);
 
 describe("2. one function says what a certificate needs, and says nothing on a run an intake names", () => {
@@ -346,5 +366,129 @@ describe("4. the number is not offered for a course that takes its own applicati
     for (const who of ["tess", "zach"]) {
       assert.deepEqual(await load.loadSetup(made.world.db, made.sessionOf(who), perCourse.TERM, perCourse.INTAKE), { status: "none" }, who);
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 5. An intake's own sentence
+// ---------------------------------------------------------------------------
+
+const SENTENCE_HOME = "src/lib/courses/certificateRule/words.ts";
+
+/** Who builds an intake's sentence through its one function, and why. Checked both ways. */
+const SENTENCE_CALLERS = new Map([
+  ["src/lib/courses/certificateRule/write.ts", "the one writer: the words are built at the save and stored with the rule, so what people were told stays what they were told"],
+]);
+
+describe("5. an intake's sentence is built by its one function, in one file", () => {
+  test("the frame's first words are written in the one file alone", () => {
+    const holding = [...SOURCES].filter(([, text]) => /To earn the certificate/.test(text)).map(([path]) => path);
+    assert.deepEqual(holding, [SENTENCE_HOME]);
+  });
+
+  test("every caller of the one function is registered with a reason, both ways", () => {
+    const callers = filesMatching(SOURCES, /\bcertificateRuleSentence\(/).filter((path) => path !== SENTENCE_HOME);
+    assert.deepEqual(differences(callers, SENTENCE_CALLERS, "builds an intake's sentence"), []);
+  });
+
+  test("the red case: a page that types the frame, and an unregistered caller, are each found", () => {
+    const stray = new Map([
+      ...SOURCES,
+      ["src/features/somewhere/Typed.tsx", "export const a = `To earn the certificate, come to ${n} sessions.`;"],
+      ["src/lib/somewhere/newCaller.ts", "export const b = (facts) => certificateRuleSentence(facts);"],
+    ]);
+    assert.deepEqual(
+      [...stray].filter(([, text]) => /To earn the certificate/.test(text)).map(([path]) => path).sort(),
+      ["src/features/somewhere/Typed.tsx", SENTENCE_HOME].sort(),
+    );
+    const callers = filesMatching(stray, /\bcertificateRuleSentence\(/).filter((path) => path !== SENTENCE_HOME);
+    assert.deepEqual(differences(callers, SENTENCE_CALLERS, "builds an intake's sentence"), ["src/lib/somewhere/newCaller.ts builds an intake's sentence and is not in the registry"]);
+    const gone = new Map([...SENTENCE_CALLERS, ["src/lib/elsewhere/gone.ts", "a caller that no longer builds the sentence, for the red case"]]);
+    assert.deepEqual(differences(filesMatching(SOURCES, /\bcertificateRuleSentence\(/).filter((path) => path !== SENTENCE_HOME), gone, "builds an intake's sentence"), [
+      "src/lib/elsewhere/gone.ts is in the registry and no longer builds an intake's sentence",
+    ]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 6. Presenting's clause and the occasion's name
+// ---------------------------------------------------------------------------
+
+/** The strings of a file's code (never its comments). */
+function stringsIn(text) {
+  const literals = [];
+  stripSource(text, { keepStrings: true, literals });
+  return literals;
+}
+
+/**
+ * Whether a file holds the occasion's default word, or the clause's words, in
+ * a string. The rule's own key, exactly `"symposium"`, is a name in a type
+ * (`Pick<IntakeRule, "symposium">`), never a word anybody reads, and is the
+ * one string passed.
+ */
+const holdsOccasionWords = (text) => stringsIn(text).some((literal) => (/symposium/i.test(literal) && literal !== "symposium") || /present your work/i.test(literal));
+
+/**
+ * Whether a file reads the occasion's name by destructuring: `{ name }` bound
+ * from anything that says symposium (`const { name } = rule.symposium ?? {}`,
+ * `{ symposium: { name } }`, a parameter typed `RuleSymposium`). Only a file
+ * that says symposium at all is parsed.
+ */
+function destructuresOccasionName(text, path = "module.ts") {
+  if (!/symposium/i.test(text)) return false;
+  const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, path.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+  const bindsName = (pattern) => ts.isObjectBindingPattern(pattern) && pattern.elements.some((element) => (element.propertyName ?? element.name).getText(source) === "name");
+  let found = false;
+  const visit = (node) => {
+    if (found) return;
+    if (ts.isBindingElement(node) && node.propertyName?.getText(source) === "symposium" && bindsName(node.name)) found = true;
+    else if ((ts.isVariableDeclaration(node) || ts.isParameter(node)) && bindsName(node.name) && /symposium/i.test(`${node.initializer?.getText(source) ?? ""} ${node.type?.getText(source) ?? ""}`)) found = true;
+    else ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return found;
+}
+
+/** Whether a file reads the occasion's name off a rule itself: `.symposium.name`, or destructured. */
+const readsOccasionName = (text, path) => /\bsymposium\s*\??\.\s*name\b/.test(stripSource(text, { keepStrings: true })) || destructuresOccasionName(text, path);
+
+/** Who asks the one function for the occasion's name, outside the words file, and why. Checked both ways: none yet. */
+const OCCASION_ASKERS = new Map();
+
+/** Who reads the default name itself, outside the words file, and why. */
+const DEFAULT_OCCASION_READERS = new Map([
+  ["src/lib/courses/certificateRule/model.ts", "the rule's model keeps the occasion's name only when it is not the default, at the parse and at the read, and names it nowhere"],
+]);
+
+describe("6. presenting's clause and the occasion's name live in the words file alone", () => {
+  test("no other file under src holds the word symposium, or the clause's words, in a string", () => {
+    const holding = [...SOURCES].filter(([, text]) => holdsOccasionWords(text)).map(([path]) => path);
+    assert.deepEqual(holding, [SENTENCE_HOME]);
+  });
+
+  test("one function answers the name: no other file reads it off a rule, and its askers are registered, both ways", () => {
+    assert.deepEqual([...SOURCES].filter(([path, text]) => readsOccasionName(text, path)).map(([path]) => path), [SENTENCE_HOME]);
+    const askers = filesMatching(SOURCES, /\b(?:occasionOf|occasionAtLineStartOf)\(/).filter((path) => path !== SENTENCE_HOME);
+    assert.deepEqual(differences(askers, OCCASION_ASKERS, "asks for the occasion's name"), []);
+    const readers = filesMatching(SOURCES, /\bDEFAULT_OCCASION\b/).filter((path) => path !== SENTENCE_HOME);
+    assert.deepEqual(differences(readers, DEFAULT_OCCASION_READERS, "reads the default name"), []);
+  });
+
+  test("the red case: a page that types the word, the clause or the name off a rule, and an unregistered asker, are each found", () => {
+    assert.equal(holdsOccasionWords('export const a = "Present at the Symposium";'), true);
+    assert.equal(holdsOccasionWords("export const b = `and present your work, ${how}`;"), true);
+    assert.equal(holdsOccasionWords("// the symposium, in a comment\nexport const rule = { symposium: null };"), false, "a comment or a key is not a word a person reads");
+    assert.equal(holdsOccasionWords('type T = Pick<IntakeRule, "presenting" | "symposium">;'), false, "the key named in a type");
+    assert.equal(holdsOccasionWords('const way = "symposium-day";'), true, "anything more than the key is a word");
+    assert.equal(readsOccasionName("const name = rule.symposium?.name ?? 'x';"), true);
+    assert.equal(readsOccasionName("const name = occasionOf(rule);"), false);
+    assert.equal(readsOccasionName("const { name } = rule.symposium ?? {};"), true, "destructured off the occasion");
+    assert.equal(readsOccasionName("export function Card({ symposium: { name } }) { return name; }", "src/features/somewhere/Card.tsx"), true, "destructured in a parameter");
+    assert.equal(readsOccasionName("const show = ({ name, first }: RuleSymposium) => name;"), true, "a parameter typed as the occasion");
+    assert.equal(readsOccasionName("const { symposium: { first } } = rule; const { name } = person;"), false, "another name, off something else");
+    const stray = new Map([...SOURCES, ["src/features/somewhere/Card.tsx", "export const c = (rule) => occasionAtLineStartOf(rule);"]]);
+    const askers = filesMatching(stray, /\b(?:occasionOf|occasionAtLineStartOf)\(/).filter((path) => path !== SENTENCE_HOME);
+    assert.deepEqual(differences(askers, OCCASION_ASKERS, "asks for the occasion's name"), ["src/features/somewhere/Card.tsx asks for the occasion's name and is not in the registry"]);
   });
 });

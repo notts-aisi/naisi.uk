@@ -5,6 +5,7 @@ import type {
 } from "@/lib/firestore/courses";
 import {
   SOURCE_KIND_LABEL,
+  canCountTowardsCertificate,
   isBlockWeek,
   type GoFurtherItem,
   type LinkBoxBlock,
@@ -20,6 +21,7 @@ import {
 } from "./model";
 import { proseText, runsText } from "./prose";
 import { weekIsReady } from "../weekReady";
+import type { HandedInKind } from "../coursework/pieceState";
 
 /**
  * THE ONE READER OF A WEEK'S CONTENT, FOR BOTH SHAPES OF WEEK.
@@ -291,6 +293,43 @@ export function weekTaskBlocks(week: ReadableWeek): Array<{ block: TaskBlock; pa
 export function weekLinkBoxes(week: ReadableWeek): Array<{ block: LinkBoxBlock; partId: string | null }> {
   if (!isBlockWeek(week)) return [];
   return placed(week.blocks).flatMap(({ block, part }) => (block.type === "linkBox" ? [{ block, partId: part?.id ?? null }] : []));
+}
+
+/** One piece switched on to count towards the course's certificate, where it is and what it is called. */
+export type CountingPiece = {
+  weekNumber: number;
+  weekId: string;
+  blockId: string;
+  /** A task, a link box, or a written answer (`"answer"`, as a piece of the week is named everywhere). */
+  kind: HandedInKind;
+  /** A task's title or a link box's label, exactly as the editor holds it; "" for a written answer, which has none. */
+  name: string;
+};
+
+/**
+ * EVERY PIECE SWITCHED ON TO COUNT TOWARDS THE CERTIFICATE, across the weeks
+ * handed in: each task, link box and written answer whose block says
+ * `countsForCertificate: true`, in page order, the weeks in their order. A
+ * week written before blocks has none, and neither has a block without the
+ * key. A task closed by a tick alone is LEFT OUT even with the key stored on
+ * it (a week copied in, or a task whose way of closing changed after it was
+ * switched on): only a piece with something handed in can count
+ * (`canCountTowardsCertificate`). The certificate rule's save lists these
+ * (`src/lib/courses/certificateRule/`): nobody types the list.
+ */
+export function countingPiecesOf(weeks: ReadonlyArray<ReadableWeek & { id: string; weekNumber: number }>): CountingPiece[] {
+  const out: CountingPiece[] = [];
+  for (const week of [...weeks].sort((a, b) => a.weekNumber - b.weekNumber)) {
+    if (!isBlockWeek(week)) continue;
+    for (const { block } of placed(week.blocks)) {
+      if (!canCountTowardsCertificate(block)) continue;
+      const at = { weekNumber: week.weekNumber, weekId: week.id, blockId: block.id };
+      if (block.type === "task" && block.countsForCertificate === true) out.push({ ...at, kind: "task", name: block.title });
+      else if (block.type === "linkBox" && block.countsForCertificate === true) out.push({ ...at, kind: "linkBox", name: block.label });
+      else if (block.type === "writtenAnswer" && block.countsForCertificate === true) out.push({ ...at, kind: "answer", name: "" });
+    }
+  }
+  return out;
 }
 
 /** The week's checklist items: a block week's Checklist blocks' items; otherwise its checklist, as stored. */

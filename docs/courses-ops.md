@@ -8549,9 +8549,175 @@ stayed to the end, from the moment that session ends.
 
 ### Deploy
 
-One new rules block, `courseFinishing` shut to every browser (the two
-finishing routes are the only writers, and only the server reads it). No
-index: every query is one equality on one field.
+One new rules block, `courseFinishing` shut to every browser (only the
+server writes and reads it: the two finishing routes for the combined form's
+rule and decisions, and for an intake the rule's one writer and the
+presenting writers, below). No index: every query is one equality on one
+field.
+
+## An intake's certificate rule, underneath
+
+A course that takes its own applications (an intake of a per-course term)
+has a certificate rule of its own: whether it gives a certificate at all,
+the sessions needed (a number, or a share of the taught sessions), how many
+of them in person, and the coursework that counts. Nothing about one course
+is in code. The code is `src/lib/courses/certificateRule/` (the model, the
+words, the one writer, where somebody stands, the readers). Only a run an
+intake of a per-course term names keeps one: the writer refuses any other
+run, and the readers answer no standing for one. Any page, route or email
+that shows it reads it through these functions, which send nothing
+themselves.
+
+### What is stored, and why
+
+`courseFinishing/{runId}`, a document of its own kind, `"intake-rule"`, at
+the run's own id, so a run holds either the combined form's rule or an
+intake's, never both. Its fields: `gives`; `sessions` (`{ as: "count",
+atLeast }` or `{ as: "share", percent }`); `inPerson`; `pieces` (each `{
+weekId, blockId, kind }`); `taught`; `words` (the sentence people read);
+`fingerprint` (the first 16 hex characters of the words' SHA-256, `"none"`
+with no certificate); `setAt`, `firstSetAt` and `byUid` (who last saved it).
+Every reader of the combined form's rule reads only `"rule"`, so on such a
+run who finished, certificates at the end and the funder's file see no rule
+at all, and none of them can read a share or an in-person number as the
+combined form's number.
+
+The pieces and the words are stored, not worked out at each read: what
+people were told must not change because somebody switched a piece off or
+renamed it in the editor afterwards. They change only through the rule's own
+save. The one writer, `writeIntakeRuleIn`, builds everything nobody types at
+that save: the pieces switched on in the run's own weeks (a task, a link box
+or a written answer whose block carries `countsForCertificate: true`, read by
+`countingPiecesOf`; no key when off, so every week stored before it reads as
+it did). Only a piece with something handed in can count: a task closed by a
+tick alone is left out even with the key on it, and
+`canCountTowardsCertificate` in `weekBlocks/model.ts` is the one answer to
+whether a block can count, for the list and for the editor's switch. Then the
+taught sessions of the run's plan (a week with no session left
+out), the sentence (`certificateRuleSentence`) and its fingerprint. A share
+becomes a number once, in `sessionsNeededOf`: rounded up, never below one,
+never above the taught sessions. A course that gives no certificate stores
+no words, and says nothing anywhere.
+
+### Where somebody stands
+
+`standingOf` decides it, and nothing else does
+(`tests/certificate-rule-one-standing.test.mjs`). From each person's one
+line a week (`linesOf`):
+
+- came: in the room, online, and a session that did not happen (called off,
+  or a register that says it was not held);
+- in person: in the room, and a session that did not happen;
+- still to come: a register not finished yet, or a session to come;
+- a session that passed while its group was archived (it started at or
+  after the group was last archived and before it was restored) with no
+  register document did not happen; a register opened for it and never
+  finished counts for nobody, and so does a session before the group's last
+  archive with no register (only the last archive and restore are kept).
+  The Sessions tab reads these differently: it shows every session before
+  the restore whose register is not finished as not held. So for such a week
+  staff can read "not held" on Sessions and a session short on
+  Certificates; one predicate, shared by the two, is for the pieces that
+  draw those pages;
+- a week spent in a group archived since counts from its finished registers
+  of sessions held, and from its sessions that did not happen, which count as
+  any session that did not happen does.
+
+During the course somebody is **Past the rule** when what they came to and
+what is still to come cannot reach the sessions needed (or the same in
+person), **At the limit** while they still need something and need every
+session left for it, and **On track** otherwise. Coursework never puts
+anybody at the limit during the course. Once the run's last session is over
+they **Meet the rule**, or are short, with what is short in words ("1
+session short, no Map the harbour", "No written answer from week 2"; and
+"Joined in week 3" alone for somebody who joined after a session they were
+due at, the counts staying on the standing). A piece counts once it is handed
+in, read or not, late or not, and stops counting only while it is asked for
+again with nothing new in.
+
+The register's own figures (`rollupOfLines`) and the Sessions tab's numbers
+are unchanged: they still count a session that did not happen for nobody.
+Counting it as came and in person is the certificate's rule alone.
+
+### Presenting
+
+A course can count presenting towards its certificate: a switch on the rule,
+`presenting: true`, off unless switched on (absent when off, so a rule saved
+before it reads exactly as it did). While it is on the rule also keeps the
+occasion, `symposium: { name?, first, second }`: `name` is the occasion's
+name as it reads in a sentence, "the symposium" unless changed (one line, at
+most 40 characters, stored only when it differs), and `first` and `second`
+are its two dates, each a London day, a start time and a place, or null until
+set; a second date only with a first and on a later day, and no date more
+than two years after the day of the save (the save refuses either, in words
+of its own). A stored second date not after the first reads as no second
+date, and a stored date that cannot be turned into an instant reads as not
+set, so no reader of a date throws. The name, a place and a person's line of
+why are cleaned at the save and again at every read, by one cleaner
+(`cleanTypedLine`, and `cleanOccasionName` for the name): a tab or a line
+break (the line and paragraph separators among them) becomes a space, other
+control characters and bidirectional controls are removed, a run of spaces
+becomes one and the ends are trimmed;
+the name also loses any full stops at its end, and a name of nothing but
+full stops is the default. The limits apply to what is left. One function
+answers the name (`occasionOf` in `words.ts`, `occasionAtLineStartOf` at the
+start of a line), and every word that names the occasion asks it. With
+presenting on, the sentence ends ", and present your work, in person at the
+symposium if you can", and the pieces' clause loses its "and". No date, time
+or place is in the words, so setting or moving a date changes neither the
+words nor their fingerprint; switching presenting on or off, or renaming the
+occasion, changes both.
+
+The requirement is that the person presented, in any of four ways, in this
+order of preference: in person at the occasion's first date; in person on
+its second date, where the course holds one; live over a video call; a video
+recorded beforehand, only when nothing live is possible (`PRESENTING_WAYS`).
+Saying nothing means the first way. Anybody choosing another way gives one
+line of why (at most 200 characters); nobody approves it. Each person's
+record is `courseFinishing/{runId}__{uid}__presenting`, of the kind
+`"intake-presenting"`: `chose` and `choseAt`, `why` and `whyHeld` (written
+only by the person's own choice, `writePresentingChoiceIn`), and
+`presented`, `presentedAt` and `byUid` (written only by
+`writePresentedIn`: a lead or an admin records it and which way, or undoes
+it, and nobody records their own). Facilitators read nothing of it and
+cannot record it. Nothing about a recorded video is stored on the site. The
+line of why is for the person, the course's standing leads and admins only;
+it is never emailed, logged, exported or put in the funder's file
+(`tests/certificate-presenting-one-writer.test.mjs`). It is deleted when the
+course closes, and at once when the person goes back to the first way or
+presenting is switched off (`readLinesOfWhyIn`, for both; nothing calls it
+yet). The record goes with the person's account, who recorded it is cleared
+when that account is deleted, and the run's destroy takes every record.
+
+During the course presenting moves nobody's state. At the end, "Meets the
+rule" needs a record that the person presented, in any of the four ways;
+without one they are short, "not presented". The end of such a course is the
+later of its last session and midnight (London) after the occasion's latest
+date: the second where one is set, else the first (`certificateEndOf`), so
+somebody who chose the second date is never short before it has passed.
+While no first date is set the course has no end yet (`dateNotSet`), so
+nobody reads "not presented" for an occasion with no date. A standing
+carries the way chosen and the way recorded, never the line of why. Every
+route or page that reads or writes any of this does so through these
+functions, which send nothing.
+
+### Readers
+
+`readIntakeRule` (the rule by its address), `readStandings` (everybody
+taking part, for staff: one equality on the run for its groups, registers,
+places, answer rows and week records, and the run's own weeks for the
+pieces' names) and `readOwnStanding` (one person). They decide nothing about
+who may read: each is for a page or route behind its own gate, and hands
+back uids and counts, never a group or a name.
+
+Left for later: copying the rule when an intake starts from another term (no
+earlier term has one to copy); the certificate's face and photos.
+
+### Deploy
+
+No rules, index or storage rules change: the document is in the
+`courseFinishing` collection, which is shut to every browser already, and
+every query is one equality on one field.
 
 ## Certificates
 

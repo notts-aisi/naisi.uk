@@ -236,6 +236,14 @@ export const AWAITING = [
     labels: ["work added after a session, and what is kept when it changes"],
   },
   {
+    id: "PL-028",
+    files: [],
+    collections: [],
+    emails: [],
+    services: [],
+    labels: [],
+  },
+  {
     id: "PL-034",
     files: [],
     collections: [],
@@ -282,5 +290,13 @@ export const AWAITING = [
     emails: [],
     services: [],
     labels: ["the lead sees a programme's surveys' totals and comments", "what a programme's lead sees once it is running"],
+  },
+  {
+    id: "PL-060",
+    files: [],
+    collections: [],
+    emails: [],
+    services: [],
+    labels: [],
   },
 ];

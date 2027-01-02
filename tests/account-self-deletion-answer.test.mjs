@@ -97,7 +97,7 @@ const HELD_BACK = {
   courseWorkRatingsDeleted: "how many ratings of the person's written work there were, and ones they gave: what others judged about them",
   programmeRatingsDeleted: "how many ratings given at a programme's end the person gave or was given: what a facilitator or lead said about a fellow",
   reviewFollowUpsDeleted: "how many follow-ups asked a group's facilitators to have a word with the person: what staff decided about them",
-  courseFinishingCleared: "how many records of who finished (the programme lead's decisions) named the person: a decision about them",
+  courseFinishingCleared: "how many records of who finished named the person (the programme lead's decisions, who last saved a course's certificate rule, how they would present and whether a lead recorded that they did): a decision about them",
   courseNoteDraftsDeleted: "how many end-of-week drafts about the person there were: what was written about them",
   courseFeedbackDeleted: "how many pieces of feedback on the person's work, and ones they wrote, went: what others wrote about them",
   courseFeedbackCleared: "how much of the feedback batches' sending record was cleared, a count that sits beside the feedback on their work",

@@ -28,9 +28,12 @@ import type { SessionUser } from "@/lib/firebase/session";
 import { loadProgrammeRun, type ProgrammeRunView } from "./programmeRun";
 
 /**
- * SAYING WHO FINISHED: the one writer of `courseFinishing` besides the two
+ * SAYING WHO FINISHED: the one writer of the combined form's documents in
+ * `courseFinishing`, its rule and the lead's decisions, besides the two
  * deletion cascades (`src/lib/courses/finishing/model.ts` says what is
- * stored).
+ * stored). An intake's certificate rule and its presenting records, kinds of
+ * their own at their own ids, have their own writers
+ * (`src/lib/courses/certificateRule/`), and this file writes neither.
  *
  * Two things, each the programme's lead's or an admin's, decided from the
  * form before the run is read (`loadProgrammeRun`, which holds a lead to the

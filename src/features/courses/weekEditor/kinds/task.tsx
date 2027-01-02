@@ -24,6 +24,7 @@ export const FIELDS: KindFields<TaskBlock> = {
   answerFewest: { place: "panel", why: "Fewest words, a whole number in the panel, or empty for no fewest (no key)" },
   driveOnly: { place: "panel", why: "the switch “Google Drive or Docs only” in the panel, beside its link box’s label while it asks for a link; shown on the page under the link box while it is on" },
   minutes: { place: "panel", why: "a whole number in the panel, or none (null)" },
+  countsForCertificate: { place: "not settable yet", why: "whether it counts towards the course’s certificate: no switch sets it yet, so it is never stored and nothing reads as counting" },
 };
 
 /**

@@ -120,6 +120,14 @@ const RULE_HOME = "lib/firestore/courseEnrolments.ts";
  * entry of any kind.
  */
 const READERS = {
+  "lib/courses/certificateRule/read.ts": {
+    kind: "writer",
+    proof: ["return standing ? [{ uid: place.uid, standing }] : [];", "if (place.uid !== uid || !takesPart(place, runId)) return null;"],
+    why:
+      "where people stand against an intake's certificate rule: it counts each place's lines and pieces and hands back a uid " +
+      "and the counts, never a group or a name; one person's own is their own seat, read by id. It shows nobody anything: " +
+      "every caller is a page or route behind its own gate, which decides whom it lists by the register's own rule",
+  },
   "lib/applications/intakes/byHand/add.ts": {
     kind: "writer",
     told: 1,

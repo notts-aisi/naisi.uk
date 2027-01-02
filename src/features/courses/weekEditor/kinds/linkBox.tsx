@@ -14,6 +14,7 @@ export const FIELDS: KindFields<LinkBoxBlock> = {
   hint: { place: "page", why: "the line under the label, typed in place where a participant reads it" },
   driveOnly: { place: "panel", why: "the switch “Google Drive or Docs only” in the panel; shown on the page under the box while it is on" },
   minutes: { place: "panel", why: "a whole number in the panel, or none (null)" },
+  countsForCertificate: { place: "not settable yet", why: "whether it counts towards the course’s certificate: no switch sets it yet, so it is never stored and nothing reads as counting" },
 };
 
 /**
