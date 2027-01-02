@@ -11,7 +11,9 @@ const BEING_DESTROYED = "This course is being deleted, so it can’t be changed.
 
 /**
  * Set what kind of course a course is (a fellowship or an incubator) and the
- * programme colour it is drawn in, or clear either. Admin only.
+ * programme colour it is drawn in, or clear either. Admin only. Either may be
+ * sent alone (the other is left as the course has it), or both; it writes,
+ * and answers, what was sent.
  *
  * The only writer of `courses/{id}.kind` and `courses/{id}.colour`: the course
  * editor's own save is client-direct, and the rules keep both as they were on
@@ -53,6 +55,7 @@ export async function PUT(req: Request, ctx: { params: Promise<{ courseId: strin
     return NextResponse.json({ error: BEING_DESTROYED }, { status: 409 });
   }
 
-  await ref.update({ kind: choice.kind, colour: choice.colour, updatedAt: FieldValue.serverTimestamp() });
-  return NextResponse.json({ kind: choice.kind, colour: choice.colour });
+  const sent = { ...("kind" in choice ? { kind: choice.kind } : {}), ...("colour" in choice ? { colour: choice.colour } : {}) };
+  await ref.update({ ...sent, updatedAt: FieldValue.serverTimestamp() });
+  return NextResponse.json(sent);
 }

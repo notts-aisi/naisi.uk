@@ -365,12 +365,14 @@ describe("1. the Surveys tab's views, for an intake", () => {
     });
   }
 
-  test("the tab's own address sends an intake's lead and admins on to Before, reading nothing; its reviewer is refused; everybody else as before", async () => {
+  // CHANGED ON PURPOSE (Thu 31 Dec 2026): an intake's Feedback tab is in its Surveys tab's place, so the tab's own
+  // address forwards to Feedback (From participants), held by tests/feedback-tab.test.mjs as every reader.
+  test("the tab's own address forwards an intake's lead and admins to Feedback, reading nothing; its reviewer is refused; everybody else as before", async () => {
     const before = everything();
     for (const [who, what] of PERSONAS) {
       const page = await draw(who, PAGES.overview, at());
       if (who === "zach" || who === "tess") {
-        assert.equal(page.to, `${INTAKE_PATH}/surveys/before`, what);
+        assert.equal(page.to, `${INTAKE_PATH}/feedback`, what);
       } else if (who === "lloyd") {
         assert.ok(page.text.includes(LEAD_TAB_WORDS.refusalTitle), `${what}: ${page.text}`);
       } else if (who === "nadia" || who === "claudia") {

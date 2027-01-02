@@ -5842,6 +5842,18 @@ export const ROUTES = {
         "hands out; everyone else is forbidden with one 403.",
     },
   },
+  "/api/courses/runs/[runId]/looked-at": {
+    POST: {
+      expect: signedIn(400),
+      why:
+        "Records that the caller looked at a view of a course's Feedback tab (the view's beacon, when the reader leaves the view): " +
+        "view-as is refused first, then the session, then the body (which view, and `drawnAt`, the moment of the view's " +
+        "last draw, a time no later than the route's clock) is checked before anything is read, so every signed-in persona " +
+        "meets the same 400 on an empty one. Once a valid body arrives the tab's own gate, every refusal the same 404: the " +
+        "run must be one an intake of a per-course term names, and the caller that intake's lead or an admin. It writes " +
+        "only the caller's own record, never moving a stored look back, and answers { ok: true }.",
+    },
+  },
   "/api/courses/runs/[runId]/work-read": {
     POST: {
       expect: signedIn(400),
@@ -6778,6 +6790,24 @@ export const PAGES = {
       "the caller has no role on, or one that does not exist, renders 'there is no programme here' with a 200. " +
       "The lead persona is admitted as an approveCourse holder is (appointing a lead sets the flag the tree reads), " +
       "and with an address that names nothing is drawn the same not-here state.",
+  },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/feedback": {
+    expect: everyone("dashboard", { anonymous: "login", pending: "pendingApproval", rejected: "home", admin: 200, approveCourse: 200, lead: 200 }),
+    why:
+      "The admissions tree's gate, then the programme layout's and the page's own: an intake's Feedback tab, From " +
+      "participants, is its lead's and an admin's, so a reviewer is told so before the run is read, and a programme the " +
+      "caller has no role on, one that does not exist, or a programme of a combined form (whose Surveys tab is unchanged), " +
+      "renders 'there is no programme here' with a 200. The lead persona is admitted as an approveCourse holder is " +
+      "(appointing a lead sets the flag the tree reads), and with an address that names nothing is drawn the same not-here state.",
+  },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/feedback/facilitators": {
+    expect: everyone("dashboard", { anonymous: "login", pending: "pendingApproval", rejected: "home", admin: 200, approveCourse: 200, lead: 200 }),
+    why:
+      "The admissions tree's gate, then the programme layout's and the page's own: an intake's Feedback tab, From " +
+      "facilitators, is its lead's and an admin's, so a reviewer is told so before any report is read, and a programme the " +
+      "caller has no role on, one that does not exist, or a programme of a combined form (whose Surveys tab is unchanged), " +
+      "renders 'there is no programme here' with a 200. The lead persona is admitted as an approveCourse holder is " +
+      "(appointing a lead sets the flag the tree reads), and with an address that names nothing is drawn the same not-here state.",
   },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys": {
     expect: everyone("dashboard", { anonymous: "login", pending: "pendingApproval", rejected: "home", admin: 200, approveCourse: 200, lead: 200 }),
@@ -10521,6 +10551,11 @@ export const REAL_ROUTES = {
       },
     ),
   },
+  "/api/courses/runs/[runId]/looked-at": {
+    POST: bodyFirst(
+      "Then the Feedback tab's own gate, every refusal from it the same 404: the run must be one an intake of a per-course term names (the world's runs are named by a combined form's programmes, so a whole body would meet a 404 from everybody, the lead and admins included), then the intake's lead, a co-lead who stands, or an admin. The real answers are executed by tests/feedback-tab.test.mjs.",
+    ),
+  },
   "/api/courses/runs/[runId]/work-read": {
     POST: bodyFirst(
       "Then the one gate on whose work, every refusal from it the same 404, so nobody it refuses learns what kind of course " +
@@ -10912,6 +10947,34 @@ export const REAL_PAGES = {
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/attendance": programmePage("every register of the run."),
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/pitches": programmePage("the pitches page, which says a fellowship has none."),
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/messages": programmePage("Messages."),
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/feedback": {
+    another: {
+      ...PAGE_BASE,
+      "*": c("dashboard", "Not an admin, an approveCourse holder or anybody appointed on a form: the admissions tree sends them to the dashboard."),
+      admin: c("noProgramme", "An admin, on a programme of a combined form, which has no Feedback tab (From participants: an intake's alone, its Surveys tab unchanged): drawn 'there is no programme here'."),
+      approveCourse: c("noProgramme", "Authors application forms, so the admissions tree admits them, but holds no role on this programme: drawn 'there is no programme here'."),
+      lead: c("noProgramme", "Appointed to lead a programme on another form, so admitted, but holds no role on this one: drawn 'there is no programme here'."),
+    },
+    theirs: {
+      lead: c("noProgramme", "The programme's own lead, on a combined form, which has no Feedback tab (From participants: an intake's alone): drawn 'there is no programme here'."),
+      facilitator: c("dashboard", "Facilitating one of the run's groups is not a role on the form: the admissions tree sends a plain member to the dashboard."),
+      participant: c("dashboard", "Holding a place is not a role on the form: the admissions tree sends a plain member to the dashboard."),
+    },
+  },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/feedback/facilitators": {
+    another: {
+      ...PAGE_BASE,
+      "*": c("dashboard", "Not an admin, an approveCourse holder or anybody appointed on a form: the admissions tree sends them to the dashboard."),
+      admin: c("noProgramme", "An admin, on a programme of a combined form, which has no Feedback tab (From facilitators: an intake's alone, its Surveys tab unchanged): drawn 'there is no programme here'."),
+      approveCourse: c("noProgramme", "Authors application forms, so the admissions tree admits them, but holds no role on this programme: drawn 'there is no programme here'."),
+      lead: c("noProgramme", "Appointed to lead a programme on another form, so admitted, but holds no role on this one: drawn 'there is no programme here'."),
+    },
+    theirs: {
+      lead: c("noProgramme", "The programme's own lead, on a combined form, which has no Feedback tab (From facilitators: an intake's alone): drawn 'there is no programme here'."),
+      facilitator: c("dashboard", "Facilitating one of the run's groups is not a role on the form: the admissions tree sends a plain member to the dashboard."),
+      participant: c("dashboard", "Holding a place is not a role on the form: the admissions tree sends a plain member to the dashboard."),
+    },
+  },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys": programmePage(
     "the Surveys tab's Overview: totals of the programme's surveys, its check-ins' whole weeks, its reports and who came, never a name.",
   ),

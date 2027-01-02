@@ -1354,6 +1354,9 @@ describe("4c. the Check-ins view: whole weeks, its floors, never a group's own f
       "lib/surveys/checkIns/facilitatorView.ts": "the register's card, behind the register's gate: a count while open, totals from three answers once closed",
       "lib/surveys/checkIns/leadView.ts":
         "the Surveys tab's reading, behind the tab's gate: a week once its check-ins are fixed, and only those, totals from three answers and comments from five; each group's row for an admin alone",
+      // An intake's Feedback tab, behind its gate (openFeedbackTab: an admin or the intake's lead).
+      "lib/surveys/feedbackTab/source.ts":
+        "an intake's Feedback tab, behind its gate: a week once its check-ins are fixed, and only those, its answers read only then, every floor asked of leadWeekOf; each check-in's id and group name for an admin's way to its results",
       "lib/surveys/checkIns/weeks.ts":
         "the scheduler's job that fixes each week's check-ins the first time it is whole, by their ids and whether any is open; reads no answer",
       // This week's check-ins, an admin's table on the Check-ins view, and the

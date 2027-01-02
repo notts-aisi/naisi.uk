@@ -214,7 +214,10 @@ export const AWAITING = [
     collections: [],
     emails: [],
     services: [],
-    labels: [],
+    labels: [
+      "a programme's lead reads every register of its groups, and is sent none of their notes",
+      "a leaver's reason is read by the programme's lead and admins, kept with the place, and copied nowhere that outlives it",
+    ],
   },
   {
     id: "PL-026",
@@ -271,5 +274,13 @@ export const AWAITING = [
     emails: [],
     services: [],
     labels: [],
+  },
+  {
+    id: "PL-036",
+    files: [],
+    collections: ["courseLookedAt"],
+    emails: [],
+    services: [],
+    labels: ["the lead sees a programme's surveys' totals and comments", "what a programme's lead sees once it is running"],
   },
 ];

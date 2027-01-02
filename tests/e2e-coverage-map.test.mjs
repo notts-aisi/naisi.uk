@@ -2751,6 +2751,18 @@ const NOT_COVERED = {
     coverWhen:
       "When a browser spec signs in, paints a usual week and one changed week on the When you're free page, marks it right and reloads to find it.",
   },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/feedback": {
+    reason:
+      "An intake's Feedback tab, From participants: the line of weeks and a week's check-in as totals and comments, once the week is fixed, with the lead's floors. Rendered by tests/feedback-tab.test.mjs for the intake's lead, an admin, its reviewer, a facilitator, a member and the lead of another course, from a seeded intake with fixed weeks; no browser spec drives it yet.",
+    coverWhen:
+      "When the end-to-end fixtures can seed an intake with a week of check-ins answered and fixed, so a browser spec can open the tab as its lead and an admin.",
+  },
+  "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/feedback/facilitators": {
+    reason:
+      "An intake's Feedback tab, From facilitators: a week's session reports as cards, wants a hand and new first, then the groups with none in. Rendered by tests/feedback-tab.test.mjs for the intake's lead, an admin and its reviewer, from a seeded intake with reports in two parts; no browser spec drives it yet.",
+    coverWhen:
+      "When the end-to-end fixtures can seed an intake whose facilitators have sent reports in two parts, so a browser spec can open the view as its lead.",
+  },
   "/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/free": {
     reason:
       "When people are free on an intake's Groups tab: when the people coming are free by hour and by campus, the groups outlined, the best time without a group, who has confirmed their week and where they can get to, and Ask N people. Rendered by tests/intake-when-free.test.mjs for an admin, the intake's lead and its reviewer, with its counts worked out from a seeded intake; no browser spec drives it yet.",
@@ -3014,6 +3026,12 @@ const NOT_COVERED = {
       "See it as, the Glossary: tests/see-as-pages.test.mjs draws it for each reader and holds its gate for every caller; nothing on it writes.",
     coverWhen:
       "When the emulator suite opens a course's Glossary, so a spec can open it from See it as as an admin and a lead.",
+  },
+  "/api/courses/runs/[runId]/looked-at": {
+    reason:
+      "The Feedback tab's beacon, sent by its two views once they have shown: tests/feedback-tab.test.mjs drives it as every reader, a view-as session and a bad body, and draws the beacon on both views; no browser spec opens the tab yet.",
+    coverWhen:
+      "When the end-to-end fixtures can seed an intake with a fixed week of check-ins, so a browser spec opens the Feedback tab as its lead.",
   },
   "/api/courses/runs/[runId]/work-read": {
     reason:

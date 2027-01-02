@@ -1409,6 +1409,34 @@ const BUILT = new Map([
     },
   ],
   [
+    "src/features/applications/feedback/ParticipantsWeek.tsx",
+    {
+      built: ["group.href", "week.reports.href", "week.reports.href"],
+      from: "a week's way to its reports on From facilitators (`feedbackViewPath` and the term's and the intake's ids, encoded, with the week's number) and, for an admin, each group's check-in's results (`/admin/surveys/` and the check-in's id, encoded)",
+    },
+  ],
+  [
+    "src/features/applications/intakeHome/FeedbackCard.tsx",
+    {
+      built: ["card.href"],
+      from: "Open feedback: the newest fixed week on the intake's Feedback tab, from `feedbackViewPath`, the term's and the intake's ids, encoded, and the week's number",
+    },
+  ],
+  [
+    "src/features/applications/feedback/PhoneReports.tsx",
+    {
+      built: ["`${week.href}#${card.anchorId}`"],
+      from: "one report's card on From facilitators: the week's view (`feedbackViewPath`, the term's and the intake's ids, encoded) and the report's element id (`reportAnchorId`, made from its stored id with anything outside [A-Za-z0-9_-] made a dash)",
+    },
+  ],
+  [
+    "src/features/applications/feedback/FeedbackFrame.tsx",
+    {
+      built: ["tile.href", "view.href"],
+      from: "an intake's Feedback tab's three views and each week of its line of weeks, from `feedbackViewPath` and the term's and the intake's ids, encoded, with the week's number",
+    },
+  ],
+  [
     "src/features/applications/surveys/SurveysViews.tsx",
     {
       built: ["surveysViewPath(roundId, programmeId, view)"],

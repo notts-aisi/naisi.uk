@@ -1426,6 +1426,20 @@ const USERS = new Map([
       "stubbed",
   ],
   [
+    "course-page-top-bar.test.mjs",
+    "runs the kit's measure of the editor's top bar (src/components/ui/EditorParts.tsx, its stylesheet and Next's link " +
+      "stood in) against stand-ins for the bar and the browser's watch of its size, and draws the course pages' frame " +
+      "(.tsx) in the Weeks tab world, because what the measure sets and which element holds the bar are decided by the " +
+      "code that runs",
+  ],
+  [
+    "course-older-page-saves-changes.test.mjs",
+    "runs the older course page's choice of what its Save sends (src/features/courses/courseMeta.ts) through the real " +
+      "client writer (courseMutations.ts, the Firebase client SDK stood in by its name), and draws the kind and colour " +
+      "card (.tsx, its stylesheets, its select, its button and its writer stood in) with React's hooks drawn by hand, " +
+      "to press it, because what reaches the course is decided by the code that runs",
+  ],
+  [
     "course-page-editor-words.test.mjs",
     "loads the course page's converter between Start here's words and the text editor's document " +
       "(src/lib/courses/weekEditor/coursePageDoc.ts) and the editor's extensions with a heading (.ts), and builds the " +

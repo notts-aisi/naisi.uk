@@ -20,6 +20,7 @@ import type { SessionUser } from "@/lib/firebase/session";
 import { campusForWeek, sessionModeForWeek } from "@/lib/firestore/courseGroups";
 import { weekDocId } from "@/lib/firestore/courses";
 import { readWeekTable } from "@/lib/surveys/checkIns/weekTable";
+import { loadHomeFeedback, type HomeFeedbackCard } from "@/lib/surveys/feedbackTab/home";
 import { applicationFormPath } from "../../editor/olderRounds";
 import { NOT_ASKED } from "../../people/words";
 import { isId } from "../../normalise";
@@ -237,6 +238,8 @@ export type IntakeHomeView = {
   groups: GroupsCard | null;
   /** Work to read, once a week is on the reading list (the Coursework grid's own loader); null otherwise. */
   workToRead: WorkToRead | null;
+  /** Feedback, once a week's check-ins are fixed (`loadHomeFeedback`); null before. */
+  feedback: HomeFeedbackCard | null;
   people: PeopleCard;
   /** While setting up, for an admin and the lead: the checklist, from the steps the guided page works out. */
   setUp: HomeSetUp | null;
@@ -699,6 +702,8 @@ export async function loadIntakeHome(
   const week = weekOf(facts, now);
   const thisWeek = reading && week ? await thisWeekOf(db, reading, week, facts, reader, base, now) : null;
   const workToRead = run && (stage === "weeks" || stage === "finished") ? await loadWorkToRead(db, user, termId, intakeId, now) : null;
+  // Feedback's card, its own read: the newest week whose check-ins are fixed, after this page's gate.
+  const feedback = run && (stage === "weeks" || stage === "finished") ? await loadHomeFeedback(db, user, { termId, intakeId, runId: run.id, now }) : null;
 
   // Needs you, gathered here and handed over most pressing first (`mostPressingFirst`).
   const needsYou: NeedLine[] = reading ? await runLines(db, reading, stage, base) : [];
@@ -775,6 +780,7 @@ export async function loadIntakeHome(
       thisWeek,
       groups: reading && (stage === "placing" || stage === "groups-out") ? groupsCardOf(reading, placing, base) : null,
       workToRead,
+      feedback,
       people: peopleCardOf(view, base),
       setUp,
     },

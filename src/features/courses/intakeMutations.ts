@@ -56,7 +56,7 @@ export function sendConfirmationTestRequest(termId: string, intakeId: string, to
 
 export function saveKindAndColour(
   courseId: string,
-  body: { kind: string | null; colour: string | null },
-): Promise<{ kind: string | null; colour: string | null }> {
+  body: { kind?: string | null; colour?: string | null },
+): Promise<{ kind?: string | null; colour?: string | null }> {
   return send(`/api/courses/${encodeURIComponent(courseId)}/kind-and-colour`, "PUT", body, "That did not save. Try again.");
 }

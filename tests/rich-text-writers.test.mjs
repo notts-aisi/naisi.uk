@@ -747,7 +747,7 @@ const WRITERS = {
   "src/lib/applications/intakes/decide/groupRemind.ts": {
     none: "writes the record of one person's group email reminders (the claim, the count, who and when); the email's blocks go to the mail door and are never stored",
   },
-  "src/app/api/courses/[courseId]/kind-and-colour/route.ts": { none: "writes a course's kind and colour, and when they changed" },
+  "src/app/api/courses/[courseId]/kind-and-colour/route.ts": { none: "writes a course's kind, its colour or both, and when they changed" },
   "src/app/api/courses/[courseId]/details/route.ts": { none: "writes six plain fields of a course (its name, tagline, hours, crest, colour and certificate line), and when they changed; never its introduction" },
   "src/app/api/courses/[courseId]/public-page/route.ts": {
     none: "writes the plain fields of a course's public page (its words, weekly themes, questions and journey) through the page's one check, and who saved it and when; never the pitch, which stays as stored",

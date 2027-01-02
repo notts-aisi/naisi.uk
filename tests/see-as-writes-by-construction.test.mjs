@@ -241,6 +241,7 @@ const STORE_MODULES = {
   "src/lib/firestore/applicationEmails.ts": [NOBODYS, "the application emails' templates"],
   "src/lib/firestore/calendarLinks.ts": [PERSON, "a person's private calendar link"],
   "src/lib/firestore/checkInWeeks.ts": [PERSON, "a programme's check-ins as they first showed its lead: people's answers"],
+  "src/lib/firestore/courseLookedAt.ts": [PERSON, "when one member of staff last looked at each view of a course's Feedback tab: about that person"],
   "src/lib/firestore/circulations.ts": [PERSON, "a worksheet sent to people, and their answers"],
   "src/lib/firestore/collaborators.ts": [PERSON, "a collaborator's application and profile"],
   "src/lib/firestore/comments.ts": [PERSON, "comments people write on tasks"],

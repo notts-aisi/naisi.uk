@@ -1168,15 +1168,21 @@ describe("a course's kind and colour, set by an admin's route", () => {
     }
   });
 
-  test("the body: both keys, each one of its list or null, read before the course", async () => {
+  test("the body: either key or both, each one of its list or null, read before the course", async () => {
     const { PUT } = await route;
     const kc = await lib("courses", "kindAndColour.ts");
+    // CHANGED ON PURPOSE: a kind sent alone was refused as a half-sent body; it is now taken alone (the test
+    // below), so a page that sends only what its reader changed never puts back a colour saved elsewhere. Each
+    // key sent alone is still checked exactly as when both are sent, and a body with neither is refused as before.
     for (const [body, error] of [
       [{}, kc.SAY_KIND_AND_COLOUR],
-      [{ kind: "fellowship" }, kc.SAY_KIND_AND_COLOUR],
+      [{ other: "fellowship" }, kc.SAY_KIND_AND_COLOUR],
       [{ kind: "workshop", colour: null }, kc.NOT_A_KIND],
       [{ kind: null, colour: "#ffc530" }, kc.NOT_A_COLOUR],
       [{ kind: null, colour: "violet" }, kc.NOT_A_COLOUR],
+      [{ kind: "workshop" }, kc.NOT_A_KIND],
+      [{ colour: "violet" }, kc.NOT_A_COLOUR],
+      [{ colour: "" }, kc.NOT_A_COLOUR],
     ]) {
       fresh();
       const before = everything();
@@ -1193,6 +1199,24 @@ describe("a course's kind and colour, set by an admin's route", () => {
     fresh({ over: { [`courses/${COURSE.other}`]: { title: "Pre-course", status: "published", destroying: true } } });
     const going = await call("zach", PUT, { courseId: COURSE.other }, { body: { kind: "fellowship", colour: null } });
     assert.equal(going.status, 409);
+  });
+
+  test("either sent alone is written alone, the other left as the course has it; both together as before", async () => {
+    const { PUT } = await route;
+    fresh({ over: { [`courses/${COURSE.other}`]: { title: "Pre-course", status: "published", kind: "fellowship", colour: "alignment" } } });
+    const kindAlone = await call("zach", PUT, { courseId: COURSE.other }, { body: { kind: "incubator" } });
+    assert.deepEqual([kindAlone.status, kindAlone.body], [200, { kind: "incubator" }]);
+    let after = world.db.read(`courses/${COURSE.other}`);
+    assert.deepEqual([after.kind, after.colour, after.title], ["incubator", "alignment", "Pre-course"], "the colour is kept");
+    const colourAlone = await call("zach", PUT, { courseId: COURSE.other }, { body: { colour: null } });
+    assert.deepEqual([colourAlone.status, colourAlone.body], [200, { colour: null }]);
+    after = world.db.read(`courses/${COURSE.other}`);
+    assert.deepEqual([after.kind, after.colour], ["incubator", null], "the kind is kept");
+    const both = await call("zach", PUT, { courseId: COURSE.other }, { body: { kind: "fellowship", colour: "agi-strategy" } });
+    assert.deepEqual([both.status, both.body], [200, { kind: "fellowship", colour: "agi-strategy" }]);
+    after = world.db.read(`courses/${COURSE.other}`);
+    assert.deepEqual([after.kind, after.colour], ["fellowship", "agi-strategy"]);
+    assert.deepEqual(world.mail, []);
   });
 
   test("a course given its kind here can then be added to a term", async () => {

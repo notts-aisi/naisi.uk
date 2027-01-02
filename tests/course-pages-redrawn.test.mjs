@@ -321,11 +321,14 @@ describe("4. each card's reads and writes", () => {
     assert.match(LIST, /await getDocs\(collection\(db, "courseRuns"\)\)/);
   });
 
-  test("details, credit and introduction: one client write, with the same fields", () => {
+  test("details, credit and introduction: one client write, with the same fields, of which only those changed are sent", () => {
     assert.match(EDITOR, /import \{ publishCourse, saveCourseCrest, updateCourse \} from "\.\/courseMutations";/);
+    // CHANGED ON PURPOSE: the same fields, written as before, are handed through `changedOnly`, which sends only
+    // those the reader changed from what the page loaded (tests/course-older-page-saves-changes.test.mjs), so a
+    // Save no longer puts back what an intake's lead saved from Course details since the page was opened.
     assert.match(
       EDITOR,
-      /await updateCourse\(courseId, \{\s*title,\s*tagline,\s*track: meta\.track,\s*level: meta\.level,\s*estimatedWeeklyHours: hours,\s*dayBeforeDueTime,\s*credit,\s*summaryBlocks: meta\.summaryBlocks,\s*\}\);/,
+      /await updateCourse\(\s*courseId,\s*changedOnly\(meta, base, \{\s*title,\s*tagline,\s*track: meta\.track,\s*level: meta\.level,\s*estimatedWeeklyHours: hours,\s*dayBeforeDueTime,\s*credit,\s*summaryBlocks: meta\.summaryBlocks,\s*\}\),\s*\);/,
     );
     assert.equal((EDITOR.match(/updateCourse\(/g) ?? []).length, 1);
   });

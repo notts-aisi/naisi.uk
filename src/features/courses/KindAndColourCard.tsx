@@ -13,10 +13,11 @@ import { HydratedUiButton } from "@/components/ui/Hydrated";
 
 /**
  * WHAT KIND OF COURSE THIS IS AND ITS COLOUR, on a course's Settings, for an
- * admin. Both are sent every time (`PUT /api/courses/[courseId]/kind-and-colour`),
- * each one of its list or none, so what is saved is exactly what is shown.
- * A course says its kind before it can be added to a term, and nothing
- * guesses one.
+ * admin. A Save sends only the one its reader changed, or both when both
+ * changed (`PUT /api/courses/[courseId]/kind-and-colour`), each one of its
+ * list or none, so it never puts back a colour somebody else saved since the
+ * page was read (an intake's lead saves one from Course details). A course
+ * says its kind before it can be added to a term, and nothing guesses one.
  */
 export const KIND_WORDS: Record<CourseKind, string> = { fellowship: "Fellowship", incubator: "Incubator" };
 
@@ -42,20 +43,30 @@ export default function KindAndColourCard({
 }) {
   const [pickedKind, setPickedKind] = useState<string>(kind ?? "");
   const [pickedColour, setPickedColour] = useState<string>(colour ?? "");
+  /**
+   * What the card loaded, then what it last saved: the picks are compared with
+   * this, never with the live props. The card keeps its place when the page
+   * reads the course again (its key is the course's), so after a reload that
+   * brings a colour somebody else saved, a pick its reader never touched still
+   * equals this and is not sent.
+   */
+  const [base, setBase] = useState<{ kind: string; colour: string }>(() => ({ kind: kind ?? "", colour: colour ?? "" }));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
-  const dirty = pickedKind !== (kind ?? "") || pickedColour !== (colour ?? "");
+  const dirty = pickedKind !== base.kind || pickedColour !== base.colour;
 
   async function save() {
+    const sending = { kind: pickedKind, colour: pickedColour };
     setSaving(true);
     setError(null);
     setSaved(false);
     try {
       await saveKindAndColour(courseId, {
-        kind: COURSE_KINDS.find((each) => each === pickedKind) ?? null,
-        colour: isProgrammeColour(pickedColour) ? pickedColour : null,
+        ...(sending.kind !== base.kind ? { kind: COURSE_KINDS.find((each) => each === sending.kind) ?? null } : {}),
+        ...(sending.colour !== base.colour ? { colour: isProgrammeColour(sending.colour) ? sending.colour : null } : {}),
       });
+      setBase(sending);
       setSaved(true);
       onSaved();
     } catch (err) {

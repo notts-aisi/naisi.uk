@@ -35,6 +35,7 @@ export type Tab = {
     | "coursework"
     | "messages"
     | "surveys"
+    | "feedback"
     | "setup"
     | "settings";
   label: string;
@@ -123,9 +124,12 @@ export const APPLICATIONS_PAGES: ReadonlySet<string> = new Set(["review", "ready
 /**
  * The key an intake's bar draws its current tab by, for the page on screen:
  * Applications on each of its pages. A course people join by invitation has
- * no Applications tab, so its Ready to send is its own.
+ * no Applications tab, so its Ready to send is its own. The Surveys pages
+ * that still open for an intake (Before, End, Follow-ups, one survey's
+ * results) are Feedback's, the tab in Surveys' place.
  */
 export function intakeTabKey(segment: string | null, invitation = false): string | null {
+  if (segment === "surveys") return "feedback";
   if (invitation) return segment;
   return segment !== null && APPLICATIONS_PAGES.has(segment) ? "review" : segment;
 }
@@ -138,13 +142,13 @@ const DELIVERY: readonly { segment: Tab["segment"]; label: string }[] = [
   { segment: "sessions", label: "Sessions" },
   { segment: "coursework", label: "Coursework" },
   { segment: "messages", label: "Messages" },
-  { segment: "surveys", label: "Surveys" },
+  { segment: "feedback", label: "Feedback" },
 ];
 
 /**
  * THE BAR OF AN INTAKE OF A PER-COURSE TERM. Home is first. Every other tab
  * keeps the name it has on a combined form, Sessions in Attendance's place
- * aside, and is drawn only when (a) its
+ * and Feedback in Surveys' aside, and is drawn only when (a) its
  * page opens for an intake and (b) it has something in it:
  *
  *  - Applications, People and Weeks: always, as their pages hold the
@@ -157,12 +161,14 @@ const DELIVERY: readonly { segment: Tab["segment"]; label: string }[] = [
  *    of its own, where its invitation email is tested;
  *  - Groups: from the first place or invitation sent, or once the run has a
  *    group;
- *  - Sessions, Coursework, Messages and Surveys: from the day the groups go
+ *  - Sessions, Coursework, Messages and Feedback: from the day the groups go
  *    out, once their pages open for an intake. Sessions is the intake's own
  *    redesign of Attendance, in its place: every session by group and by
  *    person, counted by the one rule of who is due where, and Attendance's
- *    address forwards an intake there. Surveys' own address sends an
- *    intake on to Before, the first of its views that opens for one;
+ *    address forwards an intake there. Feedback is in the place a
+ *    combined form's Surveys has: an intake's Surveys address forwards to it,
+ *    and the Surveys pages that still open for an intake draw Feedback as
+ *    the current tab (`intakeTabKey`);
  *  - Settings, last: from the day the intake exists. An intake's Settings is
  *    its own page (`settings`); a combined form's (`setup`) is unchanged.
  *
@@ -180,8 +186,9 @@ export function intakeTabs(input: IntakeTabInput): Tab[] {
   const tabs: Tab[] = [{ segment: "home", label: "Home" }, applicationsTab, { segment: "people", label: "People" }];
   if (offerSent || (groups ?? 0) > 0 || current === "groups") tabs.push({ segment: "groups", label: "Groups", count: groups });
   tabs.push({ segment: "weeks", label: "Weeks", count: weeks });
+  const here = intakeTabKey(current, invitation);
   for (const tab of DELIVERY) {
-    if (groupsOut || current === tab.segment) tabs.push({ ...tab });
+    if (groupsOut || here === tab.segment) tabs.push({ ...tab });
   }
   tabs.push({ segment: "settings", label: "Settings" });
   return tabs.filter((tab) => INTAKE_HUB_PAGES.has(tab.segment));

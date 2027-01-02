@@ -2675,8 +2675,9 @@ to being sent or held back, with why.
 **A course says what it is.** `courses/{courseId}` carries `kind` (a
 fellowship or an incubator) and `colour` (the key of a programme colour
 token). A course made before these fields reads both as null, and a course
-with no kind is not added to a term until it says. An admin sets both through
-`PUT /api/courses/[courseId]/kind-and-colour`, the one writer; the rules hold
+with no kind is not added to a term until it says. An admin sets either or
+both through `PUT /api/courses/[courseId]/kind-and-colour` (one sent alone
+leaves the other as it is), the one writer; the rules hold
 them as they hold the crest: carried through unchanged by every other
 browser write, absent on a new course, and one of their lists or none.
 

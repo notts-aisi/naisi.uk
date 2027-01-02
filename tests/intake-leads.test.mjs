@@ -976,6 +976,7 @@ describe("7. every caller of the one-lead reader says why one name is enough", (
       "lib/courses/facilitating/applyWords.ts",
       "lib/courses/facilitating/invitationWords.ts",
       "lib/courses/facilitatorAsks/words.ts",
+      "lib/courses/askAgain/words.ts",
     ];
     for (const path of words) {
       const code = readFileSync(join(SRC, path), "utf8");
@@ -1388,8 +1389,13 @@ describe("12. asking for a piece again, Start here and the Glossary, and a task 
   test("the person asked is told every lead who stands, the lead first, from the one reader", async () => {
     fresh();
     assert.deepEqual(await askAgainLead.leadNameForThePerson(world.db, RUN.agiSpring), ["Tess"], "one lead: as before");
+    assert.deepEqual(await askAgainLead.leadNameForThePerson(world.db, RUN.agiSpring, "tess"), ["Tess"], "one lead reads their own name, as before");
     fresh(["yusuf", "claudia"]);
     assert.deepEqual(await askAgainLead.leadNameForThePerson(world.db, RUN.agiSpring), ["Tess", "Yusuf", "Claudia"]);
+    // To one of several leads, "you" stands for them: the names after it are the other leads'.
+    assert.deepEqual(await askAgainLead.leadNameForThePerson(world.db, RUN.agiSpring, "yusuf"), ["Tess", "Claudia"]);
+    assert.deepEqual(await askAgainLead.leadNameForThePerson(world.db, RUN.agiSpring, "tess"), ["Yusuf", "Claudia"]);
+    assert.deepEqual(await askAgainLead.leadNameForThePerson(world.db, RUN.agiSpring, "nobody"), ["Tess", "Yusuf", "Claudia"], "a reader who leads nothing reads every lead");
     fresh(["cole"]);
     assert.deepEqual(await askAgainLead.leadNameForThePerson(world.db, RUN.agiSpring), ["Tess"], "a co-lead below the bar is not named");
     assert.deepEqual(await askAgainLead.leadNameForThePerson(world.db, "no-such-run__run00999"), [], "nobody leads a run no intake names");

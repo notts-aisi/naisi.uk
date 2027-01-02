@@ -230,6 +230,23 @@ describe("2. the add", () => {
     });
   }
 
+  test("a co-lead of the intake who stands adds as the lead does, answered and written the same; one named below the lead's bar is Not found", async () => {
+    fresh();
+    // Nadia leads the term's other intake, and is named a co-lead of this one too, as an admin would name her.
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE}.coLeadUids`]: ["nadia"] });
+    const done = await add("nadia", { uid: "pia", email: false });
+    assert.equal(done.status, 200, JSON.stringify(done.body));
+    assert.deepEqual(done.body, { ok: true, emailed: false, said: "Added Pia. Nobody was emailed." });
+    assert.equal(read(standingPath("pia")).byUid, "nadia");
+    assert.equal(world.mail.length, 0);
+    // A member named a co-lead does not stand as a lead: the same Not found as anybody else, and nothing written.
+    fresh();
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE}.coLeadUids`]: ["quinn"] });
+    const before = everything();
+    assert.equal((await add("quinn", { uid: "pia", email: false })).status, 404);
+    assert.equal(everything(), before);
+  });
+
   test("the caller may add themselves", async () => {
     fresh();
     assert.equal((await add("tess", { uid: "tess", email: false })).status, 200);

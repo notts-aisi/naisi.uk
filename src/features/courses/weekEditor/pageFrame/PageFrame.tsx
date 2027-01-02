@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import ProgrammeMark from "@/components/ProgrammeMark";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import { EditorMenuButton, EditorMenuItem, EditorMenuPanel, useMenuDismiss } from "@/components/ui/EditorMenu";
-import { EditorBack, EditorTopBar } from "@/components/ui/EditorParts";
+import { EditorBack, EditorTopBar, useTopBarHeight } from "@/components/ui/EditorParts";
 import { HydratedUiButton } from "@/components/ui/Hydrated";
 import { SEE_IT_AS } from "@/lib/courses/seeItAs/words";
 import { PANEL_WORDS } from "@/lib/courses/weekEdit/pageWords";
@@ -27,7 +27,11 @@ import styles from "./pageFrame.module.css";
  *    changes are live at once for everybody with a place." unless the page
  *    says its own, `saveNote`: a page whose readers are not the people with a
  *    place says who they are);
- *  - the page itself, the page's own children, in a column.
+ *  - the page itself, the page's own children, in a column. What sticks on
+ *    the page (Start here's text toolbar) sticks just under the top bar at
+ *    its height as drawn, which the frame keeps as `--editor-top`
+ *    (`useTopBarHeight`, the week editor's own measure), never at a typed
+ *    offset: the bar grows to two and three rows on a narrow window.
  *
  * WHAT IS TYPED STAYS ON THE PAGE until Save (the owner's rule): the page
  * says whether anything is unsaved (`unsaved`) and the frame holds the way
@@ -104,6 +108,9 @@ export default function PageFrame({
   }
   // Leaving on purpose, after the page asked: the browser's own warning has nothing left to say.
   const onPurpose = useRef(false);
+  // The top bar's height as drawn, for what sticks under it.
+  const frame = useRef<HTMLDivElement>(null);
+  useTopBarHeight(frame);
 
   // The browser's own warning before the tab is closed or reloaded with something not saved.
   useEffect(() => {
@@ -146,7 +153,7 @@ export default function PageFrame({
   const savedLine = saving ? PANEL_WORDS.saving : unsaved ? EDITOR_WORDS.notSavedYet : savedAt ? EDITOR_WORDS.savedAt(savedAt) : "";
 
   return (
-    <div className={styles.frame}>
+    <div ref={frame} className={styles.frame}>
       <EditorTopBar
         back={<EditorBack href={data.weeksHref} label={COURSE_PAGE_WORDS.back} onClick={backToWeeks} />}
         where={

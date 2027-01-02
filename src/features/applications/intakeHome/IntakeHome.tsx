@@ -8,6 +8,7 @@ import SetUpChecklist from "@/features/applications/intakeSetUp/SetUpChecklist";
 import type { LineSentence, Milestone } from "@/lib/applications/intakes/stands";
 import styles from "./IntakeHome.module.css";
 import LinePress from "./LinePress";
+import FeedbackCard from "./FeedbackCard";
 import WorkToRead from "./WorkToRead";
 
 /**
@@ -25,6 +26,7 @@ export default function IntakeHome({ home }: { home: IntakeHomeView }) {
       <NeedsYou lines={home.needsYou} />
       {home.thisWeek && <ThisWeek week={home.thisWeek} />}
       {home.workToRead && <WorkToRead card={home.workToRead} />}
+      {home.feedback && <FeedbackCard card={home.feedback} />}
       {home.groups && <Groups card={home.groups} />}
       <People card={home.people} />
     </div>

@@ -677,6 +677,11 @@ const READERS = new Map([
     proof: ['const nameOf = (data: Record<string, unknown>) => nameForViewer(viewer, accountNamesOf(data), "NAISI member");'],
     why: "the ratings at the end: the fellows (through the grid) and the raters, named for the facilitator, lead or admin reading them",
   }],
+  ["src/lib/surveys/feedbackTab/facilitators.ts", {
+    who: "rule",
+    proof: ['out.set(snap.id, nameForViewer(viewer, accountNamesOf(snap.exists ? (snap.data() ?? {}) : {}), "NAISI member"));'],
+    why: "an intake's Feedback tab, From facilitators: the facilitators of a group with no report in, named for the course's lead or the admin reading it",
+  }],
   ["src/lib/surveys/names.ts", {
     who: "rule",
     proof: ['if (doc.exists) out.set(doc.id, nameForViewer(viewer, accountNamesOf(doc.data() ?? {}), "NAISI member"));'],

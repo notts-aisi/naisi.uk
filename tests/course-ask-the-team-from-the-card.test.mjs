@@ -232,6 +232,17 @@ const listedFor = async (who) => {
 };
 const pageFor = (who, id) => loadTeamMessagePage(world.courseDb, w.sessionOf(who), id);
 
+/**
+ * Where any of `uids` stands as a word in a string anywhere inside `value` (a page's props, or a route's answer), as
+ * dotted paths. Functions are code, not data, and are passed over.
+ */
+function idsIn(value, uids, path = "", seen = new WeakSet()) {
+  if (typeof value === "string") return uids.some((uid) => new RegExp(`\\b${uid}\\b`).test(value)) ? [path.slice(1)] : [];
+  if (value === null || typeof value !== "object" || seen.has(value)) return [];
+  seen.add(value);
+  return Object.entries(value).flatMap(([key, each]) => idsIn(each, uids, `${path}.${key}`, seen));
+}
+
 /** Sends one, as the form opened from the card sends it when it named a lead, and answers its id. */
 async function sent(who = "chloe", body = { topic: "else", words: WORDS, course: CARD, namedLead: true }) {
   const answer = await ask(who, body);
@@ -413,6 +424,26 @@ describe("1. sent from the card, it reaches each admin and the course's lead, an
     assert.deepEqual(replied.history.map((each) => [each.what, each.byUid]), [["asked", "chloe"], ["taken", "nadia"], ["replied", "nadia"]]);
     assert.match(JSON.stringify(mailTo("chloe")), /Nadia replied to the message you sent the team today\./);
     assert.equal(mailTo("nadia").length + mailTo("claudia").length + mailTo("farah").length, 0);
+  });
+
+  test("a lead's id stays on the server: the form's props and the send's answer carry the leads' first names alone", async () => {
+    // Nadia is named the intake's co-lead beside Claudia; she is nothing else on the course, so her id could reach the
+    // form or the answer only through the read of who leads.
+    const term = structuredClone(read(`admissionRounds/${TERM}`));
+    term.programmes[INTAKE].coLeadUids = ["nadia"];
+    world.db.seed(`admissionRounds/${TERM}`, term);
+    world.db.poke("users/nadia", { admissionsReviewer: true });
+    const title = read(`courseRuns/${RUN.agi}`).courseTitle;
+    const form = await w.draw(askPage, "chloe", {}, { course: CARD });
+    assert.ok(form.text.includes(`Goes to NAISI’s admins and Claudia and Nadia, who lead ${title}.`), form.text);
+    assert.deepEqual(idsIn(form.element.props, ["claudia", "nadia"]), [], "the form is handed a lead's id");
+    const answer = await ask("chloe", { topic: "else", words: WORDS, course: CARD, namedLead: true });
+    assert.equal(answer.status, 200, JSON.stringify(answer.body));
+    assert.deepEqual(idsIn(answer.body, ["claudia", "nadia"]), [], "the send answers a lead's id");
+    // Drawn again with the message among the person's own, as sent and before anybody takes it.
+    assert.deepEqual(idsIn((await w.draw(askPage, "chloe", {}, { course: CARD })).element.props, ["claudia", "nadia"]), []);
+    // Red: the walk finds an id wherever it stands.
+    assert.deepEqual(idsIn({ a: [{ b: "nadia" }], c: "/x/nadia/y", d: "Nadia" }, ["nadia"]), ["a.0.b", "c"]);
   });
 
   test("the lead's own pages: the Requests page lists it with their own counts; its page shows the place on their course alone; Home counts it", async () => {

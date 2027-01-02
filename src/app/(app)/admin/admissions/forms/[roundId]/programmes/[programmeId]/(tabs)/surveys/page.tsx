@@ -1,12 +1,13 @@
 import { redirect } from "next/navigation";
 import { NoProgrammeHere, ReviewerRefusal } from "@/features/applications/editor/Refusals";
 import RunBlank from "@/features/applications/groups/RunBlank";
-import { SurveysFrame, surveysLandingFor, surveysViewPath } from "@/features/applications/surveys/SurveysViews";
+import { SurveysFrame } from "@/features/applications/surveys/SurveysViews";
 import SurveysOverview from "@/features/surveys/lead/SurveysOverview";
 import { loadHubProgrammeRun } from "@/lib/applications/handover/programmeRun";
 import { isPerCourseReading } from "@/lib/applications/intakes/normalise";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
+import { feedbackViewPath } from "@/lib/surveys/feedbackTab/paths";
 import { leadSurveysOverview } from "@/lib/surveys/leadOverview";
 import { LEAD_TAB_WORDS } from "@/lib/surveys/words";
 
@@ -33,13 +34,10 @@ export const dynamic = "force-dynamic";
  * nothing.
  *
  * AN INTAKE of a term whose courses each take their own applications has no
- * Overview yet: a week of check-ins shows only once the scheduler's
- * `surveys-check-in-weeks` job has fixed it, and that job reads the combined
- * forms alone, so for an intake no week would ever show while this page said
- * it shows shortly after its check-ins close. Its admins and its lead, once the
- * gate has answered, are sent on to the first view the row draws for an intake
- * (`surveysLandingFor`), and nothing of its surveys, check-ins or reports is
- * read here.
+ * Surveys tab: its Feedback tab is in its place, and this address forwards
+ * its admins and its lead, once the gate has answered, to Feedback's own
+ * address (From participants). Nothing of its surveys, check-ins or reports
+ * is read here.
  */
 export default async function ProgrammeSurveysPage({
   params,
@@ -70,8 +68,8 @@ export default async function ProgrammeSurveysPage({
     );
   }
   const { view } = outcome;
-  // An intake: the tab opens on the first view its row draws, never on this Overview.
-  if (isPerCourseReading(outcome.form)) redirect(surveysViewPath(view.roundId, view.programmeId, surveysLandingFor(true)));
+  // An intake: its Feedback tab is in this one's place.
+  if (isPerCourseReading(outcome.form)) redirect(feedbackViewPath(view.roundId, view.programmeId, "participants"));
   // A week of the run by its number; anything else asks for the latest that shows.
   const asked = typeof query.week === "string" && /^[1-9]\d?$/.test(query.week) ? Number(query.week) : null;
   const overview = await leadSurveysOverview(

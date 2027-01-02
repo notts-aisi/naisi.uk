@@ -1,6 +1,6 @@
 "use client";
 
-import type { MouseEvent, ReactNode } from "react";
+import { useEffect, type MouseEvent, type ReactNode, type RefObject } from "react";
 import Link from "next/link";
 import styles from "./EditorParts.module.css";
 
@@ -9,7 +9,8 @@ import styles from "./EditorParts.module.css";
  * something in place is built from (the week editor first), each drawn here
  * and nowhere else, from the theme's tokens.
  *
- *  - `EditorTopBar`, `EditorBack`: the bar across the top, and its way back.
+ *  - `EditorTopBar`, `EditorBack`: the bar across the top, and its way back;
+ *    `useTopBarHeight`: the bar's height as drawn, for what sticks under it.
  *  - `RailRow`: one row of the list down the left of what is on the page.
  *  - `BlockFrame`: a block on the page that can be chosen: a quiet frame and
  *    its kind's tab when pointed at, a clear one when chosen.
@@ -50,6 +51,30 @@ export function EditorTopBar({ back, where, tools, line = null }: { back: ReactN
       {line && <div className={styles.topLine}>{line}</div>}
     </header>
   );
+}
+
+/**
+ * THE TOP BAR'S HEIGHT AS DRAWN, kept on the element that holds the bar as
+ * `--editor-top`, so what sticks under the bar (the week editor's rail and
+ * panel, Start here's text toolbar) starts just below it however tall it
+ * grows: with its line, and with its tools wrapping onto rows of their own on
+ * a narrow window. Never a typed offset. `followTopBar` measures the
+ * element's own bar (its `header` child) now and on every change of its size,
+ * and hands back what stops it; `useTopBarHeight` does that for the element a
+ * page holds in `frame`, from the page's first drawing until it is left.
+ */
+export function followTopBar(root: HTMLElement | null): (() => void) | undefined {
+  const bar = root?.querySelector(":scope > header");
+  if (!root || !bar || typeof ResizeObserver === "undefined") return;
+  const follow = () => root.style.setProperty("--editor-top", `${bar.getBoundingClientRect().height}px`);
+  follow();
+  const watch = new ResizeObserver(follow);
+  watch.observe(bar);
+  return () => watch.disconnect();
+}
+
+export function useTopBarHeight(frame: RefObject<HTMLElement | null>): void {
+  useEffect(() => followTopBar(frame.current), [frame]);
 }
 
 export function EditorBack({ href, label, onClick }: { href: string; label: string; onClick?: (event: MouseEvent<HTMLAnchorElement>) => void }) {

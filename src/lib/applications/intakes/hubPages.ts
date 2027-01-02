@@ -52,7 +52,10 @@ export const INTAKE_HUB_PAGES: ReadonlySet<string> = new Set([
   "coursework",
   "coursework/[uid]",
   "messages",
-  // The tab's own address sends an intake on to Before, the first of its views that opens for one.
+  // Feedback, in the place of a combined form's Surveys: From participants, then From facilitators.
+  "feedback",
+  "feedback/facilitators",
+  // The Surveys tab's own address forwards an intake to Feedback.
   "surveys",
   "surveys/before",
   "surveys/end",

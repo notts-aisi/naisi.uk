@@ -43,7 +43,7 @@ import own from "./startFrom.module.css";
  * press can be made. The press is the yes, and carries each question's mark.
  * Keep mine and Replace are never shut while a read is out: a press then is
  * taken at once and read again, only the latest read's answer is taken, and
- * the press waits (shut, and marked busy) while any read is out; so focus
+ * the press waits (shut, and marked busy) until the latest read is back; so focus
  * stays on the control pressed and no choice is lost. Each row's line is a
  * polite live region, so its question is announced when it appears.
  * Afterwards lines say what happened, under the head's buttons, and the tab
@@ -164,7 +164,7 @@ export default function StartFromAnotherTerm({ runId }: { runId: string }) {
 
   // A week marked or kept: taken at once, even while a read is out (the control is never shut, so focus stays on the
   // one pressed), and read again for the choices as they are now, so the row says what replacing it would do before
-  // the press can be made. The press waits while any read is out.
+  // the press can be made. The press waits until the latest read is back.
   const markWeek = (weekNumber: number, to: Choice) => {
     const next = to === "replace" ? [...new Set([...marked, weekNumber])] : marked.filter((n) => n !== weekNumber);
     setMarked(next);

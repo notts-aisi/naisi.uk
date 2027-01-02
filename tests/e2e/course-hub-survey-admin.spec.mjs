@@ -48,6 +48,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { assertTarget, hasAdminCredentials, loadSecrets } from "../../scripts/e2e/lib/env.mjs";
+import { pngTextOutsideImageData } from "../../scripts/e2e/lib/pngText.mjs";
 import { createStepRecorder, openBrowser, signInWithPassword, stubRecaptchaOnLoopback } from "../../scripts/e2e/lib/browser.mjs";
 import {
   ARTIFACTS_DIR,
@@ -331,7 +332,9 @@ test(
       const png = readFileSync(await picture.path());
       assert.deepEqual([...png.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], `${what}'s picture is not a PNG`);
       assert.ok(png.length > 1000, `${what}'s picture is ${png.length} bytes, too small to hold a chart`);
-      assertNamesNobody(png.toString("latin1"), `${what}'s picture`);
+      // Read where a PNG can carry words (every byte outside its compressed pixel data, compressed text chunks
+      // inflated), never the whole file as text: pixel data spells a short name by chance now and then.
+      assertNamesNobody(pngTextOutsideImageData(png), `${what}'s picture`);
 
       const numbersLink = main().getByRole("link", { name: CHART.downloadNumbers, exact: true });
       const href = await numbersLink.getAttribute("href");

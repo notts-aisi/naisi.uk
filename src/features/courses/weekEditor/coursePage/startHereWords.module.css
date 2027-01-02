@@ -40,10 +40,12 @@
   text-wrap: balance;
 }
 
-/* The toolbar stays over the words while a long page is typed. */
+/* The toolbar stays over the words while a long page is typed, just under
+   the frame's top bar at its height as drawn (`--editor-top`, which the frame
+   measures as the bar grows to two and three rows on a narrow window). */
 .tools {
   position: sticky;
-  top: var(--space-2);
+  top: calc(var(--editor-top) + var(--space-2));
   z-index: 5;
   margin-bottom: var(--space-2);
 }
@@ -97,7 +99,7 @@
 
 @media (max-width: 48rem) {
   .tools {
-    top: 0;
+    top: var(--editor-top);
   }
   .words {
     min-height: 8rem;

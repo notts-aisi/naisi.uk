@@ -801,6 +801,7 @@ const READS_A_PROPERTY_CALLED_COURSE = new Map([
   ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/let-through/route.ts", { of: "a course", why: "what the receipt names: the course it is for" }],
   ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/ready/route.ts", { of: "a course", why: "what Ready to send names: the course it is for" }],
   ["src/app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/test/route.ts", { of: "a course", why: "what a test of an outcome email names: the course it is for" }],
+  ["src/lib/firestore/courseLookedAt.ts", { of: "a course", why: "when a member of staff last looked at a course's Feedback tab, The whole course view: the course, never a degree" }],
   ["src/features/applications/intakeReview/DecidePanel.tsx", { of: "a course", why: "the decide panel's templates: the course the application is for" }],
   ["src/lib/applications/intakes/decide/sendOne.ts", { of: "a course", why: "what a send names for its email: the course it was sent to" }],
   ["src/lib/applications/intakes/decide/words.ts", { of: "a course", why: "the outcome emails' sentences: the course they are about" }],

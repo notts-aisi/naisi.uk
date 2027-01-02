@@ -165,6 +165,7 @@ export const NOT_KEYED_BY_A_GROUP: Readonly<Record<string, string>> = {
   coursePredictions: "A person's sealed predictions: keyed by the run and the person (`predictionsRecordId`).",
   recordOpenings: "Who opened a person's record: keyed by the run and the person.",
   checkInWeeks: "The week a run's check-ins were fixed for: keyed by the run and the week (`checkInWeekId`).",
+  courseLookedAt: "When a member of staff last looked at the run's Feedback tab: keyed by the run and the person (`courseLookedAtId`).",
   anonymousFeedbackForms: "The run's anonymous form: keyed by the run.",
   anonymousFeedbackWaiting: "Who may still answer the run's anonymous form: keyed by the run and the person.",
   anonymousFeedback: "An anonymous answer: keyed by the run, and on purpose by nobody.",

@@ -2072,13 +2072,15 @@ const RECIPIENT_SOURCES = new Map([
   [
     "src/lib/courses/askAgain/email.ts#input.uid",
     {
-      reads: 2,
+      reads: 3,
       origin: "caller",
       filteredBy: "db.collection(\"users\").doc(input.uid).get()",
       why:
         "The person asked, named by uid in the asking route's body and admitted by the one gate on whose work and who may " +
         "ask (an admin, the course's lead, a facilitator of the person's group) before anything is written; the email goes " +
-        "to that one account's own address and to nobody else.",
+        "to that one account's own address and to nobody else. The third read hands the same uid to the reader of the " +
+        "course's leads (`leadNameForThePerson`), only so a lead among them is said as you: it sends nothing and adds " +
+        "nobody to the email.",
     },
   ],
   [

@@ -49,6 +49,7 @@ import { visitPersonKey } from "@/lib/courses/visit/personCounter";
 import { COURSE_GROUP_NOTES_COLLECTION } from "./courseGroupNotes";
 import { COURSE_GROUP_SHARED_NOTES_COLLECTION } from "./courseGroupSharedNotes";
 import { COURSE_PACKS_AND_CASES_COLLECTION } from "./coursePacksAndCases";
+import { deleteCourseLookedAtOf } from "./courseLookedAt";
 import { COURSE_WEEK_WORK_COLLECTION } from "./courseWeekWork";
 import { COURSE_WORK_LOG_COLLECTION } from "./courseWorkLog";
 import { HAND_REMINDERS_COLLECTION, HAND_REMINDER_KIND } from "./courseHandReminders";
@@ -3125,6 +3126,19 @@ export async function deleteAccountCascade(
     summary.courseWorkLogDeleted = removed.log;
   } catch (err) {
     console.error("[deleteAccount] courseWeekWork delete failed:", uid, err);
+    partialFailure = true;
+  }
+
+  // 5c. NEW SINCE YOU LAST LOOKED. When this account last looked at each view
+  //      of a course's Feedback tab is about this account alone, addressed
+  //      by its uid, and goes with it (see courseLookedAt.ts). Counted into
+  //      nothing the answer carries: a page's memory for one reader. A scan
+  //      that runs out of pages before it drains throws, so the deletion
+  //      says it did not finish.
+  try {
+    await deleteCourseLookedAtOf(db, uid);
+  } catch (err) {
+    console.error("[deleteAccount] courseLookedAt delete failed:", uid, err);
     partialFailure = true;
   }
 

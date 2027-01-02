@@ -30,7 +30,7 @@ export async function sendAskEmail(
     const [person, asker, leadName] = await Promise.all([
       db.collection("users").doc(input.uid).get(),
       input.ask.byUid ? db.collection("users").doc(input.ask.byUid).get() : Promise.resolve(null),
-      input.ownWork ? leadNameForThePerson(db, input.runId) : Promise.resolve(null),
+      input.ownWork ? leadNameForThePerson(db, input.runId, input.uid) : Promise.resolve(null),
     ]);
     const data = person.exists ? ((person.data() ?? {}) as Record<string, unknown>) : {};
     const address = typeof data.email === "string" ? data.email.trim() : "";

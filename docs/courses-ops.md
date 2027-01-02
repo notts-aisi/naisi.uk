@@ -5743,6 +5743,15 @@ stay exactly as they are beside it.
 
 ### Who reads
 
+- **On an intake of a per-course term**, its leads (the lead and its
+  co-leads, while they stand) and admins read the reports
+  on its Feedback tab, From facilitators (`.../programmes/[programmeId]/feedback/facilitators`,
+  the tab's gate, `openFeedbackTab`): a week at a time, a card a report with
+  part two alone (never part one's notes about people), an older report of
+  the eight questions as the card below, and each session of the week that
+  has ended with no report on it (docs/surveys.md, "The Feedback tab on an intake"). The
+  reports page below still opens for an intake, whole, with part one's notes
+  about people, for the links that lead to one report.
 - **The programme's lead and admins**, on the programme's Surveys tab, its
   Facilitators' reports view (`.../programmes/[programmeId]/surveys/reports`,
   the tab's own gate, `loadHubProgrammeRun`, an intake's as a programme's):

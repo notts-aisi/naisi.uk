@@ -1,0 +1,558 @@
+/*
+  An intake's Feedback tab: the switch, the line of weeks, a week's check-in
+  as bars, its comments, and the facilitators' reports as cards. Cards are the
+  kit's Card; pills the kit's Chip; the switch the kit's ViewLinks. Every
+  colour, radius and size is a theme token.
+*/
+
+.tab {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-width: 0;
+}
+
+/* === The line of weeks === */
+
+.weeks {
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.weekRow {
+  display: grid;
+  grid-auto-columns: minmax(9.5rem, 1fr);
+  grid-auto-flow: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 2px;
+  list-style: none;
+}
+
+.weekItem {
+  min-width: 0;
+}
+
+.week {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  height: 100%;
+  min-height: 2.75rem;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  text-decoration: none;
+  box-sizing: border-box;
+}
+
+.week:hover {
+  border-color: var(--color-border-strong);
+}
+
+.week:focus-visible {
+  outline: 2px solid var(--color-live);
+  outline-offset: 2px;
+}
+
+.weekOpen {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+
+.weekTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-2);
+}
+
+.weekName {
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.weekLine {
+  overflow-wrap: anywhere;
+}
+
+/* === A week === */
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-4);
+}
+
+.headMain {
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.line {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.line--phone {
+  display: none;
+}
+
+.press {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.press:hover {
+  background: var(--color-surface-hover);
+}
+
+.press:focus-visible {
+  outline: 2px solid var(--color-live);
+  outline-offset: 2px;
+}
+
+.empty {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.foot {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.foot--phone {
+  display: none;
+}
+
+/* Drawn on one width alone: a laptop's full card, or a phone's fold. */
+.phoneOnly {
+  display: none;
+}
+
+/* === A week's questions === */
+
+.questions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.question,
+.comments,
+.folds {
+  min-width: 0;
+}
+
+.questionTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-base, 1rem);
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.questionSummary {
+  margin: var(--space-1) 0 var(--space-4);
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.bars {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.barRow {
+  display: grid;
+  grid-template-columns: minmax(0, 12rem) minmax(0, 1fr) 2.5rem;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--color-text-body);
+}
+
+.barLabel {
+  overflow-wrap: anywhere;
+}
+
+.barTrack {
+  display: block;
+  height: 0.5rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-hover);
+  overflow: hidden;
+}
+
+.barFill {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--color-accent);
+}
+
+.barCount {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+}
+
+/* === A phone's folds === */
+
+.fold {
+  border-top: 1px solid var(--color-border);
+  padding: var(--space-3) 0;
+}
+
+.fold:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.foldSummary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-height: 2.75rem;
+  cursor: pointer;
+  list-style: none;
+}
+
+.foldSummary::-webkit-details-marker {
+  display: none;
+}
+
+.foldSummary:focus-visible {
+  outline: 2px solid var(--color-live);
+  outline-offset: 2px;
+}
+
+.foldTitle {
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.foldLine {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.fold .bars {
+  margin-top: var(--space-3);
+}
+
+.fold .barRow,
+.foldSummary .barRow {
+  grid-template-columns: minmax(0, 8rem) minmax(0, 1fr) auto;
+}
+
+.foldSummary .barRow {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+/* === In their words === */
+
+.commentsHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.filter {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2.75rem;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.filter[aria-pressed="true"] {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.filter:focus-visible {
+  outline: 2px solid var(--color-live);
+  outline-offset: 2px;
+}
+
+.filterCount {
+  font-variant-numeric: tabular-nums;
+}
+
+.commentCols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-6);
+}
+
+.commentCol {
+  min-width: 0;
+}
+
+.commentTitle {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+.quotes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.quote {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text-body);
+  overflow-wrap: anywhere;
+}
+
+/* === An admin's way to each group's check-in === */
+
+.groups {
+  font-size: var(--text-sm);
+}
+
+.groupsSummary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--color-text);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.groupsSummary:focus-visible {
+  outline: 2px solid var(--color-live);
+  outline-offset: 2px;
+}
+
+.groupList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.groupRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 2.75rem;
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text-body);
+}
+
+.groupLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--color-accent-text);
+  font-weight: 600;
+}
+
+.groupLink:focus-visible {
+  outline: 2px solid var(--color-live);
+  outline-offset: 2px;
+}
+
+.pressWide {
+  flex: 0 0 auto;
+}
+
+/* === From facilitators === */
+
+.reports {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.report,
+.eight {
+  min-width: 0;
+}
+
+.reportHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.marks {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.answers {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.answer dt {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.answer dd {
+  margin: var(--space-1) 0 0;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.notIn {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+/* === A phone's rows of reports === */
+
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 2.75rem;
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--color-border);
+  color: inherit;
+  text-decoration: none;
+}
+
+a.row:focus-visible {
+  outline: 2px solid var(--color-live);
+  outline-offset: 2px;
+}
+
+.rowName {
+  display: block;
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.rowLine {
+  display: block;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.phoneReports {
+  min-width: 0;
+}
+
+/* === Mobile === */
+@media (max-width: 48rem) { /* --bp-md */
+  .tab {
+    gap: var(--space-4);
+  }
+  /* The row of weeks scrolls inside itself: each tile keeps its width. */
+  .weekRow {
+    grid-auto-columns: minmax(10rem, 42%);
+  }
+  .head {
+    flex-direction: column;
+  }
+  .line--wide,
+  .foot--wide {
+    display: none;
+  }
+  .line--phone,
+  .foot--phone {
+    display: block;
+  }
+  .reports,
+  .questions,
+  .commentCols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .wideOnly,
+  .pressWide {
+    display: none;
+  }
+  .phoneOnly {
+    display: block;
+  }
+  a.phoneOnly {
+    display: inline-flex;
+    justify-content: center;
+  }
+}

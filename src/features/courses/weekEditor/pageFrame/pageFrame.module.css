@@ -5,6 +5,9 @@
  */
 
 .frame {
+  /* The top bar's height: the frame sets it to the bar's height as drawn (PageFrame.tsx, `useTopBarHeight`), this is
+     before it does. What sticks on the page sticks under it. */
+  --editor-top: 3.5rem;
   /* The top bar's where you are (the crest, the course and term, "Course pages · <page>") keeps this much before
      the tools give way: a line beside See it as moves the tools to a row of their own, never squeezes the page's
      name out. */

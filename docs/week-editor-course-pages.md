@@ -140,11 +140,16 @@ another term carries the slot, never this term's date).
   its words now, and puts the one pressed in where the cursor is, through
   the editor's own change. On a phone the toolbar wraps onto a second row
   inside the words' box, and a chip's words wrap inside the chip, so neither
-  runs past the window. Backspace takes a chip away whole; its name in
+  runs past the window. While a long page is typed the toolbar sticks just
+  under the top bar, at the bar's height as drawn (`--editor-top`, which the
+  frame keeps with the week editor's own measure, `useTopBarHeight`), so it
+  is never painted under the bar when the bar takes two or three rows. Backspace takes a chip away whole; its name in
   braces typed by hand or pasted becomes one in the same change. A copy of
   a chip is its name in braces. What leaves the editor (`startHereOut`) is
   the slot's name, never the date the chip shows. The credit line is the
-  week's one-line field, with no chip and no Date from the course: a name
+  week's one-line words slot (`ProseSlot` with `line`: bold, italic and
+  links, unlike the plain `LineSlot` below), with no chip and no Date from
+  the course: a name
   typed there by hand is filled on both pages and passes the check, and the
   editor shows it as its name in braces.
 
@@ -187,3 +192,8 @@ Copy as Markdown.
   slot as its name.
 - `tests/course-glossary-editor.test.mjs`: the Glossary's page, its Save as
   every reader, and the card's row.
+- `tests/course-page-top-bar.test.mjs`: the top bar's measure (shared with
+  the week editor, by behaviour), the frame handing it its bar, and every
+  sticky part of the frame's pages (walked) sticking at the bar's height; the
+  editor's journey measures the toolbar under the bar, scrolled, at 1,050 and
+  320 px.

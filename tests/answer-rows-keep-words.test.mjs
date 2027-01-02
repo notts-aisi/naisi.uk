@@ -506,6 +506,7 @@ const HELPERS = [
   ["src/lib/firebase/impersonation.ts", { "sets whole": 1, "deletes document": 1 }, COOKIES],
   ["src/lib/firebase/session.ts", { "sets whole": 1, "deletes document": 2 }, COOKIES],
   ["src/lib/firestore/checkInWeeks.ts", { creates: 1 }, "a week's check-in record, made once (`CHECK_IN_WEEKS_COLLECTION`); no answer row"],
+  ["src/lib/firestore/courseLookedAt.ts", { "sets merged": 1, "deletes document": 1 }, "when a member of staff last looked at each view of a course's Feedback tab (`COURSE_LOOKED_AT_COLLECTION`), and its deletion with their account; no answer row"],
   ["src/lib/firestore/emailSends.ts", { updates: 1 }, "the log of emails sent (`emailSends`); no answer row"],
   ["src/lib/firestore/memberRecords.ts", { "sets merged": 1, "sets whole": 1 }, "a member's record and its entry for each application (`MEMBER_RECORDS_COLLECTION`); no answer row"],
   ["src/lib/firestore/subscriptions.ts", { "sets whole": 2, "deletes document": 1, updates: 5, "deletes field": 1 }, "mailing list subscriptions and their history; no answer row"],

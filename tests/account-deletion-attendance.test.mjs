@@ -334,6 +334,13 @@ test("every paged scan in src that throws when it has not drained says it has be
   assert.deepEqual(findings, [], "a break that leaves a scan without setting drained makes its check throw for a scan that ended. Set drained = true first.");
 });
 
+test("the walk reads the scan of the Feedback tab's record of what each reader last looked at, which says when it has not drained", () => {
+  const source = readFileSync(join(SRC, "lib", "firestore", "courseLookedAt.ts"), "utf8");
+  assert.equal((source.match(/\blet drained = false;/g) ?? []).length, 1, "its one paged scan carries the flag the walk reads");
+  assert.match(source, /\bif \(!drained\) throw new Error\(/);
+  assert.deepEqual(scanBreaksThatDoNotDrain(source), []);
+});
+
 test("the walk can fail: a bare break on an empty page, and it is not fooled by one that sets the flag", () => {
   const bare = "let drained = false;\nfor (;;) {\n  const snap = await q.get();\n  if (snap.empty) break;\n  if (snap.size < N) {\n    drained = true;\n    break;\n  }\n}\nif (!drained) throw new Error();";
   assert.deepEqual(scanBreaksThatDoNotDrain(bare), [4]);

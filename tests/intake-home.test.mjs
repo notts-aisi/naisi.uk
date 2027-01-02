@@ -403,19 +403,25 @@ describe("2. the tabs", () => {
     const out = tabList.intakeTabs({ groupsOpen: true, offerSent: true, groupsOut: true, groups: 5, weeks: 6 });
     // CHANGED ON PURPOSE (December 2026): an intake's Sessions tab takes Attendance's place on its bar; Attendance's
     // address still opens for an intake, and forwards it to Sessions, so it is on the list and never a tab.
-    for (const segment of ["sessions", "coursework", "messages", "surveys"]) {
+    // CHANGED ON PURPOSE (Thu 31 Dec 2026): Feedback is in the place a combined form's Surveys has.
+    for (const segment of ["sessions", "coursework", "messages", "feedback"]) {
       assert.equal(out.some((tab) => tab.segment === segment), hubPages.INTAKE_HUB_PAGES.has(segment), segment);
     }
     assert.ok(!out.some((tab) => tab.segment === "attendance"), "an intake's bar draws Attendance");
     for (const tab of out) assert.ok(hubPages.INTAKE_HUB_PAGES.has(tab.segment), `${tab.segment} is drawn for an intake and does not open for one`);
     // Every page of the four opens for an intake now, so all four join on that day, in a combined form's order.
-    assert.deepEqual(labels(out), ["Home", "Applications", "People", "Groups", "Weeks", "Sessions", "Coursework", "Messages", "Surveys", "Settings"]);
+    assert.deepEqual(labels(out), ["Home", "Applications", "People", "Groups", "Weeks", "Sessions", "Coursework", "Messages", "Feedback", "Settings"]);
+    assert.ok(!out.some((tab) => tab.segment === "surveys"), "an intake's bar has no Surveys tab");
     // Before that day none of them is drawn, but for the one whose page is on screen.
-    assert.ok(!labels(offered).some((label) => ["Sessions", "Attendance", "Coursework", "Messages", "Surveys"].includes(label)));
-    assert.deepEqual(
-      labels(tabList.intakeTabs({ groupsOpen: true, offerSent: true, groupsOut: false, groups: 2, weeks: 6, current: "surveys" })),
-      ["Home", "Applications", "People", "Groups", "Weeks", "Surveys", "Settings"],
-    );
+    assert.ok(!labels(offered).some((label) => ["Sessions", "Attendance", "Coursework", "Messages", "Feedback", "Surveys"].includes(label)));
+    for (const current of ["feedback", "surveys"]) {
+      // A Surveys page that still opens for an intake (Before, End) is drawn under Feedback.
+      assert.deepEqual(
+        labels(tabList.intakeTabs({ groupsOpen: true, offerSent: true, groupsOut: false, groups: 2, weeks: 6, current })),
+        ["Home", "Applications", "People", "Groups", "Weeks", "Feedback", "Settings"],
+        current,
+      );
+    }
     // No Overview, and not a combined form's Settings: an intake's Settings is its own page.
     assert.ok(!out.some((tab) => tab.segment === "overview" || tab.segment === "setup"));
     assert.equal(out[out.length - 1].segment, "settings");
@@ -437,7 +443,10 @@ describe("2. the tabs", () => {
       assert.equal(tabList.intakeTabKey(page), "review", page);
       assert.ok(hubPages.INTAKE_HUB_PAGES.has(page), `${page} opens for an intake`);
     }
-    for (const page of ["home", "people", "groups", "weeks", "settings", "surveys"]) assert.equal(tabList.intakeTabKey(page), page, page);
+    for (const page of ["home", "people", "groups", "weeks", "settings", "feedback"]) assert.equal(tabList.intakeTabKey(page), page, page);
+    // CHANGED ON PURPOSE (Thu 31 Dec 2026): the Surveys pages that still open for an intake are Feedback's, on either bar.
+    assert.equal(tabList.intakeTabKey("surveys"), "feedback");
+    assert.equal(tabList.intakeTabKey("surveys", true), "feedback");
     assert.equal(tabList.intakeTabKey(null), null);
     assert.deepEqual([...tabList.APPLICATIONS_PAGES].sort(), ["form", "offers", "ready", "review"]);
     // ADDED (December 2026): a course people join by invitation has no Applications tab, so each page is its own key,
@@ -456,7 +465,8 @@ describe("2. the tabs", () => {
   test("a course people join by invitation takes no applications: no Review or Application form on its bar, and Ready to send stays, where its invitation email is tested", () => {
     const invited = tabList.intakeTabs({ groupsOpen: true, offerSent: true, groupsOut: true, groups: 1, weeks: 20, invitation: true });
     // CHANGED ON PURPOSE (December 2026): Sessions in Attendance's place, on every intake's bar.
-    assert.deepEqual(labels(invited), ["Home", "Ready to send", "People", "Groups", "Weeks", "Sessions", "Coursework", "Messages", "Surveys", "Settings"]);
+    // CHANGED ON PURPOSE (Thu 31 Dec 2026): Feedback in Surveys' place.
+    assert.deepEqual(labels(invited), ["Home", "Ready to send", "People", "Groups", "Weeks", "Sessions", "Coursework", "Messages", "Feedback", "Settings"]);
     // Even with one of those pages on screen.
     assert.ok(!tabList.intakeTabs({ groupsOpen: true, offerSent: false, groupsOut: false, groups: 0, weeks: 6, current: "review", invitation: true }).some((tab) => ["review", "offers", "form"].includes(tab.segment)));
     assert.ok(tabList.intakeTabs({ groupsOpen: true, offerSent: false, groupsOut: false, groups: 0, weeks: 6, invitation: true }).some((tab) => tab.segment === "ready"));

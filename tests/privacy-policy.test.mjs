@@ -5597,7 +5597,7 @@ describe("the course hub passage", () => {
     const surveysTab = "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/page.tsx";
     const ownPage = "src/app/(app)/learn/[runId]/group/[groupId]/report/page.tsx";
     assertExactlyTheseFiles(
-      sourceFilesNaming(/\b(?:readRunSessionReports|countRunSessionReports|countRunReportsByWeek|ownReportView|readOwnReport|loadReportPage|readReportLinesAbout)\(/),
+      sourceFilesNaming(/\b(?:readRunSessionReports|countRunSessionReports|countRunReportsByWeek|reportedSessionsByWeek|ownReportView|readOwnReport|loadReportPage|readReportLinesAbout)\(/),
       new Map([
         ["src/lib/courses/sessionReports/readers.ts", "the lead's and admins' reader and the Overview's counts, which ask nobody who is reading, so each caller decides that first"],
         ["src/lib/courses/sessionReports/context.ts", "the writer's own report, read by the id that names the writer"],
@@ -5619,6 +5619,15 @@ describe("the course hub passage", () => {
         [
           "src/lib/courses/coursework/readingLoad.ts",
           "the reading view of one person's week beside a written answer its readers may read, after its door's gate and the one gate on whose work: the person's own lines, every report's for the lead and admins (besideScopeOf), a facilitator's own report's for that facilitator, never on the reader's own page",
+        ],
+        // An intake's Feedback tab, for its lead and admins, after the tab's gate (openFeedbackTab).
+        [
+          "src/lib/surveys/feedbackTab/source.ts",
+          "an intake's Feedback tab's source, after its page's gate (an admin or the intake's lead, loadHubProgrammeRun): each week's count of reports and the sessions with one in (reportedSessionsByWeek), never what a report says or who wrote it",
+        ],
+        [
+          "src/lib/surveys/feedbackTab/facilitators.ts",
+          "an intake's Feedback tab's From facilitators, and its Home card's count of facilitators asking for a hand, after the tab's gate or the home's (an admin or the intake's lead): the reports page's own reader, part two of a report in two parts or today's card for the eight questions, never part one's notes about people",
         ],
         // An intake's home: which groups have a report in on the week under way, for its lead and admins.
         [
@@ -6961,7 +6970,7 @@ describe("the course hub passage", () => {
         ],
         [
           "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/page.tsx",
-          "the programme's lead and admins (loadHubProgrammeRun first; an intake's are sent on to its first view and read nothing here): its Surveys tab's Overview, its surveys' totals and its check-ins' whole weeks with their floors, made on the server, never a name, a group or a row per person",
+          "the programme's lead and admins (loadHubProgrammeRun first; an intake's are forwarded to its Feedback tab and read nothing here): its Surveys tab's Overview, its surveys' totals and its check-ins' whole weeks with their floors, made on the server, never a name, a group or a row per person",
         ],
         // CHANGED ON PURPOSE (v15, "The programme's lead sees the totals and
         // comments of its surveys"): the tab's views. Before, End and
@@ -7051,10 +7060,51 @@ describe("the course hub passage", () => {
         ["src/app/api/courses/groups/[groupId]/attendance/line/route.ts", "one line of an intake's register: somebody marked at a session while its check-in is open gets their own row on it (reachLateMarks), with no email, and no answer is read"],
         // ADDED (November 2026), with It didn't happen.
         ["src/lib/courses/sessionChange/didNotHappen.ts", "the preview of calling off a session after it passed, behind the change route's own gate: whether its check-in was ever opened (checkInWasOpened), and no answer is read"],
-        // An intake's home: the Check-ins view's own table, for an admin alone.
+        // An intake's Feedback tab, in its Surveys tab's place (CHANGED ON PURPOSE, Thu 31 Dec 2026).
+        [
+          "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/feedback/page.tsx",
+          "an intake's Feedback tab, From participants, for its lead and admins (openFeedbackTab first, loadHubProgrammeRun): a week's check-ins once fixed, with the lead's floors for an admin too, totals and comments in the order of their words, never a name, a group's own count (but an admin's way to each group's check-in) or the time of one answer",
+        ],
+        [
+          "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/feedback/facilitators/page.tsx",
+          "an intake's Feedback tab, From facilitators, for its lead and admins (openFeedbackTab first): the week's session reports and how many of its sessions have one in; reads no survey answer",
+        ],
+        [
+          "src/app/api/courses/runs/[runId]/looked-at/route.ts",
+          "records when the caller, an admin or the intake's lead, last looked at a view of the Feedback tab: it asks the survey code's paths which views there are, and reads no survey, answer or row",
+        ],
+        [
+          "src/features/applications/feedback/CommentsCard.tsx",
+          "draws a week's comments it is handed, words and marks of what is new alone, never a name",
+        ],
+        [
+          "src/features/applications/feedback/FacilitatorsWeek.tsx",
+          "draws a week's session report cards it is handed; no survey, answer or row",
+        ],
+        [
+          "src/features/applications/feedback/FeedbackFrame.tsx",
+          "draws the Feedback tab's switch and line of weeks it is handed: counts and words, never a name",
+        ],
+        [
+          "src/features/applications/feedback/FeedbackRefusal.tsx",
+          "draws the Feedback tab's refusals; reads no survey, answer or row",
+        ],
+        [
+          "src/features/applications/feedback/ParticipantsWeek.tsx",
+          "draws a week's check-in totals and comments it is handed, never a name",
+        ],
+        [
+          "src/features/applications/feedback/PhoneReports.tsx",
+          "draws a week's session reports as rows on a phone; no survey, answer or row",
+        ],
+        [
+          "src/features/applications/intakeHome/FeedbackCard.tsx",
+          "draws Home's Feedback card it is handed: a week's counts and one comment, never a name",
+        ],
+        // An intake's home: the Check-ins view's own table, for an admin alone; and Feedback's card for its lead and admins.
         [
           "src/lib/applications/intakes/home/load.ts",
-          "an intake's home: for an admin alone (the list of everybody's gate said so), how many answered each group's check-in this week, the Check-ins view's own count, never an answer or a name; a lead is given no count",
+          "an intake's home: for an admin alone (the list of everybody's gate said so), how many answered each group's check-in this week, the Check-ins view's own count, never an answer or a name; a lead is given no count; and for its lead and admins Feedback's card, the newest fixed week's counts and one comment with the tab's floors, never a name",
         ],
       ]),
       "reaching survey code from outside it",
@@ -7382,8 +7432,8 @@ describe("the course hub passage", () => {
       [
         "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/page.tsx",
         [
-          "the other reading of answers here: the programme's Surveys tab's Overview, its surveys' totals and its check-ins' whole weeks for its lead and admins, never a name, deciding nothing",
-          ["@/features/surveys/lead/SurveysOverview", "@/lib/surveys/leadOverview", "@/lib/surveys/words"],
+          "the other reading of answers here: the programme's Surveys tab's Overview, its surveys' totals and its check-ins' whole weeks for its lead and admins, never a name, deciding nothing; an intake's is forwarded to Feedback by the survey code's paths",
+          ["@/features/surveys/lead/SurveysOverview", "@/lib/surveys/feedbackTab/paths", "@/lib/surveys/leadOverview", "@/lib/surveys/words"],
         ],
       ],
       [
@@ -7495,14 +7545,86 @@ describe("the course hub passage", () => {
           ["@/lib/surveys/questionSetsStore"],
         ],
       ],
-      // An intake's home: for an admin alone, the Check-ins view's own table for how many answered each group's check-in this week.
+      // An intake's home: for an admin alone, the Check-ins view's own table for how many answered each group's check-in this week; and Feedback's card.
       [
         "src/lib/applications/intakes/home/load.ts",
         [
-          "an intake's home: for an admin alone, how many answered each group's check-in this week, the Check-ins view's own count, never a name or an answer, deciding nothing; a lead is given no count",
-          ["@/lib/surveys/checkIns/weekTable"],
+          "an intake's home: for an admin alone, how many answered each group's check-in this week, the Check-ins view's own count, never a name or an answer, deciding nothing; a lead is given no count; Feedback's card, the newest fixed week with the tab's floors, deciding nothing",
+          ["@/lib/surveys/checkIns/weekTable", "@/lib/surveys/feedbackTab/home"],
         ],
       ],
+      // An intake's Feedback tab (Thu 31 Dec 2026): what each file reaches, deciding nothing.
+      [
+        "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/feedback/page.tsx",
+        [
+          "a reading of answers here: an intake's Feedback tab, From participants, a week's check-ins once fixed with the lead's floors for its lead and admins, never a name, deciding nothing",
+          ["@/lib/surveys/feedbackTab/frame", "@/lib/surveys/feedbackTab/pages", "@/lib/surveys/feedbackTab/paths"],
+        ],
+      ],
+      [
+        "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/feedback/facilitators/page.tsx",
+        [
+          "an intake's Feedback tab, From facilitators: the week's session reports for its lead and admins; reads no survey answer, deciding nothing",
+          ["@/lib/surveys/feedbackTab/frame", "@/lib/surveys/feedbackTab/pages", "@/lib/surveys/feedbackTab/paths"],
+        ],
+      ],
+      [
+        "src/app/api/courses/runs/[runId]/looked-at/route.ts",
+        [
+          "asks the survey code's paths which views of Feedback there are, and records the caller's own look; reads no survey, deciding nothing",
+          ["@/lib/surveys/feedbackTab/paths"],
+        ],
+      ],
+      [
+        "src/features/applications/feedback/CommentsCard.tsx",
+        [
+          "draws the comments it is handed, never a name, deciding nothing",
+          ["@/lib/surveys/feedbackTab/types", "@/lib/surveys/feedbackTab/words"],
+        ],
+      ],
+      [
+        "src/features/applications/feedback/FacilitatorsWeek.tsx",
+        [
+          "draws the report cards it is handed, deciding nothing",
+          ["@/lib/surveys/feedbackTab/types", "@/lib/surveys/feedbackTab/words"],
+        ],
+      ],
+      [
+        "src/features/applications/feedback/FeedbackFrame.tsx",
+        [
+          "draws the switch and the line of weeks it is handed, deciding nothing",
+          ["@/lib/surveys/feedbackTab/frame", "@/lib/surveys/feedbackTab/words"],
+        ],
+      ],
+      [
+        "src/features/applications/feedback/FeedbackRefusal.tsx",
+        [
+          "draws the tab's refusals, deciding nothing",
+          ["@/lib/surveys/feedbackTab/frame", "@/lib/surveys/feedbackTab/words"],
+        ],
+      ],
+      [
+        "src/features/applications/feedback/ParticipantsWeek.tsx",
+        [
+          "draws the totals and comments it is handed, never a name, deciding nothing",
+          ["@/lib/surveys/feedbackTab/types", "@/lib/surveys/feedbackTab/words"],
+        ],
+      ],
+      [
+        "src/features/applications/feedback/PhoneReports.tsx",
+        [
+          "draws the report rows it is handed, deciding nothing",
+          ["@/lib/surveys/feedbackTab/types", "@/lib/surveys/feedbackTab/words"],
+        ],
+      ],
+      [
+        "src/features/applications/intakeHome/FeedbackCard.tsx",
+        [
+          "draws Home's Feedback card it is handed, never a name, deciding nothing",
+          ["@/lib/surveys/feedbackTab/home", "@/lib/surveys/feedbackTab/words"],
+        ],
+      ],
+
     ]);
     assertExactlyTheseFiles(
       decides,
