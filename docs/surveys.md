@@ -1288,10 +1288,11 @@ check-ins open and the `surveys-check-in-weeks` job fixes its weeks as a
 programme's: an intake reads its check-ins and its reports on its Feedback
 tab, which is in the Surveys tab's place on its bar (below, "The Feedback tab
 on an intake"). The tab's own address forwards an intake's lead and admins
-there; Before, End, Follow-ups, Facilitators' reports (whole, with part one's
-notes about people) and one survey's results still open here, their row of
-views drawing Before, Facilitators' reports, End and Follow-ups for one
-(`surveysViewsFor`), and Check-ins says there is no programme here. The admin area is closed during a view-as session,
+there, and Before, End and Follow-ups forward them to its The whole course;
+Facilitators' reports (whole, with part one's notes about people) and one
+survey's results still open here, their row of views drawing Before,
+Facilitators' reports, End and Follow-ups for one (`surveysViewsFor`), and
+Check-ins says there is no programme here. The admin area is closed during a view-as session,
 and no page writes.
 
 **Its views**, each an address under the tab, in a row each page draws once
@@ -1437,9 +1438,9 @@ session.
 
 **Three views**, a switch at the top, each its own address: From participants
 (the tab's own), From facilitators (`/feedback/facilitators`) and The whole
-course, which leads where one constant says (`WHOLE_COURSE_SEGMENT` in
-`src/lib/surveys/feedbackTab/paths.ts`: the Surveys tab's Before view until
-it has a page of its own). Under the switch, **the line of weeks**: one tile a
+course (`/feedback/course`, where one constant says: `WHOLE_COURSE_SEGMENT`
+in `src/lib/surveys/feedbackTab/paths.ts`). Under the switch of the first
+two, **the line of weeks**: one tile a
 week that has a session, each with how many answered its check-in (once the
 week is fixed), how many of its sessions' reports are in (one report a
 session, counted by `reportedSessionsByWeek` as "Not in yet" counts them), and "This week",
@@ -1512,6 +1513,53 @@ marking one comment would hint at its group. On From facilitators, each
 report sent after the reader's last look there. The record is closed to every browser (`firestore.rules`), deleted
 with its reader's account (`deleteCourseLookedAtOf`, one equality on `uid`)
 and with the run's destroy (by `runId`).
+
+**The whole course** (`src/lib/surveys/feedbackTab/course.ts`, drawn by
+`src/features/applications/feedback/course/WholeCourse.tsx`) has no line of
+weeks and reads nothing from the address but the term and the intake, behind
+the same gate. Nothing new is stored, and nothing on it is marked new. What
+it draws, and who is handed it:
+
+- **Before the course**, for the lead and admins: the intake's before survey
+  once it has gone out, how many answered of how many it went to, and the
+  questions the survey at the end asks again (its own once made, else its
+  template's), each as totals from its Results (`resultsView`, with no floor,
+  as on the survey's own page), folded; "Read every question" leads to the
+  survey's results under the Surveys tab. "Not sent yet" or "Not made yet."
+  otherwise.
+- **After the course**, for the lead and admins: the survey at the end, made
+  or not, sent or not, with how many answered; once somebody has, each
+  question asked both times with how it changed for the people who answered
+  both, in the Results' own words (`change`), or the Results' sentence once
+  names have come off. Before that, what will show, with "An anonymous form at
+  the end asks what to keep, change and drop." only where the course has its
+  anonymous form (`formOfSurvey`). "See the questions" leads an admin to the
+  admins' page of its questions; the lead has no such page.
+- **How each reading landed**, for the lead and admins: each reading somebody
+  rated on the week pages, by week, "Rated {average} of 5 by {n}" from three
+  ratings, else "Shows from 3" and how many so far (`readSourceLandings` in
+  `src/lib/courses/sourceRatings.ts`, the retrospective's count and floor).
+  A reading nobody rated is left out; with none rated the card is not drawn.
+- **Anonymous feedback**, for ADMINS ALONE: the entries naming the course,
+  as the admins' own page reads them (`readForAdmins`), their words and
+  nothing else (no day, id, note or mark). Nothing of it is read for the
+  lead, and the lead's page has no such card.
+- **Why people gave a place back or left**, the leaving survey's written
+  answers in the order of their words. An admin reads them from the first,
+  each with "Whose is this?" (`SeeWho`), which names its writer only through
+  the survey's own route, the opening recorded first; the answer's id is the
+  only thing beside it. The lead reads them without names, keys or the press,
+  and only from five answers (`COMMENTS_FROM`, the tab's comments floor);
+  below it, how many answered. Both read how many gave a place back before the
+  course began, from the intake's People list (`loadEverybodyOnIntake`, its
+  own gate), a count only.
+
+Nothing on it carries an answer's time or day. Its beacon is mounted as the
+first two views mount theirs, once, with no key, and is handed the draw's
+moment (`drawnAt`, taken before the page reads anything) as theirs are. `tests/feedback-course.test.mjs`
+holds it as every reader, with a co-lead who stands and one whose standing has
+ended, walks what its loader hands each reader against a list of its keys,
+both ways, with a red case, and holds the forwards.
 
 **Home's Feedback card** on the intake's home (`loadHomeFeedback`): the newest
 fixed week's check-in count, its reports, how many facilitators asked for a
