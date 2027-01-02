@@ -4399,8 +4399,27 @@ run, the term and intake, the person, the role ("facilitator", or
 "co-facilitator", a participant who also reads the facilitators' side), how
 they came to it ("by-hand", "invitation" or "application"), who did it and
 when, the last email asking when they are free and how many went, and when it
-ended and by whom. One writer, `standingStore.ts`, called by the add alone
-today (`tests/facilitator-standing.test.mjs` holds both).
+ended and by whom. One writer, `standingStore.ts`, called by the add, the yes
+to an invitation, a decision of Facilitator and the yes to an offer to
+co-facilitate (`tests/facilitator-standing.test.mjs` holds both ways).
+
+A CO-FACILITATOR is a participant with a place and a seat like anybody else
+(the attendance rule, the work and the participant's certificate are theirs
+as for any participant) whose standing says `role: "co-facilitator"`. They are
+never on a group's list of facilitators, so the register stays with the
+group's experienced facilitator, and they are never listed as a facilitator
+waiting for a group. They come to it by saying yes to an offer on their
+application to facilitate (`docs/applications.md`). An admin or the intake's
+lead can PUT THEM BACK to a participant at any time, from "Co-facilitators" on
+the intake's Facilitators view (`POST …/facilitators/co-facilitators/<uid>/put-back`
+with `{ note }`, view-as refused first): one write, the standing ended
+(`endedAt`, `endedByUid`), their place, seat, register and work untouched.
+"Your part in {course}" always goes to them, naming their group (the course
+while they have none), with the sender's note when there is one; the press is
+refused before anything is written when it cannot go (no address, or no test
+of it for the intake). A facilitator's standing is refused ("{Name} isn’t a
+co-facilitator on this course."), and a second press is told it is done. The
+account's deletion clears `endedByUid` as it clears `byUid`.
 
 - **What it gives, and what it does not.** It writes no group's list and no
   seat. A group's own list of facilitators stays the only thing that gives a
