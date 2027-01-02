@@ -29,7 +29,9 @@
  *     sentence, writing nothing, unless an admin made the offer as one.
  *  3. Put back: an admin and a lead, once, emailing once, the seat and the
  *     register untouched; everybody else Not found; a facilitator's standing
- *     refused; twice told it is done; the list; the Facilitators view.
+ *     refused; twice told it is done; the list; the Facilitators view; the
+ *     list drawn and pressed: a put back's sentence stays above it when the
+ *     row goes, for either fate of the email, the last row too.
  *  4. The account's deletion clears who ended a standing.
  *  5. One writer of a place given by hand; each client component keyed.
  *  6. A combined form: nothing of this.
@@ -40,6 +42,9 @@ import { readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { render } from "@react-email/render";
+import { createElement as h } from "react";
+import { makeHandRenderer, stubSource } from "./lib/handRenderer.mjs";
+import { createLoader } from "./lib/tsLoader.mjs";
 import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
 import { CAST, ROUND, AGI, RUN, makeWorld, runDoc } from "./lib/handoverWorld.mjs";
 import { INTAKE, INTAKE_TWO, TERM, applySeed, q, settingsPath } from "./lib/intakeApplyWorld.mjs";
@@ -95,6 +100,34 @@ const deletion = await loadTs(join("lib", "firestore", "accountDeletion.ts"));
 const decideModel = await loadTs(join("lib", "applications", "intakes", "decide", "model.ts"));
 const replyRules = await loadTs(join("lib", "applications", "intakes", "apply", "replyRules.ts"));
 const placesLib = await loadTs(join("lib", "applications", "intakes", "decide", "places.ts"));
+
+/**
+ * THE CO-FACILITATORS LIST, drawn and pressed with no browser (React's hooks drawn by `tests/lib/handRenderer.mjs`):
+ * its requests go to the real put-back route in this world, and a refresh hands it the rows the server reads again,
+ * as the page would.
+ */
+const HAND = "__coFacilitatorsHand";
+const browser = { router: null, setRows: null };
+globalThis.__coFacilitatorsBrowser = browser;
+const CLASS_NAMES = "export default new Proxy({}, { get: (_, name) => String(name) });";
+const SHEETS = new Set();
+for (const file of walkSource(join(ROOT, "src"))) for (const [, specifier] of readFileSync(file, "utf8").matchAll(/from\s+"([^"]+\.module\.css)"/g)) SHEETS.add(specifier);
+const hand = createLoader({
+  stubs: new Map([
+    ["react", stubSource(HAND)],
+    ["next/navigation", "export function useRouter() { return globalThis.__coFacilitatorsBrowser.router; }"],
+    ["next/link", "export default function Link() { return null; }"],
+    ...[...SHEETS].map((specifier) => [specifier, CLASS_NAMES]),
+  ]),
+});
+const { default: CoFacilitatorsList } = await hand.loadTs(join("features", "applications", "groups", "facilitators", "CoFacilitators.tsx"));
+
+/** The Facilitators view as far as the list: the rows the server last read, handed to the one list, keyed as the page keys it. */
+function ListPage({ rows: start, tested }) {
+  const [rows, setRows] = globalThis[HAND].useState(start);
+  browser.setRows = setRows;
+  return h(CoFacilitatorsList, { key: `${TERM}/${INTAKE}`, termId: TERM, intakeId: INTAKE, rows, tested, closed: null });
+}
 
 // ---------------------------------------------------------------------------
 // The world
@@ -613,6 +646,68 @@ describe("3. put back to a participant", () => {
     const untested = await putBack("tess", "rowan");
     assert.deepEqual([untested.status, untested.body.error], [409, D.testFirstOf("put-back")]);
     assert.equal(read(standingPath("rowan")).endedAt, null);
+  });
+
+  test("the sentence a put back is answered stays above the list when its row goes, for either fate of the email, until the next press", async () => {
+    fresh();
+    await offeredAndAnswered("rowan");
+    await offeredAndAnswered("sefa");
+    const list = await putBackLib.listCoFacilitators(world.db, CAST.tess, TERM, INTAKE);
+    assert.deepEqual(list.rows.map((row) => row.uid), ["rowan", "sefa"]);
+    const refreshes = [];
+    browser.router = {
+      refresh() {
+        // Drawn again from the server, as a refresh draws the page: the same list, its rows read afresh.
+        refreshes.push(putBackLib.listCoFacilitators(world.db, CAST.tess, TERM, INTAKE).then((again) => browser.setRows(again.rows)));
+      },
+    };
+    const fetched = mock.method(globalThis, "fetch", async (url, init) => {
+      const match = /\/co-facilitators\/([^/]+)\/put-back$/.exec(String(url));
+      assert.ok(match, `the list asked for ${url}`);
+      const res = await putBack("tess", decodeURIComponent(match[1]), JSON.parse(init.body).note);
+      return { ok: res.status < 400, status: res.status, json: async () => res.body };
+    });
+    try {
+      const page = makeHandRenderer(HAND);
+      await page.mount(h(ListPage, { rows: list.rows, tested: list.tested }));
+      const pressFor = (first) => page.elements().find((el) => el.type === "button" && JSON.stringify(el.children).includes(C.putBackButton(first)));
+      const saidOf = () => page.elements().filter((el) => el.type === "p" && (el.props.role === "status" || el.props.role === "alert"));
+
+      // The email to Rowan does not go: put back all the same, and said so.
+      world.mailFate = () => "held";
+      pressFor("Rowan").props.onClick();
+      await page.settle();
+      await Promise.all(refreshes);
+      await page.settle();
+      assert.equal(read(standingPath("rowan")).endedByUid, "tess", "put back");
+      assert.equal(refreshes.length, 1, "the list refreshes");
+      assert.equal(pressFor("Rowan"), undefined, "Rowan's row has gone");
+      assert.ok(pressFor("Sefa"), "Sefa's row is still there");
+      assert.deepEqual(saidOf().map((el) => [el.props.role, el.children.join("")]), [["alert", C.putBackNotEmailed("Rowan")]]);
+      const drawn = page.elements();
+      assert.ok(drawn.indexOf(saidOf()[0]) < drawn.findIndex((el) => el.type === "ul"), "the sentence sits above the list");
+
+      // The last row: the email goes; the list is empty and the sentence is still there, under the list's heading.
+      world.mailFate = null;
+      pressFor("Sefa").props.onClick();
+      await page.settle();
+      await Promise.all(refreshes);
+      await page.settle();
+      assert.equal(refreshes.length, 2);
+      assert.equal(pressFor("Sefa"), undefined);
+      assert.equal(page.elements().some((el) => el.type === "ul"), false, "no rows left");
+      assert.deepEqual(saidOf().map((el) => [el.props.role, el.children.join("")]), [["status", C.putBackDone("Sefa")]], "the next press replaced the first's sentence");
+      assert.ok(page.text().includes(C.CO_FACILITATORS));
+
+      // Left and come back to: nothing to say, no co-facilitators, nothing drawn.
+      const again = makeHandRenderer(HAND);
+      await again.mount(h(ListPage, { rows: [], tested: true }));
+      assert.equal(again.text(), "");
+      assert.equal(fetched.mock.callCount(), 2);
+    } finally {
+      fetched.mock.restore();
+      browser.router = null;
+    }
   });
 
   test("the list names each co-facilitator for an admin and the lead, nobody else; the Facilitators view never lists one as waiting for a group", async () => {
