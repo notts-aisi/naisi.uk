@@ -9692,7 +9692,7 @@ export const REAL_ROUTES = {
     POST: bodyFirst("Then only the caller's own place on the run is read, and a cancel needs a visit of theirs in that week."),
   },
   "/api/courses/runs/[runId]/swap": {
-    POST: bodyFirst("Then only the caller's own place on the run is read, and a swap needs a place on an intake's course, which the world's combined form is not."),
+    POST: bodyFirst("Then the course's kind, then only the caller's own place on the run, is read, and a swap needs a place on an intake's course, which the world's combined form is not."),
   },
   "/api/courses/runs/[runId]/requests/move": {
     POST: bodyFirst("Then only the caller's own place on the run is read, and an ask needs a place the staff move could move."),
