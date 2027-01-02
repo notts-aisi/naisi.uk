@@ -281,6 +281,6 @@ export const AWAITING = [
     collections: ["courseLookedAt"],
     emails: [],
     services: [],
-    labels: [],
+    labels: ["the lead sees a programme's surveys' totals and comments", "what a programme's lead sees once it is running"],
   },
 ];
