@@ -207,7 +207,8 @@ export async function changeGroupPageFor(
   },
 ): Promise<ChangeGroupPageView | null> {
   if (!input.enrolment?.groupId || input.enrolment.uid !== input.user.uid) return null;
-  const read = await readChangeFacts(dbReader(db), db, input.run.id, input.user.uid, input.now, { names: true }, await courseForPage(db, input.run.id));
+  const course = await courseForPage(db, input.run.id);
+  const read = await readChangeFacts(dbReader(db), db, input.run.id, input.user.uid, input.now, { names: true }, course);
   if (!read.ok) return null;
   const card = await changeGroupOf(db, read.facts, input.now);
   if (!card.offer) return { runId: input.run.id, form: null, card };
@@ -221,6 +222,8 @@ export async function changeGroupPageFor(
     : await whyOfferedFor(db, {
         uid: input.user.uid,
         runId: input.run.id,
+        // The programme the page's one read found, so a combined form's course says why with the per-course terms unread too.
+        ...(course ? { naming: course.naming } : {}),
         sessions: offered.map((choice) => {
           const group = read.facts.groups.find((each) => each.id === choice.groupId);
           const slot = group && group.session.startTimeLocal ? { weekday: group.session.weekday, startTimeLocal: group.session.startTimeLocal, durationMinutes: group.session.durationMinutes } : null;

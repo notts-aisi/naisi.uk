@@ -1,7 +1,7 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import type { SessionSlot } from "@/lib/admissions/availability";
-import { readNamingProgramme } from "@/lib/courses/programmeLead";
+import { readNamingProgramme, type NamingProgramme } from "@/lib/courses/programmeLead";
 import { WHY_ROOM, whyFreeWords } from "@/lib/courses/visitRequest/words";
 import { freeOnInTheirWeek } from "../freedPlaces/words";
 import { loadOwnApplication, loadForm } from "../repo";
@@ -47,11 +47,17 @@ export type WhySession = { key: string; slot: SessionSlot | null; hasRoom: boole
 
 export async function whyOfferedFor(
   db: Firestore,
-  input: { uid: string; runId: string; sessions: readonly WhySession[] },
+  input: {
+    uid: string;
+    runId: string;
+    sessions: readonly WhySession[];
+    /** The programme naming the run, when the caller has read it already (`readCourse`, from the combined forms alone with the per-course terms unread); absent, read here. */
+    naming?: NamingProgramme | null;
+  },
 ): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   if (!input.uid || input.sessions.length === 0) return out;
-  const naming = await readNamingProgramme(db, input.runId);
+  const naming = input.naming !== undefined ? input.naming : await readNamingProgramme(db, input.runId);
   if (!naming) return out;
   const form = await loadForm(db, naming.roundId);
   if (!form) return out;

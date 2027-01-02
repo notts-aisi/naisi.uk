@@ -155,6 +155,37 @@ describe("1. Asking", () => {
     assert.ok(viewingAs.form.choices.every((choice) => choice.why === null), "her application is not read in a view-as session");
   });
 
+  test("with the per-course terms unread, the page on a combined form's course says why under each group as with every read working", async () => {
+    const amara = world.db.paths().find((path) => path.startsWith("admissionApplications/") && path.endsWith("__amara"));
+    const doc = read(amara);
+    const content = { ...doc.sent, availability: week({ 3: [["12:00", "17:00"]] }) };
+    world.db.seed(amara.replace(/__amara$/, "__chloe"), { ...doc, uid: "chloe", email: "chloe@example.com", displayName: "Chloe Nguyen", draft: content, sent: content });
+    const { run } = runAndGroups();
+    const whys = async () => (await changeGroupPageFor(world.courseDb, { user: w.sessionOf("chloe"), run, enrolment: seat("chloe"), now: new Date(), viewingAs: false })).form.choices.map((choice) => [choice.groupId, choice.why]);
+    const working = await whys();
+    assert.ok(working.some(([, why]) => why !== null), "a Why: line with every read working");
+    // Only the per-course terms' query fails; the combined forms are read.
+    const stores = [...new Set([world.db, world.courseDb])];
+    const real = stores.map((store) => store.collection);
+    stores.forEach((store, index) => {
+      store.collection = function (name, ...rest) {
+        const collection = real[index].call(this, name, ...rest);
+        if (name !== "admissionRounds") return collection;
+        return new Proxy(collection, {
+          get: (target, key) =>
+            key === "where"
+              ? (field, op, value) => (field === "formVersion" && value === 3 ? { get: () => Promise.reject(new Error("the terms could not be read")) } : target.where(field, op, value))
+              : typeof target[key] === "function" ? target[key].bind(target) : target[key],
+        });
+      };
+    });
+    try {
+      assert.deepEqual(await whys(), working);
+    } finally {
+      stores.forEach((store, index) => (store.collection = real[index]));
+    }
+  });
+
   test("the one-week form's foot says it can be asked for good instead", async () => {
     const page = await w.draw(anotherPage, "chloe", { runId: RUN.agi });
     // The link is its own element: the drawn text puts a space before the full stop.
