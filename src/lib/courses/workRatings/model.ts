@@ -14,7 +14,8 @@ import { versionAbout, type PieceFacts } from "../weekWork/versions";
  * part of what a member's pages or a facilitator's are handed.
  *
  * Not the ratings at a programme's end (`src/lib/ratings/`, the Ratings tab),
- * which facilitators give and which go to Kairos: these never do.
+ * which facilitators give and which a programme's Kairos report counts in its
+ * totals: these never reach it.
  *
  * Pure: no reads, no clock. The rating's card in the browser imports it.
  */

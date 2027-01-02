@@ -18,9 +18,9 @@ import {
  * index; lists are sorted in memory.
  *
  * Who may ask is the caller's business: the ratings pages and their route
- * decide first (`./rules.ts`, `./view.ts`), the Kairos file and report are
- * an admin's, and the two deleters are the account's deletion and the job
- * two years after the programme.
+ * decide first (`./rules.ts`, `./view.ts`), the Kairos report is an
+ * admin's, and the two deleters are the account's deletion and the job two
+ * years after the programme.
  */
 
 /** Firestore takes at most 500 writes in one batch; a page stays well under it. */

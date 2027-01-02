@@ -283,8 +283,8 @@ export type RunRecords = {
  * the people Publish has told). `role` decides the name each row is shown
  * by, through the names rule (`nameForViewer`): the committee role and
  * admins see the full name, everybody else the name people go by. Left out,
- * every row reads by the name people go by, which is what the Kairos file,
- * who finished's record and a certificate want.
+ * every row reads by the name people go by, which is what who finished's
+ * record and a certificate want.
  */
 export type GridViewer = {
   isAdmin: boolean;

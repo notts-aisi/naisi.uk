@@ -23,8 +23,8 @@
  *
  * NOT THE RATINGS AT A PROGRAMME'S END. Those are `programmeRatings`
  * (`src/lib/ratings/`), given by facilitators on the Ratings tab, and they
- * alone go to Kairos. Nothing here is read by the Ratings tab or the Kairos
- * file.
+ * alone are counted, in totals and never by name, in a programme's Kairos
+ * report. Nothing here is read by the Ratings tab or that report.
  *
  * WHO READS IT: the ratings route and the reading pages, on the Admin SDK,
  * after their own gates (`src/lib/courses/workRatings/`): admins and the lead
