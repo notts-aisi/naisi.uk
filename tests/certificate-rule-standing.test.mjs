@@ -18,6 +18,12 @@
  *  4. A counting piece counts once handed in, read or not, late or not, and
  *     not while asked for again with nothing new in.
  *  5. A share, and a course with no certificate.
+ *  6. Where presenting counts: during the course it moves nobody's state,
+ *     recorded or not; at the end the rule is met only with a record that
+ *     they presented, in each of the four ways, and short "not presented"
+ *     without one; the answer carries the way chosen and the way recorded
+ *     and nothing else; with presenting off every standing is what it was,
+ *     whatever record is handed in.
  *
  * Every title, time and number here is made up.
  */
@@ -47,6 +53,7 @@ const lines = (...kinds) => kinds.map((kind) => ({ kind }));
 const of = (kinds, { over = false, pieces = piece(), rule = RULE, joinedWeekNumber = 1 } = {}) =>
   standing.standingOf({ rule, lines: lines(...kinds), pieces, over, joinedFrom: joinedWeekNumber });
 const W = "waiting";
+const WAYS = ["first-date", "second-date", "live-call", "recorded"];
 
 describe("1. during the course", () => {
   const cases = [
@@ -164,5 +171,72 @@ describe("5. a share, and a course with no certificate", () => {
 
   test("a course that gives no certificate has no standing", () => {
     assert.equal(of(["in-room"], { rule: { gives: false, sessions: null, inPerson: 0, taught: 0 } }), null);
+  });
+});
+
+describe("6. where presenting counts", () => {
+  const PRESENTING = { ...RULE, presenting: true };
+  const with_ = (kinds, presenting, options = {}) =>
+    standing.standingOf({ rule: PRESENTING, lines: lines(...kinds), pieces: piece(), over: false, joinedFrom: 1, presenting, ...options });
+  const DURING = [
+    ["in-room", "in-room", W, W, W, W],
+    ["missed", "missed", "in-room", W, W, W],
+    ["online", "online", "in-room", "missed", W, W],
+    ["missed", "missed", "missed", "in-room", W, W],
+    ["online", "online", "online", "in-room", W],
+    ["in-room", "in-room", "in-room", "in-room", "missed", "missed"],
+  ];
+  const RECORDS = [null, undefined, { chose: null, presented: null }, { chose: "live-call", presented: null }, { chose: "recorded", presented: "recorded" }];
+
+  test("during the course it moves nobody's state, recorded or not", () => {
+    for (const kinds of DURING) {
+      for (const record of RECORDS) {
+        const answer = with_(kinds, record);
+        assert.equal(answer.state, of(kinds).state, `${kinds.join(",")} ${JSON.stringify(record)}`);
+        assert.equal(answer.short, null);
+      }
+    }
+  });
+
+  const ALL = ["in-room", "in-room", "in-room", "in-room", "in-room", "in-room"];
+  test("at the end, the rule is met only with a record that they presented, in each of the four ways", () => {
+    for (const way of WAYS) {
+      for (const chose of [null, ...WAYS]) {
+        const answer = with_(ALL, { chose, presented: way }, { over: true });
+        assert.deepEqual([answer.state, answer.short], ["meets", null], `${chose} then ${way}`);
+      }
+    }
+    for (const record of [null, { chose: null, presented: null }, { chose: "first-date", presented: null }, { chose: "live-call", presented: null }]) {
+      assert.deepEqual([with_(ALL, record, { over: true }).state, with_(ALL, record, { over: true }).short], ["short", "Not presented"], JSON.stringify(record));
+    }
+  });
+
+  test("without a record, not presented comes last of what is short", () => {
+    const over = (kinds, options = {}) => with_(kinds, null, { over: true, ...options }).short;
+    assert.equal(over(["in-room", "in-room", "in-room", "missed", "missed", "missed"]), "1 session short, not presented");
+    assert.equal(over(ALL, { pieces: piece(facts.none) }), "No Draw the route, not presented");
+    assert.equal(over(["before-joined", "before-joined", "in-room", "in-room", "in-room", "in-room"], { joinedFrom: 3 }), "Joined in week 3, not presented");
+    assert.equal(with_(["in-room", "in-room", "in-room", "missed", "missed", "missed"], { chose: null, presented: "live-call" }, { over: true }).short, "1 session short", "presented, and short of sessions alone");
+  });
+
+  test("the answer carries that it counts, the way chosen and the way recorded, and nothing else of the record", () => {
+    const record = { chose: "live-call", presented: "recorded", why: "a line that must never be handed on", choseAt: new Date() };
+    const answer = with_(ALL, record, { over: true });
+    assert.deepEqual(answer.presenting, { counts: true, chose: "live-call", presented: "recorded" });
+    assert.doesNotMatch(JSON.stringify(answer), /never be handed on|"why"|choseAt/);
+    assert.deepEqual(with_(ALL, null).presenting, { counts: true, chose: null, presented: null });
+  });
+
+  test("with presenting off, every standing is what it was, whatever record is handed in", () => {
+    for (const kinds of [...DURING, ALL]) {
+      for (const over of [false, true]) {
+        for (const record of RECORDS) {
+          const answer = standing.standingOf({ rule: RULE, lines: lines(...kinds), pieces: piece(), over, joinedFrom: 1, presenting: record });
+          assert.deepEqual(answer, of(kinds, { over }), `${kinds.join(",")} ${over} ${JSON.stringify(record)}`);
+          assert.equal("presenting" in answer, false);
+        }
+      }
+    }
+    assert.equal(standing.standingOf({ rule: { gives: false, sessions: null, inPerson: 0, taught: 0, presenting: true }, lines: lines("in-room"), pieces: [], over: true, joinedFrom: 1, presenting: null }), null);
   });
 });

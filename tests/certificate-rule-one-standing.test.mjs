@@ -19,6 +19,11 @@
  *  4. The standing asks `readingStateOf` for every piece and decides no
  *     piece's state itself: it names none of the facts a state is worked out
  *     from, and reads no clock.
+ *  5. PRESENTING IS DECIDED IN `standingOf` ALONE: "not presented" is
+ *     written in the words file alone and asked for (`notPresented`) by the
+ *     standing alone; every file that reads the way a person presented
+ *     (`.presented`) is in a registry with a reason, both ways; and the
+ *     standing's "Meets the rule" asks it.
  *
  * Each with a red case.
  */
@@ -168,5 +173,60 @@ describe("4. the standing asks readingStateOf and decides no piece's state itsel
       "it reads the team's mark itself",
     ]);
     assert.deepEqual(standingProblems("const state = readingStateOf(p, a); const now = new Date();"), ["it reads a clock"]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 5. Presenting is decided in standingOf alone
+// ---------------------------------------------------------------------------
+
+/** Whether a file writes "not presented" in a string of its code. */
+function saysNotPresented(source) {
+  const literals = [];
+  stripSource(source, { keepStrings: true, literals });
+  return literals.some((literal) => /not presented/i.test(literal));
+}
+
+/** Whether a file's code asks for "not presented" (hands `notPresented` to the words). */
+const asksNotPresented = (source) => /\bnotPresented\b/.test(stripSource(source));
+
+/** Whether a file's code reads the way somebody presented. */
+const readsPresented = (source) => /\.presented\b/.test(stripSource(source));
+
+const ASKS_NOT_PRESENTED = {
+  "lib/courses/certificateRule/standing.ts": "where somebody stands: at the end, with presenting on and nothing recorded, they are short, not presented",
+};
+
+const READS_PRESENTED = {
+  "lib/courses/certificateRule/presenting.ts": "the record's normaliser and the lead's body: what is stored and what a lead sends, read as one of the four ways",
+  "lib/courses/certificateRule/presentingWrite.ts": "the writers answer the way recorded beside the way chosen, never a line of why, and decide no standing",
+  "lib/courses/certificateRule/read.ts": "the readers hand the standing the way chosen and the way recorded from each record, and decide nothing from them",
+  "lib/courses/certificateRule/standing.ts": "the one place presenting is decided: met at the end only with a way recorded",
+};
+
+describe("5. presenting is decided in standingOf alone", () => {
+  test("the tree: not presented is written in the words file alone and asked for by the standing alone", () => {
+    assert.deepEqual([...FILES].filter(([, source]) => saysNotPresented(source)).map(([path]) => path), [`${HOME}words.ts`]);
+    const asking = [...FILES].filter(([path, source]) => path !== `${HOME}words.ts` && asksNotPresented(source)).map(([path]) => path).sort();
+    assert.deepEqual(differences(asking, ASKS_NOT_PRESENTED, "asks for not presented"), []);
+  });
+
+  test("the tree: every reader of the way somebody presented is registered, both ways", () => {
+    const reading = [...FILES].filter(([, source]) => readsPresented(source)).map(([path]) => path).sort();
+    assert.deepEqual(differences(reading, READS_PRESENTED, "reads the way somebody presented"), []);
+  });
+
+  test("the standing's Meets the rule asks for a record that they presented", () => {
+    const code = stripSource(FILES.get(`${HOME}standing.ts`));
+    assert.match(code, /const notPresented = presenting !== null && presenting\.presented === null;/);
+    assert.match(code, /const met = [^;]*&& !notPresented;/);
+  });
+
+  test("red: a page saying not presented, or deciding it, and a new reader of the way, are found", () => {
+    assert.equal(saysNotPresented('const part = record.presented ? "" : "Not presented";'), true);
+    assert.equal(saysNotPresented("// not presented, in a comment\nconst a = 1;"), false);
+    assert.equal(asksNotPresented("shortWords({ ...facts, notPresented: true });"), true);
+    assert.equal(readsPresented("const met = standing.presenting.presented !== null;"), true);
+    assert.deepEqual(differences(["features/somewhere/Row.tsx"], READS_PRESENTED, "reads the way somebody presented").slice(0, 1), ["features/somewhere/Row.tsx reads the way somebody presented and is not in the registry"]);
   });
 });

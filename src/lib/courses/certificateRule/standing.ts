@@ -1,6 +1,7 @@
 import { readingStateOf, type AskFacts, type ReadingFacts, type ReadingState } from "../coursework/pieceState";
 import { joinedFloor, type LineKind } from "../dueAt/line";
 import { inPersonNeededOf, sessionsNeededOf, type IntakeRule } from "./model";
+import type { PresentingWay } from "./presenting";
 import { shortWords, type NamedPiece, type StandingState } from "./words";
 
 /**
@@ -35,6 +36,16 @@ import { shortWords, type NamedPiece, type StandingState } from "./words";
  * sessions needed, in person as many as needed, and every piece that counts
  * counts; otherwise SHORT, with what is short in words (`shortWords`).
  *
+ * WHERE PRESENTING COUNTS (the rule's `presenting`), it is decided here and
+ * nowhere else. During the course it moves nobody's state, as coursework
+ * does not. Once the course is over (the caller's `over`, from
+ * `certificateEndOf`: the later of the last session and the occasion's first
+ * date), MEETS THE RULE needs, as well, a record that they presented, in any
+ * of the four ways; without one they are SHORT, "not presented". The answer
+ * carries the way chosen and the way recorded (`presenting`), never a line of
+ * why, and only where presenting counts: with it off every standing is what
+ * it was before presenting existed.
+ *
  * A PIECE COUNTS once it is handed in, read or not, late or not: its state
  * (`readingStateOf`, asked here and decided nowhere else) is `sent`, `late`,
  * `read`, `changed` or `new-version`. Not while it is `asked-again` (asked
@@ -65,7 +76,7 @@ export type StandingPieceInput = {
 
 export type StandingInput = {
   /** The published rule. */
-  rule: Pick<IntakeRule, "gives" | "sessions" | "inPerson" | "taught">;
+  rule: Pick<IntakeRule, "gives" | "sessions" | "inPerson" | "taught" | "presenting">;
   /** The person's lines, one a session they were due at (`linesOf`). */
   lines: ReadonlyArray<{ kind: LineKind }>;
   /** Every piece on the rule, in its order, with the person's facts. */
@@ -74,6 +85,8 @@ export type StandingInput = {
   over: boolean;
   /** The week their place says they joined (`joinedWeekNumber` on the place). */
   joinedFrom: number;
+  /** Their presenting record, where presenting counts: the way chosen and the way recorded (never the line of why). Null or absent for no record. */
+  presenting?: { chose: PresentingWay | null; presented: PresentingWay | null } | null;
 };
 
 /** One counting piece of a person's, as their standing reports it. */
@@ -112,7 +125,16 @@ export type Standing = {
   joinedWeek: number | null;
   /** What is short, in words, once the run is over; null unless Short. */
   short: string | null;
+  /**
+   * Where presenting counts, and only there: that it counts, the way they said
+   * they would present (null for nothing said, the first way) and the way a
+   * lead or an admin recorded (null while nobody has). Never a line of why.
+   */
+  presenting?: StandingPresenting;
 };
+
+/** What a standing says of presenting. */
+export type StandingPresenting = { counts: true; chose: PresentingWay | null; presented: PresentingWay | null };
 
 /** Whether a total can still reach what is needed: past, at the limit, or fine. */
 function reach(have: number, toCome: number, needed: number): "past" | "limit" | "fine" {
@@ -164,11 +186,14 @@ export function standingOf(input: StandingInput): Standing | null {
   });
   const piecesCounting = pieces.filter((piece) => piece.counts).length;
   const joinedWeek = joinedLate ? joinedFloor(input.joinedFrom) : null;
+  const presenting: StandingPresenting | null =
+    rule.presenting === true ? { counts: true, chose: input.presenting?.chose ?? null, presented: input.presenting?.presented ?? null } : null;
+  const notPresented = presenting !== null && presenting.presented === null;
 
   let state: StandingState;
   let short: string | null = null;
   if (input.over) {
-    const met = came >= needed && inPerson >= inPersonNeeded && piecesCounting === pieces.length;
+    const met = came >= needed && inPerson >= inPersonNeeded && piecesCounting === pieces.length && !notPresented;
     state = met ? "meets" : "short";
     if (!met) {
       short = shortWords({
@@ -177,6 +202,7 @@ export function standingOf(input: StandingInput): Standing | null {
         inPerson,
         inPersonNeeded,
         missing: pieces.filter((piece) => !piece.counts),
+        ...(notPresented ? { notPresented } : {}),
       });
     }
   } else {
@@ -185,5 +211,5 @@ export function standingOf(input: StandingInput): Standing | null {
     state = sessions === "past" || there === "past" ? "past-the-rule" : sessions === "limit" || there === "limit" ? "at-the-limit" : "on-track";
   }
 
-  return { state, came, inPerson, missed, toCome, dueSoFar: came + missed, needed, inPersonNeeded, taught, pieces, piecesCounting, joinedWeek, short };
+  return { state, came, inPerson, missed, toCome, dueSoFar: came + missed, needed, inPersonNeeded, taught, pieces, piecesCounting, joinedWeek, short, ...(presenting ? { presenting } : {}) };
 }

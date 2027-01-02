@@ -12,7 +12,7 @@ import { pieceFactsOf, type PieceRef } from "../coursework/pieceFacts";
 import { pieceMarksOf, readMarksOf } from "../coursework/readMarks";
 import { linesOf, type LineReads, type WeekLine } from "../dueAt/line";
 import { FINISHING_COLLECTION } from "../finishing/model";
-import { liveGroupsOf, runEndOf } from "../finishing/runEnd";
+import { liveGroupsOf } from "../finishing/runEnd";
 import { registerOwed } from "../groupArchive/restored";
 import { runWeekRef } from "../groupResolve";
 import { resolveSessions, sessionInstants, type ResolvedSession } from "../sessions";
@@ -20,6 +20,7 @@ import { allBlocks, isBlockWeek } from "../weekBlocks/model";
 import { sessionSourceFor } from "../weekWork/readers";
 import { weekDueOf } from "../weekWork/sessionDue";
 import { intakeRuleId, normalizeIntakeRule, type IntakeRule, type RulePiece } from "./model";
+import { certificateEndOf, normalizePresenting, presentingId, type PresentingRecord } from "./presenting";
 import { standingOf, type Standing, type StandingPieceInput } from "./standing";
 
 /**
@@ -57,6 +58,13 @@ import { standingOf, type Standing, type StandingPieceInput } from "./standing";
  * Who is counted: every learner's place on the run that is taking part
  * (active, or completed) and is in a group. Who a page then lists, and by
  * which name, is that page's, by the register's own rule.
+ *
+ * WHERE PRESENTING COUNTS, each reader reads the presenting records too (one
+ * more read: the run's by one equality, one person's by address) and hands
+ * `standingOf` the way chosen and the way recorded, never the line of why;
+ * and the course is over at `certificateEndOf`, the later of its last
+ * session and the occasion's first date. With presenting off neither is
+ * read, and every answer is as it was.
  */
 
 type Raw = Record<string, unknown>;
@@ -74,7 +82,7 @@ export type PersonStanding = { uid: string; standing: Standing };
 
 export type RunStandings = {
   rule: IntakeRule;
-  /** The run's last session is over (`runEndOf`). */
+  /** The course is over for its certificate (`certificateEndOf`: its last session, or the occasion's first date where presenting counts and that is later). */
   over: boolean;
   people: PersonStanding[];
 };
@@ -92,6 +100,8 @@ type RunRead = {
   records: ReadonlyMap<string, Raw>;
   /** Each piece's name and week number as the run's own week holds them, by `{weekId}/{blockId}`. */
   names: ReadonlyMap<string, { name: string; weekNumber: number }>;
+  /** Where presenting counts, each person's presenting record by uid. */
+  presenting?: ReadonlyMap<string, PresentingRecord>;
 };
 
 /** A place taking part, in a group. */
@@ -185,7 +195,8 @@ function standingFrom(read: RunRead, rule: IntakeRule, place: CourseEnrolmentDoc
   const order = new Map(rule.pieces.map((piece, index) => [`${piece.weekId}/${piece.blockId}`, index]));
   pieces.sort((a, b) => (order.get(`${a.piece.weekId}/${a.piece.blockId}`) ?? 0) - (order.get(`${b.piece.weekId}/${b.piece.blockId}`) ?? 0));
 
-  return standingOf({ rule, lines, pieces, over, joinedFrom: place.joinedWeekNumber });
+  const record = read.presenting?.get(place.uid) ?? null;
+  return standingOf({ rule, lines, pieces, over, joinedFrom: place.joinedWeekNumber, presenting: record && { chose: record.chose, presented: record.presented } });
 }
 
 /** The run's registers, by document id. */
@@ -194,6 +205,16 @@ function registersOf(docs: ReadonlyArray<{ id: string; data: () => Raw | undefin
   for (const doc of docs) {
     const register = normalizeCourseAttendance(doc.id, doc.data() ?? {});
     if (register.runId === runId) out.set(doc.id, register);
+  }
+  return out;
+}
+
+/** The run's presenting records, by uid: only documents of that kind, of this run. */
+function presentingOf(docs: ReadonlyArray<{ id: string; data: () => Raw | undefined }>, runId: string): Map<string, PresentingRecord> {
+  const out = new Map<string, PresentingRecord>();
+  for (const doc of docs) {
+    const record = normalizePresenting(doc.id, doc.data() ?? {});
+    if (record && record.runId === runId) out.set(record.uid, record);
   }
   return out;
 }
@@ -217,13 +238,14 @@ export async function readStandings(db: Firestore, run: CourseRunDoc, now: Date)
   const rule = await readIntakeRule(db, run.id);
   if (!rule || !rule.gives) return null;
   const weekIds = new Set(rule.pieces.map((piece) => piece.weekId));
-  const [groupSnap, placeSnap, registerSnap, rowSnap, recordSnap, names] = await Promise.all([
+  const [groupSnap, placeSnap, registerSnap, rowSnap, recordSnap, names, presentingSnap] = await Promise.all([
     db.collection("courseGroups").where("runId", "==", run.id).get(),
     db.collection("courseEnrolments").where("runId", "==", run.id).get(),
     db.collection("courseAttendance").where("runId", "==", run.id).get(),
     weekIds.size > 0 ? db.collection("courseExerciseResponses").where("runId", "==", run.id).get() : null,
     weekIds.size > 0 ? db.collection(COURSE_WEEK_WORK_COLLECTION).where("runId", "==", run.id).get() : null,
     readPieceNames(db, run.id, rule.pieces),
+    rule.presenting === true ? db.collection(FINISHING_COLLECTION).where("runId", "==", run.id).get() : null,
   ]);
   const groups = groupSnap.docs.map((doc) => normalizeCourseGroup(doc.id, doc.data() ?? {})).filter((group) => group.runId === run.id);
   const registers = registersOf(registerSnap.docs, run.id);
@@ -234,8 +256,9 @@ export async function readStandings(db: Firestore, run: CourseRunDoc, now: Date)
     rows: rowSnap ? keepRows(rowSnap.docs, run.id, weekIds) : new Map(),
     records: recordSnap ? keepRows(recordSnap.docs, run.id, weekIds) : new Map(),
     names,
+    ...(presentingSnap ? { presenting: presentingOf(presentingSnap.docs, run.id) } : {}),
   };
-  const over = runEndOf(run, groups, now).over;
+  const over = certificateEndOf(run, groups, rule, now).over;
   const people = placeSnap.docs
     .map((doc) => normalizeCourseEnrolment(doc.id, doc.data() ?? {}))
     .filter((place) => takesPart(place, run.id))
@@ -267,17 +290,26 @@ export async function readOwnStanding(db: Firestore, runId: string, uid: string,
   if (place.uid !== uid || !takesPart(place, runId)) return null;
 
   const weekIds = [...new Set(rule.pieces.map((piece) => piece.weekId))].filter((weekId) => weekId && !weekId.includes("/"));
-  const [groupSnap, registerSnap, rowSnaps, recordSnaps, names] = await Promise.all([
+  const [groupSnap, registerSnap, rowSnaps, recordSnaps, names, presentingSnap] = await Promise.all([
     db.collection("courseGroups").where("runId", "==", runId).get(),
     db.collection("courseAttendance").where("runId", "==", runId).get(),
     rule.pieces.length > 0 ? db.getAll(...rule.pieces.map((piece) => db.collection("courseExerciseResponses").doc(exerciseResponseId(runId, uid, piece.weekId, piece.blockId)))) : [],
     weekIds.length > 0 ? db.getAll(...weekIds.map((weekId) => db.collection(COURSE_WEEK_WORK_COLLECTION).doc(courseWeekWorkId(runId, uid, weekId)))) : [],
     readPieceNames(db, runId, rule.pieces),
+    rule.presenting === true ? db.collection(FINISHING_COLLECTION).doc(presentingId(runId, uid)).get() : null,
   ]);
   const groups = groupSnap.docs.map((doc) => normalizeCourseGroup(doc.id, doc.data() ?? {})).filter((group) => group.runId === runId);
   const registers = registersOf(registerSnap.docs, runId);
   const byId = (snaps: ReadonlyArray<{ id: string; exists: boolean; data: () => Raw | undefined }>) =>
     new Map(snaps.filter((snap) => snap.exists).map((snap) => [snap.id, (snap.data() ?? {}) as Raw]));
-  const read: RunRead = { run, groups, registers, rows: byId(rowSnaps), records: byId(recordSnaps), names };
-  return standingFrom(read, rule, place, now, runEndOf(run, groups, now).over);
+  const read: RunRead = {
+    run,
+    groups,
+    registers,
+    rows: byId(rowSnaps),
+    records: byId(recordSnaps),
+    names,
+    ...(presentingSnap ? { presenting: presentingOf(presentingSnap.exists ? [presentingSnap] : [], runId) } : {}),
+  };
+  return standingFrom(read, rule, place, now, certificateEndOf(run, groups, rule, now).over);
 }

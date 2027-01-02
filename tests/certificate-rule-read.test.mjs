@@ -22,6 +22,12 @@
  *  5. One person's own standing is the same as their line of everybody's.
  *  6. A course that gives no certificate has no standing anywhere, and the
  *     readers answer nothing for a run of a combined form.
+ *  7. Where presenting counts: each reader reads the presenting records and
+ *     hands on the way chosen and the way recorded, never a line of why (the
+ *     whole of each answer holds none); during the course nobody's state
+ *     moves; the course is over only once the occasion's first date is, and
+ *     then the rule is met only with a record; with presenting off, records
+ *     stored on the run change nothing.
  *
  * Every person, group, title and time here is the shared world's or made up.
  */
@@ -227,5 +233,91 @@ describe("6. a course that gives no certificate", () => {
     assert.equal((await read.readIntakeRule(world.courseDb, SPRING)).gives, false);
     assert.equal(await read.readStandings(world.courseDb, spring(), MID), null);
     assert.equal(await read.readOwnStanding(world.courseDb, SPRING, "mo", MID), null);
+  });
+});
+
+describe("7. where presenting counts", () => {
+  const SETTINGS = { gives: true, sessions: { as: "count", atLeast: 2 }, inPerson: 1 };
+  const FIRST = { dateKey: "2027-03-09", startTimeLocal: "18:00", place: "The long gallery" };
+  const ON = { ...SETTINGS, presenting: true, symposium: { first: FIRST, second: null } };
+  const LINES = { mo: "A line of my own about the date.", gwen: "Another line nobody else reads." };
+  const presentingPath = (uid) => `courseFinishing/${SPRING}__${uid}__presenting`;
+  /** Wed 10 Mar 2027 at midnight in London: the occasion's first date is over. */
+  const AFTER_IT = new Date("2027-03-10T00:00:00Z");
+
+  function seedRecords() {
+    world.db.seed(presentingPath("mo"), { kind: "intake-presenting", runId: SPRING, uid: "mo", chose: "live-call", why: LINES.mo, whyHeld: true, choseAt: MID, presented: "live-call", presentedAt: MID, byUid: "tess" });
+    world.db.seed(presentingPath("gwen"), { kind: "intake-presenting", runId: SPRING, uid: "gwen", chose: "recorded", why: LINES.gwen, whyHeld: true, choseAt: MID });
+    world.db.seed(`courseFinishing/another-run__mo__presenting`, { kind: "intake-presenting", runId: "another-run", uid: "mo", presented: "recorded", presentedAt: MID, byUid: "tess" });
+  }
+  function seedEnd() {
+    world.db.seed(registerPath(TUESDAYS, 4), registerOf(TUESDAYS, 4, { mo: "present", gwen: "present", keira: "present" }));
+    world.db.seed(registerPath(THURSDAYS, 2), registerOf(THURSDAYS, 2, { paula: "present", lena: "present" }));
+    world.db.seed(registerPath(THURSDAYS, 4), registerOf(THURSDAYS, 4, { paula: "present", lena: "present" }));
+  }
+  const noLine = (answer) => assert.doesNotMatch(JSON.stringify(answer), new RegExp(`${LINES.mo}|${LINES.gwen}|"why"|whyHeld`));
+
+  test("during the course: the way chosen and the way recorded for each person, no line of why, and nobody's state moved", async () => {
+    seedMiddle();
+    await saveRule(SETTINGS);
+    const before = byUid(await read.readStandings(world.courseDb, spring(), MID));
+    await saveRule(ON);
+    seedRecords();
+    const answer = await read.readStandings(world.courseDb, spring(), MID);
+    noLine(answer);
+    const people = byUid(answer);
+    for (const uid of Object.keys(before)) assert.deepEqual(brief(people[uid]), brief(before[uid]), uid);
+    assert.deepEqual(people.mo.presenting, { counts: true, chose: "live-call", presented: "live-call" });
+    assert.deepEqual(people.gwen.presenting, { counts: true, chose: "recorded", presented: null });
+    assert.deepEqual(people.keira.presenting, { counts: true, chose: null, presented: null }, "nothing said, nothing recorded");
+    for (const uid of ["mo", "gwen", "keira"]) {
+      const own = await read.readOwnStanding(world.courseDb, SPRING, uid, MID);
+      noLine(own);
+      assert.deepEqual(own, people[uid], uid);
+    }
+  });
+
+  test("the course is over only once the occasion's first date is, and then the rule is met only with a record", async () => {
+    seedMiddle();
+    await saveRule(ON);
+    seedRecords();
+    seedEnd();
+    setTime(END);
+    try {
+      const waiting = await read.readStandings(world.courseDb, spring(), END);
+      assert.equal(waiting.over, false, "the last session is over and the occasion's first date is still to come");
+      assert.equal(byUid(waiting).mo.state, "on-track");
+      setTime(AFTER_IT);
+      const answer = await read.readStandings(world.courseDb, spring(), AFTER_IT);
+      noLine(answer);
+      assert.equal(answer.over, true);
+      const people = byUid(answer);
+      // Mo came, handed in both, and presented: meets. Keira came and handed in nothing, and has no record.
+      assert.deepEqual([people.mo.state, people.mo.short], ["meets", null]);
+      assert.deepEqual([people.keira.state, people.keira.short], ["short", "No Chart the canal, no Your canal map, not presented"]);
+      assert.deepEqual([people.gwen.state, people.gwen.short], ["short", "No Chart the canal, no Your canal map, not presented"]);
+      const mo = await read.readOwnStanding(world.courseDb, SPRING, "mo", AFTER_IT);
+      assert.deepEqual(mo, people.mo);
+    } finally {
+      setTime(MID);
+    }
+  });
+
+  test("with presenting off, records stored on the run change nothing", async () => {
+    seedMiddle();
+    await saveRule(SETTINGS);
+    seedEnd();
+    setTime(END);
+    try {
+      const without = await read.readStandings(world.courseDb, spring(), END);
+      seedRecords();
+      const withRecords = await read.readStandings(world.courseDb, spring(), END);
+      assert.deepEqual(withRecords, without);
+      assert.equal(withRecords.over, true);
+      for (const person of withRecords.people) assert.equal("presenting" in person.standing, false, person.uid);
+      assert.deepEqual(await read.readOwnStanding(world.courseDb, SPRING, "mo", END), byUid(without).mo);
+    } finally {
+      setTime(MID);
+    }
   });
 });
