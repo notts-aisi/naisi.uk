@@ -96,7 +96,10 @@ export type CoFacilitatorAnswer = "yes" | "participant";
 export type SentOffer =
   | { state: "open"; title: string; paragraphs: string[] }
   | { state: "answered"; title: string; line: string }
-  /** Open, but an answer could only be refused (what they held changed since): the sentence a press would be told, no buttons. */
+  /**
+   * Open, but an answer could only be refused (what they held changed since, or a place on another course of the term
+   * beside which no admin gave a second place): the sentence a press would be told, no buttons.
+   */
   | { state: "closed"; title: string; line: string };
 export const CO_FACILITATOR_ANSWERS: readonly CoFacilitatorAnswer[] = ["yes", "participant"];
 

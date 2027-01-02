@@ -1,5 +1,6 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
+import type { IntakeApplicationDoc } from "@/lib/applications/intakes/apply/model";
 import { normaliseIntakeApplication } from "@/lib/applications/intakes/apply/normalise";
 import { promisedGroupsDay } from "@/lib/applications/intakes/apply/offerDays";
 import { alreadyHoldsAPlace, holdsAPlace } from "@/lib/applications/intakes/apply/replyRules";
@@ -28,7 +29,7 @@ import { courseEnrolmentId, normalizeCourseEnrolment } from "@/lib/firestore/cou
 import { normalizeCourseRun } from "@/lib/firestore/courses";
 import { normalizeUser } from "@/lib/firestore/users";
 import { goByNameOf } from "@/lib/names/staffName";
-import { facilitatorApplicationFor } from "./application";
+import { facilitatorApplicationFor, type FacilitatorApplication } from "./application";
 import { facilitatorApplicationRef } from "./applicationStore";
 import { sendCoFacilitatorAnswerEmail } from "./coFacilitatorEmails";
 import { placeOnIntake } from "./coFacilitatorPlace";
@@ -108,6 +109,41 @@ const refuse = (status: 403 | 404 | 409, error: string): { ok: false; status: 40
 /** Their answer as a request carries it, or null. */
 export const answerIn = (value: unknown): C.CoFacilitatorAnswer | null => C.CO_FACILITATOR_ANSWERS.find((each) => each === value) ?? null;
 
+/**
+ * A SECOND PLACE IN THE TERM THAT NO ADMIN GAVE, for an offer to somebody who holds nothing on the intake (so that
+ * their answer, either way, would write a place there). The answer asks it below, before it writes a place; the two
+ * readers of an open offer ask the same (the person's own card, `./applyPage.ts`, and the places open offers hold,
+ * `openOffersTakingAPlace`), so an offer it refuses is drawn closed and holds no place, and the three cannot differ.
+ *
+ *  - `placeHeldElsewhere`: of their own applications of the term (each as `normaliseIntakeApplication` reads it), the
+ *    first that holds a place on another course this intake's settings do not hold alongside it, or null.
+ *  - `secondPlaceNoAdminGave`: that place when the offer is not an admin's made as a second place
+ *    (`offeredAsSecondPlace`, read strictly), else null: the answer is refused beside it.
+ *  - `secondPlaceRefusal`: what the person is told then, the invitation's sentence, naming that course.
+ */
+export function placeHeldElsewhere(
+  termId: string,
+  intakeId: string,
+  uid: string,
+  theirs: readonly (IntakeApplicationDoc | null)[],
+  settings: { heldAlongside: readonly string[] } | null,
+): IntakeApplicationDoc | null {
+  return (
+    theirs.find(
+      (other): other is IntakeApplicationDoc =>
+        other !== null && other.uid === uid && holdsAPlace(other) && isSecondPlaceBeside({ termId, intakeId }, other, alongsideOf(settings)),
+    ) ?? null
+  );
+}
+
+export const secondPlaceNoAdminGave = (
+  offer: Pick<FacilitatorApplication, "offeredAsSecondPlace">,
+  heldElsewhere: IntakeApplicationDoc | null,
+): IntakeApplicationDoc | null => (heldElsewhere !== null && offer.offeredAsSecondPlace !== true ? heldElsewhere : null);
+
+export const secondPlaceRefusal = (programmes: Readonly<Record<string, { name: string }>>, held: Pick<IntakeApplicationDoc, "intakeId">): string =>
+  alreadyHoldsAPlace(own(programmes, held.intakeId)?.name ?? "");
+
 export async function answerCoFacilitatorOffer(
   db: Firestore,
   actor: SessionUser,
@@ -178,19 +214,13 @@ export async function answerCoFacilitatorOffer(
           tx.get(db.collection(INTAKE_APPLICATIONS_COLLECTION).where("termId", "==", termId).where("uid", "==", uid)),
         ]);
         const settings = settingsSnap.exists ? normaliseIntakeSettings(settingsSnap.id, settingsSnap.data()) : null;
-        const heldElsewhere =
-          mine.docs
-            .map((doc) => normaliseIntakeApplication(doc.id, doc.data()))
-            .find((other) => other !== null && other.uid === uid && holdsAPlace(other) && isSecondPlaceBeside({ termId, intakeId }, other, alongsideOf(settings))) ??
-          null;
+        const heldElsewhere = placeHeldElsewhere(termId, intakeId, uid, mine.docs.map((doc) => normaliseIntakeApplication(doc.id, doc.data())), settings);
         // A SECOND PLACE IN A TERM IS AN ADMIN'S ALONE, wherever the place is taken: the place this answer would write is
         // one beside a place they hold on another course of the term, and only an admin's offer made as a second place
         // (marked so at the offer, when they already held that other place) lets it through. Whoever made the offer,
         // anything else is refused with the invitation's sentence, writing nothing.
-        if (heldElsewhere !== null && !record.offeredAsSecondPlace) {
-          const there = own(term.programmes, heldElsewhere.intakeId);
-          return refuse(409, alreadyHoldsAPlace(there ? there.name : ""));
-        }
+        const refusedBeside = secondPlaceNoAdminGave(record, heldElsewhere);
+        if (refusedBeside !== null) return refuse(409, secondPlaceRefusal(term.programmes, refusedBeside));
         const secondPlace = heldElsewhere !== null;
         const groupsOut = (runSnap.data() ?? {}).allocationPublishedAt != null;
         const promised = groupsOut ? null : promisedGroupsDay(plan.read.run.groupsGoOutOn, londonDateKey(now));

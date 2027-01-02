@@ -1,5 +1,5 @@
 import "server-only";
-import type { DocumentReference, DocumentSnapshot, Firestore, QueryDocumentSnapshot, Transaction } from "firebase-admin/firestore";
+import type { DocumentReference, DocumentSnapshot, Firestore, Query, QueryDocumentSnapshot, Transaction } from "firebase-admin/firestore";
 import type { SessionSlot } from "@/lib/admissions/availability";
 import { isAddressableId } from "@/lib/addressableId";
 import { aboutYouFromAccount } from "@/lib/applications/applicant/account";
@@ -9,17 +9,20 @@ import { placingWeekOf } from "@/lib/applications/handover/paintedWeekOfAvailabi
 import { hasSessionTime } from "@/lib/applications/handover/times";
 import { roleOnIntake, type IntakeRole } from "@/lib/applications/intakes/access";
 import type { ReadOnlyQuestion } from "@/lib/applications/intakes/apply/mine";
+import { normaliseIntakeApplication } from "@/lib/applications/intakes/apply/normalise";
 import {
   AVAILABILITY_COLLECTION,
   INTAKE_APPLICATIONS_COLLECTION,
+  INTAKE_SETTINGS_COLLECTION,
   availabilityId,
   intakeApplicationId,
+  intakeSettingsId,
   isIdPart,
 } from "@/lib/applications/intakes/collections";
 import { facilitatorDecisionsTested } from "@/lib/applications/intakes/decide/facilitatorDecisionTest";
 import { readIntakePlaces } from "@/lib/applications/intakes/decide/places";
 import type { IntakeEntry } from "@/lib/applications/intakes/model";
-import { normalisePerCourseTerm } from "@/lib/applications/intakes/normalise";
+import { normaliseIntakeSettings, normalisePerCourseTerm } from "@/lib/applications/intakes/normalise";
 import { canMakeGroupsWords, groupNamesWords } from "@/lib/applications/intakes/placing/words";
 import { placeable } from "@/lib/applications/intakes/whenFree/counts";
 import { NO_WEEK_ON_FILE } from "@/lib/applications/intakes/whenFree/words";
@@ -43,6 +46,7 @@ import { accountNamesOf, goByNameOf, nameForViewer } from "@/lib/names/staffName
 import { decisionEmailState, type FacilitatorApplication, type FacilitatorDecision } from "./application";
 import { readFacilitatorApplication, readFacilitatorApplicationsOfRun, readOpenCoFacilitatorOffersOfRun } from "./applicationStore";
 import * as W from "./applyWords";
+import { placeHeldElsewhere, secondPlaceNoAdminGave } from "./coFacilitatorAnswer";
 import { REFUSAL_WORDS, placeOnIntake } from "./coFacilitatorPlace";
 import * as C from "./coFacilitatorWords";
 import * as D from "./decideWords";
@@ -377,9 +381,12 @@ const ANSWERED_ON: Record<NonNullable<FacilitatorApplication["answer"]>, (day: s
  * HOW MANY PLACES THE OPEN OFFERS TO CO-FACILITATE HOLD on an intake: each offer not answered yet, made on this intake,
  * to somebody who holds nothing on it now (`placeOnIntake` says "none": their answer, either way, gives them a place).
  * An offer to somebody who holds a place already takes none (theirs is counted among the places held), and one whose
- * answer could only be refused takes none. Read in the caller's transaction when it hands one, so two offers made at
- * once for the last place meet, as two sends of a place do. Counted beside the places held, both by the panel's line
- * and by the question an offer past the places set asks; a course's own offers of a place are counted as before.
+ * answer could only be refused takes none: what they held changed since (`placeOnIntake` refuses it), or a place they
+ * have taken on another course of the term since, beside which no admin gave a second place (the answer's own
+ * `placeHeldElsewhere` and `secondPlaceNoAdminGave`, with their applications of the term and the intake's list of
+ * courses held alongside it). Read in the caller's transaction when it hands one, so two offers made at once for the
+ * last place meet, as two sends of a place do. Counted beside the places held, both by the panel's line and by the
+ * question an offer past the places set asks; a course's own offers of a place are counted as before.
  */
 export async function openOffersTakingAPlace(db: Firestore, gate: Pick<FacilitatorGate, "runId" | "termId" | "intakeId">, tx?: Transaction): Promise<number> {
   const open = (await readOpenCoFacilitatorOffersOfRun(db, gate.runId, tx)).filter(
@@ -397,7 +404,18 @@ export async function openOffersTakingAPlace(db: Firestore, gate: Pick<Facilitat
       return placeOnIntake(recordSnap.exists ? { id: recordSnap.id, raw: (recordSnap.data() ?? {}) as Record<string, unknown> } : null, seat);
     }),
   );
-  return standings.filter((place) => place.kind === "none").length;
+  const none = open.filter((_, at) => standings[at].kind === "none");
+  if (none.length === 0) return 0;
+  const ask = (query: Query) => (tx ? tx.get(query) : query.get());
+  const [settingsSnap, terms] = await Promise.all([
+    get(db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(gate.termId, gate.intakeId))),
+    Promise.all(none.map((each) => ask(db.collection(INTAKE_APPLICATIONS_COLLECTION).where("termId", "==", gate.termId).where("uid", "==", each.uid)))),
+  ]);
+  const settings = settingsSnap.exists ? normaliseIntakeSettings(settingsSnap.id, settingsSnap.data()) : null;
+  return none.filter((each, at) => {
+    const theirs = terms[at].docs.map((doc) => normaliseIntakeApplication(doc.id, doc.data()));
+    return secondPlaceNoAdminGave(each, placeHeldElsewhere(gate.termId, gate.intakeId, each.uid, theirs, settings)) === null;
+  }).length;
 }
 
 /**

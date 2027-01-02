@@ -716,6 +716,58 @@ describe("2b. an answer never gives a second place in the term that no admin gav
     assert.equal((await answer("rowan", "yes")).status, 200);
     assert.equal(read(standingPath("rowan")).role, "co-facilitator");
   });
+
+  // An offer the answer can only refuse as a second place no admin gave is closed where it is read, never left open.
+  const lineFor = async (uid) => (await readLib.readFacilitatorApplicationForStaff(world.db, CAST.tess, TERM, INTAKE, uid)).view.offer.line;
+  const cardOf = async (uid) => (await applyPage.loadFacilitatePage(world.db, CAST[uid], TERM, INTAKE, new Date())).offer;
+
+  for (const [maker, what] of [
+    ["tess", "the intake's lead"],
+    ["zach", "an admin while they held nothing"],
+  ]) {
+    test(`an offer made by ${what}, then a place on another course of the term: their card is closed in the sentence a press is told, and it holds no place`, async () => {
+      fresh({ places: 2 });
+      assert.equal((await offer(maker, "rowan")).status, 200);
+      assert.equal(await lineFor("juno"), "Juno takes the 1 place left on the course.", "open, the offer holds a place");
+      placeElsewhere("rowan");
+      const words = replyRules.alreadyHoldsAPlace(otherCourse());
+      const before = everything();
+      assert.deepEqual(await cardOf("rowan"), { state: "closed", title: `An offer for ${COURSE}`, line: words }, "no buttons");
+      assert.equal(await lineFor("juno"), "Juno takes 1 of the 2 places left on the course.", "the panel's line counts it no more");
+      assert.equal(everything(), before, "reading writes nothing");
+      const res = await answer("rowan", "yes");
+      assert.deepEqual([res.status, res.body.error], [409, words], "the press is told the card's sentence");
+    });
+  }
+
+  test("the decision's own count leaves it out too: with one place and that offer out, the next offer is made without the places question", async () => {
+    fresh({ places: 1 });
+    assert.equal((await offer("tess", "rowan")).status, 200);
+    placeElsewhere("rowan");
+    world.mail.length = 0;
+    const res = await offer("tess", "sefa");
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.body.question, undefined, "not asked: the offer that can only be refused holds no place");
+    assert.equal(world.mail.length, 1);
+  });
+
+  test("an offer an answer can still take stays open and counted: an admin's made as a second place, and a course held alongside", async () => {
+    fresh({ places: 1 });
+    placeElsewhere("rowan");
+    assert.equal((await offer("zach", "rowan")).status, 200);
+    assert.equal(read(facPath("rowan")).offeredAsSecondPlace, true);
+    assert.equal((await cardOf("rowan")).state, "open", "an admin's second place: open");
+    assert.equal(await lineFor("sefa"), null, "and it holds the one place");
+    fresh({ places: 1 });
+    world.db.seed(settingsPath(INTAKE), { ...read(settingsPath(INTAKE)), heldAlongside: [INTAKE_TWO] });
+    assert.equal((await offer("tess", "rowan")).status, 200);
+    placeElsewhere("rowan");
+    assert.equal((await cardOf("rowan")).state, "open", "held alongside: no second place, open");
+    assert.equal(await lineFor("sefa"), null);
+    const res = await answer("rowan", "participant");
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal("secondPlaceByUid" in read(placePath("rowan")), false);
+  });
 });
 
 // ---------------------------------------------------------------------------
