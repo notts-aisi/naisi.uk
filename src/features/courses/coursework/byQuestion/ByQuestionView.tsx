@@ -2,8 +2,6 @@ import Link from "next/link";
 import ProgressBar from "@/components/ui/ProgressBar";
 import type { ByQuestionView as View } from "@/lib/courses/coursework/byQuestionLoad";
 import {
-  BY_PERSON,
-  BY_QUESTION,
   KEYS_MOVE_LINE,
   NOTHING_HANDED_IN_YET,
   ONLY_THE_ANSWER_IS_RATED,
@@ -11,8 +9,9 @@ import {
   WHOSE_WORK,
   weekQuestionsWords,
 } from "@/lib/courses/coursework/byQuestionWords";
-import { GROUP, NOTHING_TO_WRITE_THIS_WEEK, WAYS_TO_READ, backToWords, weekColumnWords } from "@/lib/courses/coursework/words";
+import { GROUP, NOTHING_TO_WRITE_THIS_WEEK, backToWords, weekColumnWords } from "@/lib/courses/coursework/words";
 import { PICK_LINES_TO_READ_OUT } from "@/lib/courses/facilitatorWeek/words";
+import ReadingSwitch from "../desk/ReadingSwitch";
 import ByQuestionColumn from "./ByQuestionColumn";
 import styles from "./byQuestion.module.css";
 
@@ -47,24 +46,7 @@ export default function ByQuestionView({ view }: { view: View }) {
       <header className={styles.head}>
         <h1 className={styles.title}>{view.weekTitle || weekColumnWords(view.weekNumber)}</h1>
         <div className={styles.headRow}>
-          <nav aria-label={WAYS_TO_READ}>
-            <ul className={styles.switch} role="list">
-              <li>
-                {view.personHref ? (
-                  <Link href={view.personHref} className={styles.switchOff}>
-                    {BY_PERSON}
-                  </Link>
-                ) : (
-                  <span className={styles.switchOff}>{BY_PERSON}</span>
-                )}
-              </li>
-              <li>
-                <span className={styles.switchOn} aria-current="page">
-                  {BY_QUESTION}
-                </span>
-              </li>
-            </ul>
-          </nav>
+          <ReadingSwitch current="question" personHref={view.personHref} questionHref={null} />
           {view.weekRead.of > 0 && (
             <div className={styles.progress}>
               <ProgressBar value={view.weekRead.read} max={view.weekRead.of} ariaLabel={view.weekRead.line} size="sm" />

@@ -1,5 +1,4 @@
-/* Reading by question on an intake: the frame (crumbs, the switch, the
-   question, the week's questions on the left, the filters) and the column of
+/* Reading by question on an intake: the frame (crumbs, the question, the week's questions on the left, the filters) and the column of
    cards. Wide content wraps or scrolls inside its own box; the page never
    scrolls sideways. */
 
@@ -43,35 +42,6 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
-}
-
-.switch {
-  display: inline-flex;
-  gap: 2px;
-  margin: 0;
-  padding: 2px;
-  list-style: none;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-}
-
-.switchOn,
-.switchOff {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0 var(--space-4);
-  border-radius: var(--radius-sm);
-  font-size: 15px;
-  color: var(--color-text-muted);
-  text-decoration: none;
-}
-
-.switchOn {
-  font-weight: 600;
-  color: var(--color-text);
-  background: var(--color-surface-hover);
-  box-shadow: inset 0 0 0 1px var(--color-border-strong);
 }
 
 .progress {

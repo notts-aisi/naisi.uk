@@ -15,10 +15,6 @@ import { WRITTEN_ANSWER, weekColumnWords } from "./words";
  * tests import it as it is. Never "grade" or "score", never "flag".
  */
 
-/** The two ways of reading a week, as the switch at the top says them. */
-export const BY_PERSON = "By person";
-export const BY_QUESTION = "By question";
-
 /** Over the list of the week's questions: "Week 2’s questions". */
 export function weekQuestionsWords(weekNumber: number): string {
   return `${weekColumnWords(weekNumber)}’s questions`;

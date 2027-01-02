@@ -32,6 +32,7 @@ import RemindOne from "../RemindOne";
 import SealedPredictionRow from "../SealedPredictionRow";
 import DeskPanel from "./DeskPanel";
 import DeskPeople, { DeskGroupMenu } from "./DeskPeople";
+import ReadingSwitch from "./ReadingSwitch";
 import styles from "./desk.module.css";
 
 /**
@@ -431,16 +432,7 @@ export default function DeskView({ desk, beside = null }: { desk: DeskModel; bes
       </p>
       <h1 className={styles.title}>{view.week.title || `Week ${view.weekNumber}`}</h1>
       <div className={styles.bar}>
-        <nav className={styles.switch} aria-label={`${DESK_WORDS.byPerson}, ${DESK_WORDS.byQuestion}`}>
-          <span className={styles.switchLink} aria-current="page">
-            {DESK_WORDS.byPerson}
-          </span>
-          {view.questionHref && (
-            <Link href={view.questionHref} className={styles.switchLink}>
-              {DESK_WORDS.byQuestion}
-            </Link>
-          )}
-        </nav>
+        <ReadingSwitch current="person" personHref={null} questionHref={view.questionHref} />
         {desk.menu && <DeskGroupMenu chosen={desk.menu.chosen} options={desk.menu.options} />}
         <div className={styles.progress}>
           <ProgressBar value={desk.progress.read} max={Math.max(desk.progress.of, 1)} ariaLabel={desk.progress.line} />

@@ -581,6 +581,21 @@ describe("4. the presses", () => {
 // ---------------------------------------------------------------------------
 
 describe("5. a course of a combined form keeps the page of one question", () => {
+  test("an intake's two reading views draw the one By person / By question switch; a combined form's two keep theirs", async () => {
+    const drawn = await leadPage("claudia");
+    const [props] = findProps(drawn.element, "ReadingSwitch");
+    assert.deepEqual(props, { current: "question", personHref: viewOf(drawn).personHref, questionHref: null });
+    assert.match(drawn.html, /<nav[^>]*aria-label="By person, By question"/);
+    assert.equal(findProps(drawn.element, "ViewSwitch").length, 0);
+    const dir = join(SRC, "features", "courses", "coursework");
+    for (const file of [join("desk", "DeskView.tsx"), join("byQuestion", "ByQuestionView.tsx")]) {
+      const source = readFileSync(join(dir, file), "utf8");
+      assert.match(source, /import ReadingSwitch from "\.{1,2}\/(desk\/)?ReadingSwitch";/, `${file} draws a switch of its own`);
+      assert.doesNotMatch(source, /styles\.switch\b|DESK_WORDS\.byPerson|DESK_WORDS\.byQuestion/, `${file} draws a switch of its own`);
+    }
+    for (const file of ["QuestionView.tsx", "ReadingView.tsx"]) assert.match(readFileSync(join(dir, file), "utf8"), /import ViewSwitch from "\.\/ViewSwitch";/, file);
+  });
+
   test("both doors draw today's page, and never the column", async () => {
     w.reset(combinedSeed());
     const group = await groupPage("sofia");
