@@ -1064,8 +1064,8 @@ const KEYS_NOT_FOLLOWED = new Map([
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/coursework/page.tsx",
     new Map([
-      ["CourseworkWeekPanels > BestAnswersPanel", { week: "\"the key is the id of the week `chosenWeek` reads from the query, among the weeks drawn: it changes exactly when the week shown does\"" }],
-      ["CourseworkWeekPanels > PangramWeek", { week: "\"the key is the id of the week `chosenWeek` reads from the query, among the weeks drawn: it changes exactly when the week shown does\"" }],
+      ["CourseworkWeekPanels > BestAnswersPanel", { week: "the key is the id of the week the Coursework tab shows (`chosenWeek` on a combined form, the grid's own week on an intake), among the weeks drawn: it changes exactly when the week shown does" }],
+      ["CourseworkWeekPanels > PangramWeek", { week: "the key is the id of the week the Coursework tab shows (`chosenWeek` on a combined form, the grid's own week on an intake), among the weeks drawn: it changes exactly when the week shown does" }],
     ]),
   ],
   [
