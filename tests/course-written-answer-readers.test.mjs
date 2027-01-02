@@ -165,6 +165,10 @@ const READERS = {
     treats: "no-words",
     why: "the one reminder of a piece asked for again: the piece's row read by its id and handed to pieceFactsOf for whether anything was handed in after the ask; no word is read out or sent",
   },
+  "lib/courses/certificateRule/read.ts": {
+    treats: "no-words",
+    why: "where people stand against an intake's certificate rule: the rows of the rule's pieces handed to pieceFactsOf, which asks readableAnswer for a written answer, for whether each is handed in and its reading state; it answers counts and states, never a word anybody wrote",
+  },
   "lib/courses/askAgain/own.ts": {
     treats: "own",
     proof: "exerciseResponseId(run.id, user.uid, weekId, piece.id)",

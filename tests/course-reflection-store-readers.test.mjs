@@ -253,6 +253,10 @@ const READERS = {
     treats: "by-id",
     why: "the one reminder of a piece asked for again: reads by id the row of the piece the reminder names, once the week says it is a written answer, a task or a link box, and hands it with its kind to pieceFactsOf",
   },
+  "lib/courses/certificateRule/read.ts": {
+    treats: "every-row",
+    why: "where people stand against an intake's certificate rule: everybody's rows on the run (one person's by id), kept only for the weeks of the rule's pieces and taken by the id of a task, a link box or a written answer the rule names, with that piece's kind, to pieceFactsOf, which tells the kinds apart; never a reflection's prompt or a fill-in box, and no word kept or handed on",
+  },
   "lib/courses/askAgain/own.ts": {
     treats: "by-id",
     why: "the person's own card for a piece asked for again: reads by id their own rows of the pieces asked for again, written answers, tasks and link boxes alone (never a reflection's prompt or a fill-in box), for them alone",

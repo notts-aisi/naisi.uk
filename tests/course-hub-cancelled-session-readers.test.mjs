@@ -509,6 +509,13 @@ const READERS = {
     proof: ["if (!session || session.cancelled) return [];", "if (register && !normalizeCourseAttendance(id, register).held) return [];"],
     why: "a participant's session card lists the week's other sessions: one called off through Change a session, or said on its register not to have happened, is left out",
   },
+  "lib/courses/certificateRule/read.ts": {
+    kind: "asks",
+    proof: ["held: !session.cancelled && register.held,"],
+    why:
+      "where people stand against an intake's certificate rule: a register's held is read with the session it is the register " +
+      "of, so a session called off through Change a session did not happen, and each person's week is the rule's line, which reads both the same way",
+  },
   "lib/courses/sessionsTab/build.ts": {
     kind: "asks",
     proof: ["const held = !session.cancelled && (register ? register.held : true);"],

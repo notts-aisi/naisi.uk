@@ -138,7 +138,8 @@ function standingFrom(read: RunRead, rule: IntakeRule, place: CourseEnrolmentDoc
       const register = registerOf(groupId, session);
       if (!register) return null;
       return {
-        held: register.held,
+        // A session called off through Change a session did not happen, whatever its register says.
+        held: !session.cancelled && register.held,
         pushedAt: register.pushedAt instanceof Date ? register.pushedAt : null,
         status: register.records[place.uid] ?? null,
         online: joinedOnline(register, place.uid),
