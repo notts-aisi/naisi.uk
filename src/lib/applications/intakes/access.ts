@@ -133,6 +133,30 @@ export function isDecider(user: Caller, intake: IntakeAccess): boolean {
 }
 
 /**
+ * WHO IS SHOWN "TALK TO AN ADMIN FIRST" on this intake's applications, by the
+ * caller's role on it ({@link roleOnIntake}, which holds the lead and each
+ * co-lead to the lead's bar). The one answer: the marker itself
+ * (`needsAnAdminFirst`) asks it before it reads anything, so every reader of
+ * the marker asks it, and `tests/intake-admin-first.test.mjs` walks the tree
+ * for any other reader.
+ *
+ *  - "flags": an admin, who reads the flags themselves beside every decision,
+ *    so is never told the marker and never refused because of it.
+ *  - "marker": each standing lead of this intake, told the marker and
+ *    refused a decision that waits for an admin.
+ *  - null: everybody else. A reviewer of the intake above all, and a lead or
+ *    co-lead whose standing has ended, the lead of another intake, a
+ *    facilitator and the applicant. Nothing of a flag is read for them, and
+ *    every answer they are given is the one for nobody flagged: no marker,
+ *    no count, no order that gives it away.
+ */
+export function markerShownAs(role: IntakeRole | null): "flags" | "marker" | null {
+  if (role === "admin") return "flags";
+  if (role === "lead") return "marker";
+  return null;
+}
+
+/**
  * Whether a reviewer of this intake reads every application: only when the
  * settings are there and "everyone" is what they store.
  */

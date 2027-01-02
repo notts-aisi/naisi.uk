@@ -548,9 +548,9 @@ const FLAG_READERS = new Map([
   ["lib/firestore/accountDeletion.ts", { does: "deletes", why: "deleting an account deletes its flags at the uid without reading them, and says nothing of them in its answer" }],
   ["lib/firestore/recordOpenings.ts", { does: "log", why: "the record of openings: who opened whose record, where and when; it writes the rows and reads them back, and never names the collection" }],
   // The marker, where a lead or a reviewer decides on somebody's application.
-  ["lib/firestore/conductFlagMarker.ts", { does: "marker", why: "the marker function: one record read by id through the reader it is handed, and one boolean out, true only for a Deprioritise flag; it records nothing, so only a file that records a showing calls it" }],
-  ["lib/applications/intakes/decide/adminFirst.ts", { does: "shows", why: "asks the marker inside a deciding transaction for anybody who is not an admin, and builds the refusal that carries it only after recording the showing, throwing when it cannot be recorded" }],
-  ["lib/applications/intakes/decide/adminFirstMarkers.ts", { does: "shows", why: "the marker on one sent application and on a lead's Ready to send and Interviews rows, asked only of what the caller may already read, answered only after the showing is recorded naming each person and the caller" }],
+  ["lib/firestore/conductFlagMarker.ts", { does: "marker", why: "the marker function: asks who is told first (markerShownAs: a standing lead of the intake alone, never an admin or a reviewer, for whom it reads nothing), then one record read by id through the reader it is handed, and one boolean out, true only for a Deprioritise flag; it records nothing, so only a file that records a showing calls it" }],
+  ["lib/applications/intakes/decide/adminFirst.ts", { does: "shows", why: "asks the marker inside a deciding transaction with the caller's role on the intake (a standing lead is asked, an admin never), and builds the refusal that carries it only after recording the showing, throwing when it cannot be recorded" }],
+  ["lib/applications/intakes/decide/adminFirstMarkers.ts", { does: "shows", why: "the marker on one sent application and on a lead's Ready to send and Interviews rows, asked only of what the caller may already read and with the caller's role on it (a reviewer and an admin are answered as for nobody flagged), answered only after the showing is recorded naming each person and the caller" }],
   ["lib/applications/intakes/decide/store.ts", { does: "decides", why: "choosing, holding, clearing and Met on an intake's application: asks whether an admin decides it after canDecide and once the application is found sent, inside its transaction, and refuses through the recorded refusal" }],
   ["lib/applications/intakes/decide/sendOne.ts", { does: "decides", why: "sending one decision, and Offer and send now: asks whether an admin decides it after canDecide and once the application is found sent, inside its transaction, and refuses through the recorded refusal" }],
   ["lib/applications/intakes/decide/interview.ts", { does: "decides", why: "inviting to interview or changing one: asks whether an admin decides it after canDecide and once the application is found sent, inside its transaction, and refuses through the recorded refusal" }],
@@ -560,7 +560,7 @@ const FLAG_READERS = new Map([
   ["features/applications/intakeReview/reviewClient.ts", { does: "screen", why: "the review screens' calls: asks the marker's POST for one application and hands back null or the admins to ask" }],
   ["features/applications/intakeReview/decideClient.ts", { does: "screen", why: "the deciding screens' calls: asks the Ready to send marker's POST and hands back null or the rows and the admins to ask" }],
   ["features/applications/intakeReview/useAdminFirst.ts", { does: "screen", why: "asks the marker once an application's page is drawn, for its lead or a reviewer, and never for an admin" }],
-  ["features/applications/intakeReview/OneApplication.tsx", { does: "screen", why: "draws the marker's pill and line on an application for its lead or a reviewer, from the POST's answer alone" }],
+  ["features/applications/intakeReview/OneApplication.tsx", { does: "screen", why: "draws the marker's pill and line on an application for its lead, from the POST's answer alone, which for a reviewer never carries it" }],
   ["features/applications/intakeReview/DecidePanel.tsx", { does: "screen", why: "draws nothing that decides until the marker's answer has come, and the marker in place of every control that decides" }],
   ["features/applications/intakeReview/DecidePanelSlot.tsx", { does: "screen", why: "the decide panel's place, and for an admin alone the Flags card beside the decision, closed until Open, on every application" }],
   ["features/applications/intakeReview/ReadyToSendScreen.tsx", { does: "screen", why: "a lead's Ready to send: nothing that sends or ticks Met on a row until the marker's POST has answered for it, and the rows it names show the pill and have no tick, no send and no Met" }],
@@ -804,8 +804,11 @@ test("MARKER: its file reads one record by id, writes nothing, and exports one f
   assert.deepEqual(listed, [MARKER_HOME], "one file, and one only, is the marker");
   const code = TREE.get(MARKER_HOME).code;
   assert.deepEqual([...code.matchAll(/\bexport\b[^\n]*/g)].map((m) => m[0]), [
-    "export async function needsAnAdminFirst(db: Firestore, uid: string, tx: Transaction | null = null): Promise<boolean> {",
+    // CHANGED ON PURPOSE: the caller's role on the intake is handed in, and who is told is asked before anything is read.
+    "export async function needsAnAdminFirst(db: Firestore, role: IntakeRole | null, uid: string, tx: Transaction | null = null): Promise<boolean> {",
   ]);
+  assert.ok(code.indexOf('if (markerShownAs(role) !== "marker") return false;') > -1, "the marker reads a flag before it asks who is told");
+  assert.ok(code.indexOf('if (markerShownAs(role) !== "marker") return false;') < code.indexOf("const ref = db.collection(COLLECTION).doc(uid);"), "the marker reads a flag before it asks who is told");
   assert.match(code, /const ref = db\.collection\(COLLECTION\)\.doc\(uid\);/);
   assert.match(code, /const snap = tx \? await tx\.get\(ref\) : await ref\.get\(\);/);
   assert.doesNotMatch(code, /\.where\(|getAll\(|\.collection\(COLLECTION\)\.get\(|\.(?:set|update|create|delete|commit)\(/, "the marker reads more than one record by id, or writes");
@@ -830,9 +833,15 @@ test("MARKER: it answers one boolean, true only for a Deprioritise flag, through
     const snap = () => ({ exists: data !== undefined, data: () => structuredClone(data) });
     const db = { collection: (collection) => ({ doc: (id) => ({ path: `${collection}/${id}`, get: async () => (asked.push(["db", `${collection}/${id}`]), snap()) }) }) };
     const tx = { get: async (ref) => (asked.push(["tx", ref.path]), snap()) };
-    assert.equal(await needsAnAdminFirst(db, "amara"), expected[name], name);
-    assert.equal(await needsAnAdminFirst(db, "amara", tx), expected[name], name);
+    assert.equal(await needsAnAdminFirst(db, "lead", "amara"), expected[name], name);
+    assert.equal(await needsAnAdminFirst(db, "lead", "amara", tx), expected[name], name);
     assert.deepEqual(asked, [["db", "memberConductFlags/amara"], ["tx", "memberConductFlags/amara"]], `${name}: read by id, through the reader handed`);
+    // ADDED: an admin, a reviewer and anybody with no role on the intake are told nothing, and nothing is read for them.
+    for (const role of ["admin", "reviewer", null]) {
+      assert.equal(await needsAnAdminFirst(db, role, "amara"), false, `${name}: ${role}`);
+      assert.equal(await needsAnAdminFirst(db, role, "amara", tx), false, `${name}: ${role}`);
+    }
+    assert.equal(asked.length, 2, `${name}: a flag was read for somebody who is not told`);
   }
 });
 
@@ -842,7 +851,8 @@ test("MARKER: every answer that carries it is given only after the showing is re
   const first = code("lib/applications/intakes/decide/adminFirst.ts");
   const between = (text, from, to) => text.slice(text.indexOf(from), to ? text.indexOf(to) : undefined);
   const waits = between(first, "export async function waitsForAnAdmin", "export async function refuseForAnAdmin");
-  assert.match(waits, /if \(roleOnIntake\(actor, access\) === "admin"\) return false;\s*return needsAnAdminFirst\(db, uid, tx\);/, "an admin is asked the marker, or the transaction's reader is not used");
+  // CHANGED ON PURPOSE: the caller's role on the intake is handed to the marker, which asks who is told before it reads.
+  assert.match(waits, /if \(roleOnIntake\(actor, access\) === "admin"\) return false;\s*return needsAnAdminFirst\(db, roleOnIntake\(actor, access\), uid, tx\);/, "an admin is asked the marker, the caller's role is not handed to it, or the transaction's reader is not used");
   const refuse = between(first, "export async function refuseForAnAdmin", "export async function showMarker");
   assert.ok(refuse.indexOf('await showMarker(db, actor, [uid], "refused")') > -1, "the refusal records no showing");
   assert.ok(refuse.indexOf('await showMarker(db, actor, [uid], "refused")') < refuse.indexOf("adminFirstRefusal("), "the refusal is worded before its showing is recorded");
@@ -870,7 +880,8 @@ test("MARKER: every answer that carries it is given only after the showing is re
     ["markersOnReadyToSend", "await readReadyToSend(db, user, termId, intakeId)", '"ready-to-send"', "[...view.value.ready, ...view.value.interviews]"],
   ]) {
     const fn = between(markers, `export async function ${name}(`);
-    const steps = [read, '.role === "admin") return { ok: true, value: { marker: null } };', sent, "needsAnAdminFirst(db, ", `await showMarker(db, user, `, "if (!shown) return NOT_SHOWN;", "marker: { "].map((step) => [step, fn.indexOf(step)]);
+    // CHANGED ON PURPOSE: no admin step of its own; the caller's role goes to the marker, which answers an admin and a reviewer false.
+    const steps = [read, sent, `needsAnAdminFirst(db, ${name === "markerOnApplication" ? "read" : "view"}.value.role, `, `await showMarker(db, user, `, "if (!shown) return NOT_SHOWN;", "marker: { "].map((step) => [step, fn.indexOf(step)]);
     for (const [step, at] of steps) assert.ok(at > -1, `${name} no longer does ${step}`);
     for (let i = 1; i < steps.length; i += 1) assert.ok(steps[i - 1][1] < steps[i][1], `${name} does ${steps[i][0]} before ${steps[i - 1][0]}`);
     assert.ok(fn.includes(where), `${name} records the wrong place`);
