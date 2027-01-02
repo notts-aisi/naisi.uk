@@ -815,6 +815,62 @@ describe("5. Home's Feedback card", () => {
 });
 
 // ---------------------------------------------------------------------------
+// 6. Every standing lead of the intake
+// ---------------------------------------------------------------------------
+
+/** Name the intake's co-leads on the term's form, as the form's own writes keep them: each named account's console flag on (`ensureReviewerFlags`). */
+const coLeads = (...uids) => {
+  world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE}.coLeadUids`]: uids });
+  for (const uid of uids) world.db.poke(`users/${uid}`, { admissionsReviewer: true });
+};
+/** Home's Feedback card as drawn, or "" when there is none. */
+const homeCard = (page) => /<section[^>]*aria-labelledby="home-feedback"[^>]*>.*?<\/section>/s.exec(page.html)?.[0] ?? "";
+
+describe("6. every standing lead of the intake", () => {
+  test("a co-lead who stands opens both views, Home's card and the beacon exactly as the lead does; once their standing has ended, and for the lead of another course, nothing opens and nothing is written", async () => {
+    coLeads("yusuf");
+    for (const [view, label] of [["participants", "From participants"], ["facilitators", "From facilitators"]]) {
+      const lead = await draw("tess", PAGES[view], at());
+      const co = await draw("yusuf", PAGES[view], at());
+      assert.equal(co.to, null, view);
+      assert.ok(co.text.includes(label) && co.text.includes("Week 1"), `${view}: ${co.text}`);
+      assert.equal(co.text, lead.text, `${view}: the co-lead's page is the lead's`);
+    }
+    const leadHome = homeCard(await draw("tess", HomePage, at()));
+    assert.ok(leadHome.includes("Open feedback"), "the lead's card");
+    assert.equal(homeCard(await draw("yusuf", HomePage, at())), leadHome, "the co-lead's card is the lead's");
+    assert.equal((await look("yusuf", { view: "participants" })).status, 200);
+    assert.equal(world.db.read(`courseLookedAt/${SPRING}__yusuf`)?.uid, "yusuf");
+
+    // Their recognition gone, the co-lead stands no more: no view, no card, and the beacon is refused as anybody's.
+    world.db.poke("users/yusuf", { suRecognised: false });
+    for (const who of ["yusuf", "nadia"]) {
+      const before = everything();
+      for (const view of ["participants", "facilitators"]) {
+        const page = await draw(who, PAGES[view], at());
+        assert.ok(!page.text.includes("Week 1") && !page.text.includes("In their words") && !page.text.includes("should know?"), `${who}, ${view}: ${page.text}`);
+      }
+      const home = await draw(who, HomePage, at());
+      assert.ok(!homeCard(home).includes("Open feedback") && !home.text.includes("Open feedback"), `${who}: Home's card`);
+      assert.equal((await look(who, { view: "facilitators" })).status, 404, who);
+      assert.equal(everything(), before, `${who} wrote something`);
+    }
+  });
+
+  test("the report's third answer names every standing lead: one as built, two as English does, and the admins where none stands", async () => {
+    const knowLine = async (who) => /Anything [^?]* should know\?/.exec((await draw(who, PAGES.facilitators, at())).text)?.[0];
+    assert.equal(await knowLine("zach"), "Anything Tess should know?");
+    coLeads("yusuf");
+    for (const who of ["zach", "tess", "yusuf"]) assert.equal(await knowLine(who), "Anything Tess and Yusuf should know?", who);
+    // A co-lead below the bar is not named; with nobody standing, the admins.
+    world.db.poke("users/yusuf", { suRecognised: false });
+    assert.equal(await knowLine("zach"), "Anything Tess should know?");
+    world.db.poke("users/tess", { suRecognised: false });
+    assert.equal(await knowLine("zach"), "Anything the admins should know?");
+  });
+});
+
+// ---------------------------------------------------------------------------
 // G. The guards: no name on this tab, and the floors are leadWeekOf's alone
 // ---------------------------------------------------------------------------
 

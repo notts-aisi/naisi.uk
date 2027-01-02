@@ -15,7 +15,8 @@ import { FEEDBACK_WORDS, weekHeadingWords } from "./words";
  *
  * THE GATE IS THE SURVEYS TAB'S (`loadHubProgrammeRun`), decided from the
  * term before anything of the run is read: an admin and THAT intake's lead
- * open it; the intake's reviewer is told it is the lead's and admins'
+ * and co-leads, each while they stand (`leadsWithStanding`), open it; the
+ * intake's reviewer is told it is the lead's and admins'
  * (`not-yours`); anybody with no role on it, a term or intake that is not
  * there, is answered `none`, and so is a programme of a combined form, whose
  * Surveys tab is unchanged (`combined`). Facilitators and the people taking

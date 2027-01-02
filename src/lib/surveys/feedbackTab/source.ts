@@ -11,8 +11,8 @@ import { marksOf, ofProgramme, readRunWeeks, sessionsOf, weekNumbersOf } from ".
 
 /**
  * WHAT AN INTAKE'S FEEDBACK TAB IS READ FROM, on the server, once its page's
- * gate has admitted the reader (the intake's lead or an admin,
- * `loadHubProgrammeRun`): nothing here asks who is reading, so nothing here
+ * gate has admitted the reader (the intake's lead, a co-lead who stands, or
+ * an admin, `loadHubProgrammeRun`): nothing here asks who is reading, so nothing here
  * may be called before that decision, and nothing here leaves for a browser.
  * The views (`./participants.ts`, `./facilitators.ts`) and the line of weeks
  * (`./tiles.ts`) take what they need from it and hand the page only that.

@@ -10552,7 +10552,7 @@ export const REAL_ROUTES = {
   },
   "/api/courses/runs/[runId]/looked-at": {
     POST: bodyFirst(
-      "Then the Feedback tab's own gate, every refusal from it the same 404: the run must be one an intake of a per-course term names (the world's runs are named by a combined form's programmes, so a whole body would meet a 404 from everybody, the lead and admins included), then the intake's lead or an admin. The real answers are executed by tests/feedback-tab.test.mjs.",
+      "Then the Feedback tab's own gate, every refusal from it the same 404: the run must be one an intake of a per-course term names (the world's runs are named by a combined form's programmes, so a whole body would meet a 404 from everybody, the lead and admins included), then the intake's lead, a co-lead who stands, or an admin. The real answers are executed by tests/feedback-tab.test.mjs.",
     ),
   },
   "/api/courses/runs/[runId]/work-read": {

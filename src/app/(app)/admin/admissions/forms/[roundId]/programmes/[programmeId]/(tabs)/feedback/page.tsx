@@ -19,10 +19,10 @@ export const dynamic = "force-dynamic";
  * never a name (`participantsPage`); on a phone, the week's reports as rows
  * under it.
  *
- * FOR AN ADMIN AND THE INTAKE'S LEAD (`openFeedbackTab`, the Surveys tab's
- * gate), decided from the term before anything of the run is read; the
- * intake's reviewer is told the tab is the lead's and admins', anybody with
- * no role on it, and a programme of a combined form, that there is no
+ * FOR AN ADMIN AND THE INTAKE'S LEAD AND CO-LEADS, each while they stand
+ * (`openFeedbackTab`, the Surveys tab's gate), decided from the term before
+ * anything of the run is read; the intake's reviewer is told the tab is the
+ * lead's and admins', anybody with no role on it, and a programme of a combined form, that there is no
  * programme here. The admin area is closed during a view-as session
  * (`(app)/admin/layout.tsx`). The page writes nothing: when the reader
  * leaves the view, its beacon records the look (`LookedAtBeacon`). The

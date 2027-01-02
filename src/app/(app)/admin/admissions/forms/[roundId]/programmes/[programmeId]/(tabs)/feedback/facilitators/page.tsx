@@ -15,10 +15,10 @@ export const dynamic = "force-dynamic";
  * and the chosen week's session reports (`?week=2`, else the newest week
  * whose check-ins are fixed).
  *
- * FOR AN ADMIN AND THE INTAKE'S LEAD (`openFeedbackTab`, the Surveys tab's
- * gate), decided from the term before any report is read; the intake's
- * reviewer is told the tab is the lead's and admins', anybody with no role on
- * it, and a programme of a combined form, that there is no programme here.
+ * FOR AN ADMIN AND THE INTAKE'S LEAD AND CO-LEADS, each while they stand
+ * (`openFeedbackTab`, the Surveys tab's gate), decided from the term before
+ * any report is read; the intake's reviewer is told the tab is the lead's and
+ * admins', anybody with no role on it, and a programme of a combined form, that there is no programme here.
  * Never a group's facilitators, who each read only their own report on their
  * own page. The admin area is closed during a view-as session
  * (`(app)/admin/layout.tsx`). The page writes nothing: when the reader

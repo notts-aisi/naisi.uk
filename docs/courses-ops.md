@@ -5743,7 +5743,8 @@ stay exactly as they are beside it.
 
 ### Who reads
 
-- **On an intake of a per-course term**, its lead and admins read the reports
+- **On an intake of a per-course term**, its leads (the lead and its
+  co-leads, while they stand) and admins read the reports
   on its Feedback tab, From facilitators (`.../programmes/[programmeId]/feedback/facilitators`,
   the tab's gate, `openFeedbackTab`): a week at a time, a card a report with
   part two alone (never part one's notes about people), an older report of

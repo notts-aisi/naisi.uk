@@ -13,7 +13,7 @@ import { metWords, reportsLine, sentWords } from "./words";
 
 /**
  * FROM FACILITATORS, ON AN INTAKE'S FEEDBACK TAB: one week's session reports
- * as cards, for the intake's lead and admins, built on the server through the
+ * as cards, for the intake's leads and admins, built on the server through the
  * reports page's own reader (`readRunSessionReports`, named by the names rule
  * for the reader) and handed over as the cards draw them.
  *

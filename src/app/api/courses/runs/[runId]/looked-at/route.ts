@@ -22,8 +22,9 @@ import { isFeedbackView } from "@/lib/surveys/feedbackTab/paths";
  * the tab's own gate, every refusal the same 404 so no answer says what kind
  * of course the run is or who leads it: the run must be one an intake of a
  * per-course term names (`intakeNamingRun`), and the caller one that intake's
- * Feedback tab admits (`loadHubProgrammeRun`: an admin, or the intake's lead;
- * never its reviewer, a facilitator or anybody taking part).
+ * Feedback tab admits (`loadHubProgrammeRun`: an admin, or the intake's lead
+ * or a co-lead, while they stand; never its reviewer, a facilitator or
+ * anybody taking part).
  *
  * A POST: no GET writes (`tests/get-handlers-readonly.test.mjs`).
  */

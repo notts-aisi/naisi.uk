@@ -61,7 +61,7 @@ export type ReportCardView =
       wantsHand: boolean;
       /** How it went, in its words ("Well"), or "" when not said. */
       how: string;
-      /** "Anything {lead} should know?", naming the course's lead. */
+      /** "Anything {lead} should know?", naming every lead who stands (the lead, then the co-leads). */
       knowLabel: string;
       forLead: string;
       /** Whether a hand was asked for, with what would help; null when the question was not answered. */

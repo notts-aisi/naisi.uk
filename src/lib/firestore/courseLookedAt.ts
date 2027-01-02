@@ -15,9 +15,10 @@ import type { Firestore } from "firebase-admin/firestore";
  *
  * WRITTEN ONLY BY THE BEACON ROUTE (`POST /api/courses/runs/[runId]/looked-at`),
  * when the reader leaves a view, for a reader the tab admits (an admin, or
- * the lead of the intake that names the run), with the server's own time, and never
- * by a GET (`tests/get-handlers-readonly.test.mjs`). READ only on the server,
- * by the tab's pages, for the reader's own record alone. The rules block is
+ * the lead or a co-lead, while they stand, of the intake that names the run),
+ * with the server's own time, and never by a GET
+ * (`tests/get-handlers-readonly.test.mjs`). READ only on the server, by the
+ * tab's pages, for the reader's own record alone. The rules block is
  * deny-all, admins included.
  *
  * WHAT TAKES IT AWAY: the account's deletion (by `uid`, `accountDeletion.ts`)

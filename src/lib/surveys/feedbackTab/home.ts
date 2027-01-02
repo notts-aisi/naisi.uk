@@ -14,8 +14,8 @@ import { answeredWords, homeCheckInWords, homeCommentLine, homeHandWords, homeRe
  * where the week's comments show on the tab (`leadWeekOf`'s floor, as the tab
  * reads it); then "Open feedback". No card until a week is fixed.
  *
- * Called by the intake's home loader after its own gate (an admin or the
- * intake's lead, `loadEverybodyOnIntake`); nothing here asks who is reading.
+ * Called by the intake's home loader after its own gate (an admin, or the
+ * intake's lead or a co-lead who stands, `loadEverybodyOnIntake`); nothing here asks who is reading.
  * Never a name beside the comment, never a group's own count.
  */
 

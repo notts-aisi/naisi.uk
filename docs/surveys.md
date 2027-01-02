@@ -1454,9 +1454,9 @@ here) and its Surveys tab is unchanged.
 
 **Who opens it** is the Surveys tab's gate (`openFeedbackTab` in
 `src/lib/surveys/feedbackTab/frame.ts`, through `loadHubProgrammeRun`): an
-admin and that intake's lead. Its reviewer is told it is the lead's and
-admins'; anybody else holding no role on the term is told there is no
-programme here, and facilitators and the people taking part are sent away by
+admin and that intake's lead and co-leads, each while they stand
+(`leadsWithStanding`). Its reviewer is told it is the lead's and admins';
+anybody else holding no role on the term is told there is no programme here, and facilitators and the people taking part are sent away by
 the admissions pages' gate. The admin area is closed during a view-as
 session.
 
@@ -1490,9 +1490,9 @@ and the week's reports sit under it as rows.
 week's reports through the reports page's own reader, a card a report: those
 that want a hand first, then the new, then the rest by group, then each group
 whose session has met with none in ("Not in yet"). A report in two parts
-draws part two alone: how it went, what the lead should know (naming the
-lead through `leadFirstName`), and whether the facilitator wants a hand with
-what would help; never part one's notes about people. An older report of
+draws part two alone: how it went, what the lead should know (naming every
+lead who stands, in one list, through `leadFirstNames` and `leadsInWords`),
+and whether the facilitator wants a hand with what would help; never part one's notes about people. An older report of
 the eight questions draws today's card. Each card carries an empty named
 place for its next press (`followUpSlot`, `remindSlot`). There is no "Write
 to" on a card: Messages does not open with one person chosen.
