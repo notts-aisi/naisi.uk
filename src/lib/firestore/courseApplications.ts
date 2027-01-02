@@ -75,6 +75,9 @@ export const APPLICATION_FIELD_LIMITS = {
  * So anything that draws a person's own row for them passes a row with
  * `fromForm` over before it looks at its status (`/api/courses/me` does),
  * and the first thing the course system shows that person is their group.
+ * The person's own route for one run (`…/applications/mine`) sends such a
+ * row as its status and its two dates, like any other; the apply form is
+ * never mounted for a run that takes its people from a form.
  */
 export type CourseApplicationFromForm = {
   /** The application form's round id. */

@@ -2,12 +2,9 @@
  * Rules tests for APPLICATION ROWS: `courseApplications` is read in the
  * browser by admins alone.
  *
- * A row carries, beside what the applicant wrote, what staff write about
- * them: reviewer notes, a suggested group and facilitator, who decided, when,
- * and the reason. A rule reads a whole document, so a browser read of the row
- * would hand over every one of those fields. The person's own application
- * reaches them through `GET /api/courses/runs/[runId]/applications/mine`,
- * which sends what is theirs (`projectCourseApplicationForOwner`, held by
+ * A person's own application reaches them through
+ * `GET /api/courses/runs/[runId]/applications/mine`, which sends what is
+ * theirs (`projectCourseApplicationForOwner`, held by
  * `tests/course-own-application.test.mjs`), and reviewers read through the
  * reviewer route. So the rule is `isAdmin()` and nothing else.
  *

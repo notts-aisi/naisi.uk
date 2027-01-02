@@ -5,11 +5,8 @@
  *
  * ## The rule this guards
  *
- * `courseApplications` rows carry, beside what the applicant wrote, what
- * staff write about them (reviewer notes, a suggested group and facilitator,
- * who decided, when and why). A Firestore rule hands over a whole document,
- * so `firestore.rules` gives the browser these rows for an admin alone
- * (`allow read: if isAdmin()`). Everybody else is served by a route that
+ * `firestore.rules` gives the browser `courseApplications` rows for an
+ * admin alone (`allow read: if isAdmin()`). Everybody else is served by a route that
  * sends what is theirs: the person's own application by
  * `GET /api/courses/runs/[runId]/applications/mine`, a run's queue by the
  * reviewer route. The rules suite holds the rule
