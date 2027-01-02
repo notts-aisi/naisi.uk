@@ -1,7 +1,7 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { loadEverybodyOnIntake } from "@/lib/applications/intakes/everybody/load";
-import { formOfSurvey } from "@/lib/anonymousFeedback/forms";
+import { anonymousFormLinkFor } from "@/lib/anonymousFeedback/forms";
 import { readSourceLandings } from "@/lib/courses/sourceRatings";
 import { leadFirstNames } from "@/lib/courses/sessionReports/context";
 import type { SessionUser } from "@/lib/firebase/session";
@@ -190,7 +190,8 @@ async function afterCardOf(db: Firestore, sent: readonly SurveyDoc[], all: reado
   if (!made) return { state: "not-made" };
   const questionsHref = opened.reader === "admin" ? `/admin/surveys/${encodeURIComponent(made.id)}/questions` : null;
   const survey = sent.find((each) => each.kind === "after") ?? null;
-  const form = (await formOfSurvey(db, made.id)) !== null;
+  // The form is set up for the course while it takes answers: only that it does is kept, never its link.
+  const form = (await anonymousFormLinkFor(db, made.id, opened.now)) !== null;
   if (!survey) return { state: "not-sent", answered: null, questionsHref, resultsHref: null, changes: null, namesOff: false, form };
   const view = await resultsView(db, survey, false, { commentsInOrder: "words" });
   const answeredAny = view.answers > 0;

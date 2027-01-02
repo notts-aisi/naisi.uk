@@ -1533,7 +1533,7 @@ it draws, and who is handed it:
   both, in the Results' own words (`change`), or the Results' sentence once
   names have come off. Before that, what will show, with "An anonymous form at
   the end asks what to keep, change and drop." only where the course has its
-  anonymous form (`formOfSurvey`). "See the questions" leads an admin to the
+  anonymous form taking answers (`anonymousFormLinkFor`, whose link is not kept). "See the questions" leads an admin to the
   admins' page of its questions; the lead has no such page.
 - **How each reading landed**, for the lead and admins: each reading somebody
   rated on the week pages, by week, "Rated {average} of 5 by {n}" from three
