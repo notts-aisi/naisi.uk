@@ -64,7 +64,7 @@ export default async function RequestsPage({
   // as it emails an admin. Any other lead is drawn exactly what they were
   // before, with neither switch, and their account is not read.
   const admin = loaded.view.viewer === "admin";
-  const teamSwitch = admin || (db !== null && (await leadsACourseACardCarries(db, user)));
+  const teamSwitch = admin || (db ? await leadsACourseACardCarries(db, user) : false);
   const own = db && teamSwitch ? ((await db.collection("users").doc(user.uid).get()).data() ?? {}) : null;
   const emailMe = own && admin ? wantsRequestEmails(own) : null;
   const emailMeTeam = own ? wantsRequestEmails(own, "team") : null;
