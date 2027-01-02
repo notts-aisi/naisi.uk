@@ -30,9 +30,11 @@
  *     starts with a capital and is not all capitals (`RoleButtons`; never
  *     `hasRoleLines`, `useThing` or `PANEL_WORDS`); both the client module's
  *     own name and the name it is given here are judged; a default is judged
- *     by the name it is given, or, when handed on as `default`, by the client
- *     module's own name for it; all of a module (`* as Parts`, `export *`) is
- *     never a component. A function, a constant or a hook is a finding
+ *     by the name it is given AND by the client module's own name for it when
+ *     it has one (`export default function Card`, `export default Card;`,
+ *     `export { Card as default }`), or, when handed on as `default`, by that
+ *     own name alone; all of a module (`* as Parts`, `export *`) is never a
+ *     component. A function, a constant or a hook is a finding
  *     WHATEVER the server code then does with it (read only, handed on to
  *     `rows.filter(fn)`, used in a template, destructured, called through `?.`
  *     or `[ ]`): this one rule closes every hole a reader of expressions
@@ -52,6 +54,10 @@
  *   `Labels.` and `Format(`, not `?.`, `[ ]`, a generic call, a tagged
  *   template, a binding copied into a variable, or one handed to a function
  *   that calls it.
+ * - A default its client module gives no name (`export default function
+ *   () {}`) is judged by the name given here alone. One exported as an
+ *   expression (`export default memo(Card)`) is read by the expression's
+ *   first word (`memo`), so it is reported until it is named first.
  * - The importers of a server module that hands a client name on
  *   (`export { default } from` a client module): the statement that hands it
  *   on is judged, but what its importers do with it is not read. The one such
@@ -147,8 +153,8 @@ export function defaultExportNameOf(code) {
 
 /**
  * Each name of `taken` that is not a component's: both the client module's name and the name given here are judged;
- * a default by the name it is given, or, handed on as `default`, by the client module's own (`defaultName`, null
- * when it has none); all of a module is never a component.
+ * a default by the name it is given and by the client module's own (`defaultName`, null when it has none), or, handed
+ * on as `default`, by that own name alone; all of a module is never a component.
  */
 export function notComponentsOf(taken, defaultName) {
   const found = [];
@@ -157,7 +163,8 @@ export function notComponentsOf(taken, defaultName) {
       found.push(local === "*" ? "export * (every name)" : `* as ${local} (every name)`);
       continue;
     }
-    const judged = exported === "default" ? [local === "default" ? defaultName : local] : [exported, local === "default" ? exported : local];
+    const judged =
+      exported !== "default" ? [exported, local === "default" ? exported : local] : local === "default" ? [defaultName] : [local, ...(defaultName === null ? [] : [defaultName])];
     if (judged.some((name) => !name || !isComponentName(name))) found.push(exported === local ? exported : exported === "default" ? local : `${exported} as ${local}`);
   }
   return [...new Set(found)];
@@ -206,7 +213,7 @@ function walkServerGraph() {
         const names = bindingsOf(statement);
         const taken = takenFromClient(statement);
         if (names.length > 0 || taken.length > 0) {
-          imports.push({ file, target, names, misuses: misusesOf(code, names), notComponents: notComponentsOf(taken, taken.some((t) => t.exported === "default" && t.local === "default") ? defaultOf(target) : null) });
+          imports.push({ file, target, names, misuses: misusesOf(code, names), notComponents: notComponentsOf(taken, taken.some((t) => t.exported === "default") ? defaultOf(target) : null) });
         }
         continue;
       }
@@ -293,6 +300,12 @@ test("red: only components and types are taken, whatever the code does with the 
   assert.deepEqual(judged('import Panel, { RoleButtons } from "./Panel";'), []);
   assert.deepEqual(judged('import { Panel as panel } from "./Panel";'), ["Panel as panel"]);
   assert.deepEqual(judged('import panel from "./Panel";'), ["panel"]);
+  // An imported default is judged by the client module's own name for it too: a hook given a component's name here is
+  // refused; a default with no name of its own is judged by the name given here alone.
+  assert.deepEqual(judged('import Words from "./Words";', "useWords"), ["Words"]);
+  assert.deepEqual(judged('import Words, { Panel } from "./Words";', "Words"), []);
+  assert.deepEqual(judged('import Words from "./Words";', null), []);
+  assert.deepEqual(judged('export { default as Words } from "./Words";', "wordsOf"), ["Words"]);
   // All of a module, imported or handed on, is never a component.
   assert.deepEqual(judged('import * as Parts from "./Parts";'), ["* as Parts (every name)"]);
   assert.deepEqual(judged('export * from "./Parts";'), ["export * (every name)"]);
