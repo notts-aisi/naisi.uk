@@ -11,7 +11,7 @@ import { weekHref } from "@/features/courses/links";
 import { ticketFacts } from "@/features/courses/sessionChange/cardFacts";
 import LiveMemberWrites from "@/features/courses/memberWritesLive";
 import NextSessionCards, { nextCardSession } from "@/features/courses/nextSession/NextSessionCards";
-import { CardRefresh } from "@/features/courses/nextSession/refresh";
+import { CardRefresh, OverviewRefresh } from "@/features/courses/nextSession/refresh";
 import { useNextSessionAnswers } from "@/features/courses/nextSession/useNextSessionAnswers";
 import { AfterLastSession, WhatsNextCard } from "@/features/courses/weekly/ProgrammeEnd";
 import EndSurveyCard, { type LastSession } from "@/features/surveys/cards/EndSurveyCard";
@@ -72,7 +72,9 @@ import styles from "./home.module.css";
  * "Cancel this visit"; otherwise their own group's session, moved this week
  * with why, a cancelled evening's notice over it; and its buttons, "Can't make
  * it" and "I'm joining online", acting on the session the card shows. A press
- * that changes what the card says has it read again (`CardRefresh`). "Add to
+ * that changes what the card says has it read again (`CardRefresh`), and one
+ * that changes what the overview carries has the overview read again
+ * (`OverviewRefresh`: a word of joining online taken back). "Add to
  * calendar" fills the row under it (the member's own calendar link). The
  * reading below is that session's week.
  *
@@ -146,7 +148,7 @@ type Slots = {
 
 export default function HomeProgramme({ given, invite, entry, comingUp, applications, more, endSurvey = null }: Slots) {
   const { user } = useAuth();
-  const { data, error } = useRunOverview(entry.runId);
+  const { data, error, reload: reloadOverview } = useRunOverview(entry.runId);
   // Asked beside the overview: Home draws this form for somebody taking part.
   // Somebody with a place and no group yet has no session to answer about.
   const { answers, reload } = useNextSessionAnswers(entry.runId, entry.membership !== "place");
@@ -293,17 +295,19 @@ export default function HomeProgramme({ given, invite, entry, comingUp, applicat
       {data && (group || (data.visits ?? []).length > 0) && (
         // Every press on the card is the route it always was.
         <LiveMemberWrites>
-          <CardRefresh.Provider value={reload}>
-            <NextSessionCards
-              runId={entry.runId}
-              data={data}
-              answers={answers}
-              // Nothing can be pressed until the answers say this is not an admin looking as the member.
-              locked={answers ? answers.viewAs : true}
-              home
-              calendar={learner !== null && group !== null && learner.groupId === group.id}
-            />
-          </CardRefresh.Provider>
+          <OverviewRefresh.Provider value={reloadOverview}>
+            <CardRefresh.Provider value={reload}>
+              <NextSessionCards
+                runId={entry.runId}
+                data={data}
+                answers={answers}
+                // Nothing can be pressed until the answers say this is not an admin looking as the member.
+                locked={answers ? answers.viewAs : true}
+                home
+                calendar={learner !== null && group !== null && learner.groupId === group.id}
+              />
+            </CardRefresh.Provider>
+          </OverviewRefresh.Provider>
         </LiveMemberWrites>
       )}
 

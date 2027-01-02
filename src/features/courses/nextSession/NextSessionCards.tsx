@@ -35,6 +35,7 @@ import CantMakeItChoices, { choicesOf } from "../fourChoices/FourChoicesSheet";
 import { AbsenceCard, SwapDoneCard } from "../fourChoices/CardStates";
 import excuse from "../excused/Excuse.module.css";
 import NextSessionCard from "./NextSessionCard";
+import { useOverviewRefresh } from "./refresh";
 
 /**
  * THE CARDS FOR A PERSON'S NEXT SESSIONS, decided once for Home and the
@@ -171,8 +172,12 @@ export default function NextSessionCards({
   // What they said about joining a session online, as each press saved it.
   const [saidBySession, setSaidBySession] = useState<Record<string, boolean>>({});
   const saidOf = (view: JoiningOnlineView | null) => (view ? (saidBySession[view.sessionKey] ?? view.said) : false);
+  const refreshOverview = useOverviewRefresh();
   const hearSaid = (view: JoiningOnlineView | null) => (said: boolean) => {
     if (view) setSaidBySession((was) => ({ ...was, [view.sessionKey]: said }));
+    // On an intake's course the overview carries a session's link only to somebody who has said they are joining it
+    // online: a word taken back has the overview read again, so the link goes at once, not at the next reload.
+    if (intake && !said) refreshOverview();
   };
 
   const facts = group ? ticketFacts(group) : null;

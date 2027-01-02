@@ -1792,6 +1792,37 @@ describe("20. the one page Can’t make it opens, in the owner's order, and noth
       assert.deepEqual(linksIn(await overviewOf("mo")), [], "gone from the next overview");
     });
 
+    test("taken back on the card: the card has the overview read again, which Home and the course page each provide, so the link goes at once", () => {
+      const SRC = join(import.meta.dirname, "..", "src");
+      const read = (...rel) => readFileSync(join(SRC, ...rel), "utf8");
+      const cards = read("features", "courses", "nextSession", "NextSessionCards.tsx");
+      assert.match(cards, /const refreshOverview = useOverviewRefresh\(\);/);
+      // Only on an intake's course, and only for a word taken back: a combined form's card reads nothing more.
+      assert.match(cards, /const hearSaid = \(view: JoiningOnlineView \| null\) => \(said: boolean\) => \{\n\s+if \(view\) setSaidBySession\([^\n]*\n(?:\s*\/\/[^\n]*\n)*\s+if \(intake && !said\) refreshOverview\(\);\n\s+\};/);
+      const home = read("app", "(app)", "dashboard", "HomeProgramme.tsx");
+      assert.match(home, /const \{ data, error, reload: reloadOverview \} = useRunOverview\(entry\.runId\);/);
+      assert.match(home, /<OverviewRefresh\.Provider value=\{reloadOverview\}>\s*<CardRefresh\.Provider value=\{reload\}>\s*<NextSessionCards/);
+      const page = read("features", "courses", "RunHome.tsx");
+      assert.match(page, /const \{ data, error, reload \} = useRunOverview\(runId\);/);
+      assert.match(page, /<OverviewRefresh\.Provider value=\{reload\}>\s*<RunHomeView /);
+    });
+
+    test("a press inside the provider reads the overview again; with no provider (See it as), nothing", async () => {
+      const refresh = await loadTs(join("features", "courses", "nextSession", "refresh.ts"));
+      let heard = 0;
+      let got = null;
+      const Probe = () => {
+        got = refresh.useOverviewRefresh();
+        return null;
+      };
+      renderToStaticMarkup(createElement(refresh.OverviewRefresh.Provider, { value: () => (heard += 1) }, createElement(Probe)));
+      got();
+      assert.equal(heard, 1);
+      renderToStaticMarkup(createElement(Probe));
+      got();
+      assert.equal(heard, 1);
+    });
+
     test("a session held online for everybody: carried for everybody in the group, nobody saying anything", async () => {
       withLinks();
       world.db.poke(`courseGroups/${TUESDAYS}`, { sessionModes: { w01: "virtual" } });
