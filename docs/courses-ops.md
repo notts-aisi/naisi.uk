@@ -8564,8 +8564,9 @@ of them in person, and the coursework that counts. Nothing about one course
 is in code. The code is `src/lib/courses/certificateRule/` (the model, the
 words, the one writer, where somebody stands, the readers). Only a run an
 intake of a per-course term names keeps one: the writer refuses any other
-run, and the readers answer no standing for one. When this section was
-written, no page, route or email read or wrote it yet.
+run, and the readers answer no standing for one. Any page, route or email
+that shows it reads it through these, and none of them sends anything
+itself.
 
 ### What is stored, and why
 
@@ -8641,7 +8642,17 @@ occasion, `symposium: { name?, first, second }`: `name` is the occasion's
 name as it reads in a sentence, "the symposium" unless changed (one line, at
 most 40 characters, stored only when it differs), and `first` and `second`
 are its two dates, each a London day, a start time and a place, or null until
-set; a second date only with a first, and never more than two. One function
+set; a second date only with a first and on a later day, and no date more
+than two years after the day of the save (the save refuses either, in words
+of its own). A stored second date not after the first reads as no second
+date, and a stored date that cannot be turned into an instant reads as not
+set, so no reader of a date throws. The name, a place and a person's line of
+why are cleaned at the save and again at every read, by one cleaner
+(`cleanTypedLine`, and `cleanOccasionName` for the name): a tab becomes a
+space, control characters, line and paragraph separators and bidirectional
+controls are removed, a run of spaces becomes one and the ends are trimmed;
+the name also loses any full stops at its end, and a name of nothing but
+full stops is the default. The limits apply to what is left. One function
 answers the name (`occasionOf` in `words.ts`, `occasionAtLineStartOf` at the
 start of a line), and every word that names the occasion asks it. With
 presenting on, the sentence ends ", and present your work, in person at the
@@ -8674,10 +8685,14 @@ when that account is deleted, and the run's destroy takes every record.
 During the course presenting moves nobody's state. At the end, "Meets the
 rule" needs a record that the person presented, in any of the four ways;
 without one they are short, "not presented". The end of such a course is the
-later of its last session and the end of the occasion's first date
-(`certificateEndOf`); with no first date set, the last session, as before. A
-standing carries the way chosen and the way recorded, never the line of why.
-No route, page or email reads or writes any of this on this branch.
+later of its last session and midnight (London) after the occasion's latest
+date: the second where one is set, else the first (`certificateEndOf`), so
+somebody who chose the second date is never short before it has passed.
+While no first date is set the course has no end yet (`dateNotSet`), so
+nobody reads "not presented" for an occasion with no date. A standing
+carries the way chosen and the way recorded, never the line of why. Every
+route or page that reads or writes any of this does so through these
+functions, which send nothing.
 
 ### Readers
 
