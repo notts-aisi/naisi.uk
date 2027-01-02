@@ -903,6 +903,17 @@ async function cardsOf(who, { home = false } = {}) {
   return { cards, html, text: html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ") };
 }
 
+/**
+ * Where any of `uids` stands as a word in a string anywhere inside `value` (a page's props, elements and their props
+ * included, or a route's answer), as dotted paths. Functions are code, not data, and are passed over.
+ */
+function idsIn(value, uids, path = "", seen = new WeakSet()) {
+  if (typeof value === "string") return uids.some((uid) => new RegExp(`\\b${uid}\\b`).test(value)) ? [path.slice(1)] : [];
+  if (value === null || typeof value !== "object" || seen.has(value)) return [];
+  seen.add(value);
+  return Object.entries(value).flatMap(([key, each]) => idsIn(each, uids, `${path}.${key}`, seen));
+}
+
 /** The reminders' job, as having run in the scheduler's last tick. */
 function remindersRan() {
   const id = runs.tickReceiptId(runs.tickBucketKey(new Date()), 0);
@@ -973,6 +984,40 @@ describe("6. the person's card, first on the week's page and the course home", (
     // Somebody who is not one of the leads still reads both.
     assert.equal((await askAs("claudia", askBody("tom"))).status, 200);
     assert.equal((await cardsOf("tom")).cards[0].asked.whoCanSee, `Only you, ${leadFirst()}, ${firstOf("rahul")} and NAISI’s admins can see this.`);
+  });
+
+  test("a lead's id stays on the server: the pages hand the card first names alone, and the ask route's answer names no lead", async () => {
+    // Three leads: Claudia; Rahul, who facilitates this group; and Tess, who leads another course and is nothing else on
+    // this one, so her id could reach a page or an answer only through the read of who leads.
+    w.world.db.poke("users/rahul", { role: "committee", suRecognised: true });
+    coLeads("rahul", "tess");
+    const asked = [
+      ["claudia", "rahul"],
+      ["claudia", "tom"],
+      ["rahul", "chloe"],
+    ];
+    for (const [asker, who] of asked) {
+      const answer = await askAs(asker, askBody(who));
+      assert.equal(answer.status, 200, who);
+      assert.deepEqual(idsIn(answer.body, ["tess"]), [], `the answer to ${asker} carries a lead's id`);
+    }
+    const drawn = [
+      ["rahul", false],
+      ["tom", false],
+      ["chloe", false],
+      ["chloe", true],
+    ];
+    for (const [who, home] of drawn) {
+      const out = home ? await w.draw(PAGES.home, who, { runId: RUN.agi }) : await w.draw(PAGES.week, who, { runId: RUN.agi, n: "3" });
+      const cards = out.element?.props.askedAgain ?? [];
+      assert.equal(cards.length, 1, who);
+      assert.ok(cards[0].asked.whoCanSee.includes(firstOf("tess")), `${who}'s card is not told of every lead`);
+      assert.deepEqual(idsIn(out.element.props, ["tess"]), [], `${who}'s page hands a client component a lead's id`);
+      // The card itself carries no lead's id at all, the reader's own aside (a co-lead reads their own card).
+      assert.deepEqual(idsIn(cards, ["claudia", "rahul", "tess"].filter((uid) => uid !== who)), [], `${who}'s card carries a lead's id`);
+    }
+    // Red: the walk finds an id wherever it stands.
+    assert.deepEqual(idsIn({ a: [{ b: "tess" }], c: "/x/tess/y", d: "Tess" }, ["tess"]), ["a.0.b", "c"]);
   });
 
   test("the reminder line is drawn only while the reminders' job runs, and a reminder is still to come", async () => {
