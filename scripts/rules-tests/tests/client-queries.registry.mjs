@@ -103,6 +103,11 @@ export const PERSONAS = [
     uid: "approver-event",
     data: { role: "member", permissions: { approveEvent: true } },
   },
+  {
+    key: "member+circulateWorksheet",
+    uid: "circulator-ws",
+    data: { role: "member", permissions: { circulateWorksheet: true } },
+  },
 ];
 
 /** Every entry must give each of these an outcome. Nothing may be silent. */
@@ -134,6 +139,14 @@ const EVENT_STAFF = {
   "member+draftEvent": "allowed",
   "member+approveEvent": "allowed",
 };
+
+/**
+ * The plain member who sends worksheets. Named in a circulation's staffUids,
+ * they meet the staff bar through the permission alone; named nowhere, the
+ * permission buys them nothing on somebody else's send.
+ */
+const WORKSHEET_SENDER = { "member+circulateWorksheet": "allowed" };
+const WORKSHEET_SENDER_REFUSED = { "member+circulateWorksheet": "refused" };
 
 /** Somebody who is not the persona under test, for "not mine" fixtures. */
 const OTHER = "someone-else";
@@ -2196,6 +2209,7 @@ export const REGISTRY = [
       committee: "allowed",
       "su-committee": "allowed",
       admin: "allowed",
+      ...WORKSHEET_SENDER,
     },
     seed: async (db, p) => {
       await db.doc(`circulations/${CIRC_ID}`).set(circulationDoc({ staffUids: [p.uid] }));
@@ -2220,6 +2234,7 @@ export const REGISTRY = [
       committee: "allowed",
       "su-committee": "allowed",
       admin: "allowed",
+      ...WORKSHEET_SENDER,
     },
     seed: async (db, p) => {
       await db.doc(`circulations/${CIRC_ID}`).set(circulationDoc({ staffUids: [p.uid] }));
@@ -2251,6 +2266,7 @@ export const REGISTRY = [
       committee: "allowed",
       "su-committee": "allowed",
       admin: "allowed",
+      ...WORKSHEET_SENDER,
     },
     seed: async (db, p) => {
       await db.doc(`circulations/${CIRC_ID}`).set(circulationDoc({ staffUids: [p.uid] }));
@@ -2299,6 +2315,7 @@ export const REGISTRY = [
       committee: "allowed",
       "su-committee": "allowed",
       admin: "allowed",
+      ...WORKSHEET_SENDER,
     },
     seed: async (db, p) => {
       await db.doc(`circulations/${CIRC_ID}`).set(circulationDoc({ staffUids: [p.uid] }));
@@ -2321,6 +2338,7 @@ export const REGISTRY = [
       committee: "refused",
       "su-committee": "refused",
       admin: "allowed",
+      ...WORKSHEET_SENDER_REFUSED,
     },
     seed: async (db, p) => {
       await db.doc(`circulations/${CIRC_ID}`).set(circulationDoc());
@@ -2375,6 +2393,7 @@ export const REGISTRY = [
       committee: "allowed",
       "su-committee": "allowed",
       admin: "allowed",
+      ...WORKSHEET_SENDER,
     },
     seed: async (db, p) => {
       await db.doc(`circulations/${CIRC_ID}`).set(circulationDoc({ staffUids: [p.uid] }));
@@ -2402,6 +2421,7 @@ export const REGISTRY = [
       committee: "allowed",
       "su-committee": "allowed",
       admin: "allowed",
+      ...WORKSHEET_SENDER,
     },
     seed: async (db, p) => {
       await db.doc(`circulations/${CIRC_ID}`).set(circulationDoc({ staffUids: [p.uid] }));
@@ -2426,6 +2446,7 @@ export const REGISTRY = [
       committee: "refused",
       "su-committee": "refused",
       admin: "allowed",
+      ...WORKSHEET_SENDER_REFUSED,
     },
     seed: async (db, p) => {
       await db.doc(`circulations/${CIRC_ID}`).set(circulationDoc());

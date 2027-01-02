@@ -1766,6 +1766,96 @@ describe("the rules grant by name only to an account still on the roster", () =>
     }
   });
 
+  test("a circulation's staff are held to the staff bar, whole, in all three helpers", () => {
+    // The bar the routes ask of `circulations.staffUids` (the entry above:
+    // committee, admin or circulateWorksheet on an account that stands). A
+    // helper that floors at an approved account alone admits a plain member
+    // named in the array, whom every staff route refuses, so the two layers
+    // would answer the same person differently. Each helper is held to the
+    // whole expression, not to a fragment of it.
+    const flat = (text) => text.replace(/\s+/g, " ").trim();
+    const STAFF_HELPER =
+      /^\{ return isSignedIn\(\) && request\.auth\.uid in (?:circulation|parent)\(\)\.staffUids && \(hasRole\(\['committee', 'admin'\]\) \|\| canCirculateWorksheet\(\)\); \}$/;
+    const holdsStaffBar = (body) => STAFF_HELPER.test(flat(body));
+
+    // The checker itself refuses the shape that floors at the roster alone,
+    // and a bar missing either half.
+    assert.equal(
+      holdsStaffBar(
+        "{ return isSignedIn() && request.auth.uid in circulation().staffUids && isApprovedAccount(); }",
+      ),
+      false,
+    );
+    assert.equal(
+      holdsStaffBar(
+        "{ return isSignedIn() && request.auth.uid in parent().staffUids && hasRole(['committee', 'admin']); }",
+      ),
+      false,
+    );
+    assert.equal(
+      holdsStaffBar(
+        "{ return isSignedIn() && request.auth.uid in parent().staffUids && canCirculateWorksheet(); }",
+      ),
+      false,
+    );
+
+    const HEAD = "match /circulations/{circulationId} {";
+    const head = RULES.indexOf(HEAD);
+    assert.notEqual(head, -1, "the circulations block has moved or been renamed");
+    // The block's own brace, not the one around the path variable.
+    const open = head + HEAD.length - 1;
+    let depth = 0;
+    let close = open;
+    for (let i = open; i < RULES.length; i += 1) {
+      if (RULES[i] === "{") depth += 1;
+      else if (RULES[i] === "}") {
+        depth -= 1;
+        if (depth === 0) {
+          close = i;
+          break;
+        }
+      }
+    }
+    const block = RULES.slice(open, close + 1);
+    const inBlock = ruleFunctions(block);
+    const staff = inBlock.filter(([name]) => name === "isStaff");
+    const parentStaff = inBlock.filter(([name]) => name === "isParentStaff");
+    assert.equal(staff.length, 1, "one isStaff() on the circulation");
+    assert.equal(parentStaff.length, 2, "one isParentStaff() each on responses and reviews");
+    for (const [name, body] of [...staff, ...parentStaff]) {
+      assert.ok(
+        holdsStaffBar(body),
+        `${name}() in the circulations block no longer asks the staff bar whole: ${flat(body)}`,
+      );
+    }
+
+    // The names the expression calls are the file's own, not a local copy
+    // that could mean something else inside this block.
+    for (const shadow of ["hasRole", "hasPerm", "canCirculateWorksheet", "isApprovedAccount"]) {
+      assert.ok(
+        !inBlock.some(([name]) => name === shadow),
+        `the circulations block declares its own ${shadow}(), which would shadow the file's`,
+      );
+    }
+    const outer = ruleFunctions(RULES);
+    const circulate = outer.filter(([name]) => name === "canCirculateWorksheet");
+    assert.equal(circulate.length, 1);
+    assert.equal(flat(circulate[0][1]), "{ return hasPerm('circulateWorksheet'); }");
+    // The first hasPerm is the top-level one the circulations block reaches;
+    // the other two live inside the newsletter and events blocks.
+    const hasPerm = flat(outer.find(([name]) => name === "hasPerm")[1]);
+    assert.ok(
+      RULES.indexOf("function hasPerm(") < head,
+      "the top-level hasPerm() is no longer declared above the circulations block",
+    );
+    assert.ok(hasPerm.includes(".data.role == 'admin'"), "hasPerm() lost its admin exemption");
+    assert.ok(hasPerm.includes("isApprovedAccount()"), "hasPerm() lost its roster floor");
+    assert.ok(
+      hasPerm.includes(".data.get(['permissions', key], false) == true"),
+      "hasPerm() no longer reads the key it is asked about",
+    );
+  });
+
   test("no allow clause grants by naming the caller inline, outside a named helper", () => {
     // A grant written inline in an `allow` line is a grant the walk above
     // cannot read, so a NAMED helper is where a named grant goes, and the walk
