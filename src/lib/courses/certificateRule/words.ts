@@ -1,5 +1,6 @@
 import { inWords } from "../finishing/words";
 import type { CountingPiece } from "../weekBlocks/reader";
+import type { PresentingWay } from "./presenting";
 
 /**
  * THE WORDS OF AN INTAKE'S CERTIFICATE RULE, in one place: the one sentence
@@ -65,6 +66,24 @@ export function occasionOf(rule: OccasionSource): string {
 export function occasionAtLineStartOf(rule: OccasionSource): string {
   const name = occasionOf(rule);
   return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+/**
+ * HOW EACH WAY OF PRESENTING READS after "present": the first names the
+ * occasion. "in person at the symposium", "in person on the second date",
+ * "live over a video call", "in a video recorded beforehand".
+ */
+export function presentingWayWords(way: PresentingWay, rule: OccasionSource): string {
+  switch (way) {
+    case "first-date":
+      return `in person at ${occasionOf(rule)}`;
+    case "second-date":
+      return "in person on the second date";
+    case "live-call":
+      return "live over a video call";
+    case "recorded":
+      return "in a video recorded beforehand";
+  }
 }
 
 /** What the sentence and the staff lines are built from. */

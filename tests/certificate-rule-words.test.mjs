@@ -20,7 +20,7 @@
  *     default name of the occasion and with another, the pieces' clause
  *     without its "and"; with presenting off every variant byte for byte
  *     what it was; no date, time or place in the words; the staff lines and
- *     "not presented"; the occasion's name.
+ *     "not presented"; the occasion's name and the ways' words.
  *  6. Presenting through the one writer: off, the stored document is what
  *     it was; a rule stored before reads and saves unchanged, with its
  *     fingerprint; a date, a time, a place or a second date changes neither
@@ -337,11 +337,17 @@ describe("5. presenting in the words", () => {
     assert.equal(short({ notPresented: false }), null);
   });
 
-  test("the occasion's name, at the start of a line too", () => {
+  test("the occasion's name, at the start of a line too, and the ways' words in order", () => {
     assert.equal(words.DEFAULT_OCCASION, "the symposium");
     assert.deepEqual([words.occasionOf(null), words.occasionOf({}), words.occasionOf({ symposium: { first: null, second: null } })], ["the symposium", "the symposium", "the symposium"]);
     assert.deepEqual([words.occasionOf({ symposium: { name: "the open evening" } }), words.occasionAtLineStartOf({ symposium: { name: "the open evening" } })], ["the open evening", "The open evening"]);
     assert.equal(words.occasionAtLineStartOf(null), "The symposium");
+    const rule = { symposium: { name: "the open evening" } };
+    assert.deepEqual(
+      ["first-date", "second-date", "live-call", "recorded"].map((way) => words.presentingWayWords(way, rule)),
+      ["in person at the open evening", "in person on the second date", "live over a video call", "in a video recorded beforehand"],
+    );
+    assert.equal(words.presentingWayWords("first-date", null), "in person at the symposium");
   });
 
   test("no dash, no gendered word, nothing a member must not read", () => {
