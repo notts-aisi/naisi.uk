@@ -209,8 +209,28 @@ describe("copy a member reads never names the operator's tools", () => {
 
 describe("Students' Union membership is expected and never bars anybody", () => {
   // Membership said to be a condition: something a person must be, hold or do before they may take part.
-  const CONDITION =
-    /(must|need to|needs to|have to|has to|required to)\s+(be|become|get|hold|have|buy)\s+(an?\s+)?(SU|Students[’']\s*Union|society)\s+member(ship)?|(SU|society|Students[’']\s*Union)\s+membership\s+is\s+(required|a condition|compulsory|mandatory|needed|essential)|(must|need to|needs to|have to|has to)\s+join\s+the\s+society|only\s+(SU|society)\s+members\s+(can|may)/i;
+  const BODY = "(?:SU|Students[’']\\s*Union|society)";
+  const CONDITION = new RegExp(
+    [
+      // "You must be an SU member", "you have to hold Students’ Union membership".
+      `(must|need to|needs to|have to|has to|required to)\\s+(be|become|get|hold|have|buy)\\s+(an?\\s+)?${BODY}\\s+member(ship)?`,
+      // "Membership is required.", with or without what it is membership of.
+      `\\bmembership\\s+is\\s+(required|a\\s+condition|compulsory|mandatory|needed|essential|a\\s+requirement|a\\s+must)`,
+      // "You’ll need SU membership", "this course requires society membership"; a question ("Do I need SU membership?") is not one.
+      `(?<!\\b(?:do|does|did|will|would)\\s+(?:i|you|we|they|it|people)\\s+)\\b(need|needs|require|requires)\\s+(an?\\s+)?${BODY}\\s+membership`,
+      // "You need to join the society", "you have to join the SU".
+      `(must|need to|needs to|have to|has to)\\s+join\\s+the\\s+${BODY}`,
+      // "Join the SU to take your place", "join the society first before you accept".
+      `\\bjoin\\s+the\\s+${BODY}\\s+(first\\s+)?(to|before|in\\s+order\\s+to)\\s+(you\\s+)?(take|taking|keep|keeping|get|getting|hold|holding|accept|accepting|confirm|confirming|secure|securing|start|starting|join|joining|apply|applying)\\b`,
+      // "Only society members can apply", "only open to SU members".
+      `\\bonly\\s+(open\\s+to\\s+)?${BODY}\\s+members\\b`,
+      // "SU members only", "for Students’ Union members only".
+      `${BODY}[\\s-]+members?[\\s-]+only\\b`,
+      // "Without SU membership you cannot take part."
+      `\\bwithout\\s+(an?\\s+)?(${BODY}\\s+)?membership\\b[^.]{0,40}\\b(cannot|can[’']t|won[’']t\\s+be\\s+able|not\\s+be\\s+able|not\\s+eligible)`,
+    ].join("|"),
+    "i",
+  );
   // The published legal texts are frozen archives with their own guard.
   const FROZEN = "src/content/legal/";
 
@@ -236,12 +256,32 @@ describe("Students' Union membership is expected and never bars anybody", () => 
       "You need to join the society first.",
       "Only society members can apply.",
       "You have to hold Students’ Union membership.",
+      // The shapes a narrower detector let through, and their like.
+      "Membership is required.",
+      "SU members only",
+      "You’ll need SU membership",
+      "join the SU to take your place",
+      "Places are for Students’ Union members only.",
+      "This course requires society membership.",
+      "You will need Students' Union membership to take part.",
+      "Join the society first before you accept your place.",
+      "You have to join the SU.",
+      "Sessions are only open to SU members.",
+      "SU-members-only sessions",
+      "Without SU membership you cannot take part.",
+      "Membership is a condition of your place.",
     ]) {
       assert.match(stripSource(`const m = ${JSON.stringify(said)};`, { keepStrings: true }), CONDITION, said);
     }
     for (const fine of [
       "We expect everyone who takes a place to join the society through the Students’ Union. Nobody is kept off a course for not being a member.",
       "We’d like everyone who takes part to get SU membership (£6 a year). It never stops you taking part.",
+      // A question about membership, and the words around it on the site today, are not conditions.
+      "Do I need SU membership?",
+      "Membership must not affect the decision, and a reviewer who can see it cannot prove to themselves that it did not.",
+      "Hide the paid-membership badge from reviewers",
+      "Join on the SU site",
+      "Your university email lets us match you to the SU’s membership list.",
     ]) {
       assert.doesNotMatch(stripSource(`const m = ${JSON.stringify(fine)};`, { keepStrings: true }), CONDITION, fine);
     }
