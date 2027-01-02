@@ -6349,15 +6349,24 @@ was. Nothing new is stored, no route is added and no rule changes.
   card, as today. A task's link and a link box's are drawn as an address
   built where they are drawn, https only.
 - **Reading**: for a reader who rates (the lead and admins), on the written
-  answer, pressing a number saves the rating for the team (the note kept as
-  it is) and then marks the answer read, in Save and next's order (no mark for a
-  rating refused; `pressInOrder` in `presses.ts`, each press waited for). Every
-  other piece, and every piece for a facilitator, has "Mark as read".
-  "Read. Saved just now." and Undo show only once the read marks' route
-  has marked that piece; a piece it did not mark says the route's own
-  sentence. Undo takes the reader's own mark off and leaves the rating. A
-  card acted on stays in the column until the page is left, whatever the
-  filter. Standout and Needs a hand are the reader's own point-out on the
+  answer, pressing a number saves the rating for the team (its note kept as
+  it is while the answer is the one the note was written about, else none)
+  and then marks the answer read: each press is an input of the one Save and
+  next (`saveAndNext.ts`, which both reading views call; `presses.ts` builds
+  the inputs), so no mark for a rating refused, each press waited for, and a
+  piece with no time on record is marked too. Every other piece, and every
+  piece for a facilitator, has "Mark as read". "Read. Saved just now." shows
+  only once the read marks' route has marked that piece, never on a card
+  drawn read (it stays "Read" as drawn); a piece it did not mark says the
+  route's own sentence. Undo is offered only for a press that made the mark,
+  on a card drawn with none (sent, late, or typed and not read yet), so no
+  press here takes away a mark somebody else made; it takes the reader's own
+  mark off, draws the card as the page drew it, and leaves the rating. The
+  column is keyed by the week and the question, so another question starts
+  it afresh; a card acted on stays in the column until the page is left,
+  whatever the filter. The To read order is the one both reading views take
+  (`toReadOrder`), by how long this piece has waited. The switch at the top
+  is the one an intake's two reading views draw (`desk/ReadingSwitch.tsx`). Standout and Needs a hand are the reader's own point-out on the
   piece, each pressed again to take it off. "Add feedback" opens the site's
   feedback writer in the card, on the written answer alone. A changed answer
   says who gave the feedback, the reader's own earlier rating (to a reader
