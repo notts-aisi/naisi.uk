@@ -164,8 +164,10 @@ function After({ card }: { card: AfterCard }) {
 }
 
 function Quotes({ items, whose }: { items: { text: string; key: string | null }[]; whose: { surveyId: string; questionId: string } | null }) {
+  // An admin's "Whose is this?" keeps what it opened: its item is keyed by the answer it came from, so what was
+  // opened never sits beside another answer when the list is drawn again; the rest keep no state.
   const item = (entry: { text: string; key: string | null }, at: number) => (
-    <li key={`quote-${at}`} className={styles.quote}>
+    <li key={whose && entry.key ? `whose-${entry.key}` : `quote-${at}`} className={styles.quote}>
       <p className={styles.quoteText}>{`“${entry.text}”`}</p>
       {whose && entry.key && (
         <SeeWho

@@ -34,6 +34,7 @@
  */
 import { beforeEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { AGI, INTAKE, INTAKE_PATH, PERSONAS, PROGRAMME_PATH, ROUND, SPRING, TERM, intakeHubSeed } from "./lib/intakeHubWorld.mjs";
 import { weekDoc } from "./lib/memberPagesWorld.mjs";
@@ -380,6 +381,10 @@ describe("3. who receives what", () => {
     assert.ok(all.includes(SAID.leaving[0]) && all.includes(SAID.anonymous[0]));
     assert.ok(!all.includes("Milo") && !all.includes("Ruth"), "no name of anybody who answered or gave a place back");
     assert.ok(!/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(all), "no answer's time");
+    // What Whose is this? opened stays beside its own answer: its item is keyed by the answer's id, never its place.
+    const source = readFileSync(join(import.meta.dirname, "..", "src", "features", "applications", "feedback", "course", "WholeCourse.tsx"), "utf8");
+    assert.match(source, /key=\{whose && entry\.key \? `whose-\$\{entry\.key\}` : `quote-\$\{at\}`\}/);
+    assert.equal((source.match(/<SeeWho\b/g) ?? []).length, 1, "one Whose is this?, inside the keyed item");
   });
 });
 
