@@ -3040,8 +3040,12 @@ intake is of such a term is drawn by `PerCoursePage`
 (circles or a plain list, by the course page record's `timelineStyle`), the
 three cards from the record, then four cards more (Sessions, Weekly hours,
 Membership and How we select, each as the course's lead typed it, an empty one
-left out) and Week by week (the record's weekly themes, no week linked), and
-the Apply button's six states from the
+left out; on a course by invitation that invites from no other course, How we
+select is no card, because it already stands under the label in the head) and
+Week by week (the record's weekly themes, no week linked, drawn only when the
+intake's timeline has no weeks: the timeline starts as a copy of the same
+themes, so the page lists its weeks once), and the Apply button's six states
+from the
 intake's dates (`applyState.ts`; the person's own application is a `mine` prop
 nothing hands it yet). "Tell me when it opens" and "Tell me about the next
 intake" go to the home page's mailing list with `?course=<id>`, which the form

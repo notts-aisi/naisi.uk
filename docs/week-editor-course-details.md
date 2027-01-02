@@ -198,11 +198,13 @@ the format, the cards (who it is for, how it works, what you leave with, then
 the sessions, the weekly hours, the membership line and how people are
 chosen, each under the form's own name), the timeline's drawing and line,
 the weekly themes (Week by week, a section of its own after the cards, with
-no week linked), the invitation's words and the questions, and neither the
-sample week nor the journey. How people are chosen is drawn once: for an
-intake by invitation that invites from no other course it stands under the
-label in the head, as before, and is no card there. An empty part is left
-out. Every other course
+no week linked, drawn only when the intake's own timeline has no weeks: the
+timeline starts as a copy of the same themes, so where it has weeks it is the
+page's one list of weeks), the invitation's words and the questions, and
+neither the sample week nor the journey. How people are chosen is drawn once:
+for an intake by invitation that invites from no other course it stands under
+the label in the head, as before, and is no card there. An empty part is left
+out, and so is a week whose title and blurb are only spaces. Every other course
 is drawn the older way, which draws the headline, the format, the sessions,
 the weekly hours, who it is for, how people are chosen, the membership line,
 the weekly themes, the sample week, the journey and the questions, and not
