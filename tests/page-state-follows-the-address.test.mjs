@@ -681,6 +681,9 @@ const DESK_WEEK =
 /** Keys of a page of one question, as read. */
 const QUESTION_KEY =
   "each person's card is keyed by the person, `view.weekNumber` and the question's kind and id, as the loader resolved them from `?week=`, `?question=` and `?first=` (the first question of a kind): it changes exactly when the week or question shown does";
+/** The column of reading by question on an intake, as read. */
+const BY_QUESTION_KEY =
+  "the column is keyed by `view.weekId` and the piece's id, as `loadByQuestion` resolved them from `?week=`, `?question=` and `?first=`: it changes exactly when the week or question shown does";
 /** Keys of a "See it as" page, as read. */
 const SEE_AS_GROUP =
   "the key is the group the page is seen as, the one `?group=` names when it is one of the run's live groups, else the first to start (`openSeeAsPage`): it changes exactly when the group shown does";
@@ -778,12 +781,6 @@ const RIGHTLY_KEPT = new Map([
     ]),
   ],
   [
-    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/question/page.tsx",
-    new Map([
-      ["ByQuestionView > ProgressBar", { outlives: ["first", "group", "question", "show", "week"], why: "its one piece of state is whether its first drawing has animated; the value and its line are props" }],
-    ]),
-  ],
-  [
     "src/app/(app)/admin/admissions/forms/[roundId]/rooms/page.tsx",
     new Map([
       ["WeekRoomsBoard", { outlives: ["programme", "week"], why: "what is typed, each preview and each outcome are held by the row's own key (a group's session, whose key names its week), and Save sends only the rows drawn, so nothing typed for one week or one course goes with another's press; a link to another week or course keeps the rooms typed and not yet saved" }],
@@ -809,12 +806,6 @@ const RIGHTLY_KEPT = new Map([
       ["FacilitatorMeets > LinkPanel", { outlives: ["week"], why: MODAL_PANELS }],
       ["MeetingLinks", { outlives: ["week"], why: MODAL_PANELS }],
       ["MeetingLinks > LinkPanel", { outlives: ["week"], why: MODAL_PANELS }],
-    ]),
-  ],
-  [
-    "src/app/(app)/learn/[runId]/group/[groupId]/question/page.tsx",
-    new Map([
-      ["ByQuestionView > ProgressBar", { outlives: ["first", "question", "show", "week"], why: "its one piece of state is whether its first drawing has animated; the value and its line are props" }],
     ]),
   ],
   [
@@ -941,6 +932,8 @@ const RIGHTLY_KEPT = new Map([
       ["QuestionView > StaffFeedbackCards", { outlives: ["*", "group"], why: QUESTION_FILTERS }],
       ["QuestionView > FeedbackWriter", { outlives: ["*", "group"], why: QUESTION_FILTERS }],
       ["QuestionView > RatingForTheTeam", { outlives: ["*", "group"], why: QUESTION_FILTERS }],
+      ["ByQuestionView > ProgressBar", { outlives: ["first", "group", "question", "show", "week"], why: "its one piece of state is whether its first drawing has animated; the value and its line are props" }],
+      ["ByQuestionView > ByQuestionColumn", { outlives: ["group", "show"], why: "`?show=` and `?group=` only choose which of the same question's cards are listed; what a press did and which card is outlined are held by each card's own person (`local`, `kept` and `outlined` by uid), and every press writes to the run, week and piece of the key" }],
     ]),
   ],
   [
@@ -972,6 +965,8 @@ const RIGHTLY_KEPT = new Map([
       ["QuestionView > StaffFeedbackCards", { outlives: ["*"], why: QUESTION_FILTERS }],
       ["QuestionView > FeedbackWriter", { outlives: ["*"], why: QUESTION_FILTERS }],
       ["QuestionView > RatingForTheTeam", { outlives: ["*"], why: QUESTION_FILTERS }],
+      ["ByQuestionView > ProgressBar", { outlives: ["first", "question", "show", "week"], why: "its one piece of state is whether its first drawing has animated; the value and its line are props" }],
+      ["ByQuestionView > ByQuestionColumn", { outlives: ["show"], why: "`?show=` only chooses which of the same question's cards are listed; what a press did and which card is outlined are held by each card's own person (`local`, `kept` and `outlined` by uid), and every press writes to the run, week and piece of the key" }],
     ]),
   ],
   [
@@ -1111,6 +1106,7 @@ const KEYS_NOT_FOLLOWED = new Map([
       ["QuestionView > StaffFeedbackCards", { week: QUESTION_KEY, question: QUESTION_KEY, first: QUESTION_KEY }],
       ["QuestionView > FeedbackWriter", { week: QUESTION_KEY, question: QUESTION_KEY, first: QUESTION_KEY }],
       ["QuestionView > RatingForTheTeam", { week: QUESTION_KEY, question: QUESTION_KEY, first: QUESTION_KEY }],
+      ["ByQuestionView > ByQuestionColumn", { week: BY_QUESTION_KEY, question: BY_QUESTION_KEY, first: BY_QUESTION_KEY }],
     ]),
   ],
   [
@@ -1145,6 +1141,7 @@ const KEYS_NOT_FOLLOWED = new Map([
       ["QuestionView > StaffFeedbackCards", { week: QUESTION_KEY, question: QUESTION_KEY, first: QUESTION_KEY }],
       ["QuestionView > FeedbackWriter", { week: QUESTION_KEY, question: QUESTION_KEY, first: QUESTION_KEY }],
       ["QuestionView > RatingForTheTeam", { week: QUESTION_KEY, question: QUESTION_KEY, first: QUESTION_KEY }],
+      ["ByQuestionView > ByQuestionColumn", { week: BY_QUESTION_KEY, question: BY_QUESTION_KEY, first: BY_QUESTION_KEY }],
     ]),
   ],
   [
