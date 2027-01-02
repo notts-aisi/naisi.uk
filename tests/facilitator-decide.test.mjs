@@ -65,7 +65,9 @@
  *     groups they can make) is an admin's and every standing lead's alone:
  *     a reviewer's route answer and drawn page hold none of it, and their
  *     read makes neither the read of the week nor of the run's groups;
- *     "Studying" and "Done this course" stay for every reader.
+ *     "Studying" and "Done this course" stay for every reader. Somebody who
+ *     reviews the intake and stands as its lead reads all three; the lead of
+ *     another course who reviews this one reads none.
  */
 import { describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
@@ -1384,5 +1386,37 @@ describe("20. where and when they can be is an admin's and every standing lead's
         assert.ok(page.text.includes(words), `${who}'s page lacks "${words}"`);
       }
     }
+  });
+
+  test("somebody who reviews this intake and stands as its lead reads all three; the lead of another course who reviews this one reads none", async () => {
+    world20();
+    const term = read(`admissionRounds/${TERM}`);
+    const entry = term.programmes[INTAKE];
+    // Idris, a co-lead who stands, also reviews it; Nadia, who leads the term's other intake, reviews this one.
+    world.db.poke(`admissionRounds/${TERM}`, { programmes: { ...term.programmes, [INTAKE]: { ...entry, reviewerUids: [...(entry.reviewerUids ?? []), "idris", "nadia"] } } });
+    world.db.poke("users/nadia", { admissionsReviewer: true });
+    assert.equal(read(`admissionRounds/${TERM}`).programmes[INTAKE_TWO].leadUid, "nadia", "the world's other intake is not Nadia's");
+
+    // The lead's role is asked of this intake before the reviewer's, so both at once is a lead's read.
+    const both = await look("idris", "pia");
+    assert.equal(both.status, 200);
+    assert.deepEqual(both.body.application.about, { studying: STUDYING, done: false, mainCampus: "Jubilee", free: ["Tue, 5pm to 9pm"], canMake: "Can make Group Nine" });
+    const bothReads = await collectionsAskedBy("idris", "pia");
+    assert.ok(bothReads.includes("availability") && bothReads.includes("courseGroups"), bothReads.join(", "));
+    const bothPage = await drawPage("idris", "pia");
+    for (const words of [D.MAIN_CAMPUS, "Jubilee", D.WHEN_THEYRE_FREE, "Tue, 5pm to 9pm", "Can make Group Nine"]) assert.ok(bothPage.text.includes(words), `"${words}"`);
+
+    // Leading another course is asked of that course's entry alone: here Nadia is a reviewer, and reads none of the three.
+    const other = await look("nadia", "pia");
+    assert.equal(other.status, 200);
+    assert.deepEqual(other.body.application.about, { studying: STUDYING, done: false });
+    const whole = JSON.stringify(other.body);
+    for (const words of WHERE_AND_WHEN) assert.ok(!whole.includes(words), `the other course's lead's answer carries "${words}"`);
+    for (const key of KEYS) assert.ok(!whole.includes(`"${key}"`), `the other course's lead's answer has the key ${key}`);
+    const otherReads = await collectionsAskedBy("nadia", "pia");
+    assert.ok(!otherReads.includes("availability") && !otherReads.includes("courseGroups"), otherReads.join(", "));
+    const otherPage = await drawPage("nadia", "pia");
+    assert.ok(otherPage.text.includes(STUDYING), otherPage.text);
+    for (const words of WHERE_AND_WHEN) assert.ok(!otherPage.html.includes(words), `the other course's lead's page draws "${words}"`);
   });
 });
