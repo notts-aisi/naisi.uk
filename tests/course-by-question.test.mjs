@@ -41,6 +41,10 @@
  *  8. Undo gives back what was there: offered only for a press that made the
  *     mark, so no press takes away a mark somebody else made; after it the
  *     card is drawn as the page drew it, and the rating stays.
+ *  9. Every lead who stands: with a co-lead who stands and one whose standing
+ *     has ended, the co-lead reads and rates as the lead does, the lines
+ *     that say who reads name every lead who stands, and the one whose
+ *     standing ended is sent away, refused a rating and named nowhere.
  */
 import { beforeEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
@@ -52,7 +56,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { AGI, B, NOW, ROUND, RUN, facilitatorWeekSeed, makeFacilitatorWeekWorld } from "./lib/facilitatorWeekWorld.mjs";
 import { walkSource } from "./lib/functionScan.mjs";
 import { makeHandRenderer, stubSource } from "./lib/handRenderer.mjs";
-import { enrolment } from "./lib/hubAttendanceWorld.mjs";
+import { account, enrolment } from "./lib/hubAttendanceWorld.mjs";
 import { COURSE, INTAKE, TERM, intakeEntry, termDoc } from "./lib/perCourseTermWorld.mjs";
 import { createLoader } from "./lib/tsLoader.mjs";
 import { weekOneBlocks } from "./lib/weekBlocksPageWorld.mjs";
@@ -783,5 +787,62 @@ describe("8. Undo gives back what was there, and never takes away a mark it did 
   test("a press makes the mark only on a card drawn with none", () => {
     for (const state of ["sent", "late", "written"]) assert.equal(presses.madeTheMark(state), true, state);
     for (const state of ["read", "changed", "new-version", "asked-again", "started", "not-started"]) assert.equal(presses.madeTheMark(state), false, state);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 9. Every lead who stands
+// ---------------------------------------------------------------------------
+
+/** The intake led by Claudia with two co-leads: Tess, who stands, and Yusuf, whose standing has ended. */
+function coLeadSeed() {
+  const seed = intakeSeed();
+  seed[`admissionRounds/${TERM}`].programmes[INTAKE].coLeadUids = ["tess", "yusuf"];
+  seed["users/yusuf"] = { ...(seed["users/yusuf"] ?? account("yusuf", "Yusuf Demir")), role: "member", suRecognised: false };
+  return seed;
+}
+
+describe("9. every lead who stands reads and rates as the lead does; a co-lead whose standing ended does not", () => {
+  test("Tess reads every card with her own rating, and a number she presses is saved as a lead's", async () => {
+    w.reset(coLeadSeed());
+    const view = viewOf(await leadPage("tess"));
+    assert.ok(view, "Tess has no column");
+    assert.equal(view.rater, true);
+    assert.deepEqual(view.cards.map((card) => card.uid).sort(), ["chloe", "kofi", "rahul", "tom"]);
+    for (const card of view.cards) assert.deepEqual(card.rating, { itemId: "k3-wa", value: null, comment: "", earlier: null }, card.uid);
+    const chloe = view.cards.find((card) => card.uid === "chloe");
+    const outcome = await saveAndNext(presses.numberPress({ runId: view.runId, weekId: view.weekId, pieceId: view.piece.id }, chloe, 7), sendAs("tess"));
+    assert.equal(outcome.ok, true, JSON.stringify(outcome));
+    const stored = w.world.db.read(`courseWorkRatings/${RUN.agi}__chloe__w03__tess`);
+    assert.equal(stored.rating, 7);
+    assert.equal(stored.raterRole, "lead");
+  });
+
+  test("Yusuf, named a co-lead and no longer standing, is drawn no column and refused a rating, with nothing written", async () => {
+    w.reset(coLeadSeed());
+    const drawn = await leadPage("yusuf");
+    assert.equal(viewOf(drawn), null, "Yusuf was drawn the course's column");
+    for (const text of Object.values(ANSWERS)) assert.ok(!drawn.html.includes(text), "Yusuf was shown an answer");
+    const before = w.everything();
+    const res = await w.call("yusuf", R.ratings.PUT, { runId: RUN.agi }, { body: { uid: "chloe", weekId: "w03", itemId: "k3-wa", rating: 5, comment: "" }, course: true });
+    assert.ok(res.status >= 400, `Yusuf's rating was answered ${res.status}`);
+    assert.equal(w.everything(), before, "the refusal wrote something");
+  });
+
+  test("the lines that say who reads name every lead who stands, said to a lead as 'you' and the others, and never Yusuf", async () => {
+    w.reset(coLeadSeed());
+    // A facilitator's own work (Rahul's, Tom's) is in the column: who reads it, said to each reader.
+    assert.equal(viewOf(await leadPage("tess")).ownLine, "Only you, Claudia and admins read these. They’re never read out.");
+    assert.equal(viewOf(await leadPage("claudia")).ownLine, "Only you, Tess and admins read these. They’re never read out.");
+    assert.equal(viewOf(await leadPage("zach")).ownLine, "Only Claudia, Tess and admins read these. They’re never read out.");
+    // With one lead, as before.
+    w.reset(intakeSeed());
+    assert.equal(viewOf(await leadPage("claudia")).ownLine, "Only you and admins read these. They’re never read out.");
+    assert.equal(viewOf(await leadPage("zach")).ownLine, "Only Claudia and admins read these. They’re never read out.");
+    // Reflections with names, on the group's side.
+    w.reset(coLeadSeed());
+    const line = viewOf(await groupPage("sofia", { week: "3", question: "k3-rp1" })).readOut.line;
+    assert.match(line, /^Group B’s facilitators, Claudia, Tess and admins read reflections with names\./);
+    assert.doesNotMatch(line, /Yusuf/);
   });
 });
