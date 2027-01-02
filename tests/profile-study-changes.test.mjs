@@ -835,6 +835,7 @@ const READS_A_PROPERTY_CALLED_COURSE = new Map([
   // ADDED (December 2026): Ask the team opened from an asked-again card.
   ["src/app/(app)/ask-the-team/page.tsx", { of: "a course", why: "the address's `?course=`, the course run an asked-again card's link names, decided on again before the form says who it goes to" }],
   ["src/lib/courses/teamAsk/model.ts", { of: "a course", why: "the send's body's `course`, the course run an asked-again card's link names, read as a run id or nothing" }],
+  ["src/features/applications/surveys/SurveysViews.tsx", { of: "a course", why: "an intake's row of Surveys views names the Feedback tab's The whole course view in the switch's words (`FEEDBACK_WORDS.views.course`): the course, never a degree" }],
 ]);
 
 /**
