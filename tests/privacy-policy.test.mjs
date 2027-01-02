@@ -7067,7 +7067,7 @@ describe("the course hub passage", () => {
         ],
         [
           "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/feedback/facilitators/page.tsx",
-          "an intake's Feedback tab, From facilitators, for its lead and admins (openFeedbackTab first): the week's session reports and how many of its groups have one in; reads no survey answer",
+          "an intake's Feedback tab, From facilitators, for its lead and admins (openFeedbackTab first): the week's session reports and how many of its sessions have one in; reads no survey answer",
         ],
         [
           "src/app/api/courses/runs/[runId]/looked-at/route.ts",

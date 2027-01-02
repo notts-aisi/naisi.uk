@@ -1517,7 +1517,7 @@ mount, and only after the view was in front of its reader, so a link
 preview, a prefetch or a tab never shown marks nothing. A press of a week
 changes only `?week=`, and the beacon stays mounted through it, handed the
 newer draw's moment, so what is new stays new for the whole visit, whichever
-week is opened. The look is the moment of the LAST DRAW, never of the
+week is opened, unless another tab of the same view is left meanwhile. The look is the moment of the LAST DRAW, never of the
 leaving, so a report sent or a week fixed while the view stood open is still
 new next time. If the post never arrives (a phone locked on the page and
 never woken), what was new is new again next time. The route refuses view-as
@@ -1526,8 +1526,8 @@ whole number of milliseconds, or is later than the route's clock, is the
 same 400 as a missing view), then the tab's gate (every refusal the same
 404); it stores the earlier of `drawnAt` and its own clock on the caller's
 own record, and never moves a stored look back (an older moment writes
-nothing). A value from a browser can therefore only keep the reader's own
-marks new for longer. No GET writes it. What is new, ONE RULE FOR EVERY READER, an admin
+nothing). A value from a browser therefore moves only the reader's own
+record, and never past the route's clock. No GET writes it. What is new, ONE RULE FOR EVERY READER, an admin
 or a lead: on From participants, a week fixed after the reader's last look
 there, with all of its comments or none (its tile says how many comments, or
 "New" where none are drawn). Nothing on the tab is worked out from when one

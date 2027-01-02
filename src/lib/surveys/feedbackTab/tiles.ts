@@ -5,7 +5,7 @@ import { FEEDBACK_WORDS, answeredWords, newCountWords, opensWords, reportsInWord
 /**
  * THE LINE OF WEEKS ALONG THE TOP OF AN INTAKE'S FEEDBACK TAB, pure: one tile
  * a week of the run that has a session (a week of the plan with none has no
- * tile), each with how many answered its check-in, how many of its groups'
+ * tile), each with how many answered its check-in, how many of its sessions'
  * reports are in, and one of "This week", "Opens Thu 8 Apr" or what is new
  * since the reader last looked at the view on screen; the chosen week open.
  *
@@ -28,7 +28,7 @@ export type TileFacts = {
   fixed: boolean;
   /** How many answered of how many were asked, once fixed with something to count; null otherwise. */
   answered: { answered: number; of: number } | null;
-  /** How many of the week's groups have a report in, of how many meet that week. */
+  /** How many of the week's sessions have a report in, of how many meet that week. */
   reports: { in: number; of: number };
   /** The start of the week's first session, or null when none is dated. */
   firstSessionAt: Date | null;

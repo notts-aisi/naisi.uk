@@ -98,7 +98,7 @@ export type FacilitatorsWeekView = {
   weekNumber: number;
   /** "1 of 2 reports are in. 1 facilitator wants a hand.", or null for a week with nothing to say yet. */
   line: string | null;
-  /** How many of the week's groups have a report in, of how many meet that week. */
+  /** How many of the week's sessions have a report in, of how many meet that week. */
   counts: { in: number; of: number };
   /** The way to this view of the week, for a phone's rows under From participants. */
   href: string;
