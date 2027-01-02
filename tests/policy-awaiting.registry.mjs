@@ -291,4 +291,12 @@ export const AWAITING = [
     services: [],
     labels: ["the lead sees a programme's surveys' totals and comments", "what a programme's lead sees once it is running"],
   },
+  {
+    id: "PL-060",
+    files: [],
+    collections: [],
+    emails: [],
+    services: [],
+    labels: [],
+  },
 ];
