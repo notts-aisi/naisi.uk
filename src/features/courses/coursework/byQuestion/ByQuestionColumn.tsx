@@ -20,7 +20,7 @@ import { ADD_FEEDBACK, ADDED, CHANGE_LEGEND, FACILITATING, NOBODY_HERE, NOW, SEE
 import { FEEDBACK_HINT, YOUR_FEEDBACK } from "@/lib/courses/feedback/words";
 import FeedbackWriter from "../../feedback/FeedbackWriter";
 import styles from "./byQuestion.module.css";
-import { keyStep, markReadPress, numberPress, pointOutPress, pressInOrder, undoPress, type PointOutChoice, type PressPlace, type Send } from "./presses";
+import { keyStep, madeTheMark, markReadPress, numberPress, pointOutPress, pressInOrder, undoPress, type PointOutChoice, type PressPlace, type Send } from "./presses";
 
 /**
  * THE COLUMN OF ONE QUESTION, A CARD A PERSON (reading by question, on an
@@ -31,11 +31,14 @@ import { keyStep, markReadPress, numberPress, pointOutPress, pressInOrder, undoP
  *    next's order: no mark for a rating refused); the rating's note is kept
  *    as it is. "MARK AS READ" (every other piece, and every piece for a
  *    facilitator) marks it read alone. Each press is waited for
- *    (`pressInOrder` in `./presses.ts`). Each says "Read. Saved just now." with
- *    Undo only once the read marks' route has marked that piece; a piece it
- *    did not mark says the route's own sentence. Undo takes the reader's own
- *    mark off and leaves the rating. A card acted on stays in the column,
- *    whatever the filter, until the page is left.
+ *    (`pressInOrder` in `./presses.ts`). Each says "Read. Saved just now."
+ *    only once the read marks' route has marked that piece, and never on a
+ *    card drawn read, which stays "Read" as drawn; a piece it did not mark
+ *    says the route's own sentence. UNDO is offered only for a press that
+ *    made the mark (a card drawn with none: `madeTheMark`), so no press here
+ *    takes away a mark somebody else made; it takes the reader's own mark off,
+ *    draws the card as the page drew it, and leaves the rating. A card acted
+ *    on stays in the column, whatever the filter, until the page is left.
  *  - STANDOUT and NEEDS A HAND: the reader's own point-out on the piece,
  *    pressed again to take it off.
  *  - ADD FEEDBACK (a written answer) opens the site's feedback writer inside
@@ -64,15 +67,22 @@ type Props = {
 type Local = {
   busy: boolean;
   error: string | null;
-  /** Marked read by a press on this visit, and not undone. */
+  /** Marked read by a press on this visit, and not undone: never on a card drawn read. */
   readNow: boolean;
+  /** That press made the mark, where the card was drawn with none: Undo may take it off. */
+  undoable: boolean;
   /** The rating pressed on this visit; absent: as drawn. */
   rating?: number;
   /** The reader's point-out after a press; absent: as drawn. */
   pointedOut?: PointOutChoice | null;
 };
 
-const IDLE: Local = { busy: false, error: null, readNow: false };
+const IDLE: Local = { busy: false, error: null, readNow: false, undoable: false };
+
+/** What a press that the marks' route answered says on the card: read now, and whether Undo may take the mark off. */
+function markedNow(card: ByQuestionCard, marked: boolean): Pick<Local, "readNow" | "undoable"> {
+  return { readNow: marked && card.state !== "read", undoable: marked && madeTheMark(card.state) };
+}
 
 /** A link a person handed in, as an address built here from its parts: https only, never as typed. Null for anything else. */
 function handedInLink(raw: string): { href: string; shown: string } | null {
@@ -217,7 +227,7 @@ export default function ByQuestionColumn({ runId, weekId, weekNumber, viewerFirs
       return;
     }
     const refused = outcome.notSaved.find((each) => each.id === piece.id);
-    patch(card.uid, { busy: false, rating, readNow: !refused && outcome.read.includes(piece.id), error: refused ? refused.error : null });
+    patch(card.uid, { busy: false, rating, ...markedNow(card, !refused && outcome.read.includes(piece.id)), error: refused ? refused.error : null });
   }
 
   /** Mark as read, alone. */
@@ -231,19 +241,20 @@ export default function ByQuestionColumn({ runId, weekId, weekNumber, viewerFirs
       return;
     }
     const refused = outcome.notSaved.find((each) => each.id === piece.id);
-    patch(card.uid, { busy: false, readNow: !refused && outcome.read.includes(piece.id), error: refused ? refused.error : null });
+    patch(card.uid, { busy: false, ...markedNow(card, !refused && outcome.read.includes(piece.id)), error: refused ? refused.error : null });
   }
 
-  /** Undo: the reader's own mark taken off; a rating stays. */
+  /** Undo: the reader's own mark taken off, for a press that made it; a rating stays. */
   async function undo(card: ByQuestionCard) {
-    if (local[card.uid]?.busy) return;
+    if (local[card.uid]?.busy || !local[card.uid]?.undoable) return;
     patch(card.uid, { busy: true, error: null });
     const outcome = await pressInOrder(undoPress(place, card), send);
     if (!outcome.ok) {
       patch(card.uid, { busy: false, error: outcome.error });
       return;
     }
-    patch(card.uid, { busy: false, readNow: false });
+    // Drawn as the page drew it: its chip, and Mark as read offered again.
+    patch(card.uid, { busy: false, readNow: false, undoable: false });
   }
 
   /** Standout or Needs a hand: set, or taken off when pressed again. */
@@ -302,9 +313,11 @@ export default function ByQuestionColumn({ runId, weekId, weekNumber, viewerFirs
                 {mine.readNow ? (
                   <>
                     <span className={styles.saved}>{READ_SAVED_JUST_NOW}</span>
-                    <button type="button" className={styles.undo} disabled={busy} onClick={() => void undo(card)}>
-                      {UNDO}
-                    </button>
+                    {mine.undoable && (
+                      <button type="button" className={styles.undo} disabled={busy} onClick={() => void undo(card)}>
+                        {UNDO}
+                      </button>
+                    )}
                   </>
                 ) : (
                   card.stateLabel && <span className={card.state === "late" ? styles.lateChip : styles.chip}>{card.stateLabel}</span>

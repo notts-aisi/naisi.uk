@@ -37,6 +37,9 @@
  *     parts when only the query changes, so the column is keyed by the week
  *     and the question, held by its key and by drawing the frame by hand with
  *     the question changed under it.
+ *  8. Undo gives back what was there: offered only for a press that made the
+ *     mark, so no press takes away a mark somebody else made; after it the
+ *     card is drawn as the page drew it, and the rating stays.
  */
 import { beforeEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
@@ -61,6 +64,7 @@ const w = await makeFacilitatorWeekWorld("__byQuestionSuite");
 const load = await w.loadTs(join("lib", "courses", "coursework", "byQuestionLoad.ts"));
 const words = await w.loadTs(join("lib", "courses", "coursework", "byQuestionWords.ts"));
 const presses = await w.loadTs(join("features", "courses", "coursework", "byQuestion", "presses.ts"));
+const pieceWords = await w.loadTs(join("lib", "courses", "coursework", "pieceStateWords.ts"));
 const { default: ByQuestionColumn } = await w.loadTs(join("features", "courses", "coursework", "byQuestion", "ByQuestionColumn.tsx"));
 const R = {
   read: await w.courseRoute("runs", "[runId]", "work-read"),
@@ -622,5 +626,81 @@ describe("7. another question opens its column afresh", () => {
       restore();
       unfetch();
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 8. Undo gives back what was there
+// ---------------------------------------------------------------------------
+
+/** The lead's written answer column drawn by hand, pressed as Claudia; `act` presses and lets it settle. */
+async function leadColumnByHand(query) {
+  const view = viewOf(await leadPage("claudia", query));
+  const fetched = fetchAs("claudia");
+  const restore = withDocument();
+  const r = makeHandRenderer(HAND);
+  await r.mount(createElement(HandView, { view }));
+  const act = async (uid, words) => {
+    const button = cardOf(r, uid).button(words);
+    assert.ok(button, `no ${words} on ${uid}'s card`);
+    button.props.onClick();
+    await r.settle();
+  };
+  return { view, r, act, sent: fetched.sent, done: () => (restore(), fetched.restore()) };
+}
+
+describe("8. Undo gives back what was there, and never takes away a mark it did not make", () => {
+  test("Sofia has marked Chloe's answer read; whatever Claudia presses, the mark stays, the card says Read as drawn, and no Undo is offered", async () => {
+    w.world.db.seed(recordPath("chloe"), { runId: RUN.agi, uid: "chloe", weekId: "w03", weekNumber: 3, teamRead: { "k3-wa": { at: SENT, byUid: "sofia", version: SENT } } });
+    const page = await leadColumnByHand({ week: "3", question: "k3-wa", show: "everybody" });
+    try {
+      assert.equal(page.view.cards.find((card) => card.uid === "chloe").state, "read");
+      const standout = pieceWords.POINT_OUT_WORDS.standout;
+      for (const press of ["6", standout, standout, "9"]) {
+        await page.act("chloe", press);
+        const chloe = cardOf(page.r, "chloe");
+        assert.ok(!chloe.button(words.UNDO), `Undo offered after ${press}`);
+        assert.ok(!chloe.text.includes(words.READ_SAVED_JUST_NOW), `"${words.READ_SAVED_JUST_NOW}" after ${press}`);
+        assert.ok(chloe.text.includes("Read"), `the card no longer says Read after ${press}`);
+      }
+    } finally {
+      page.done();
+    }
+    assert.ok(w.world.db.read(recordPath("chloe")).teamRead["k3-wa"], "the mark is gone");
+    assert.ok(page.sent.every((each) => !("unread" in each.body)), "a press asked for a mark to be taken off");
+    assert.equal(w.world.db.read(`courseWorkRatings/${RUN.agi}__chloe__w03__claudia`).rating, 9);
+  });
+
+  test("Kofi's answer came in late and is to read: a number marks it, Undo takes that mark off, the card is To read again with its chip, and the rating stays", async () => {
+    // Sent after the session it was due at (Group B met at 6pm), read the next day.
+    const late = new Date("2026-11-17T20:30:00Z");
+    mock.timers.setTime(new Date("2026-11-18T12:00:00Z").getTime());
+    w.world.db.seed(rowPath("kofi", "k3-wa"), answer("kofi", ANSWERS.kofi, { sent: late, saved: late }));
+    const page = await leadColumnByHand({ week: "3", question: "k3-wa" });
+    try {
+      const drawn = page.view.cards.find((card) => card.uid === "kofi");
+      assert.equal(drawn.state, "late");
+      assert.ok(drawn.stateLabel, "a late card drawn with no chip");
+      assert.ok(cardOf(page.r, "kofi").text.includes(drawn.stateLabel));
+      await page.act("kofi", "7");
+      assert.ok(cardOf(page.r, "kofi").text.includes(words.READ_SAVED_JUST_NOW));
+      assert.ok(w.world.db.read(recordPath("kofi")).teamRead["k3-wa"]);
+      await page.act("kofi", words.UNDO);
+      const kofi = cardOf(page.r, "kofi");
+      assert.ok(!kofi.text.includes(words.READ_SAVED_JUST_NOW), "still says it was read");
+      assert.ok(!kofi.button(words.UNDO), "Undo offered twice");
+      assert.ok(kofi.text.includes(drawn.stateLabel), "the card is not drawn with its chip again");
+    } finally {
+      page.done();
+    }
+    assert.equal(w.world.db.read(recordPath("kofi")).teamRead?.["k3-wa"], undefined, "the mark is still there");
+    assert.equal(w.world.db.read(`courseWorkRatings/${RUN.agi}__kofi__w03__claudia`).rating, 7, "Undo took the rating");
+    const mine = viewOf(await leadPage("claudia")).cards.find((card) => card.uid === "kofi");
+    assert.equal(mine.state, "late", "the loader does not draw Kofi's card To read again");
+  });
+
+  test("a press makes the mark only on a card drawn with none", () => {
+    for (const state of ["sent", "late", "written"]) assert.equal(presses.madeTheMark(state), true, state);
+    for (const state of ["read", "changed", "new-version", "asked-again", "started", "not-started"]) assert.equal(presses.madeTheMark(state), false, state);
   });
 });

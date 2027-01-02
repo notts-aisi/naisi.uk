@@ -1,4 +1,5 @@
 import type { ByQuestionCard } from "@/lib/courses/coursework/byQuestionLoad";
+import type { ReadingState } from "@/lib/courses/coursework/pieceState";
 import { READ_MARKS_NOT_SAVED } from "@/lib/courses/coursework/pieceStateWords";
 import { RATING_NOT_SAVED } from "@/lib/courses/workRatings/words";
 
@@ -14,7 +15,8 @@ import { RATING_NOT_SAVED } from "@/lib/courses/workRatings/words";
  *  - Mark as read: the mark alone.
  *  - Standout or Needs a hand: the reader's own point-out on the piece, or
  *    null to take it off. Nothing is marked read by it.
- *  - Undo: the reader's own mark taken off (`unread`); the rating stays.
+ *  - Undo: the reader's own mark taken off (`unread`); the rating stays. The
+ *    column offers it only for a press that made the mark (`madeTheMark`).
  *  - J and K: a step, and nothing sent.
  *
  * Each route asks its own gate; nothing here decides who may do what. The
@@ -77,6 +79,17 @@ export function pointOutPress(place: PressPlace, card: Pick<ByQuestionCard, "uid
 /** Undo: the reader's own mark taken off. */
 export function undoPress(place: PressPlace, card: Pick<ByQuestionCard, "uid">): PressInput {
   return { runId: place.runId, uid: card.uid, weekId: place.weekId, rating: null, read: [], unread: [place.pieceId] };
+}
+
+/**
+ * WHETHER A PRESS THAT MARKS THIS CARD READ MAKES THE MARK, so Undo may take
+ * it off: only for a piece drawn with no mark of the team's at all (sent, late,
+ * or typed and not read yet). A piece drawn read, changed since its mark, or
+ * with a new version in may carry somebody else's mark, which a press stamps
+ * over and no Undo on this page may take away.
+ */
+export function madeTheMark(state: ReadingState): boolean {
+  return state === "sent" || state === "late" || state === "written";
 }
 
 /** The step a key takes the outlined card: J the next, K the one before, anything else none. Never with a modifier. */
