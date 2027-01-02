@@ -11,7 +11,7 @@ import { applicationFormPath } from "@/lib/applications/editor/olderRounds";
 import { loadIntakeSetUp } from "@/lib/applications/intakes/setUp/load";
 import { doneCount, stepsOf, type StepKey } from "@/lib/applications/intakes/setUp/steps";
 import { sharedInboxAddress } from "@/lib/applications/intakes/testDestination";
-import { STATUS_WORDS } from "@/lib/applications/intakes/words";
+import { statusWordsOf } from "@/lib/applications/intakes/words";
 import { PROGRAMMES_PATH } from "@/lib/applications/programmes/path";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
@@ -61,6 +61,8 @@ export default async function NewIntakePage({
   const counted = doneCount(stepsOf(view));
   const settingUp = view.applications === "draft";
   const facts = [`${counted.done} of ${counted.of} steps done`, ...(settingUp ? ["Nobody outside the team can see this yet"] : [])];
+  // A per-course intake's page alone: a combined form's programme was sent to its own address above.
+  const standing = statusWordsOf({ status: view.status, joinMode: view.joinMode, termKind: "per-course" });
 
   return (
     <ApplicationsRoot className={shared.page}>
@@ -74,7 +76,7 @@ export default async function NewIntakePage({
           </nav>
         }
         title={`${view.name}, ${view.termLabel}`}
-        badges={<Chip tone="accent">{settingUp ? "Setting up" : STATUS_WORDS[view.status]}</Chip>}
+        badges={<Chip tone="accent">{settingUp ? "Setting up" : standing}</Chip>}
         meta={
           <span className={frame.facts}>
             {facts.flatMap((fact, at) =>

@@ -6,7 +6,7 @@ import kit from "@/features/applications/kit/kit.module.css";
 import type { TermPage } from "@/lib/applications/intakes/adminLoad";
 import type { IntakeStatus } from "@/lib/applications/intakes/model";
 import { applicationFormPath } from "@/lib/applications/editor/olderRounds";
-import { dayWords } from "@/lib/applications/intakes/words";
+import { dayWords, shownStatusOf } from "@/lib/applications/intakes/words";
 import { PROGRAMMES_PATH } from "@/lib/applications/programmes/path";
 import { intakeTabId } from "@/lib/courses/coursePage/adminTabs";
 import styles from "./courseAdmin.module.css";
@@ -22,10 +22,11 @@ import styles from "./courseAdmin.module.css";
  * the Shared sections card.
  */
 
+/** By the status the words are drawn from (`shownStatusOf`): still taking applications past the apply-by day is open's tone. */
 const TONE: Record<IntakeStatus, "neutral" | "accent" | "live"> = {
   draft: "neutral",
   open: "accent",
-  "past-deadline": "neutral",
+  "past-deadline": "accent",
   closed: "neutral",
   running: "live",
   completed: "neutral",
@@ -81,7 +82,7 @@ export default function PerCourseTermPage({ term }: { term: TermPage }) {
                   {intake.applyByWords ? ` · apply by ${intake.applyByWords}` : ""}
                 </p>
               </div>
-              <Chip tone={TONE[intake.status]}>{intake.statusWords}</Chip>
+              <Chip tone={TONE[shownStatusOf(intake)]}>{intake.statusWords}</Chip>
               {intake.courseId && (
                 <Link
                   href={`/admin/courses/${encodeURIComponent(intake.courseId)}?tab=${encodeURIComponent(intakeTabId(intake.termId, intake.intakeId))}`}

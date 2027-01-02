@@ -3,6 +3,7 @@ import { isValidDateKey, lastTaughtWeek, londonDateKey, londonWallClockOf, weekO
 import { formatRunStartShort } from "@/lib/courses/window";
 import { COURSE_RUN_STATUS_LABEL } from "@/lib/firestore/courses";
 import type { IntakeStatus, JoinMode } from "./model";
+import { STATUS_WORDS } from "./words";
 
 /**
  * WHERE AN INTAKE STANDS, worked out from its dates, its switch and its
@@ -178,11 +179,12 @@ function decisionsOut(facts: StandsFacts, now: Date): boolean {
 /** Where the applications stand: not open yet, open, past the deadline and still open, or closed. */
 export type ApplicationsStand = "not-open" | "open" | "rolling" | "closed";
 
+/** The same words every staff screen says for where an intake stands (`./words.ts`), so the two never drift apart. */
 const APPLICATIONS_WORDS: Record<ApplicationsStand, string> = {
-  "not-open": "Not open yet",
-  open: "Applications open",
-  rolling: "Rolling applications",
-  closed: "Applications closed",
+  "not-open": STATUS_WORDS.draft,
+  open: STATUS_WORDS.open,
+  rolling: STATUS_WORDS["past-deadline"],
+  closed: STATUS_WORDS.closed,
 };
 
 /**

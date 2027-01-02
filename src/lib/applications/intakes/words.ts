@@ -7,14 +7,38 @@ import type { IntakeApplications, IntakeStatus, IntakeTermKind, JoinMode } from 
  * never read any of them.
  */
 
+/**
+ * Where an intake stands, by its worked-out status. Past its apply-by instant
+ * an intake that is still switched open keeps taking applications (marked
+ * late, `./apply/window.ts`), so `past-deadline` is rolling, never closed. A
+ * screen draws these through `statusWordsOf`, which knows the two intakes
+ * that take nothing past that instant.
+ */
 export const STATUS_WORDS: Record<IntakeStatus, string> = {
   draft: "Not open yet",
   open: "Applications open",
-  "past-deadline": "Applications closed",
+  "past-deadline": "Rolling applications",
   closed: "Applications closed",
   running: "Running",
   completed: "Finished",
 };
+
+/**
+ * The status an intake's words and tone are drawn from. It is the worked-out
+ * status, except for the two intakes that read `past-deadline` and take no
+ * application: a combined form's programme, whose form takes nothing after
+ * its close (`roundWindowState`), and a course joined by invitation, which
+ * takes none at any time. Each of those is drawn as closed, as it always was.
+ */
+export function shownStatusOf(view: { status: IntakeStatus; termKind: IntakeTermKind; joinMode: JoinMode }): IntakeStatus {
+  if (view.status !== "past-deadline") return view.status;
+  return view.termKind === "per-course" && view.joinMode === "form" ? "past-deadline" : "closed";
+}
+
+/** Where an intake stands, in the words an admin reads: "Rolling applications" while it still takes them after its apply-by instant. */
+export function statusWordsOf(view: { status: IntakeStatus; termKind: IntakeTermKind; joinMode: JoinMode }): string {
+  return STATUS_WORDS[shownStatusOf(view)];
+}
 
 export const JOIN_WORDS: Record<JoinMode, string> = {
   form: "Application form",
