@@ -4245,9 +4245,11 @@ application (an admin's included) are "Not found". The page is `…/programmes/<
 the intake's tabs, server-rendered through the reader that `GET …/facilitators/applications/<uid>` answers from. It
 shows "About them": what they study and when they graduate as their account holds it; "Done this course", which is
 "Yes" when the finished record (`finishedForMember`) says they finished a learner's place on another run of the same
-course; their main campus and their usual week in words, both from their own `availability/{uid}`; and which of the
-run's groups that still meet they can make, by the placing board's rule (`placingFit` through `placeable`), "No group
-yet" with none. Then "Their answers", the questions as they read when it was sent beside each answer, and "{n} of {m}
+course; and, for an admin and every standing lead alone, their main campus and their usual week in words, both from
+their own `availability/{uid}`, and which of the run's groups that still meet they can make, by the placing board's
+rule (`placingFit` through `placeable`), "No group yet" with none. A reviewer is handed none of those three, in the
+page or in the route's answer, and the reader makes neither the read of their week nor the read of the run's groups
+for a reviewer. Then "Their answers", the questions as they read when it was sent beside each answer, and "{n} of {m}
 to decide" with Next, walking the undecided by when they were sent. No address is shown. The intake's Facilitators
 view lists every sent application ("Applications to facilitate") with a way to read it, for its admin and lead.
 

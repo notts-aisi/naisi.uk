@@ -1,5 +1,5 @@
 import "server-only";
-import type { DocumentSnapshot, Firestore } from "firebase-admin/firestore";
+import type { DocumentSnapshot, Firestore, QueryDocumentSnapshot } from "firebase-admin/firestore";
 import type { SessionSlot } from "@/lib/admissions/availability";
 import { isAddressableId } from "@/lib/addressableId";
 import { aboutYouFromAccount } from "@/lib/applications/applicant/account";
@@ -72,17 +72,24 @@ import { NO_GROUP_YET, alreadyAFacilitator } from "./words";
  *
  * Of the application: the answers as sent beside the questions as they read
  * when it was sent, when it was sent, and the decision (who decided, when).
- * Of the person: their name, through `accountNamesOf` as the viewer may see
- * it (never an address), what they study and when they graduate as their
- * account holds it (`aboutYouFromAccount`), whether they finished an earlier
- * run of the same course (`finishedForMember`, the one answer to "finished":
- * a place they finished), and their own saved week and campuses
- * (`availability/{uid}`): the main campus, the usual week in words
- * (`availabilityViewFor`, the reviewer's own reading of a week), and which of
- * the run's groups that still meet they can make (the placing board's rule,
- * `placingFit` read through `placeable`, over the usual week as placing reads
- * it, `placingWeekOf`). The week leaves as words alone. Whether each email
- * of a decision is tested is read for a decider only.
+ * Of the person, for every reader: their name, through `accountNamesOf` as
+ * the viewer may see it (never an address), what they study and when they
+ * graduate as their account holds it (`aboutYouFromAccount`), and whether
+ * they finished an earlier run of the same course (`finishedForMember`, the
+ * one answer to "finished": a place they finished).
+ *
+ * WHERE AND WHEN THEY CAN BE IS A DECIDER'S ALONE (the owner, 2 Jan 2027):
+ * an admin and every standing lead, never a reviewer. For a decider, their
+ * own saved week and campuses (`availability/{uid}`): the main campus, the
+ * usual week in words (`availabilityViewFor`), and which of the run's groups
+ * that still meet they can make (the placing board's rule, `placingFit` read
+ * through `placeable`, over the usual week as placing reads it,
+ * `placingWeekOf`). The week leaves as words alone. For a reviewer the
+ * reader makes neither read (the person's `availability/{uid}` and the run's
+ * `courseGroups`), so nothing of the three, and nothing worked out from them,
+ * is in what it answers: `about` holds what they study and "Done this
+ * course" alone. Whether each email of a decision is tested is read for a
+ * decider only.
  *
  * ## The email of a decision, from the record on every read
  *
@@ -222,6 +229,15 @@ export async function listFacilitatorApplications(
 // One application
 // ---------------------------------------------------------------------------
 
+/** Their main campus, their usual week in words and which of the run's groups they can make: an admin's and a standing lead's alone. */
+export type WhereAndWhen = { mainCampus: string; free: string[]; canMake: string | null };
+
+/** What every reader of the page is told about them. */
+type AboutEveryReader = { studying: string; done: boolean };
+
+/** About them: what they study and "Done this course" to every reader; where and when they can be, to a decider alone. */
+export type AboutThem = AboutEveryReader | (AboutEveryReader & WhereAndWhen);
+
 export type FacilitatorApplicationView = {
   termId: string;
   intakeId: string;
@@ -237,7 +253,7 @@ export type FacilitatorApplicationView = {
   decided: string | null;
   /** For a decider, undecided and its person holds a standing on the run: "{Name} is already a facilitator on this course.", in place of the panel. */
   already: string | null;
-  about: { studying: string; done: boolean; mainCampus: string; free: string[]; canMake: string | null };
+  about: AboutThem;
   answers: ReadOnlyQuestion[];
   /** "{n} of {m} to decide" while this one is, and the next to decide (oldest sent first, round again), or null. */
   walk: { line: string | null; nextUid: string | null };
@@ -270,6 +286,31 @@ function canMakeOf(record: AvailabilityRecord | null, groups: { name: string; se
   };
   const names = timed.filter((group) => placeable(placingFit(person, group))).map((group) => group.name.trim() || "a group");
   return names.length === 0 ? canMakeGroupsWords(0, timed.length) : D.canMakeGroups(groupNamesWords(names));
+}
+
+/**
+ * Where and when they can be, for a decider: their main campus, their usual
+ * week in words and which of the run's groups that still meet they can make,
+ * from their own saved week and the run's groups, both read by the caller
+ * for a decider alone.
+ */
+function whereAndWhenOf(runId: string, weekSnap: DocumentSnapshot, groupDocs: readonly QueryDocumentSnapshot[]): WhereAndWhen {
+  const record = weekSnap.exists ? normaliseAvailability(weekSnap.data()) : null;
+  const groups = liveGroupsOf(runId, groupDocs.map((doc) => normalizeCourseGroup(doc.id, doc.data() ?? {}))).sort(compareGroupsByMeeting);
+  const main = mainCampusOf(record?.mainCampus ?? null);
+  const free = record ? availabilityViewFor(record.usualWeek).lines : [];
+  return {
+    mainCampus: main ? CAMPUS_LABEL[main] : NO_WEEK_ON_FILE,
+    free: free.length > 0 ? free : [NO_WEEK_ON_FILE],
+    canMake: canMakeOf(
+      record,
+      groups.map((group) => ({
+        name: group.name,
+        session: { weekday: group.session.weekday, startTimeLocal: group.session.startTimeLocal, durationMinutes: group.session.durationMinutes },
+        campus: group.campus,
+      })),
+    ),
+  };
 }
 
 /**
@@ -316,13 +357,15 @@ export async function readFacilitatorApplicationForStaff(
   const emailState = decisionEmailState(application, now);
   const holding = await holdingStanding(db, gate);
   const alreadyFacilitates = application.decision === null && holding.has(uid);
+  // Where and when they can be is a decider's alone: for a reviewer, neither their week nor the run's groups is read.
+  const decider = decides(gate.role);
   const [accounts, weekSnap, runSnap, groupSnap, sent, tested] = await Promise.all([
     accountsOf(db, application.byUid ? [uid, application.byUid] : [uid]),
-    db.collection(AVAILABILITY_COLLECTION).doc(availabilityId(uid)).get(),
+    decider ? db.collection(AVAILABILITY_COLLECTION).doc(availabilityId(uid)).get() : Promise.resolve(null),
     db.collection("courseRuns").doc(gate.runId).get(),
-    db.collection("courseGroups").where("runId", "==", gate.runId).get(),
+    decider ? db.collection("courseGroups").where("runId", "==", gate.runId).get() : Promise.resolve(null),
     sentApplications(db, actor, gate),
-    decides(gate.role) && ((application.decision === null && !alreadyFacilitates) || emailState === "not-gone" || emailState === "unknown")
+    decider && ((application.decision === null && !alreadyFacilitates) || emailState === "not-gone" || emailState === "unknown")
       ? facilitatorDecisionsTested(db, termId, intakeId)
       : Promise.resolve(null),
   ]);
@@ -331,10 +374,9 @@ export async function readFacilitatorApplicationForStaff(
   const account = accounts.get(uid);
   const name = nameOf(actor, account, "No name");
   const about = aboutYouFromAccount(account?.exists ? account.data() : {});
-  const record = weekSnap.exists ? normaliseAvailability(weekSnap.data()) : null;
-  const groups = liveGroupsOf(gate.runId, groupSnap.docs.map((doc) => normalizeCourseGroup(doc.id, doc.data() ?? {}))).sort(compareGroupsByMeeting);
-  const main = mainCampusOf(record?.mainCampus ?? null);
-  const free = record ? availabilityViewFor(record.usualWeek).lines : [];
+  const studying = [about.subject, studyLine(about)].filter((part) => part.trim()).join(" · ") || D.NOTHING_SAID;
+  const done = await finishedTheCourseBefore(db, uid, run, now);
+  const where = weekSnap && groupSnap ? whereAndWhenOf(gate.runId, weekSnap, groupSnap.docs) : null;
 
   const toDecide = sent.filter((each) => each.decision === null && !holding.has(each.uid));
   const at = toDecide.findIndex((each) => each.uid === uid);
@@ -376,20 +418,7 @@ export async function readFacilitatorApplicationForStaff(
       appliedOn: D.appliedToFacilitateOn(londonDayLabel(application.sentAt)),
       decided,
       already: alreadyFacilitates ? alreadyAFacilitator(named || D.THIS_PERSON_START) : null,
-      about: {
-        studying: [about.subject, studyLine(about)].filter((part) => part.trim()).join(" · ") || D.NOTHING_SAID,
-        done: await finishedTheCourseBefore(db, uid, run, now),
-        mainCampus: main ? CAMPUS_LABEL[main] : NO_WEEK_ON_FILE,
-        free: free.length > 0 ? free : [NO_WEEK_ON_FILE],
-        canMake: canMakeOf(
-          record,
-          groups.map((group) => ({
-            name: group.name,
-            session: { weekday: group.session.weekday, startTimeLocal: group.session.startTimeLocal, durationMinutes: group.session.durationMinutes },
-            campus: group.campus,
-          })),
-        ),
-      },
+      about: where ? { studying, done, ...where } : { studying, done },
       answers: application.questions.map((question) => ({
         id: question.id,
         segments: questionSegments(question.text),

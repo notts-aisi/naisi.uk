@@ -12,7 +12,9 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  *
  * FOR AN ADMIN, THE INTAKE'S LEAD AND ITS REVIEWERS (`readFacilitatorGate`,
  * from the term before anybody is read): a reviewer reads everything but the
- * decision panel. Somebody with no role is answered by the head's own gate
+ * decision panel and where and when the person can be (their main campus,
+ * their usual week and the groups they can make, which the reader hands an
+ * admin and the standing leads alone). Somebody with no role is answered by the head's own gate
  * ("there is no programme here") before this page is drawn; a combined
  * form's programme, which takes no applications to facilitate, is answered
  * the same way here. An application that is not there, not sent, or the

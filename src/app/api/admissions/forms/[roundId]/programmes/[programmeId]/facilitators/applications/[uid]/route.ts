@@ -17,8 +17,10 @@ import { getCurrentUser } from "@/lib/firebase/session";
  * a combined form's programme, no intake, no run, no role on it (an admin,
  * the intake's lead or one of its reviewers may read), the caller's own
  * application, and an application not there or not sent alike. A reviewer
- * is answered the facts without `decide`; an admin and the lead with whether
- * each email is tested and why it cannot be decided now.
+ * is answered the facts without `decide`, and without the person's main
+ * campus, usual week and the groups they can make (`about` holds what they
+ * study and "Done this course" alone); an admin and every standing lead with
+ * all three, whether each email is tested and why it cannot be decided now.
  */
 
 type Ctx = { params: Promise<{ roundId: string; programmeId: string; uid: string }> };
