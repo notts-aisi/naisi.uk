@@ -1,15 +1,10 @@
 /**
- * THE KAIROS CHOICE, IN WORDS: the block every programme survey's form ends
- * with, and the section on a person's profile. The boards draw neither, so
- * these words are listed in the build notes for the boards' designers to
- * confirm. The privacy policy says the same at more length, and
- * `tests/privacy-policy.test.mjs` holds the two together.
+ * KAIROS, IN WORDS: the Kairos page and its card on Reports, each
+ * programme's report of totals, and the answer routes' one refusal of an
+ * answer that still carries a Kairos choice. Nothing here asks a person about
+ * sharing their details: no survey or page does any more.
  *
- * Every version says the three things the choice rests on: what goes to
- * Kairos, that sharing helps NAISI make its case to its funders and sponsors,
- * and that saying no stops only what goes with the person's name.
- *
- * Pure: words only, so the form and the profile's panel can import them.
+ * Pure: words only.
  */
 
 /**

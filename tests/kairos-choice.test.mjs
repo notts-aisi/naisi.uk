@@ -1,19 +1,18 @@
 /**
- * THE KAIROS CHOICE, THROUGH ITS REAL ROUTES AND PAGES (src/lib/kairos/):
- * shared with Kairos by default, a way to say no at the end of every
- * programme survey's form and on the person's profile, kept on one record
- * per person that one function reads and one function writes, and gone with
- * the account.
+ * THE KAIROS CHOICE IS NO LONGER ASKED, READ OR WRITTEN (src/lib/kairos/).
+ * No survey's form draws the box, no answer keeps a choice, Profile has no
+ * section and its route is gone. The documents written before then are kept
+ * only until they are deleted: with the person's account, which still deletes
+ * one, or by the script an admin runs by hand (tests/delete-kairos-choices.test.mjs).
  *
- * Callers: a fellow who keeps the default, one who said no, one who changed
- * back; a member who holds no place; somebody signed out; a test link; and a
- * view-as session, which changes nothing.
+ * Callers: a fellow who kept the default, one who said no; a member who
+ * holds no place; somebody signed out; a test link; and a view-as session,
+ * which changes nothing.
  *
  * The world is `tests/lib/surveyWorld.mjs` (AGI Strategy on Thu 29 Oct 2026;
  * every send answers each required question plainly, `everyRequired`, as the
- * answer routes insist since 30 Oct 2026,
- * week 1), with the profile page's browser-only neighbours stubbed. Run with
- * `npm test`.
+ * answer routes insist since 30 Oct 2026, week 1), with the profile page's
+ * browser-only neighbours stubbed. Run with `npm test`.
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
@@ -40,7 +39,6 @@ const w = await makeSurveyWorld("__kairosChoice", PROFILE_NEIGHBOURS);
 const { routes, call } = w;
 const profilePage = (await w.loadTs(join("app", "(app)", "profile", "page.tsx"))).default;
 const { KAIROS_REFUSAL } = await w.loadTs(join("lib", "kairos", "words.ts"));
-const { normalizeKairosChoice, sharesWithKairos } = await w.loadTs(join("lib", "kairos", "model.ts"));
 
 /** Every source file under src, by its path from the repository's root. */
 const files = [...walkSource(join(REPO_ROOT, "src"))].map((file) => file.slice(REPO_ROOT.length + 1));
@@ -72,22 +70,6 @@ async function sentSurvey(stage = "before", emails = 4) {
 }
 
 const linkPage = (id, uid) => w.page(w.pages.link, { params: Promise.resolve({ token: w.tokenOf(id, uid) }) });
-
-// ---------------------------------------------------------------------------
-// The record: shared until the person says no
-// ---------------------------------------------------------------------------
-
-describe("the record is shared until the person says no", () => {
-  test("no document, a document that is not whole and a yes all read as shared; only a stored no does not", () => {
-    assert.equal(sharesWithKairos(null), true);
-    assert.equal(sharesWithKairos(undefined), true);
-    assert.equal(sharesWithKairos(normalizeKairosChoice("amara", { uid: "bea", shared: false })), true, "a document whose uid is not its own id says nothing");
-    assert.equal(sharesWithKairos(normalizeKairosChoice("amara", { uid: "amara", shared: "no" })), true, "a no that is not a no says nothing");
-    assert.equal(sharesWithKairos(normalizeKairosChoice("amara", { uid: "amara", shared: true })), true);
-    assert.equal(sharesWithKairos(normalizeKairosChoice("amara", { uid: "amara", shared: false })), false);
-  });
-
-});
 
 // ---------------------------------------------------------------------------
 // No survey asks it
@@ -290,36 +272,26 @@ describe("the choice goes with the account", () => {
 });
 
 // ---------------------------------------------------------------------------
-// One record, one reader, one writer
+// Nothing reads or writes it: only the account's deletion touches it
 // ---------------------------------------------------------------------------
 
-describe("one record per person, read by one function and written by one", () => {
-
-  test("only the record's own module and its reader name the collection", () => {
+describe("nothing reads or writes the choice, and the account's deletion is the one thing that touches it", () => {
+  test("only the record's own module and its deleter name the collection", () => {
     assert.deepEqual(naming(/\bKAIROS_CHOICES_COLLECTION\b|["'`]kairosChoices["'`]/), [
       "src/lib/kairos/choice.ts",
       "src/lib/kairos/model.ts",
     ]);
   });
 
-  test("every caller of the reader and the writer is named, with why it may ask", () => {
-    const READERS = new Map([
-      ["src/lib/kairos/choice.ts", "the reader itself, and one person's answer built on it"],
-    ]);
-    const WRITERS = new Map([
-      ["src/lib/kairos/choice.ts", "the writer itself"],
-    ]);
-    const DELETERS = new Map([["src/lib/kairos/choice.ts", "the deleter itself"], ["src/lib/firestore/accountDeletion.ts", "the account's deletion"]]);
-    for (const [pattern, expected, what] of [
-      [/\bkairosChoicesOf\(/, READERS, "reading"],
-      [/\bwriteKairosChoice\(/, WRITERS, "writing"],
-      [/\bdeleteKairosChoice\(/, DELETERS, "deleting"],
-    ]) {
-      const found = naming(pattern);
-      const missing = [...expected.keys()].filter((file) => !found.includes(file));
-      const extra = found.filter((file) => !expected.has(file));
-      assert.deepEqual(missing, [], `${what} the Kairos choice: these no longer do, so take them off the list`);
-      assert.deepEqual(extra, [], `${what} the Kairos choice: add each with why it may to this list, or stop it`);
-    }
+  test("the choice's module holds a deleter and nothing that reads or writes a choice", () => {
+    const deleter = code("src/lib/kairos/choice.ts");
+    assert.deepEqual([...deleter.matchAll(/export (?:async )?function (\w+)/g)].map((m) => m[1]), ["deleteKairosChoice"]);
+    assert.doesNotMatch(deleter, /\.(?:set|update|create|add|getAll|where)\(/, "the choice's module reads many or writes a choice");
+    assert.doesNotMatch(code("src/lib/kairos/model.ts"), /export (?:async )?function/, "the record's module defines a reader again");
+  });
+
+  test("nothing under src reads, writes or weighs a choice, and the deleter's one caller is the account's deletion", () => {
+    assert.deepEqual(naming(/\bkairosChoicesOf\b|\bwriteKairosChoice\b|\bsharesWithKairos(?:Now)?\b|\bnormalizeKairosChoice\b/), []);
+    assert.deepEqual(naming(/\bdeleteKairosChoice\(/), ["src/lib/firestore/accountDeletion.ts", "src/lib/kairos/choice.ts"]);
   });
 });

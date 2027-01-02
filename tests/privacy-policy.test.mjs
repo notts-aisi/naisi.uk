@@ -3691,8 +3691,7 @@ const surveyRecords = await loadTs("lib/firestore/surveys.ts");
 const checkInModel = await loadTs("lib/surveys/checkIns/model.ts");
 const checkInTemplate = await loadTs("lib/surveys/checkIns/template.ts");
 const checkInWords = await loadTs("lib/surveys/checkIns/words.ts");
-/** The Kairos choice's record and words, who rates whom, and the Kairos report's counting. All pure. */
-const kairosModel = await loadTs("lib/kairos/model.ts");
+/** The Kairos words, who rates whom, and the Kairos report's counting. All pure. */
 const kairosWords = await loadTs("lib/kairos/words.ts");
 const ratingRules = await loadTs("lib/ratings/rules.ts");
 const ratingModel = await loadTs("lib/ratings/model.ts");
@@ -8114,10 +8113,11 @@ describe("the course hub passage", () => {
     ]) {
       assert.ok(kairos.includes(sentence), `the policy's Sharing with Kairos no longer says: ${sentence}`);
     }
-    // "Unless you say no": no record, or one that is not whole, reads as shared.
-    assert.equal(kairosModel.sharesWithKairos(null), true);
-    assert.equal(kairosModel.sharesWithKairos(kairosModel.normalizeKairosChoice("amara", { uid: "amara", shared: false })), false);
-    assert.match(withoutComments(read("src/lib/kairos/model.ts")), /return choice\?\.shared !== false;/);
+    // "Unless you say no": the site does less than this until the next
+    // version. Nothing with a name goes to Kairos, so nothing weighs a
+    // choice: the record's module holds its name alone, and no reader is left.
+    assert.doesNotMatch(withoutComments(read("src/lib/kairos/model.ts")), /export (?:async )?function/, "the Kairos choice is read again");
+    assert.doesNotMatch(withoutComments(read("src/lib/kairos/choice.ts")), /kairosChoicesOf|writeKairosChoice|sharesWithKairos/, "the Kairos choice is read or written again");
     // "Every programme survey ends with a box to say no": the site does less
     // than this until the next version, which the registry of what waits
     // names. No survey draws the box, since nothing with a name goes to
@@ -8161,7 +8161,7 @@ describe("the course hub passage", () => {
     );
     assert.match(withoutComments(read("src/lib/firestore/accountDeletion.ts")), /summary\.kairosChoiceDeleted = await deleteKairosChoice\(db, uid\);/);
     assertWalkFinds(sourceFilesNaming(/\bdeleteKairosChoice\(/).filter((file) => file !== "src/lib/kairos/choice.ts"), ["src/lib/firestore/accountDeletion.ts"], "deleting the choice about Kairos");
-    assert.match(withoutComments(read("src/lib/kairos/choice.ts")), /\.collection\(KAIROS_CHOICES_COLLECTION\)\.doc\(uid\)/, "the Kairos choice is no longer one record for the person, which every programme's file reads");
+    assert.match(withoutComments(read("src/lib/kairos/choice.ts")), /\.collection\(KAIROS_CHOICES_COLLECTION\)\.doc\(uid\)/, "the Kairos choice is no longer one record for the person, which the account's deletion deletes");
     // "These never name anybody": the report, run with people in it, carries
     // no uid out.
     const funders = hubPassageOf("<strong>Funders and sponsors.</strong>");
