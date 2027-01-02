@@ -608,7 +608,7 @@ describe("2. the person's own answer", () => {
   test("a second answer is told it is answered; somebody with no offer, a bad body, a view-as session and a combined form are refused; after the day is taken", async () => {
     fresh();
     assert.equal((await offer("tess", "rowan")).status, 200);
-    mock.timers.setTime(new Date("2027-03-26T10:00:00Z").getTime());
+    mock.timers.setTime(new Date("2027-03-26T13:47:00Z").getTime());
     assert.equal((await answer("rowan", "participant")).status, 200, "after the day: nothing lapses");
     const before = everything();
     const second = await answer("rowan", "yes");
@@ -639,7 +639,7 @@ describe("2. the person's own answer", () => {
     // A place that ended after the offer: the same.
     fresh();
     assert.equal((await offer("tess", "sefa")).status, 200);
-    world.db.seed(placePath("sefa"), { ...handPlace("sefa"), reply: { answer: "cannot", at: new Date("2027-01-25T10:00:00Z"), reason: "" } });
+    world.db.seed(placePath("sefa"), { ...handPlace("sefa"), reply: { answer: "cannot", at: new Date(NOW.getTime() - 20 * 60 * 1000), reason: "" } });
     assert.deepEqual((await applyPage.loadFacilitatePage(world.db, CAST.sefa, TERM, INTAKE, new Date())).offer.state, "closed");
     assert.equal((await answer("sefa", "participant")).body.error, C.PLACE_CHANGED);
   });
