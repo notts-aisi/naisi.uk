@@ -24,8 +24,8 @@
  *
  * ## Mutation check (restore byte for byte afterwards)
  *
- *  1. Put back `|| (isSignedIn() && resource.data.uid == request.auth.uid)`
- *     on the read -> every owner's `get` and own-uid list goes red.
+ *  1. Add `|| (isSignedIn() && resource.data.uid == request.auth.uid)` to
+ *     the read -> every owner's `get` and own-uid list goes red.
  *  2. Replace `isAdmin()` with `isSignedIn()` -> the same, and the other
  *     person's row too.
  *  3. Replace `isAdmin()` with `false` -> the admin's two reads go red.

@@ -269,7 +269,7 @@ export default function ApplyForm({
     if (result.kind === "cooldown") setInlineError(result.message);
     if (result.kind === "paused") setPausedMessage(result.message);
     // A 409 means a row already exists that this browser hadn't seen (a second
-    // tab, or a read of their own application that failed) — reloading turns
+    // tab, or a read of their own application that failed): reloading turns
     // a dead end into the status card rather than leaving them re-typing into
     // a form.
     if (result.kind === "ok" || result.kind === "conflict") {

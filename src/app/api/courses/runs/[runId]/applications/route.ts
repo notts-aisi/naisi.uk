@@ -40,7 +40,7 @@ import { hasPaidMembership, normalizeUser } from "@/lib/firestore/users";
  * mailing list nobody consented to. `courseApplications` is read in the browser
  * by admins alone in firestore.rules, so this route is the only
  * reviewer-facing path, and this is the one place the stripping happens.
- * Every future field added below must be checked against the same line —
+ * Every future field added below must be checked against the same line:
  * `decidedByName` is resolved from a uid the same PII-free way, never from an
  * address.
  * ────────────────────────────────────────────────────────────────────────────

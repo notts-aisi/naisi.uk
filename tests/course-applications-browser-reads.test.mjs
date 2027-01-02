@@ -42,8 +42,8 @@
  * say who runs it), and an import the client graph cannot resolve (a module
  * it cannot see might ship). Each is a decision for whoever wrote it.
  *
- * The classifier is run on a made-up tree at the bottom, with the browser
- * read the apply form's hook makes no longer put back, to show it fails on it.
+ * The classifier is run on a made-up tree at the bottom, where a module a
+ * public page reaches reads a person's own row, to show it fails on it.
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
@@ -203,7 +203,7 @@ describe("the classifier fails on a browser read of the rows, and only outside a
   test("every way of naming the collection from a browser is found, and each outside an admin tree fails", () => {
     const client = '"use client";\nimport { collection, collectionGroup, doc, getDoc, getDocs, query, where } from "firebase/firestore";\n';
     const tree = {
-      // The read the apply form's hook makes no longer, put back.
+      // A person's own row, read from a module a public page reaches.
       "src/features/courses/ownRow.ts":
         client +
         "declare const db: any;\n" +
