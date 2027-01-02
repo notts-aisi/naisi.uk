@@ -249,7 +249,12 @@ export type SayingOnline =
       ok: true;
       hasLink: boolean;
       tells: boolean;
-      write: ((tx: Transaction, ref: DocumentReference, runId: string) => void) | null;
+      /**
+       * `stamp` false: the word is written and `onlineEmailed` is not, for a
+       * press that tells nobody (the course's kind could not be known), so a
+       * later first press tells them.
+       */
+      write: ((tx: Transaction, ref: DocumentReference, runId: string, stamp?: boolean) => void) | null;
       /**
        * Said already, and never stamped as emailed: the stamp alone, for a
        * caller whose own email says it (an approval). The press never writes
@@ -266,8 +271,6 @@ export function sayingOnlineOn(input: {
   registerId: string;
   uid: string;
   now: Date;
-  /** The press may tell nobody: the course's kind could not be known. Then nothing is stamped, so a later first press tells them. */
-  untold?: boolean;
 }): SayingOnline {
   const { group, session, data, uid } = input;
   const state = stateOn(group, session, lineOf(data, input.registerId, uid), input.now);
@@ -282,7 +285,7 @@ export function sayingOnlineOn(input: {
   // visit that ends, `onlineWordGone` in `./gone.ts`). Capped as the word is, so a register
   // can never be made to hold more stamps than rows.
   const emailed = (data?.[ONLINE_EMAILED] ?? {}) as Record<string, unknown>;
-  const tells = input.untold !== true && !Object.hasOwn(emailed, uid) && Object.keys(emailed).length < ATTENDANCE_LIMITS.maxRecords;
+  const tells = !Object.hasOwn(emailed, uid) && Object.keys(emailed).length < ATTENDANCE_LIMITS.maxRecords;
   if (state.kind === "said") {
     return {
       ok: true,
@@ -301,7 +304,7 @@ export function sayingOnlineOn(input: {
     hasLink,
     tells,
     stampOnly: null,
-    write: (tx, ref, runId) => {
+    write: (tx, ref, runId, stamp = true) => {
       // `set` with `merge`: it makes the register when this is the session's
       // first line, and otherwise merges this one key into the map, so
       // nobody else's word is ever written. The parts of the id live as
@@ -317,7 +320,7 @@ export function sayingOnlineOn(input: {
           // Their line says who set it: their own word, before the session,
           // whoever's press it rode on.
           [SET_BY]: { [uid]: { byUid: uid, at: FieldValue.serverTimestamp(), how: "self" } },
-          ...(tells ? { [ONLINE_EMAILED]: { [uid]: FieldValue.serverTimestamp() } } : {}),
+          ...(tells && stamp ? { [ONLINE_EMAILED]: { [uid]: FieldValue.serverTimestamp() } } : {}),
           ...(startsAt ? { sessionAt: startsAt } : {}),
         },
         { merge: true },
@@ -405,13 +408,15 @@ async function writeJoiningOnline(
       // The kind read before the transaction, for this run; not known when that read named another run or none.
       const kind: CourseKind = known !== null && known.runId === run.id ? known.kind : KIND_UNKNOWN;
       if (await meetsInPerson(db, kind)) return only(refuse(409, MEETS_IN_PERSON));
-      const said = sayingOnlineOn({ group, session, data, registerId: ref.id, uid: user.uid, now, untold: kind === KIND_UNKNOWN });
+      const said = sayingOnlineOn({ group, session, data, registerId: ref.id, uid: user.uid, now });
       if (!said.ok) return only(refuse(409, said.error));
       // Already said: nothing written, nobody told again.
       if (!said.write) return only({ ok: true, online: true, hasLink: said.hasLink });
-      said.write(tx, ref, run.id);
+      // The kind could not be known: the word is written and nobody is told or stamped as told.
+      const kindKnown = kind !== KIND_UNKNOWN;
+      said.write(tx, ref, run.id, kindKnown);
       // Somebody asked to accept their group who has not is named to no facilitator of it (`placementIsNamedTo`).
-      const tell: JoiningOnlineTell | null = said.tells && placementIsNamedTo(seat, { staff: false })
+      const tell: JoiningOnlineTell | null = kindKnown && said.tells && placementIsNamedTo(seat, { staff: false })
         ? {
             runId: run.id,
             group: { id: group.id, name: group.name, facilitatorUids: group.facilitatorUids },
