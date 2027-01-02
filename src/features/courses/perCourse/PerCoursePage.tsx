@@ -84,6 +84,7 @@ export default function PerCoursePage({ intake, title, lede, page, mine, now }: 
     resultsBy: intake.resultsBy,
     invitationLabel: invitationLabelOf(intake),
     mine,
+    now,
   });
   // The resolver's answer, already chosen by the public reader.
   const shownCrest = intake.crest;

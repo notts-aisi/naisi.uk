@@ -55,6 +55,8 @@ export type ApplyFacts = {
   /** For an intake by invitation: the words that stand where the button would. Left out, the usual ones. */
   invitationLabel?: string;
   mine: MyApplication | null;
+  /** The moment the page is drawn, which decides whether "Hear back by" is still true (`hearBackFor`). */
+  now: Date;
 };
 
 export type ApplyState = 1 | 2 | 3 | 4 | 5 | 6;
@@ -72,7 +74,7 @@ export type ApplyView =
       line: string;
       /** A sentence under the line, or null. */
       note: string | null;
-      /** "Hear back by Mon 25 Jan", drawn under the line, or null. */
+      /** "Hear back by Mon 25 Jan", drawn under the line, or null: only where `hearBackFor` says it is true for the reader. */
       hearBack: string | null;
       /**
        * `CERTIFICATE_RULE_COMES_WITH_OFFER`, one more line of the facts about applying, while the intake
@@ -132,11 +134,46 @@ export function hearBackWords(resultsBy: string | null): string | null {
   return when ? `Hear back by ${when}` : null;
 }
 
+/** An instant's time, or NaN for a value that is not a readable Date. */
+const timeOf = (at: Date | null | undefined): number => (at instanceof Date ? at.getTime() : Number.NaN);
+
+/**
+ * "HEAR BACK BY {DAY}", ONLY WHERE IT IS TRUE FOR THE READER, decided here
+ * and nowhere else. Applications are rolling, so the apply-by instant is not a
+ * close, and the day decisions are promised by is for the applications sent
+ * by then. So the day is told while the apply-by instant is still ahead (an
+ * application sent at that very instant is on time, as the send marks it),
+ * to anybody; and after it only to a person whose own application was sent at
+ * or before it. After it, a visitor, somebody with nothing started, somebody
+ * with a draft and somebody who sent later are told no day. With no apply-by
+ * instant set, the day is told as it always was.
+ *
+ * Null for no day, for a day that is not a real one, and for a clock reading
+ * that is not a time (a page that cannot say when it is promises nothing).
+ */
+export function hearBackFor(
+  resultsBy: string | null,
+  reader: { applyBy: Date | null; now: Date; sentAt: Date | null },
+): string | null {
+  const words = hearBackWords(resultsBy);
+  if (words === null || reader.applyBy === null) return words;
+  const by = timeOf(reader.applyBy);
+  const now = timeOf(reader.now);
+  if (Number.isNaN(by) || Number.isNaN(now)) return null;
+  if (now <= by) return words;
+  const sent = timeOf(reader.sentAt);
+  return !Number.isNaN(sent) && sent <= by ? words : null;
+}
+
 export function applyView(facts: ApplyFacts): ApplyView {
   const { stage, mine } = facts;
   if (stage === "invitation") return { kind: "invitation", label: facts.invitationLabel?.trim() || INVITATION_LABEL };
 
-  const hearBack = hearBackWords(facts.resultsBy ?? null);
+  const hearBack = hearBackFor(facts.resultsBy ?? null, {
+    applyBy: facts.applyBy,
+    now: facts.now,
+    sentAt: mine?.stage === "sent" && mine.sentAt ? new Date(mine.sentAt) : null,
+  });
   const apply = applyPath(facts.termId, facts.intakeId);
   const interest = mailingListPath(facts.courseId);
 

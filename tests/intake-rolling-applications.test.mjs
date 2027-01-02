@@ -13,15 +13,25 @@
  *    combined form's programme (its form takes nothing after its close) and a
  *    course joined by invitation. Every screen draws the words through the one
  *    function that knows this, walked for in `src`.
+ * 2. "HEAR BACK BY {DAY}" ONLY WHERE IT IS TRUE FOR THE READER. The day is
+ *    told while the apply-by instant is still ahead, to anybody, and after it
+ *    only to a person whose own application was sent by then, decided in one
+ *    function (`hearBackFor`) that is the only caller of the words. After the
+ *    instant the course page tells a visitor no day, and a person who sends
+ *    late reads no day on the apply page, their own application's page, the
+ *    Home line or the receipt.
  */
 import { describe, test, mock } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { INTAKE, TERM, applySeed } from "./lib/intakeApplyWorld.mjs";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { INTAKE, OWN_A, SHARED_A, TERM, applySeed, words as wordsOf } from "./lib/intakeApplyWorld.mjs";
 import { AGI, ROUND } from "./lib/perCourseTermWorld.mjs";
-import { makeWorld } from "./lib/handoverWorld.mjs";
+import { CAST, makeWorld } from "./lib/handoverWorld.mjs";
+import { session } from "./lib/applicationsSmallTerm.mjs";
 import { stripSource } from "./lib/stripSource.mjs";
 
 // Days of this file's own, nowhere near the real clock: every reading below is at one of them.
@@ -35,8 +45,27 @@ mock.timers.enable({ apis: ["Date"], now: OPENS.getTime() + DAY });
 /** Move the pinned clock to an instant. */
 const at = (instant) => mock.timers.setTime(instant.getTime());
 
-const made = makeWorld("__intakeRolling");
-const { world, reset, lib } = made;
+// People of this file's own, each asked one thing, so no route's limit on one person is reached.
+for (const [uid, name] of [
+  ["pell", "Pell Arkwright"],
+  ["quon", "Quon Sefton"],
+  ["rusk", "Rusk Tallow"],
+  ["soma", "Soma Brindle"],
+  ["teel", "Teel Harrow"],
+  ["ulla", "Ulla Fenwick"],
+  ["vane", "Vane Corrie"],
+  ["wyck", "Wyck Dunmore"],
+]) {
+  CAST[uid] = session(uid, "member", false, name);
+}
+
+// The course page's Apply block is drawn to HTML: its stylesheets and Next's link stand in.
+globalThis.__intakeRollingH = createElement;
+const made = makeWorld("__intakeRolling", [
+  ...["./apply.module.css", "./Chip.module.css", "@/features/programmes/programme.module.css"].map((name) => [name, "export default new Proxy({}, { get: (_, key) => String(key) });"]),
+  ["next/link", 'export default function Link({ href, children, ...rest }) { return globalThis.__intakeRollingH("a", { href, ...rest }, children); }'],
+]);
+const { world, reset, call, formRoute, lib, loadTs } = made;
 
 const words = await lib("applications", "intakes", "words.ts");
 const model = await lib("applications", "intakes", "model.ts");
@@ -46,6 +75,36 @@ const panelLib = await lib("applications", "intakes", "panel.ts");
 const adminLoad = await lib("applications", "intakes", "adminLoad.ts");
 const formWindow = await lib("applications", "applicant", "window.ts");
 const normalise = await lib("applications", "normalise.ts");
+const applyState = await loadTs(join("features", "courses", "perCourse", "applyState.ts"));
+const ApplyBlock = (await loadTs(join("features", "courses", "perCourse", "ApplyBlock.tsx"))).default;
+const applyPage = await lib("applications", "intakes", "apply", "view.ts");
+const mine = await lib("applications", "intakes", "apply", "mine.ts");
+
+const saveRoute = await formRoute("intakes", "[intakeId]", "application");
+const sendRoute = await formRoute("intakes", "[intakeId]", "application", "send");
+const P = { roundId: TERM, intakeId: INTAKE };
+const put = (who, body) => call(who, saveRoute.PUT, P, { body });
+const send = (who) => call(who, sendRoute.POST, P);
+const FULL_WEEK = Array.from({ length: 7 }, () => "f".repeat(12));
+
+/** A new person starts, answers everything, says their main campus and their week: each press through the real route. */
+async function startAndFill(who) {
+  const started = await put(who, { kind: "start" });
+  assert.equal(started.status, 200, JSON.stringify(started.body));
+  assert.equal(started.body.created, true, `${who} had nothing started before`);
+  for (const body of [
+    { kind: "answers", setId: SHARED_A, answers: { hope: wordsOf(10) } },
+    { kind: "answers", setId: OWN_A, answers: { explain: wordsOf(5) } },
+    { kind: "week", days: FULL_WEEK },
+    { kind: "campus", campus: "jubilee" },
+  ]) {
+    const saved = await put(who, body);
+    assert.equal(saved.status, 200, `${who} saving ${body.kind}: ${JSON.stringify(saved.body)}`);
+  }
+}
+
+/** The account a page loader is handed, as the session names it. */
+const applicant = (uid) => ({ uid, email: CAST[uid].email, role: CAST[uid].role, displayName: CAST[uid].displayName });
 
 /** The world's stores stamp the pinned clock, as a real server stamps its own. */
 const fresh = (options) => reset(applySeed(options), { now: () => new Date() });
@@ -154,5 +213,124 @@ describe("1. past its apply-by day, a course still taking applications is never 
     // The words module indexes it in one place: statusWordsOf.
     const own = stripSource(readFileSync(join(REPO, "src/lib/applications/intakes/words.ts"), "utf8"), { keepStrings: true });
     assert.equal(own.split("STATUS_WORDS[").length - 1, 1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+describe("2. Hear back by a day is told only where it is true for the reader", () => {
+  const DECIDE_BY = "2027-02-09";
+  const HEAR = "Hear back by Tue 9 Feb";
+  const MINUTE_BEFORE = new Date(APPLY_BY.getTime() - MINUTE);
+  const MINUTE_AFTER = new Date(APPLY_BY.getTime() + MINUTE);
+
+  test("the one function: ahead of the apply-by instant to anybody; after it only to a person who sent by then", () => {
+    const told = (now, sentAt, applyBy = APPLY_BY) => applyState.hearBackFor(DECIDE_BY, { applyBy, now, sentAt });
+    // Ahead of it, and at the very instant (a send then is on time, as the send marks it).
+    for (const sentAt of [null, MINUTE_BEFORE]) {
+      assert.equal(told(MINUTE_BEFORE, sentAt), HEAR);
+      assert.equal(told(APPLY_BY, sentAt), HEAR);
+    }
+    // After it: nobody's application, a draft (no sent time), or sent late: no day.
+    assert.equal(told(MINUTE_AFTER, null), null, "a visitor, somebody with nothing started, or a draft");
+    assert.equal(told(MINUTE_AFTER, MINUTE_AFTER), null, "sent after the instant");
+    assert.equal(told(new Date(CLOSES.getTime() + DAY), new Date(APPLY_BY.getTime() + 1)), null, "sent a millisecond late");
+    // After it, to somebody who sent by then.
+    assert.equal(told(MINUTE_AFTER, MINUTE_BEFORE), HEAR);
+    assert.equal(told(MINUTE_AFTER, APPLY_BY), HEAR, "sent at the very instant");
+    // No apply-by instant set: as it always was.
+    assert.equal(told(MINUTE_AFTER, null, null), HEAR);
+    // Nothing to say, or no clock to say it by.
+    assert.equal(applyState.hearBackFor(null, { applyBy: APPLY_BY, now: MINUTE_BEFORE, sentAt: null }), null);
+    assert.equal(applyState.hearBackFor("2027-02-30", { applyBy: APPLY_BY, now: MINUTE_BEFORE, sentAt: null }), null);
+    assert.equal(applyState.hearBackFor(DECIDE_BY, { applyBy: APPLY_BY, now: new Date(Number.NaN), sentAt: null }), null);
+    assert.equal(applyState.hearBackFor(DECIDE_BY, { applyBy: APPLY_BY, now: undefined, sentAt: null }), null);
+    assert.equal(applyState.hearBackFor(DECIDE_BY, { applyBy: new Date(Number.NaN), now: MINUTE_BEFORE, sentAt: null }), null);
+  });
+
+  test("the course page's Apply block: the day before the apply-by instant, none after it, and the six states keep their words", () => {
+    const base = { termId: TERM, intakeId: INTAKE, courseId: "a-course", opensAt: OPENS, applyBy: APPLY_BY, resultsBy: DECIDE_BY, mine: null };
+    const view = (over) => applyState.applyView({ ...base, ...over });
+    const started = { stage: "started", sectionsDone: 2, sectionsTotal: 5, sentAt: null };
+    const sent = (when) => ({ stage: "sent", sectionsDone: 5, sectionsTotal: 5, sentAt: when.toISOString() });
+    const before = {
+      1: view({ stage: "not-open", now: OPENS }),
+      2: view({ stage: "open", now: MINUTE_BEFORE }),
+      3: view({ stage: "open", mine: started, now: MINUTE_BEFORE }),
+    };
+    for (const [state, drawn] of Object.entries(before)) {
+      assert.equal(drawn.state, Number(state));
+      assert.equal(drawn.hearBack, HEAR, `state ${state} before the apply-by instant`);
+    }
+    const after = {
+      3: view({ stage: "past-apply-by", mine: started, now: MINUTE_AFTER }),
+      5: view({ stage: "past-apply-by", now: MINUTE_AFTER }),
+      4: view({ stage: "past-apply-by", mine: sent(MINUTE_BEFORE), now: MINUTE_AFTER }),
+      6: view({ stage: "closed", now: new Date(CLOSES.getTime() + MINUTE) }),
+    };
+    for (const [state, drawn] of Object.entries(after)) {
+      assert.equal(drawn.state, Number(state));
+      assert.equal(drawn.hearBack, null, `state ${state} after the apply-by instant`);
+    }
+    // State 5's own words are as they were.
+    assert.equal(after[5].label, "Apply now");
+    assert.equal(after[5].line, "Still open · Review not guaranteed");
+    assert.equal(after[5].note, "We read late applications when we can. Applying by Fri 22 Jan was the safe bet.");
+    assert.equal(after[3].line, "2 of 5 sections done · Still open");
+    // State 4 never drew the day, before the instant or after it.
+    assert.equal(view({ stage: "open", mine: sent(MINUTE_BEFORE), now: MINUTE_BEFORE }).hearBack, null);
+    // Drawn: the top and the foot carry the day before the instant, and neither does after it.
+    for (const placement of ["hero", "foot"]) {
+      assert.ok(renderToStaticMarkup(createElement(ApplyBlock, { view: before[2], placement, courseName: "A course" })).includes(HEAR), placement);
+      assert.ok(!renderToStaticMarkup(createElement(ApplyBlock, { view: after[5], placement, courseName: "A course" })).includes("Hear back"), placement);
+    }
+  });
+
+  test("the page hands the block the moment it is drawn, and the words are said by the one function alone", () => {
+    const page = readFileSync(join(REPO, "src/features/courses/perCourse/PerCoursePage.tsx"), "utf8");
+    assert.match(page, /applyView\(\{[^}]*\bnow,\s*\}\)/);
+    const files = [];
+    const walk = (dir) => {
+      for (const name of readdirSync(dir)) {
+        const path = join(dir, name);
+        if (statSync(path).isDirectory()) walk(path);
+        else if (/\.(ts|tsx)$/.test(name)) files.push(path);
+      }
+    };
+    walk(join(REPO, "src"));
+    const calls = [];
+    for (const path of files) {
+      const code = stripSource(readFileSync(path, "utf8"), { keepStrings: true });
+      const rel = relative(REPO, path).split("\\").join("/");
+      for (const found of code.matchAll(/\bhearBackWords\(|Hear back by/g)) calls.push(`${rel}: ${found[0]}`);
+    }
+    assert.deepEqual(calls.sort(), [
+      "src/features/courses/perCourse/applyState.ts: Hear back by",
+      "src/features/courses/perCourse/applyState.ts: hearBackWords(",
+      "src/features/courses/perCourse/applyState.ts: hearBackWords(",
+    ], "the day is worded by `hearBackWords` and asked for through `hearBackFor` alone");
+    const state = stripSource(readFileSync(join(REPO, "src/features/courses/perCourse/applyState.ts"), "utf8"), { keepStrings: true });
+    assert.equal(state.split("hearBackFor(").length - 1, 2, "defined once, and asked by applyView once");
+  });
+
+  test("a person who sends after the apply-by instant reads no day on the apply page, their own page, the Home line or the receipt", async () => {
+    fresh({ intake: { opensAt: OPENS, applyBy: APPLY_BY, rollingEndsAt: CLOSES, resultsBy: DECIDE_BY } });
+    at(MINUTE_AFTER);
+    const dayWords = /Hear back|Tue 9 Feb|9 Feb|2027-02-09/;
+    const page = await applyPage.loadApplyPage(world.db, applicant("pell"), TERM, INTAKE, new Date());
+    assert.equal(page.state, "form");
+    assert.equal(page.props.late, true, "the apply page says it is late");
+    assert.doesNotMatch(JSON.stringify(page.props), dayWords, "the apply page and its header tell no day");
+    await startAndFill("pell");
+    const sent = await send("pell");
+    assert.equal(sent.status, 200, JSON.stringify(sent.body));
+    const own = await mine.loadOwnApplicationPage(world.db, applicant("pell"), TERM, INTAKE, new Date());
+    assert.equal(own.state, "sent");
+    assert.doesNotMatch(JSON.stringify(own), dayWords, "their own application's page tells no day");
+    const lines = await mine.listOwnIntakeApplications(world.db, "pell", new Date());
+    assert.equal(lines.length, 1);
+    assert.doesNotMatch(JSON.stringify(lines), dayWords, "the Home line tells no day");
+    assert.equal(world.mail.length, 1, "one receipt");
+    const receipt = renderToStaticMarkup(world.mail[0].react);
+    assert.doesNotMatch(`${world.mail[0].subject} ${receipt}`, dayWords, "the receipt tells no day");
   });
 });
