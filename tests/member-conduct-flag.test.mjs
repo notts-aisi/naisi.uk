@@ -308,6 +308,8 @@ test("SENT: one person's record carries every flag with its reason and names, an
     { actorUid: "zach", actorName: "Zach Levin", at: new Date("2027-03-17T11:00:00Z"), where: "list" },
     { actorUid: "rowan", actorName: "Rowan Hale", at: new Date("2027-03-16T11:00:00Z"), where: "record" },
     // Two showings of the marker to a lead on one day, and one to a reviewer the day before: apart from the openings.
+    // A reviewer is no longer shown the marker; a row recorded before that is drawn as it was recorded, a name and a
+    // day like any other, with nothing to say whether a lead or a reviewer was shown it.
     { actorUid: "tess", actorName: "Tess Okoro", at: new Date("2027-03-17T10:00:00Z"), where: "marker" },
     { actorUid: "tess", actorName: "Tess Okoro", at: new Date("2027-03-17T10:30:00Z"), where: "marker" },
     { actorUid: "lloyd", actorName: "Lloyd Brandon", at: new Date("2027-03-16T15:00:00Z"), where: "marker" },
@@ -347,21 +349,35 @@ test("SENT: the Flags page carries whose, which kind, what about, who set it and
 });
 
 // CHANGED ON PURPOSE: this said every kind ends "Only admins see it." and that the flag screens say nothing of a
-// marker. With the marker built, a Deprioritise flag shows leads and reviewers "Talk to an admin first" on the
-// person's applications, so the form and the record now say so for that kind alone, in the words the admin screens
-// were drawn with, and the other two kinds keep theirs.
-test("WORDS: Prioritise and For the record say only admins see them; Deprioritise says leads and reviewers see only the marker, never the reason", () => {
+// marker. With the marker built, a Deprioritise flag shows leads "Talk to an admin first" on the person's
+// applications, so the form and the record now say so for that kind alone, in the words the admin screens were drawn
+// with, and the other two kinds keep theirs.
+// CHANGED ON PURPOSE: these said leads AND REVIEWERS see the marker. A reviewer is never shown it now (the intake's
+// standing leads alone are), so the three sentences say leads, and nothing else of them changed.
+test("WORDS: Prioritise and For the record say only admins see them; Deprioritise says leads see only the marker, never the reason", () => {
   assert.equal(FLAG_KIND_MEANS.prioritise, "Consider first for places, facilitating and the incubators. Only admins see it.");
   assert.equal(FLAG_KIND_MEANS.record, "No effect. A fact worth keeping. Only admins see it.");
-  assert.equal(FLAG_KIND_MEANS.deprioritise, "Consider after others. On their applications, leads and reviewers see only “Talk to an admin first”.");
+  assert.equal(FLAG_KIND_MEANS.deprioritise, "Consider after others. On their applications, leads see only “Talk to an admin first”.");
   // On a person's record, the row that says what others see: on a Deprioritise flag alone, and never the reason.
-  assert.equal(flagOthersSee("deprioritise", "Amara"), "Leads and reviewers see “Talk to an admin first” on Amara’s applications. Never the reason.");
+  assert.equal(flagOthersSee("deprioritise", "Amara"), "Leads see “Talk to an admin first” on Amara’s applications. Never the reason.");
   assert.equal(flagOthersSee("prioritise", "Amara"), null);
   assert.equal(flagOthersSee("record", "Amara"), null);
   const card0 = readFileSync(join(SRC, "features", "admin", "flags", "FlagsCard.tsx"), "utf8").replace(/\s+/g, " ");
   assert.ok(
     card0.includes("{flagOthersSee(entry.kind, firstName) && ( <> <dt>Others see</dt> <dd>{flagOthersSee(entry.kind, firstName)}</dd> </> )}"),
     "the record no longer says what others see on a Deprioritise flag",
+  );
+  // ADDED: the line under who was shown the marker says who is shown it: leads, and never a reviewer.
+  assert.ok(
+    card0.includes("<p className={styles.quiet}>Leads deciding on {firstName}’s applications see this, and never the flags.</p>"),
+    "the card's line under who was shown the marker changed",
+  );
+  const cardLines = card0.match(/<p className=\{styles\.quiet\}>[^<]*<\/p>/g) ?? [];
+  assert.ok(cardLines.length >= 3, "the card's quiet lines were not found");
+  assert.doesNotMatch(
+    [FLAG_KIND_MEANS.deprioritise, flagOthersSee("deprioritise", "Amara"), ...cardLines].join("\n"),
+    /reviewer/i,
+    "an admin is told a reviewer sees the marker",
   );
   // The marker's words come from the marker's own file, never a copy.
   assert.match(readFileSync(join(SRC, "lib", "firestore", "memberConductFlags.ts"), "utf8"), /import \{ TALK_TO_AN_ADMIN_FIRST \} from "@\/lib\/applications\/intakes\/decide\/adminFirstWords";/);

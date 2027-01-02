@@ -85,7 +85,7 @@ export const FLAG_KIND_WORDS: Record<FlagKind, string> = {
  */
 export const FLAG_KIND_MEANS: Record<FlagKind, string> = {
   prioritise: "Consider first for places, facilitating and the incubators. Only admins see it.",
-  deprioritise: `Consider after others. On their applications, leads and reviewers see only “${TALK_TO_AN_ADMIN_FIRST}”.`,
+  deprioritise: `Consider after others. On their applications, leads see only “${TALK_TO_AN_ADMIN_FIRST}”.`,
   record: "No effect. A fact worth keeping. Only admins see it.",
 };
 
@@ -97,7 +97,7 @@ export const FLAG_KIND_MEANS: Record<FlagKind, string> = {
 export function flagOthersSee(kind: FlagKind, firstName: string): string | null {
   if (kind !== "deprioritise") return null;
   const whose = firstName.trim() ? `${firstName.trim()}’s` : "their";
-  return `Leads and reviewers see “${TALK_TO_AN_ADMIN_FIRST}” on ${whose} applications. Never the reason.`;
+  return `Leads see “${TALK_TO_AN_ADMIN_FIRST}” on ${whose} applications. Never the reason.`;
 }
 
 /** The id a flag set before there were several reads with, before and after it moves into the list. */
