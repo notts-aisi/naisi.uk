@@ -631,6 +631,12 @@ const RIGHTLY_KEPT = new Map([
     ]),
   ],
   [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/attendance/page.tsx",
+    new Map([
+      ["ProgrammeAttendance", { outlives: ["group"], why: "which view (by person or by week) and which group are shown: `?group=` only names the group it starts on, and the page's own buttons choose in place after that; it writes nothing" }],
+    ]),
+  ],
+  [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/coursework/page.tsx",
     new Map([
       ["CourseworkGrid > FeedbackEmails", { outlives: ["*"], why: "whether the feedback emails' list is open, and has been opened; the list is the run's whole batch, read with no part of the query, and stays mounted on purpose so that what a send answered is what is shown again" }],
@@ -752,12 +758,6 @@ const NOT_YET_READ = new Map([
     "src/app/(app)/admin/admissions/forms/[roundId]/form/page.tsx",
     new Map([
       ["FormEditor", { outlives: ["set"], why: UNREAD }],
-    ]),
-  ],
-  [
-    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/attendance/page.tsx",
-    new Map([
-      ["ProgrammeAttendance", { outlives: ["group"], why: UNREAD }],
     ]),
   ],
   [
