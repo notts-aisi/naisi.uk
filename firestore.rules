@@ -13,7 +13,9 @@ service cloud.firestore {
     // The floor under every grant that comes from being NAMED on a document
     // rather than from holding a role: a task's completers and reviewers, a
     // circulation's staff, an event's author and collaborators, a course's
-    // author and collaborators. Each of those helpers also calls this one.
+    // author and collaborators. Each of those helpers also calls this one, or
+    // a narrower test that carries it (a circulation's staff ask committee,
+    // admin or `circulateWorksheet`, and `hasPerm()` calls this one).
     //
     // Put it AFTER the resource test at each call site, never before: the
     // resource clause is free and this one reads the caller's user document.
@@ -60,15 +62,13 @@ service cloud.firestore {
     // Worksheets: the permission to CIRCULATE one, granted per person by an
     // admin (see docs/worksheets.md > Permissions).
     //
-    // NOTHING IN THIS FILE KEYS OFF IT IN V1, and that is deliberate rather
-    // than an oversight to fix. Circulating is a ROUTE: it copies a
-    // worksheet, writes one response document and one task per recipient, and
-    // sends mail, so the client never writes `circulations` at all and the
-    // rules below refuse client create and delete outright. The helper is
-    // declared here anyway so that the permission reads as one of the set
-    // beside draftEvent and draftCourse, and so the first rule that does need
-    // it (a client-direct write this feature has not asked for yet) is a
-    // one-line change rather than a new helper somebody writes inline.
+    // Circulating itself is a ROUTE: it copies a worksheet, writes one
+    // response document and one task per recipient, and sends mail, so the
+    // client never writes `circulations` at all and the rules below refuse
+    // client create and delete outright. What keys off this helper here is
+    // STANDING: it is one half of the staff bar in `isStaff()` and the two
+    // `isParentStaff()` helpers, because the sender is named in `staffUids`
+    // by holding it, and a plain member may hold it.
     function canCirculateWorksheet() { return hasPerm('circulateWorksheet'); }
 
     // Size cap on the user doc: at most 30 top-level keys, and at most 30
@@ -881,9 +881,20 @@ service cloud.firestore {
     // One act of sending a worksheet to people.
     match /circulations/{circulationId} {
       function circulation() { return resource.data; }
+      // THE STAFF BAR: named in `staffUids` AND committee, admin or the holder
+      // of `circulateWorksheet`. It is the bar the routes ask of the same array
+      // (`circulations.staffUids` in src/lib/firebase/eligibility.ts), written
+      // in this file's dialect, so a page that reads client-direct and the
+      // route behind it answer the same person the same way. Two ways put a
+      // uid in the array: the library tier (the worksheet's author, the named
+      // reviewers) and the permission (the sender, who may be a plain member).
+      // The bar is their union. Both halves carry the roster floor:
+      // `hasRole(['committee', 'admin'])` is on the roster by definition, and
+      // `hasPerm()` applies `isApprovedAccount()` to every key. The same
+      // expression stands in the two `isParentStaff()` helpers below.
       function isStaff() {
         return isSignedIn() && request.auth.uid in circulation().staffUids
-          && isApprovedAccount();
+          && (hasRole(['committee', 'admin']) || canCirculateWorksheet());
       }
 
       // THE RECIPIENT'S PROOF OF ACCESS. There is no roster array on the
@@ -960,10 +971,11 @@ service cloud.firestore {
         // One get() of a FIXED path, so a staff list of the whole
         // subcollection costs one document access however many responses come
         // back, which is the tasks/comments pattern. Contrast isRecipient() on
-        // parent, whose path varies with the caller and not the row.
+        // parent, whose path varies with the caller and not the row. The staff
+        // bar is the one `isStaff()` asks on the circulation itself.
         function isParentStaff() {
           return isSignedIn() && request.auth.uid in parent().staffUids
-            && isApprovedAccount();
+            && (hasRole(['committee', 'admin']) || canCirculateWorksheet());
         }
         // The doc id binds the response to its recipient structurally, so
         // "is this mine" needs no lookup and cannot be spoofed by a field.
@@ -1041,9 +1053,10 @@ service cloud.firestore {
         function parent() {
           return get(/databases/$(database)/documents/circulations/$(circulationId)).data;
         }
+        // The staff bar `isStaff()` asks on the circulation itself.
         function isParentStaff() {
           return isSignedIn() && request.auth.uid in parent().staffUids
-            && isApprovedAccount();
+            && (hasRole(['committee', 'admin']) || canCirculateWorksheet());
         }
 
         allow read: if isAdmin() || isParentStaff();

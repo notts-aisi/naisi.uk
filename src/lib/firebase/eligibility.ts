@@ -61,10 +61,12 @@ import {
  * READ side is a separate question. A route that refuses a rejected account is
  * worth nothing if the browser can read the same document directly, so the
  * rules apply `isApprovedAccount()` inside `isCompleter()`, `isReviewer()`,
- * `isStaff()`, `isParentStaff()`, `isCollaborator()`, `isOwnEvent()`,
- * `isCourseCollaborator()`, `isOwnCourse()` and `hasPerm()`. This module is
- * the half for the routes that use the Admin SDK and therefore see no rules at
- * all; the two halves have to be read together.
+ * `isCollaborator()`, `isOwnEvent()`, `isCourseCollaborator()`,
+ * `isOwnCourse()` and `hasPerm()`, and `isStaff()` and the two
+ * `isParentStaff()` helpers ask the whole of the `circulations.staffUids` bar
+ * below (committee, admin or `circulateWorksheet`). This module is the half
+ * for the routes that use the Admin SDK and therefore see no rules at all; the
+ * two halves have to be read together.
  *
  * It does not clear stale membership. A demoted person stays listed in the
  * array they were appointed to, and a surface that renders the list will still

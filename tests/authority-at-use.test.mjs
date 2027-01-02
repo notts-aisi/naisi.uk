@@ -415,7 +415,8 @@ const RAW_SITES = {
     why:
       "Chooses between the staff view of a circulation and the recipient's own, through the " +
       "`const uid = user?.uid` alias the scanner follows. `firestore.rules` decides what the " +
-      "listener behind it returns, through `isStaff()`, which carries the roster floor.",
+      "listener behind it returns, through `isStaff()`, which asks the staff bar (committee, " +
+      "admin or `circulateWorksheet`, each carrying the roster floor) beside the name.",
   },
   "src/features/worksheets/circulation/ResponseView.tsx": {
     role: "client",
@@ -1638,8 +1639,15 @@ describe("the rules grant by name only to an account still on the roster", () =>
       "isApprovedAccount()",
       "the same two arrays, read from a task's comments, activity and attachments",
     ],
-    isStaff: ["isApprovedAccount()", "a circulation's staff"],
-    isParentStaff: ["isApprovedAccount()", "the same staff, from a subcollection"],
+    isStaff: [
+      "(hasRole(['committee', 'admin']) || canCirculateWorksheet())",
+      "a circulation's staff, held to the bar the routes ask of the same array: committee, " +
+        "admin or circulateWorksheet, each of which carries the roster floor",
+    ],
+    isParentStaff: [
+      "(hasRole(['committee', 'admin']) || canCirculateWorksheet())",
+      "the same staff and the same bar, from the responses and the reviews subcollections",
+    ],
     isCollaborator: ["isApprovedAccount()", "an event's named collaborators"],
     isOwnEvent: ["isApprovedAccount()", "an event's author"],
     isCourseCollaborator: ["isApprovedAccount()", "a course's named collaborators"],
