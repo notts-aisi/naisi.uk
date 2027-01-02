@@ -142,8 +142,8 @@ async function homeCard(who, { runId = SPRING, answers = null } = {}) {
   return { answers: read, data: overview.body, html, text: textOf(html) };
 }
 
-/** The card's answers for Mo, read the way both card pages ask them. */
-async function answersFor(uid) {
+/** The card's answers for Mo, read the way both card pages ask them (for `weekNumber` when one is asked, as the pages ask `?week=`). */
+async function answersFor(uid, weekNumber) {
   const run = normalizeCourseRun(SPRING, world.db.read(`courseRuns/${SPRING}`));
   // Read as the server reads it, so a stored date comes back as one.
   const snap = await world.db.collection("courseEnrolments").doc(`${SPRING}__${uid}`).get();
@@ -152,7 +152,7 @@ async function answersFor(uid) {
     .paths()
     .filter((path) => path.startsWith("courseGroups/") && world.db.read(path)?.runId === SPRING)
     .map((path) => normalizeCourseGroup(path.split("/")[1], world.db.read(path)));
-  return nextSessionAnswersFor(world.db, { user: w.sessionFor(uid), run, enrolment, groups, takesPart: true, now: new Date() });
+  return nextSessionAnswersFor(world.db, { user: w.sessionFor(uid), run, enrolment, groups, takesPart: true, now: new Date(), ...(weekNumber === undefined ? {} : { weekNumber }) });
 }
 
 describe("1. somebody with a place on an intake's course", () => {
@@ -1658,6 +1658,23 @@ describe("20. the one page Can’t make it opens, in the owner's order, and noth
     assert.equal(arranged.status, 200, JSON.stringify(arranged.body));
     assert.equal((await answersFor("mo")).fourChoices.visiting.theirOwn, false, "arranged by staff");
     await sessionsLeftOut("a visit staff arranged");
+  });
+
+  test("a week already over, opened by its address with nothing offered and nothing said: the course's home, as the older page sent them; a week still running is drawn", async () => {
+    // Midweek: their own session has started, another of the week's is still to come.
+    mock.timers.setTime(new Date("2027-02-10T12:00:00Z").getTime());
+    const running = await draw("mo", pages.miss, { searchParams: { week: "1" } });
+    assert.equal(running.to, null, running.to);
+    // Two weeks on: every session of week 1 has started, and nothing is offered or said for it.
+    mock.timers.setTime(new Date("2027-02-22T12:00:00Z").getTime());
+    const { fourChoices: view } = await answersFor("mo", 1);
+    assert.equal(view?.weekNumber, 1, "the answer is about the week asked");
+    assert.deepEqual(
+      [view.own.started, view.swap.sessions.every((each) => each.over), view.swap.offered, view.online.offered, view.miss.offered, view.miss.told, view.online.said],
+      [true, true, false, false, false, false, false],
+    );
+    const past = await draw("mo", pages.miss, { searchParams: { week: "1" } });
+    assert.equal(past.to, home());
   });
 
   test("the page's two presses write where the sheet's wrote: joining online on the session they are due at, the miss on their own", async () => {

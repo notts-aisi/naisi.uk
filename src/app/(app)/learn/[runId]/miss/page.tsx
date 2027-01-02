@@ -6,6 +6,7 @@ import styles from "@/features/courses/leaving/Leaving.module.css";
 import { ProgrammeBar } from "@/features/courses/leaving/Parts";
 import { getRunAccess } from "@/features/courses/runAccess";
 import { CANT_MAKE_IT } from "@/lib/courses/cantMakeIt/words";
+import { nothingForTheWeek } from "@/lib/courses/fourChoices/model";
 import { cantMakeTitleWords } from "@/lib/courses/fourChoices/pageWords";
 import { COURSE_NOT_CHECKED } from "@/lib/courses/fourChoices/words";
 import { getAdminDb } from "@/lib/firebase/admin";
@@ -20,13 +21,15 @@ import { getAdminDb } from "@/lib/firebase/admin";
  * WHO. Somebody taking part (the course page's own gate, `isEnrolled`), on
  * an intake's course, whose card has an answer for that week. Anybody else
  * goes back to the course's home, which decides the rest (a combined form's
- * course has no such page). Somebody asked to accept their group who has not
- * reads the one sentence the routes answer, and nothing to press. When the
- * course's kind cannot be known, the page says so in one sentence under its
- * title ("We couldn’t check your course just now. Try again in a moment.",
- * what every press on it answers then) and offers nothing to press. A
- * redirect, not a refusal, the learning space's rule. In a view-as session it
- * is drawn and nothing can be pressed (the routes refuse it too).
+ * course has no such page), and so does a week already over with nothing
+ * offered and nothing said (`nothingForTheWeek`). Somebody asked to accept
+ * their group who has not reads the one sentence the routes answer, and
+ * nothing to press. When the course's kind cannot be known, the page says so
+ * in one sentence under its title ("We couldn’t check your course just now.
+ * Try again in a moment.", what every press on it answers then) and offers
+ * nothing to press. A redirect, not a refusal, the learning space's rule. In
+ * a view-as session it is drawn and nothing can be pressed (the routes refuse
+ * it too).
  */
 
 export const dynamic = "force-dynamic";
@@ -58,6 +61,8 @@ export default async function MissPage({ params, searchParams }: { params: Promi
   }
   const { fourChoices: view, acceptGroupFirst } = page.answers;
   if (!acceptGroupFirst && !view) redirect(home);
+  // A week already over, opened by its address, with nothing offered and nothing said: the course's home, as before.
+  if (view && nothingForTheWeek(view)) redirect(home);
 
   return (
     <LiveMemberWrites>

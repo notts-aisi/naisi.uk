@@ -235,3 +235,19 @@ export function cardWeekOf(weeks: { next: number | null; absence: number | null 
   if (weeks.absence !== null && (weeks.next === null || weeks.absence < weeks.next) && !came(weeks.absence)) return weeks.absence;
   return weeks.next;
 }
+
+/**
+ * Whether the page "Can’t make it" opens has nothing for its week: the week is
+ * over (their own group's session has started, and so has every other session
+ * of the week the answer lists, the host's among them in a week they go to
+ * another group's), nothing is offered (another session, joining online,
+ * missing it) and nothing is said (that they will miss it, or are joining
+ * online). Such a week, opened by its address, goes to the course's home, as
+ * the older "Miss this week" page sent anybody with nothing to miss.
+ */
+export function nothingForTheWeek(view: FourChoicesView): boolean {
+  const over = view.own.started && view.swap.sessions.every((each) => each.over);
+  const offered = view.swap.offered || (view.online.offered && !view.online.said) || view.miss.offered;
+  const said = view.miss.told || view.online.said;
+  return over && !offered && !said;
+}
