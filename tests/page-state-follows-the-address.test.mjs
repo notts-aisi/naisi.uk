@@ -631,6 +631,14 @@ const RIGHTLY_KEPT = new Map([
     ]),
   ],
   [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/coursework/page.tsx",
+    new Map([
+      ["CourseworkGrid > FeedbackEmails", { outlives: ["*"], why: "whether the feedback emails' list is open, and has been opened; the list is the run's whole batch, read with no part of the query, and stays mounted on purpose so that what a send answered is what is shown again" }],
+      ["CourseworkGrid > GridTable", { outlives: ["*"], why: "which group rows are open, each by the group's own key; it writes nothing, and a filter, a group or a week keeps the rows the reader opened or closed" }],
+      ["CourseworkGrid > ProgressBar", { outlives: ["*"], why: "its one piece of state is whether its first drawing has animated; the value and its line are props" }],
+    ]),
+  ],
+  [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/coursework/[uid]/page.tsx",
     new Map([
       ["PersonBeside > PersonNotes", { outlives: ["week"], why: "notes about the person on this run: the person and the run are named by the path, and a change of week changes none of its props" }],
@@ -750,14 +758,6 @@ const NOT_YET_READ = new Map([
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/attendance/page.tsx",
     new Map([
       ["ProgrammeAttendance", { outlives: ["group"], why: UNREAD }],
-    ]),
-  ],
-  [
-    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/coursework/page.tsx",
-    new Map([
-      ["CourseworkGrid > FeedbackEmails", { outlives: ["*"], why: UNREAD }],
-      ["CourseworkGrid > GridTable", { outlives: ["*"], why: UNREAD }],
-      ["CourseworkGrid > ProgressBar", { outlives: ["*"], why: UNREAD }],
     ]),
   ],
   [
