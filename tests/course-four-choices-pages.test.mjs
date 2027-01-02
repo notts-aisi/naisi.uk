@@ -1770,6 +1770,12 @@ describe("20. the one page Can’t make it opens, in the owner's order, and noth
       assert.equal(mo.group.calendar.nextSession.meetingUrl, null);
       const card = await homeCard("mo", { answers: { ...(await w.call("mo", routes.nextSession.GET, { runId: SPRING }, { course: true })).body, viewAs: false } });
       assert.doesNotMatch(card.html, /meet\.example\.invalid/);
+      // The group's facilitator, reading the same overview: their group's link, the session's too, as before.
+      const fern = await overviewOf("fern");
+      const theirs = (fern.groups ?? []).find((each) => each.id === TUESDAYS);
+      assert.ok(theirs, JSON.stringify(fern.groups?.map((each) => each.id)));
+      assert.equal(theirs.meetingUrl, LINK);
+      assert.equal(theirs.calendar.nextSession.meetingUrl, LINK);
     });
 
     test("said they are joining online: the session's link is carried, and the card draws it", async () => {
@@ -1781,6 +1787,9 @@ describe("20. the one page Can’t make it opens, in the owner's order, and noth
       assert.ok(!linksIn(mo).includes(HOST_LINK), "never another group's");
       const card = await homeCard("mo", { answers: { ...(await w.call("mo", routes.nextSession.GET, { runId: SPRING }, { course: true })).body, viewAs: false } });
       assert.match(card.html, new RegExp(`href="${LINK}"`));
+      // Taken back: the next overview carries it no more.
+      assert.equal((await w.call("mo", routes.joiningOnline.POST, { groupId: TUESDAYS }, { body: { sessionKey: "w01", online: false }, course: true })).status, 200);
+      assert.deepEqual(linksIn(await overviewOf("mo")), [], "gone from the next overview");
     });
 
     test("a session held online for everybody: carried for everybody in the group, nobody saying anything", async () => {
