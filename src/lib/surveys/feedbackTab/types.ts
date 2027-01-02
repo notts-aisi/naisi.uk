@@ -80,9 +80,11 @@ export type ReportCardView =
       followUpSlot: null;
     };
 
-/** A group of the week whose session has met and that has no report in. */
+/** A session of the week that has ended with no report on it. */
 export type NotInCard = {
   groupId: string;
+  /** Which of the group's sessions that week: a group that meets twice may have one in and one not. */
+  sessionKey: string;
   /** Its facilitators, by the names rule for the reader, else the group's name. */
   title: string;
   groupName: string;

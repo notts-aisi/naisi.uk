@@ -44,7 +44,7 @@ export type FeedbackReader = "admin" | "lead";
 export type CheckInSetRead = { survey: CheckInSurveyDoc; answers: SurveyAnswerDoc[]; of: number };
 
 /** One session of the week, of one of the run's groups that still meet. */
-export type WeekGroupSession = { groupId: string; groupName: string; sessionKey: string; startsAt: Date | null };
+export type WeekGroupSession = { groupId: string; groupName: string; sessionKey: string; startsAt: Date | null; endsAt: Date | null };
 
 export type WeekSource = {
   weekNumber: number;
@@ -151,7 +151,13 @@ export async function readFeedbackSource(
     );
     const own = sessions
       .filter((session) => session.weekNumber === weekNumber && !session.cancelled && names.has(session.groupId))
-      .map((session) => ({ groupId: session.groupId, groupName: names.get(session.groupId) ?? "Untitled group", sessionKey: session.sessionKey, startsAt: session.startsAt }))
+      .map((session) => ({
+        groupId: session.groupId,
+        groupName: names.get(session.groupId) ?? "Untitled group",
+        sessionKey: session.sessionKey,
+        startsAt: session.startsAt,
+        endsAt: session.endsAt,
+      }))
       .sort((a, b) => (a.startsAt?.getTime() ?? Number.MAX_SAFE_INTEGER) - (b.startsAt?.getTime() ?? Number.MAX_SAFE_INTEGER) || a.groupName.localeCompare(b.groupName));
     const counted = reportCounts.find((entry) => entry.weekNumber === weekNumber);
     const meeting = new Set(own.map((session) => session.groupId));

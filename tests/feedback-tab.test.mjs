@@ -526,6 +526,43 @@ describe("3. From facilitators: a card a report, part two alone, then the groups
     assert.match(linksIn(navOf(page.html, "Weeks"))[0].text, /Week 1 1 new/);
   });
 
+  test("Not in yet counts from a session's end, and a report answers for its own session: a group that meets twice with one report in still shows its other session", async () => {
+    // Tuesday of week 2 runs 6pm to 8pm: while it is under way nothing is said of its report; once it has ended it is not in.
+    mock.timers.setTime(new Date("2027-02-16T19:00:00Z").getTime());
+    const during = await draw("tess", PAGES.facilitators, at(), { searchParams: { week: "2" } });
+    assert.ok(!during.text.includes("Not in yet") && during.text.includes("Nothing from this week yet."), during.text);
+    mock.timers.setTime(new Date("2027-02-16T20:00:00Z").getTime());
+    const ended = await draw("tess", PAGES.facilitators, at(), { searchParams: { week: "2" } });
+    assert.ok(ended.text.includes("Fern Adler Spring Tuesdays · Met on Tue 16 Feb, 6pm. Not in yet"), ended.text);
+    mock.timers.setTime(NOW.getTime());
+    // A group that meets twice in a week (a second slot, as `resolveSessions` gives it; no stored group holds one
+    // yet): Spring Tuesdays also meets on Thursday of week 1, and Fern's one report is on Tuesday's session.
+    const { openFeedbackTab: open } = await loadTs(join("lib", "surveys", "feedbackTab", "frame.ts"));
+    const { facilitatorsWeekOf, readWeekReports } = await loadTs(join("lib", "surveys", "feedbackTab", "facilitators.ts"));
+    const { sessionKey } = await loadTs(join("lib", "firestore", "courses.ts"));
+    const FacilitatorsWeek = (await loadTs(join("features", "applications", "feedback", "FacilitatorsWeek.tsx"))).default;
+    const user = w.sessionFor("tess");
+    const opened = await open(world.db, user, TERM, INTAKE, NOW);
+    const week = opened.source.weeks.find((each) => each.weekNumber === 1);
+    const second = { groupId: TUESDAYS, groupName: "Spring Tuesdays", sessionKey: sessionKey(1, 2), startsAt: new Date("2027-02-11T18:00:00Z"), endsAt: new Date("2027-02-11T20:00:00Z") };
+    week.sessions = [...week.sessions, second].sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime() || a.groupName.localeCompare(b.groupName));
+    const reports = await readWeekReports(world.db, opened.runId, user);
+    const view = await facilitatorsWeekOf(world.db, opened.source, week, { roundId: TERM, programmeId: INTAKE, reports, viewer: user, lastLook: null, now: NOW });
+    assert.deepEqual(
+      view.notIn.map((card) => [card.groupId, card.sessionKey, card.met]),
+      // In the week's order: by when each session starts, then by group.
+      [
+        [THURSDAYS, sessionKey(1, 1), "Spring Thursdays · Met on Thu 11 Feb, 6pm."],
+        [TUESDAYS, sessionKey(1, 2), "Spring Tuesdays · Met on Thu 11 Feb, 6pm."],
+      ],
+    );
+    assert.equal(view.cards.length, 1, "Fern's report, on Tuesday's session");
+    // Each card its own key, a group's two sessions apart.
+    const drawn = FacilitatorsWeek({ heading: null, week: view });
+    const notInKeys = [drawn.props.children].flat(Infinity).filter((child) => child?.type?.name === "NotIn").map((child) => child.key);
+    assert.deepEqual(notInKeys, [`${THURSDAYS}__${sessionKey(1, 1)}`, `${TUESDAYS}__${sessionKey(1, 2)}`]);
+  });
+
   test("a week with nothing yet says so; a group that has not met yet is not counted as not in", async () => {
     const page = await draw("tess", PAGES.facilitators, at(), { searchParams: { week: "3" } });
     assert.ok(page.text.includes("Nothing from this week yet."), page.text);

@@ -1488,8 +1488,10 @@ and the week's reports sit under it as rows.
 
 **From facilitators** (`src/lib/surveys/feedbackTab/facilitators.ts`) reads the
 week's reports through the reports page's own reader, a card a report: those
-that want a hand first, then the new, then the rest by group, then each group
-whose session has met with none in ("Not in yet"). A report in two parts
+that want a hand first, then the new, then the rest by group, then each
+session of the week that has ENDED with no report on it ("Not in yet"): a
+report answers for its own session, so a group that meets twice in a week
+with one report in still shows its other session. A report in two parts
 draws part two alone: how it went, what the lead should know (naming every
 lead who stands, in one list, through `leadFirstNames` and `leadsInWords`),
 and whether the facilitator wants a hand with what would help; never part one's notes about people. An older report of

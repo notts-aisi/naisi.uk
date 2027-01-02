@@ -45,7 +45,7 @@ export default function PhoneReports({ week }: { week: FacilitatorsWeekView }) {
           );
         })}
         {week.notIn.map((group) => (
-          <li key={group.groupId} className={styles.row}>
+          <li key={`${group.groupId}__${group.sessionKey}`} className={styles.row}>
             <span className={styles.headMain}>
               <span className={styles.rowName}>{group.title}</span>
               <span className={styles.rowLine}>{rowWords(group.groupName, FEEDBACK_WORDS.notInYet)}</span>

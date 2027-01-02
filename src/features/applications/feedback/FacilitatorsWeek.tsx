@@ -12,7 +12,8 @@ import styles from "./feedback.module.css";
  * (`facilitatorsWeekOf`): a card a report, wants a hand and new first, each
  * report in two parts with its three answers (never part one's notes about
  * people), an older report of the eight questions as today's card; then a
- * card for each group whose session has met with no report in. Each card has
+ * card for each session of the week that has ended with no report on it (a
+ * group that meets twice may have one of each). Each card has
  * a named place, empty for now, where its next press goes (`followUpSlot`,
  * `remindSlot`).
  *
@@ -30,7 +31,7 @@ export default function FacilitatorsWeek({ heading, week }: { heading: string | 
         </div>
       )}
       {week.notIn.map((group) => (
-        <NotIn key={group.groupId} group={group} />
+        <NotIn key={`${group.groupId}__${group.sessionKey}`} group={group} />
       ))}
       <p className={styles.foot}>{FEEDBACK_WORDS.facilitatorsFoot}</p>
     </>

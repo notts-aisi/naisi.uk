@@ -4,6 +4,7 @@ import { londonClockLabel, londonDayLabel } from "@/lib/courses/londonLabels";
 import { readRunSessionReports, type RunReportView } from "@/lib/courses/sessionReports/readers";
 import { leadFirstNames } from "@/lib/courses/sessionReports/context";
 import { reportAnchorId, shouldKnowLabel } from "@/lib/courses/sessionReports/words";
+import { sessionKey } from "@/lib/firestore/courses";
 import { accountNamesOf, nameForViewer, type NameViewer } from "@/lib/names/staffName";
 import { feedbackViewPath } from "./paths";
 import type { FeedbackSource, WeekSource } from "./source";
@@ -25,8 +26,10 @@ import { metWords, reportsLine, sentWords } from "./words";
  *  - AN OLDER REPORT OF THE EIGHT QUESTIONS draws today's card, whole.
  *  - ORDER: the reports that want a hand, then the new ones (sent after the
  *    reader last looked at this view), then the rest in the order the
- *    reports page lists them (by group, in meeting order), then each group
- *    of the week whose session has met and has no report in.
+ *    reports page lists them (by group, in meeting order), then each
+ *    session of the week that has ENDED with no report on it. A report
+ *    answers for its own session, so a group that meets twice in a week
+ *    with one report in still shows its other session.
  *  - TWO NAMED PLACES, EMPTY HERE, for the pieces that fill them: each
  *    report's `followUpSlot` (Follow up, or the line it puts in Needs you)
  *    and each group's `remindSlot` (its reminder line, and Remind).
@@ -112,18 +115,21 @@ export async function facilitatorsWeekOf(
   const rank = (card: ReportCardView) => (card.wantsHand ? 0 : card.isNew ? 1 : 2);
   const ordered = cards.map((card, at) => ({ card, at })).sort((a, b) => rank(a.card) - rank(b.card) || a.at - b.at).map(({ card }) => card);
 
-  // The groups of the week whose session has met and that have no report in.
-  const reported = new Set(listed.map((report) => report.groupId));
-  const met = week.sessions.filter((session) => session.startsAt !== null && session.startsAt.getTime() <= now.getTime() && !reported.has(session.groupId));
-  const firstMet = new Map<string, (typeof met)[number]>();
-  for (const session of met) if (!firstMet.has(session.groupId)) firstMet.set(session.groupId, session);
+  // Each session of the week that has ended with no report on it: a report answers for its own session.
+  const onSession = (groupId: string, key: string) => `${groupId}__${key}`;
+  const reported = new Set(listed.map((report) => onSession(report.groupId, sessionKey(report.weekNumber, report.occurrence))));
+  const ended = week.sessions.filter((session) => {
+    const end = session.endsAt ?? session.startsAt;
+    return end !== null && end.getTime() <= now.getTime() && !reported.has(onSession(session.groupId, session.sessionKey));
+  });
   const groups = new Map(source.groups.map((group) => [group.id, group] as const));
-  const names = await facilitatorNames(db, [...firstMet.keys()].flatMap((groupId) => groups.get(groupId)?.facilitatorUids ?? []), input.viewer);
-  const notIn: NotInCard[] = [...firstMet.values()].map((session) => {
+  const names = await facilitatorNames(db, [...new Set(ended.map((session) => session.groupId))].flatMap((groupId) => groups.get(groupId)?.facilitatorUids ?? []), input.viewer);
+  const notIn: NotInCard[] = ended.map((session) => {
     const who = (groups.get(session.groupId)?.facilitatorUids ?? []).map((uid) => names.get(uid) ?? "").filter(Boolean);
     const startsAt = session.startsAt ?? now;
     return {
       groupId: session.groupId,
+      sessionKey: session.sessionKey,
       title: andList(who) || session.groupName,
       groupName: session.groupName,
       met: metWords(session.groupName, londonDayLabel(startsAt), londonClockLabel(startsAt)),
