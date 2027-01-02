@@ -1768,11 +1768,9 @@ describe("the rules grant by name only to an account still on the roster", () =>
 
   test("a circulation's staff are held to the staff bar, whole, in all three helpers", () => {
     // The bar the routes ask of `circulations.staffUids` (the entry above:
-    // committee, admin or circulateWorksheet on an account that stands). A
-    // helper that floors at an approved account alone admits a plain member
-    // named in the array, whom every staff route refuses, so the two layers
-    // would answer the same person differently. Each helper is held to the
-    // whole expression, not to a fragment of it.
+    // committee, admin or circulateWorksheet on an account that stands). The
+    // rules and every staff route ask one bar of `staffUids`, so each helper
+    // is held to the whole expression, not to a fragment of it.
     const flat = (text) => text.replace(/\s+/g, " ").trim();
     const STAFF_HELPER =
       /^\{ return isSignedIn\(\) && request\.auth\.uid in (?:circulation|parent)\(\)\.staffUids && \(hasRole\(\['committee', 'admin'\]\) \|\| canCirculateWorksheet\(\)\); \}$/;

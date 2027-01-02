@@ -15,11 +15,10 @@ import { normalizeCirculation, type CirculationDoc } from "@/lib/firestore/circu
  * `orderBy` merges from the automatic single-field indexes, so this shape owes
  * no composite index; the sort is client-side for the same reason.
  *
- * An author who is not staff on a circulation of their own worksheet sees
- * nothing here, which cannot happen today (the circulate route puts the
- * worksheet's author in `staffUids`) but is the honest behaviour if it ever
- * does: the rule and the query would agree, rather than the page showing a row
- * it cannot open.
+ * An author who is not staff on a circulation of their own worksheet (the
+ * circulate route names the author only while their account meets the staff
+ * bar) sees nothing here: the rule and the query agree, rather than the page
+ * showing a row it cannot open.
  */
 export function useWorksheetCirculations(worksheetId: string | null, uid: string | null) {
   const [circulations, setCirculations] = useState<CirculationDoc[]>([]);
