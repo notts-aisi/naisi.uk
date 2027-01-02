@@ -457,7 +457,7 @@ describe("3. put back to a participant", () => {
       fresh();
       await offeredAndAnswered("rowan");
       world.db.seed(seatPath("rowan"), { runId: SPRING, uid: "rowan", role: "learner", status: "active", groupId: GROUP });
-      world.db.seed(`courseGroups/${GROUP}`, { runId: SPRING, name: "Tuesday evenings", facilitatorUids: ["claudia"], memberCount: 1, archived: false });
+      world.db.seed(`courseGroups/${GROUP}`, { runId: SPRING, name: "Kestrel group", facilitatorUids: ["claudia"], memberCount: 1, archived: false });
       const seat = JSON.stringify(read(seatPath("rowan")));
       const group = JSON.stringify(read(`courseGroups/${GROUP}`));
       const res = await putBack(who, "rowan", "Thank you for your help so far.");
@@ -472,7 +472,7 @@ describe("3. put back to a participant", () => {
       const text = await emailText(world.mail[0]);
       assert.ok(
         text.includes(
-          "Hi Rowan, from now on you're taking part in Tuesday evenings as a participant and are no longer co-facilitating. Thank you for your help so far. Your place, your register and your work are unchanged.",
+          "Hi Rowan, from now on you're taking part in Kestrel group as a participant and are no longer co-facilitating. Thank you for your help so far. Your place, your register and your work are unchanged.",
         ),
         text,
       );
