@@ -8565,8 +8565,8 @@ is in code. The code is `src/lib/courses/certificateRule/` (the model, the
 words, the one writer, where somebody stands, the readers). Only a run an
 intake of a per-course term names keeps one: the writer refuses any other
 run, and the readers answer no standing for one. Any page, route or email
-that shows it reads it through these, and none of them sends anything
-itself.
+that shows it reads it through these functions, which send nothing
+themselves.
 
 ### What is stored, and why
 
@@ -8611,8 +8611,14 @@ line a week (`linesOf`):
 - still to come: a register not finished yet, or a session to come;
 - a session that passed while its group was archived (it started at or
   after the group was last archived and before it was restored) with no
-  register document did not happen, as the Sessions tab says it; a register
-  opened for it and never finished counts for nobody;
+  register document did not happen; a register opened for it and never
+  finished counts for nobody, and so does a session before the group's last
+  archive with no register (only the last archive and restore are kept).
+  The Sessions tab reads these differently: it shows every session before
+  the restore whose register is not finished as not held. So for such a week
+  staff can read "not held" on Sessions and a session short on
+  Certificates; one predicate, shared by the two, is for the pieces that
+  draw those pages;
 - a week spent in a group archived since counts from its finished registers
   of sessions held, and from its sessions that did not happen, which count as
   any session that did not happen does.

@@ -69,8 +69,9 @@ import { standingOf, type Standing, type StandingPieceInput } from "./standing";
  * more read: the run's by one equality, one person's by address) and hands
  * `standingOf` the way chosen and the way recorded, never the line of why;
  * and the course is over at `certificateEndOf`, the later of its last
- * session and the occasion's first date. With presenting off neither is
- * read, and every answer is as it was.
+ * session and the end of the occasion's latest date (the second where one is
+ * set, else the first), and never while no first date is set. With
+ * presenting off neither is read, and every answer is as it was.
  */
 
 type Raw = Record<string, unknown>;
@@ -88,7 +89,7 @@ export type PersonStanding = { uid: string; standing: Standing };
 
 export type RunStandings = {
   rule: IntakeRule;
-  /** The course is over for its certificate (`certificateEndOf`: its last session, or the occasion's first date where presenting counts and that is later). */
+  /** The course is over for its certificate (`certificateEndOf`: its last session, or the end of the occasion's latest date where presenting counts and that is later; never while presenting counts and no first date is set). */
   over: boolean;
   people: PersonStanding[];
 };

@@ -39,8 +39,9 @@ import { shortWords, type NamedPiece, type StandingState } from "./words";
  * WHERE PRESENTING COUNTS (the rule's `presenting`), it is decided here and
  * nowhere else. During the course it moves nobody's state, as coursework
  * does not. Once the course is over (the caller's `over`, from
- * `certificateEndOf`: the later of the last session and the occasion's first
- * date), MEETS THE RULE needs, as well, a record that they presented, in any
+ * `certificateEndOf`: the later of the last session and the end of the
+ * occasion's latest date, and never while no first date is set), MEETS THE
+ * RULE needs, as well, a record that they presented, in any
  * of the four ways; without one they are SHORT, "not presented". The answer
  * carries the way chosen and the way recorded (`presenting`), never a line of
  * why, and only where presenting counts: with it off every standing is what

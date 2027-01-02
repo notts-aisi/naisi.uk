@@ -422,10 +422,10 @@ describe("8. the occasion's dates, and what is typed", () => {
     for (const lineBreak of ["\n", "\r", "\r\n", "\v", "\f", "\u0085", "\u2028", "\u2029"]) assert.equal(clean(`the old${lineBreak}hall`), "the old hall", JSON.stringify(lineBreak));
     assert.equal(clean("that\nafternoon"), "that afternoon", "the words either side of a line break stay apart");
     assert.equal(clean("the old \n hall\n"), "the old hall", "then one space at a time, and the ends trimmed");
-    for (const bidi of ["؜", "‎", "‏", "‪", "‫", "‬", "‭", "‮", "⁦", "⁧", "⁨", "⁩"]) assert.equal(clean(`the old ${bidi}hall`), "the old hall", JSON.stringify(bidi));
+    for (const bidi of ["\u061c", "\u200e", "\u200f", "\u202a", "\u202b", "\u202c", "\u202d", "\u202e", "\u2066", "\u2067", "\u2068", "\u2069"]) assert.equal(clean(`the old ${bidi}hall`), "the old hall", JSON.stringify(bidi));
     assert.equal(clean("the   old  \t hall"), "the old hall");
     assert.equal(clean("  \t the old hall \u0007 "), "the old hall");
-    assert.equal(clean("\u0007\t‮"), "");
+    assert.equal(clean("\u0007\t\u202e"), "");
   });
 
   test("a value already clean comes back exactly as it was", () => {
@@ -439,7 +439,7 @@ describe("8. the occasion's dates, and what is typed", () => {
     assert.equal(model.cleanOccasionName("the gala."), "the gala");
     assert.equal(model.cleanOccasionName("the gala . .\t"), "the gala");
     assert.equal(model.cleanOccasionName("St. Anne’s hall..."), "St. Anne’s hall");
-    for (const name of ["...", " . ", "‮."]) {
+    for (const name of ["...", " . ", "\u202e."]) {
       assert.equal(model.cleanOccasionName(name), "", JSON.stringify(name));
       assert.deepEqual(parse({ name, first: DAY, second: null }).value.symposium, { first: DAY, second: null }, `sent ${JSON.stringify(name)}: the default`);
       assert.deepEqual(read({ name, first: DAY, second: null }).symposium, { first: DAY, second: null }, `stored ${JSON.stringify(name)}: the default`);
@@ -447,17 +447,17 @@ describe("8. the occasion's dates, and what is typed", () => {
   });
 
   test("each field cleaned at the save, the caps after the cleaning, and the save takes its own answer back unchanged", () => {
-    const sent = parse({ name: "the\topen‮ evening.", first: { ...DAY, place: " The old\u0007 boathouse  " }, second: null });
+    const sent = parse({ name: "the\topen\u202e evening.", first: { ...DAY, place: " The old\u0007 boathouse\u2028 " }, second: null });
     assert.deepEqual(sent.value.symposium, { name: "the open evening", first: DAY, second: null });
     assert.deepEqual(model.parseIntakeRuleSettings(sent.value, 6, SAVED), sent, "sent again, kept unchanged");
-    assert.equal(parse({ name: `${"x".repeat(40)}\t\u0007‮.`, first: null, second: null }).value.symposium.name, "x".repeat(40), "40 once cleaned");
+    assert.equal(parse({ name: `${"x".repeat(40)}\t\u0007\u202e.`, first: null, second: null }).value.symposium.name, "x".repeat(40), "40 once cleaned");
     assert.equal(parse({ name: `${"x".repeat(20)} ${"x".repeat(20)}`, first: null, second: null }).error, R.occasion, "41 once cleaned");
-    assert.equal(parse({ first: { ...DAY, place: `${"x".repeat(120)}\u0007 ` }, second: null }).value.symposium.first.place, "x".repeat(120));
+    assert.equal(parse({ first: { ...DAY, place: `${"x".repeat(120)}\u0007\u2029` }, second: null }).value.symposium.first.place, "x".repeat(120));
     assert.equal(parse({ first: { ...DAY, place: `${"x".repeat(60)}  ${"x".repeat(60)}` }, second: null }).error, R.place, "121 once cleaned");
   });
 
   test("a value stored before reads through the same cleaner", () => {
-    const rule = read({ name: " the\tgala. ", first: { ...DAY, place: "The old‮  boathouse\n" }, second: null });
+    const rule = read({ name: " the\tgala. ", first: { ...DAY, place: "The old\u202e  boathouse\n" }, second: null });
     assert.deepEqual(rule.symposium, { name: "the gala", first: DAY, second: null });
     assert.equal(read({ name: "x".repeat(41), first: null, second: null }), null, "too long once cleaned: no rule, as before");
   });
