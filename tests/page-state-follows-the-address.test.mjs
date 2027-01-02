@@ -687,8 +687,6 @@ const SEE_AS_GROUP =
 /** A person's week on the programme's side, as read. */
 const DESK_GROUP =
   "a change of `?group=` on the programme's side shows the same person's same week (the path names the person, the key the week): the same record; the list's links and menu are props";
-/** An entry of NOT_YET_READ. */
-const UNREAD = "reported by the walk and not yet read: to be read, then keyed, or moved to RIGHTLY_KEPT with its reason";
 
 /**
  * THE ELEMENTS WHOSE STATE MAY RIGHTLY OUTLIVE A CHANGE OF QUERY, by page and
@@ -1148,14 +1146,6 @@ const KEYS_NOT_FOLLOWED = new Map([
   ],
 ]);
 
-/**
- * PAGES THE WALK REPORTS THAT NOBODY HAS READ YET: each is to be read and
- * moved to a key, or to `RIGHTLY_KEPT` with its reason. Held both ways like
- * the list above, so an entry is taken off as soon as its page is settled.
- */
-const NOT_YET_READ = new Map([
-]);
-
 /** The entries of a list the walk does not bear out: not reported, naming a value the key names, or with no reason. */
 function staleEntries(name, list, found) {
   const stale = [];
@@ -1243,7 +1233,7 @@ describe("the walk", () => {
 describe("every component that keeps state about what the query names is keyed by it", () => {
   test("each element handed a value of the query carries a key naming it, or is listed with why its state may outlive it, or why its key follows it", () => {
     assert.deepEqual(
-      unaccounted(findings, { kept: [RIGHTLY_KEPT, NOT_YET_READ], followed: KEYS_NOT_FOLLOWED }),
+      unaccounted(findings, { kept: [RIGHTLY_KEPT], followed: KEYS_NOT_FOLLOWED }),
       [],
       "Key the element by the query values it is handed, worked out from them in a way the walk follows; or list it in RIGHTLY_KEPT with why its state may outlive them; or, for a key worked out from a call's answer, in KEYS_NOT_FOLLOWED with why that key changes exactly when the value does.",
     );
@@ -1253,7 +1243,6 @@ describe("every component that keeps state about what the query names is keyed b
     assert.deepEqual(
       [
         ...staleEntries("RIGHTLY_KEPT", RIGHTLY_KEPT, findings),
-        ...staleEntries("NOT_YET_READ", NOT_YET_READ, findings),
         ...staleFollowed(KEYS_NOT_FOLLOWED, findings),
       ],
       [],
