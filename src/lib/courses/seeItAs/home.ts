@@ -300,7 +300,12 @@ function nobodysFourChoices(
     afterAbsence: null,
     visiting: null,
     swap: { offered: sessions.some((each) => each.offered), sessions },
-    online: { offered: offersOnline && Boolean(online), said: false, refusal: facts.mode !== null && !offersOnline ? MEETS_IN_PERSON : null },
+    online: {
+      offered: offersOnline && Boolean(online),
+      said: false,
+      refusal: facts.mode !== null && !offersOnline ? MEETS_IN_PERSON : null,
+      at: online ? { groupId: group.id, sessionKey: ownSession.sessionKey } : null,
+    },
     miss: { offered: true, told: false, words: toldNobodyApprovesWords(firstNamesOf(ownNames)), facilitators: ownNames },
     // Every lead who stands decides a move for good, so the line names each of them, as the participant's own card does.
     move: { offered: facts.move, words: facts.move ? youAskDecidesWords(seeAs.leadFirstNames) : "" },

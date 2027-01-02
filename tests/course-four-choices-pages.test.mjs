@@ -1624,29 +1624,28 @@ describe("20. the one page Can’t make it opens, in the owner's order, and noth
   });
 
   test("the page's two presses write where the sheet's wrote: joining online on the session they are due at, the miss on their own", async () => {
-    const { intakePageData } = await loadTs(join("features", "courses", "fourChoices", "pageData.ts"));
-    const access = async () => {
-      const run = normalizeCourseRun(SPRING, world.db.read(`courseRuns/${SPRING}`));
-      const snap = await world.db.collection("courseEnrolments").doc(`${SPRING}__mo`).get();
-      const groups = [TUESDAYS, THURSDAYS].map((id) => normalizeCourseGroup(id, world.db.read(`courseGroups/${id}`)));
-      return { isEnrolled: true, user: w.sessionFor("mo"), run, enrolment: normalizeCourseEnrolment(snap.id, snap.data()), groups };
-    };
     // Their own week: their own group's session, as the sheet wrote it (`view.own`).
-    const own = await intakePageData(world.db, await access(), 1);
-    assert.deepEqual([own.online.groupId, own.online.sessionKey], [own.answers.fourChoices.own.groupId, own.answers.fourChoices.own.sessionKey]);
+    const own = (await answersFor("mo")).fourChoices;
+    assert.deepEqual(own.online.at, { groupId: own.own.groupId, sessionKey: own.own.sessionKey });
     // A week they swapped: the host's session, as the host's card wrote it (the card's "Joining online" answer).
     assert.equal((await w.call("mo", routes.swap.POST, { runId: SPRING }, { body: { weekNumber: 1, groupId: THURSDAYS }, course: true })).status, 200);
-    const visiting = await intakePageData(world.db, await access(), 1);
-    assert.deepEqual([visiting.online.groupId, visiting.online.sessionKey], [THURSDAYS, "w01"]);
-    assert.equal(visiting.answers.fourChoices.online.offered, true);
+    const answers = await answersFor("mo");
+    const visiting = answers.fourChoices;
+    assert.deepEqual(visiting.online.at, { groupId: THURSDAYS, sessionKey: "w01" });
+    assert.deepEqual(visiting.online.at, { groupId: answers.joiningOnline.groupId, sessionKey: answers.joiningOnline.sessionKey });
+    assert.equal(visiting.online.offered, true);
     // The page's press bodies are the base's: the online word with the session, the miss with its session and nothing else.
     const code = readFileSync(join(import.meta.dirname, "..", "src", "features", "courses", "fourChoices", "MissForm.tsx"), "utf8");
     assert.match(code, /writes\.joiningOnline\(\{ groupId: onlineAt\.groupId, sessionKey: onlineAt\.sessionKey, online: true \}\)/);
     assert.match(code, /\.cantMakeIt\(\{ groupId: view\.own\.groupId, sessionKey: view\.own\.sessionKey, cantMakeIt: true \}\)/);
     // And that press writes the word on the host's register, as before.
-    const said = await w.call("mo", routes.joiningOnline.POST, { groupId: visiting.online.groupId }, { body: { sessionKey: visiting.online.sessionKey, online: true }, course: true });
+    const said = await w.call("mo", routes.joiningOnline.POST, { groupId: visiting.online.at.groupId }, { body: { sessionKey: visiting.online.at.sessionKey, online: true }, course: true });
     assert.equal(said.status, 200, JSON.stringify(said.body));
     assert.ok(world.db.read(`courseAttendance/${SPRING}__${THURSDAYS}__w01`)?.onlineSaid?.mo, "the word is on the host's register");
+    // The page for the week draws Join online for it.
+    assert.equal((await w.call("mo", routes.joiningOnline.POST, { groupId: THURSDAYS }, { body: { sessionKey: "w01", online: false }, course: true })).status, 200);
+    const page = await draw("mo", pages.miss, { searchParams: { week: "1" } });
+    assert.match(page.text, /Join online/);
   });
 
   test("no card on an intake's course draws an online press: their own, a week they swapped into, a visit staff arranged; a word said already keeps its way back", async () => {

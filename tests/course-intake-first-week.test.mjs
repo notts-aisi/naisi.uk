@@ -119,12 +119,19 @@ const { NO_MORE_REQUESTS } = await loadTs(join("lib", "courses", "fourChoices", 
 const { askForVisit } = await loadTs(join("lib", "courses", "visitRequest", "ask.ts"));
 const { parseVisitAsk } = await loadTs(join("lib", "courses", "visitRequest", "model.ts"));
 const { askToBeExcused } = await loadTs(join("lib", "courses", "excused", "ask.ts"));
+const { readCourse } = await loadTs(join("lib", "courses", "fourChoices", "intake.ts"));
 const { parseAsk } = await loadTs(join("lib", "courses", "excused", "model.ts"));
 
 /**
  * A request stored before an intake's course stopped taking new ones (its two
  * routes now answer 409): written by the ask itself, past the route, so what
  * stored requests still do (listed, counted, decided) is held.
+ *
+ * CHANGED ON PURPOSE: the request to be excused is now refused by the ask
+ * itself on an intake's course, at any group's address (a reason is never
+ * stored by a form the course does not offer). So the stored one is written
+ * by the ask as it wrote it before that refusal: handed the course's own read
+ * with its naming, and told the course is not an intake's.
  */
 async function storedVisitAsk(who, hostGroupId) {
   const outcome = await askForVisit(world.courseDb, sessionOf(who), SPRING, parseVisitAsk({ hostGroupId }).value, new Date());
@@ -132,7 +139,8 @@ async function storedVisitAsk(who, hostGroupId) {
   return outcome.request.id;
 }
 async function storedExcusedAsk(who, groupId, body) {
-  const outcome = await askToBeExcused(world.courseDb, sessionOf(who), groupId, parseAsk(body).value, new Date());
+  const read = await readCourse(world.courseDb, SPRING);
+  const outcome = await askToBeExcused(world.courseDb, sessionOf(who), groupId, parseAsk(body).value, new Date(), { runId: SPRING, ...read, kind: null });
   assert.ok(outcome.ok, JSON.stringify(outcome));
   return outcome.request.id;
 }

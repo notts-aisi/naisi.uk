@@ -41,7 +41,7 @@ import styles from "./fourChoices.module.css";
  *     (`STANDING`, below), just above joining online.
  *  3. "Join online", a secondary button, with its line: who it is for and how
  *     it counts. It writes what the card's sheet wrote: their word on the
- *     session they are due at that week (`onlineAt`, the host's in a week
+ *     session they are due at that week (`online.at`, the host's in a week
  *     they go to another group's).
  *  4. "Miss this week", a secondary button, last: today's "Can’t make it" for
  *     their own session, which sends the session and the press and NOTHING
@@ -60,18 +60,7 @@ import styles from "./fourChoices.module.css";
  */
 export const STANDING: ReactNode = null;
 
-export default function MissForm({
-  runId,
-  view,
-  locked,
-  onlineAt,
-}: {
-  runId: string;
-  view: FourChoicesView;
-  locked: boolean;
-  /** The session joining online would be said on (the one they are due at that week), or null when the server offers none. */
-  onlineAt: { groupId: string; sessionKey: string } | null;
-}) {
+export default function MissForm({ runId, view, locked }: { runId: string; view: FourChoicesView; locked: boolean }) {
   const router = useRouter();
   const hydrated = useHydrated();
   const writes = useMemberWrites();
@@ -83,6 +72,8 @@ export default function MissForm({
   // Still to come, full ones included (tagged, with no button); none with room: one sentence in their place.
   const ahead = view.swap.sessions.filter((each) => !each.over);
   const noRoom = noOtherSessionHasRoom(view.swap.sessions);
+  // The session joining online is said on: the one they are due at that week, as the server answered it.
+  const onlineAt = view.online.at;
   const online = view.online.offered && !view.online.said && onlineAt !== null;
 
   async function tell() {

@@ -305,6 +305,7 @@ export async function fourChoicesFor(db: Firestore, input: Input): Promise<FourC
       offered: joiningOnlineOffered(mode) && onlineHere,
       said: onlineHere && online?.said === true,
       refusal: joiningOnlineOffered(mode) ? null : MEETS_IN_PERSON,
+      at: onlineHere && online ? { groupId: online.groupId, sessionKey: online.sessionKey } : null,
     },
     miss,
     move: { offered: moveOffered, words: moveOffered ? youAskDecidesWords(leadFirstNamesOf(leads)) : "" },

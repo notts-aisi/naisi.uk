@@ -4236,7 +4236,9 @@ export const ROUTES = {
       // as the names rule names them to the caller, and for each of the
       // week's other sessions one boolean (`heldOnline`): whether it is held
       // online for everybody that week, a fact of the session's own week and
-      // nobody's; who saying they will
+      // nobody's; `online.at`, the caller's own session joining online would
+      // be said on that week (their group's, or the host's in a week they go
+      // to another group's), by group id and register key; who saying they will
       // miss the week tells (`miss.facilitators`) and who a swap of theirs
       // told (`visiting.told`), the same names; and `visiting.theirOwn`, one
       // boolean inside it: whether the week's visit was the caller's own

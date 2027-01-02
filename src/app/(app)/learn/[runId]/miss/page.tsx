@@ -58,8 +58,6 @@ export default async function MissPage({ params, searchParams }: { params: Promi
   }
   const { fourChoices: view, acceptGroupFirst } = page.answers;
   if (!acceptGroupFirst && !view) redirect(home);
-  // Where "Join online" writes: the week's own answer, only when it is about the session the page offers it for.
-  const onlineAt = view && page.online ? { groupId: page.online.groupId, sessionKey: page.online.sessionKey } : null;
 
   return (
     <LiveMemberWrites>
@@ -68,7 +66,7 @@ export default async function MissPage({ params, searchParams }: { params: Promi
         <div className={styles.body}>
           <section className={styles.section}>
             {view ? (
-              <MissForm key={`${access.run.id}__${view.weekNumber}`} runId={access.run.id} view={view} locked={page.locked} onlineAt={onlineAt} />
+              <MissForm key={`${access.run.id}__${view.weekNumber}`} runId={access.run.id} view={view} locked={page.locked} />
             ) : (
               <>
                 <h1 className={styles.pageTitle}>{cantMakeTitleWords({ tonight: false, day: "" })}</h1>

@@ -8353,6 +8353,10 @@ const PER_COURSE_READERS = new Map([
     { doors: [], why: "Can't make it: whether the run is an intake's course, which opens it to everybody named in the group and tells the group's facilitators, read once before its transaction (readCourseKindOfGroup); hands nothing of the term on" },
   ],
   [
+    "src/lib/courses/fourChoices/swap.ts",
+    { doors: [], why: "a participant's swap to another session on an intake's course: the course's kind and naming read once before its transaction (readCourse), which refuses when the kind cannot be known and is handed to both reads of the visit facts; hands nothing of the term on" },
+  ],
+  [
     "src/lib/courses/joiningOnline/seat.ts",
     { doors: [], why: "joining online: whether the run is an intake's course that meets in person, which refuses it, read for a press once before its transaction (readCourseKindOfGroup); hands nothing of the term on" },
   ],

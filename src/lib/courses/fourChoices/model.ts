@@ -114,7 +114,13 @@ export type FourChoicesView = {
    */
   visiting: { groupId: string; until: string | null; told: string[]; theirOwn: boolean } | null;
   swap: { offered: boolean; sessions: SwapSessionView[] };
-  online: { offered: boolean; said: boolean; refusal: string | null };
+  /**
+   * Joining online the session they are due at that week. `at`: that session
+   * (their own group's, or the host's in a week they go to another group's),
+   * by group and register key, where the page's "Join online" writes; null
+   * when the card's "Joining online" answer is not about it.
+   */
+  online: { offered: boolean; said: boolean; refusal: string | null; at: { groupId: string; sessionKey: string } | null };
   /** `facilitators`: who saying it tells (the group's facilitators with standing and an address, never the person), named as above; empty while not offered. */
   miss: { offered: boolean; told: boolean; words: string; facilitators: string[] };
   move: { offered: boolean; words: string };

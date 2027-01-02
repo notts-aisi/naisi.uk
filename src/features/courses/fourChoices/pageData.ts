@@ -4,8 +4,6 @@ import { runProgrammeOf } from "@/lib/applications/handover/runProgramme";
 import { KIND_UNKNOWN, readCourseKind } from "@/lib/courses/fourChoices/intake";
 import { nextSessionAnswersFor, type NextSessionAnswers } from "@/lib/courses/nextSession/answers";
 import { isMoveWeek } from "@/lib/courses/groupsByWeek";
-import type { JoiningOnlineView } from "@/lib/courses/joiningOnline/model";
-import { joiningOnlineFor } from "@/lib/courses/joiningOnline/seat";
 import { getImpersonator, markerIsLive } from "@/lib/firebase/impersonation";
 import type { SessionUser } from "@/lib/firebase/session";
 import type { CourseEnrolmentDoc } from "@/lib/firestore/courseEnrolments";
@@ -35,13 +33,6 @@ type PageAccess = { isEnrolled: boolean; user: SessionUser; run: CourseRunDoc; e
  */
 export type IntakePageData = {
   answers: NextSessionAnswers;
-  /**
-   * "Joining online" for the session the page's week is about (the one they
-   * are due at that week, the host's in a week they go to another group's),
-   * as the card's own answer reads it (`joiningOnlineFor`): where the page's
-   * "Join online" writes. Null when there is nothing to say about it.
-   */
-  online: JoiningOnlineView | null;
   /** A view-as session: drawn, and nothing can be pressed. */
   locked: boolean;
   name: string;
@@ -64,23 +55,23 @@ export async function intakePageData(db: Firestore, access: PageAccess, weekNumb
   if (intake === KIND_UNKNOWN) return KIND_UNREAD;
   if (!intake) return null;
   const now = new Date();
-  const asked = { user: access.user, run: access.run, enrolment: access.enrolment, groups: access.groups, now };
-  const [answers, programme, marker, weekOnline] = await Promise.all([
+  const [answers, programme, marker] = await Promise.all([
     nextSessionAnswersFor(db, {
-      ...asked,
+      user: access.user,
+      run: access.run,
+      enrolment: access.enrolment,
+      groups: access.groups,
       takesPart: access.isEnrolled,
+      now,
       ...(weekNumber === undefined ? {} : { weekNumber }),
       // The one read of the course's kind, the page's and the card's.
       kind: intake,
     }),
     runProgrammeOf(db, access.run.id).catch(() => null),
     getImpersonator(),
-    // A week asked by number: that week's own "Joining online", as the card's answers read it for the four choices.
-    weekNumber === undefined ? Promise.resolve(null) : joiningOnlineFor(db, { ...asked, weekNumber, kind: intake }).catch(() => null),
   ]);
   return {
     answers,
-    online: weekNumber === undefined ? answers.joiningOnline : weekOnline,
     locked: markerIsLive(marker, access.user.uid),
     name: programme?.shortName || access.run.courseTitle.trim() || "your course",
   };
