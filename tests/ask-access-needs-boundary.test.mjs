@@ -218,6 +218,10 @@ const HANDED_TO = new Map([
   ["firstNameOfUser", "an account, from users, for a first name"],
   ["displayNameOf", "an account, from users, for a name"],
   ["wantsRequestEmails", "an admin's account, for their email switches"],
+  [
+    "sendTo",
+    "excused/alert.ts hands it an admin's or a standing lead's account, from users, for its address, its email switch and its name, to send the alert about a new request",
+  ],
   ["reviewWithout", "the account cascade: a review document without the deleted person"],
   ["noteDraftWithout", "the account cascade: a note draft without the deleted person"],
   ["Array.isArray", "a test of a field's shape"],
