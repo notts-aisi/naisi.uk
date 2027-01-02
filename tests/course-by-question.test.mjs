@@ -33,6 +33,10 @@
  *  5. A combined form's run draws the page of one question as before.
  *  6. Typed addresses: a link handed in is drawn only as an https address
  *     built where it is drawn.
+ *  7. Another question opens its column afresh: the router keeps a page's
+ *     parts when only the query changes, so the column is keyed by the week
+ *     and the question, held by its key and by drawing the frame by hand with
+ *     the question changed under it.
  */
 import { beforeEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
@@ -42,8 +46,11 @@ import { fileURLToPath } from "node:url";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AGI, B, NOW, ROUND, RUN, facilitatorWeekSeed, makeFacilitatorWeekWorld } from "./lib/facilitatorWeekWorld.mjs";
+import { walkSource } from "./lib/functionScan.mjs";
+import { makeHandRenderer, stubSource } from "./lib/handRenderer.mjs";
 import { enrolment } from "./lib/hubAttendanceWorld.mjs";
 import { COURSE, INTAKE, TERM, intakeEntry, termDoc } from "./lib/perCourseTermWorld.mjs";
+import { createLoader } from "./lib/tsLoader.mjs";
 import { weekOneBlocks } from "./lib/weekBlocksPageWorld.mjs";
 
 mock.timers.enable({ apis: ["Date"], now: NOW });
@@ -468,5 +475,152 @@ describe("6. a link handed in is drawn only as an address built where it is draw
     }
     const html = renderToStaticMarkup(createElement(ByQuestionColumn, { runId: RUN.agi, weekId: "w03", weekNumber: 3, viewerFirstName: "Sofia", piece: { id: "k3-lb" }, show: "to-read", cards: [card("https://example.com/a b")] }));
     assert.match(html, /href="https:\/\/example\.com\/a%20b"/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 7. Another question opens its column afresh
+// ---------------------------------------------------------------------------
+
+/**
+ * The frame and the column drawn by hand (`tests/lib/handRenderer.mjs`: state
+ * kept by place and key, as React keeps it), every stylesheet, Next's link and
+ * navigation, the progress bar and the dialog stood in, so a press is made by
+ * the column's own handlers and answered by the routes in this process.
+ */
+const HAND = "__byQuestionHand";
+const SHEETS = new Set();
+for (const file of walkSource(SRC)) for (const [, specifier] of readFileSync(file, "utf8").matchAll(/from\s+"([^"]+\.module\.css)"/g)) SHEETS.add(specifier);
+const hand = createLoader({
+  stubs: new Map([
+    ["react", stubSource(HAND)],
+    ["server-only", "export {};"],
+    ["next/navigation", "export function useRouter() { return { push() {}, prefetch() {}, refresh() {} }; }"],
+    ["next/link", "export default function Link(p) { return p.children ?? null; }"],
+    ["@/components/ui/ProgressBar", "export default function ProgressBar() { return null; }"],
+    ["@/components/ui/Modal", "export default function Modal() { return null; }"],
+    ...[...SHEETS].map((specifier) => [specifier, "export default new Proxy({}, { get: (_, name) => String(name) });"]),
+  ]),
+});
+const { default: HandView } = await hand.loadTs(join("features", "courses", "coursework", "byQuestion", "ByQuestionView.tsx"));
+const { default: HandColumn } = await hand.loadTs(join("features", "courses", "coursework", "byQuestion", "ByQuestionColumn.tsx"));
+
+/** A page in a test: whatever it is handed, in state, so a test can change it under what is drawn. */
+function holder(draw) {
+  const live = { first: null, set: null };
+  function Holder() {
+    const [view, setView] = globalThis[HAND].useState(live.first);
+    live.set = setView;
+    return draw(view);
+  }
+  return { live, Holder };
+}
+
+/** Every request the column sends, recorded, and answered by the routes in this process as `who`. */
+function fetchAs(who) {
+  const sent = [];
+  const was = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    sent.push({ url, method: init.method, body: JSON.parse(init.body) });
+    return sendAs(who)(url, init);
+  };
+  return { sent, restore: () => (globalThis.fetch = was) };
+}
+
+/** The document the keys listen on, there only while a test draws. */
+function withDocument() {
+  const was = Object.getOwnPropertyDescriptor(globalThis, "document");
+  globalThis.document = { addEventListener() {}, removeEventListener() {} };
+  return () => {
+    if (was) Object.defineProperty(globalThis, "document", was);
+    else delete globalThis.document;
+  };
+}
+
+/** The drawn card of `uid`, with its words and its buttons. */
+function cardOf(r, uid) {
+  const li = r.elements().find((el) => el.type === "li" && el.props["aria-labelledby"] === `bq-${uid}-name`);
+  assert.ok(li, `no card for ${uid}`);
+  const inside = [];
+  const walk = (nodes) => {
+    for (const node of nodes) {
+      if (typeof node !== "object" || node === null) continue;
+      inside.push(node);
+      walk(node.children);
+    }
+  };
+  walk(li.children);
+  const textOf = (nodes) => nodes.map((node) => (typeof node === "object" && node !== null ? textOf(node.children) : String(node))).join("");
+  const button = (words) => inside.find((el) => el.type === "button" && textOf(el.children) === words) ?? null;
+  return { text: textOf(li.children), button };
+}
+
+describe("7. another question opens its column afresh", () => {
+  test("the column is keyed by its own name, the week and the question", () => {
+    const source = readFileSync(join(SRC, "features", "courses", "coursework", "byQuestion", "ByQuestionView.tsx"), "utf8");
+    assert.match(source, /<ByQuestionColumn\s+key=\{`column \$\{view\.weekId\} \$\{piece\.id\}`\}/);
+  });
+
+  test("the lead rates Chloe's written answer, then opens the task: Chloe's card there is the loader's, and Mark as read writes the task", async () => {
+    const answerView = viewOf(await leadPage("claudia"));
+    const taskView = viewOf(await leadPage("claudia", { week: "3", question: "k3-tk" }));
+    assert.equal(taskView.cards.find((card) => card.uid === "chloe").state, "sent");
+    const { sent, restore: unfetch } = fetchAs("claudia");
+    const { live, Holder } = holder((view) => createElement(HandView, { view }));
+    live.first = answerView;
+    const restore = withDocument();
+    try {
+      const r = makeHandRenderer(HAND);
+      await r.mount(createElement(Holder));
+      cardOf(r, "chloe").button("8").props.onClick();
+      await r.settle();
+      assert.ok(cardOf(r, "chloe").text.includes(words.READ_SAVED_JUST_NOW), "the press on the answer did not say so");
+      // The next question in the list: the same page, another `?question=`.
+      live.set(taskView);
+      await r.settle();
+      const chloe = cardOf(r, "chloe");
+      assert.ok(!chloe.text.includes(words.READ_SAVED_JUST_NOW), "the task says the answer's press");
+      assert.ok(!chloe.button(words.UNDO), "the task offers the answer's Undo");
+      assert.ok(chloe.button(words.MARK_AS_READ), "the task's Mark as read is hidden");
+      chloe.button(words.MARK_AS_READ).props.onClick();
+      await r.settle();
+    } finally {
+      restore();
+      unfetch();
+    }
+    assert.deepEqual(
+      sent.map((each) => [each.method, each.url.split("/").at(-1), each.body.itemId ?? null, (each.body.read ?? []).map((read) => read.id)]),
+      [
+        ["PUT", "work-ratings", "k3-wa", []],
+        ["POST", "work-read", null, ["k3-wa"]],
+        ["POST", "work-read", null, ["k3-tk"]],
+      ],
+    );
+    const marks = w.world.db.read(recordPath("chloe")).teamRead;
+    assert.deepEqual(Object.keys(marks).sort(), ["k3-tk", "k3-wa"]);
+  });
+
+  test("red: the column drawn with no key keeps the answer's press on the task, so the drawing above can see the fault", async () => {
+    const answerView = viewOf(await leadPage("claudia"));
+    const taskView = viewOf(await leadPage("claudia", { week: "3", question: "k3-tk" }));
+    const { restore: unfetch } = fetchAs("claudia");
+    // The column as the frame hands it its props, with no key.
+    const columnOf = (view) =>
+      createElement(HandColumn, { runId: view.runId, weekId: view.weekId, weekNumber: view.weekNumber, viewerFirstName: view.viewerFirstName, piece: { id: view.piece.id }, show: view.show, cards: view.cards });
+    const { live, Holder } = holder(columnOf);
+    live.first = answerView;
+    const restore = withDocument();
+    try {
+      const r = makeHandRenderer(HAND);
+      await r.mount(createElement(Holder));
+      cardOf(r, "chloe").button("8").props.onClick();
+      await r.settle();
+      live.set(taskView);
+      await r.settle();
+      assert.ok(cardOf(r, "chloe").text.includes(words.READ_SAVED_JUST_NOW), "an unkeyed column started afresh: the drawing cannot see the fault");
+    } finally {
+      restore();
+      unfetch();
+    }
   });
 });

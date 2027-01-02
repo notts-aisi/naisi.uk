@@ -1988,6 +1988,13 @@ const USERS = new Map([
       "stylesheet stood in, so the week is changed under a drawn panel and Save and next is pressed through the real " +
       "feedback and rating routes, because which week's feedback a press writes is decided by the components as they run",
   ],
+  [
+    "course-by-question.test.mjs",
+    "besides the facilitator week world's loader, it loads reading by question's frame and column (.tsx) on their own with " +
+      "React's hooks drawn by hand (tests/lib/handRenderer.mjs), Next's link and navigation, the progress bar, the dialog and " +
+      "every stylesheet stood in, so the question is changed under a drawn column and its presses go through the real " +
+      "ratings and read marks routes, because which piece a press writes is decided by the components as they run",
+  ],
 ]);
 
 /**

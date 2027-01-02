@@ -778,6 +778,12 @@ const RIGHTLY_KEPT = new Map([
     ]),
   ],
   [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/question/page.tsx",
+    new Map([
+      ["ByQuestionView > ProgressBar", { outlives: ["first", "group", "question", "show", "week"], why: "its one piece of state is whether its first drawing has animated; the value and its line are props" }],
+    ]),
+  ],
+  [
     "src/app/(app)/admin/admissions/forms/[roundId]/rooms/page.tsx",
     new Map([
       ["WeekRoomsBoard", { outlives: ["programme", "week"], why: "what is typed, each preview and each outcome are held by the row's own key (a group's session, whose key names its week), and Save sends only the rows drawn, so nothing typed for one week or one course goes with another's press; a link to another week or course keeps the rooms typed and not yet saved" }],
@@ -803,6 +809,12 @@ const RIGHTLY_KEPT = new Map([
       ["FacilitatorMeets > LinkPanel", { outlives: ["week"], why: MODAL_PANELS }],
       ["MeetingLinks", { outlives: ["week"], why: MODAL_PANELS }],
       ["MeetingLinks > LinkPanel", { outlives: ["week"], why: MODAL_PANELS }],
+    ]),
+  ],
+  [
+    "src/app/(app)/learn/[runId]/group/[groupId]/question/page.tsx",
+    new Map([
+      ["ByQuestionView > ProgressBar", { outlives: ["first", "question", "show", "week"], why: "its one piece of state is whether its first drawing has animated; the value and its line are props" }],
     ]),
   ],
   [

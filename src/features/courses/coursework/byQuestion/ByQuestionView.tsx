@@ -136,7 +136,11 @@ export default function ByQuestionView({ view }: { view: View }) {
             {view.cards.length === 0 ? (
               <p className={styles.quiet}>{NOTHING_HANDED_IN_YET}</p>
             ) : (
+              // Keyed by the week and the question: the router keeps a page's parts when only the address's query
+              // changes, so another question (or week) in the list on the left starts its column afresh, never
+              // with what was pressed on the one before. A filter or a group keeps it: the same question's cards.
               <ByQuestionColumn
+                key={`column ${view.weekId} ${piece.id}`}
                 runId={view.runId}
                 weekId={view.weekId}
                 weekNumber={view.weekNumber}
