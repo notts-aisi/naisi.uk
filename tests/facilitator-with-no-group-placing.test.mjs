@@ -219,6 +219,16 @@ const READS_A_STANDING = {
     "the email asking for their availability: the claim before it goes and its release when it did not, through the store",
   "src/lib/courses/facilitating/naming.ts":
     "before a facilitator is named on a group of an intake's run: whether their availability is needed, so the route refuses them",
+  "src/lib/courses/facilitating/invite.ts":
+    "inviting somebody to facilitate, for an admin or a lead of the intake: the invited person's standing on the run, read by id inside the invitation's transaction only to refuse somebody whose standing holds, before anything is written or emailed; it gives nothing",
+  "src/lib/courses/facilitating/invitationAnswer.ts":
+    "the person's own yes to an invitation to facilitate: their own standing on the invitation's run, read by id inside the yes's transaction, so a standing (`how: \"invitation\"`) is written only when none of theirs holds; it opens the facilitators' side through the doors above and nothing of a group",
+  "src/lib/courses/facilitating/applicationDecide.ts":
+    "deciding an application to facilitate and sending its email again, for an admin or a lead of the intake: the applicant's standing on the run, read by id inside each transaction, to refuse somebody whose standing holds and, on Facilitator, to write one (`how: \"application\"`); it gives nothing of a group",
+  "src/lib/courses/facilitating/applicationRead.ts":
+    "the staff reader of applications to facilitate, for a decider alone (an admin or a lead of the intake; nobody for a reviewer): the run's standings that hold, as a set of uids, so an application from somebody who already facilitates is not to decide and its No is not offered again; no field of a standing is shown",
+  "src/lib/courses/facilitating/applyPage.ts":
+    "the applicant's own page of their sent application to facilitate: their own standing on the run, read by id while the application is undecided and the course takes answers, only so the page does not say it waits for a decision when they already facilitate; nothing of the standing is shown",
 };
 
 // A call of the store's readers, or the standing's kind itself: a file that
