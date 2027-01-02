@@ -469,6 +469,7 @@ export default function DeskView({ desk, beside = null }: { desk: DeskModel; bes
             read={panel.read}
             next={desk.nav.next}
             previous={desk.nav.previous}
+            afterSave={desk.nav.afterSave}
             everybodyRead={desk.list.everybodyRead}
             byQuestionHref={view.questionHref}
             teamSaid={teamSaid}

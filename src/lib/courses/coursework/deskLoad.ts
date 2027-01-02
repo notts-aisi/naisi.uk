@@ -187,7 +187,12 @@ export type DeskView = {
   asked: Record<string, string[]>;
   otherWeeks: Array<{ label: string; href: string }>;
   panel: DeskPanel | null;
-  nav: { previous: string | null; next: string | null };
+  /**
+   * The people before and after this one in the list (J and K), and the one Save and next opens: the next in
+   * the list while somebody else is still to read or asked again and waiting, else nobody, and the press then
+   * says the list's end where it is said (`list.everybodyRead`).
+   */
+  nav: { previous: string | null; next: string | null; afterSave: string | null };
 };
 
 /** The panel's fields a reader is handed (every one not null or false), sorted: what the tests hold both ways for each reader. */
@@ -342,6 +347,13 @@ export async function loadDesk(db: Firestore, actor: SessionUser, input: DeskInp
     return word !== null && readingOf(word) === "to-read";
   }).length;
   const everybodyRead = othersLeft === 0 && oneGroup ? everybodyReadWords(oneGroup, n) : null;
+  // After the last person still to read (or asked again and waiting), Save and next opens nobody: never
+  // somebody already read, who stays in the list to open by pressing their name.
+  const othersWaiting = listed.some((person) => {
+    const word = person.uid === uid ? null : wordOf(person.uid);
+    return word !== null && (readingOf(word) === "to-read" || word === "asked-again");
+  });
+  const afterSave = othersWaiting ? nav.next : null;
 
   // ---- The menu of groups: the programme's side alone -----------------------
   const menu =
@@ -498,6 +510,6 @@ export async function loadDesk(db: Firestore, actor: SessionUser, input: DeskInp
     asked,
     otherWeeks,
     panel,
-    nav,
+    nav: { ...nav, afterSave },
   };
 }

@@ -2549,4 +2549,64 @@ describe("18. the sent line and the list's end say only what is so", () => {
     const said = await pressLast({ ...silent, list: { ...silent.list, everybodyRead: null } });
     assert.ok(!said.some((line) => line.startsWith("That’s everybody")), `the last press says ${JSON.stringify(said)}`);
   });
+
+  test("Save and next on the last person still to read opens nobody and says the list's end, though a Read name follows in the list", async () => {
+    reset();
+    // Ines, placed in Spring Tuesdays and told, with week 1's answer sent and read: under Read, after Mo in Fern's list.
+    const INES_ANSWER = "The lamp oil should come from the harbour dues, paid by the ships it guides.";
+    world.db.seed("users/ines", account("ines", "Ines Marlow"));
+    world.db.seed(`courseEnrolments/${SPRING}__ines`, enrolment("ines", SPRING_GROUP, { runId: SPRING, allocatedEmailAt: TOLD_ON, createdAt: TOLD_ON, updatedAt: TOLD_ON }));
+    world.db.seed(`courseExerciseResponses/${rowId("ines", "k1-wa")}`, {
+      runId: SPRING, uid: "ines", weekId: "w01", weekNumber: 1, exerciseId: "k1-wa", responseType: "text",
+      text: INES_ANSWER, words: INES_ANSWER.split(/\s+/).length, submittedAt: SUBMITTED, firstSentAt: SUBMITTED,
+      reviewStatus: "unreviewed", firstWrittenAt: WRITTEN, updatedAt: SUBMITTED,
+    });
+    world.db.seed(`courseWeekWork/${SPRING}__ines__w01`, { runId: SPRING, uid: "ines", weekId: "w01", weekNumber: 1, submittedAt: SUBMITTED, firstSubmittedAt: SUBMITTED, submitCount: 1, updatedAt: SUBMITTED });
+    markRead("ines", "fern");
+    const desk = deskOf(await groupDesk("fern", "mo"));
+    assert.deepEqual(desk.list.sections.map((section) => [section.key, section.people.map((person) => person.uid)]), [["to-read", ["mo"]], ["read", ["ines"]]]);
+    const ines = desk.list.sections[1].people[0];
+    // J still moves on to Ines, and her name still opens her week; Save and next does not.
+    assert.equal(desk.nav.next, ines.href);
+    assert.equal(desk.nav.afterSave, null);
+    assert.equal(desk.list.everybodyRead, "That’s everybody in Spring Tuesdays for week 1.");
+
+    globalThis.fetch = async (url, init) => {
+      const body = JSON.parse(init.body);
+      const route = url.endsWith("/feedback") ? feedbackRoute : url.endsWith("/work-ratings") ? ratingsRoute : workRead;
+      const answer = await w.call("fern", route[init.method], { runId: SPRING }, { body });
+      return { ok: answer.status >= 200 && answer.status < 300, json: async () => answer.body };
+    };
+    globalThis.__cwiDeskRouter.pushed = [];
+    const restore = withDocument();
+    let said;
+    try {
+      const r = makeHandRenderer(DESK_HAND);
+      await r.mount(createElement(HandDeskView, { desk }));
+      saveButton(r).props.onClick();
+      await r.settle();
+      said = r.elements().filter((el) => el.props.role === "status").map((el) => el.children.join(""));
+    } finally {
+      restore();
+    }
+    assert.deepEqual(globalThis.__cwiDeskRouter.pushed, [], "Save and next opened somebody already read");
+    assert.ok(said.includes("That’s everybody in Spring Tuesdays for week 1."), `the press says ${JSON.stringify(said)}`);
+    assert.ok(world.db.read(`courseWeekWork/${SPRING}__mo__w01`).teamRead["k1-wa"], "Mo's answer is not marked read");
+
+    // All groups, for an admin: with somebody else still to read, Save and next opens the next in the list, as
+    // before; once everybody else is read, it opens nobody on the last, and with All groups nothing is said.
+    reset();
+    const all = deskOf(await programmeDesk("zach", "mo"));
+    const toRead = all.list.sections.find((section) => section.key === "to-read").people.map((person) => person.uid);
+    assert.ok(toRead.length > 1 && toRead.at(-1) !== "mo", `the admin's To read is ${toRead.join(", ")}`);
+    assert.notEqual(all.nav.next, null);
+    assert.equal(all.nav.afterSave, all.nav.next);
+    for (const uid of toRead.slice(0, -1)) markRead(uid);
+    const last = deskOf(await programmeDesk("zach", toRead.at(-1)));
+    assert.deepEqual(last.list.sections.find((section) => section.key === "to-read").people.map((person) => person.uid), [toRead.at(-1)]);
+    assert.notEqual(last.nav.next, null, "nobody is listed after the last to read");
+    assert.equal(last.nav.afterSave, null);
+    assert.equal(last.list.everybodyRead, null);
+
+  });
 });
