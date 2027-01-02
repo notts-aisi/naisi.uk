@@ -1623,6 +1623,12 @@ const USERS = new Map([
       "the bar's stylesheet are stubbed",
   ],
   [
+    "surveys-see-who.test.mjs",
+    "besides the survey world's loader, it loads a survey's Results tab (.tsx, with the See who client part) on a loader " +
+      "of its own with React's hooks drawn by hand (tests/lib/handRenderer.mjs), so the tab can be handed what the page " +
+      "draws for another query while it stays mounted, as the router does; `next/link` and every stylesheet are stubbed",
+  ],
+  [
     "policy-acceptance.test.mjs",
     "it executes `needsPolicyAcceptance` (src/lib/legal/acceptance.ts) on a table of stored agreements, because " +
       "who the member area and a collaborator's space send to accept the policies is decided by comparing a stored " +
