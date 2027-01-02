@@ -8349,7 +8349,7 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/lib/courses/joiningOnline/seat.ts",
-    { doors: [], why: "joining online: whether the run is an intake's course that meets in person, which refuses it; hands nothing of the term on" },
+    { doors: [], why: "joining online: whether the run is an intake's course that meets in person, which refuses it, read for a press once before its transaction (readCourseKindOfGroup); hands nothing of the term on" },
   ],
   [
     "src/lib/courses/visit/reading.ts",
