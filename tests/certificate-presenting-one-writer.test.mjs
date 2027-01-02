@@ -19,7 +19,10 @@
  *     collection and writes a field of the record's: one that stamps another
  *     kind in the same object is in a registry of the collection's other
  *     kinds, and one that does not (the account's deletion clearing
- *     `byUid`) is named beside that field, both ways.
+ *     `byUid`) is named beside that field, both ways. A write such a function
+ *     makes that the scan cannot read (data in a variable, a spread, a call)
+ *     is reported, and each is in a registry with a reason, both ways; a
+ *     Map's `set` is no write.
  *  2. WHO TOUCHES THE RECORD: every file that names its kind or builds its
  *     id (by `presentingId` or by hand, `…__presenting`) is in a registry
  *     with a reason, both ways; the writers are called from nowhere yet (no
@@ -35,12 +38,15 @@
  *     `x?.why`, `x["why"]`, or `{ why }` destructured) is in a registry with
  *     a reason, both ways: the normaliser of the stored line, and the write
  *     path's three (the person's body, its writer, the deleter).
+ *  5. NO SCRIPT REACHES THE RECORD: no file under `scripts/` names the
+ *     record, imports its modules, or reads a field called `why` in a file
+ *     that names its collection.
  *
  * Each with a red case.
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
@@ -161,13 +167,39 @@ const OTHER_KINDS = {
   "lib/courses/certificateRule/write.ts#writeIntakeRuleIn": "an intake's certificate rule, stamped kind INTAKE_RULE_KIND: its kind (the rest is spread from the one builder)",
 };
 
+/**
+ * Writes the scan cannot read (data held in a variable, spread in or made by
+ * a call), by functions that name the record's collection, in objects that
+ * stamp no other kind: each function, exactly what it writes that way, and
+ * why none of it is a field of the record. Checked both ways.
+ */
+const UNREAD_WRITES = {
+  "lib/firestore/courseDeletion.ts#destroyRunCascade": {
+    writes: ["(unread: ...PASS_LEASE_RELEASED)", "(unread: ...auditIncrements(totals))", "(unread: PASS_LEASE_RELEASED)"],
+    why: "the destroy's own record of the destroy (courseDeletions): its counts and the lease it holds, never a document of this collection or a field of the record",
+  },
+};
+
 /** Whether a unit's own code names the record's collection. */
 const namesCollection = (text) => /\bFINISHING_COLLECTION\b|["'`]courseFinishing["'`]/.test(codeOf(text));
+
+/** The names a unit declares as a Map or a WeakMap (`const rows = new Map()`): their `set` keeps a value and writes nothing. */
+function mapsIn(node) {
+  const out = new Set();
+  const visit = (child) => {
+    if (ts.isVariableDeclaration(child) && ts.isIdentifier(child.name) && child.initializer && ts.isNewExpression(child.initializer) && /^(Weak)?Map$/.test(child.initializer.expression.getText())) out.add(child.name.text);
+    ts.forEachChild(child, visit);
+  };
+  visit(node);
+  return out;
+}
 
 /**
  * Every write of a field of the record's, by a unit that names its collection,
  * in the files given (the record's writers left out): `{ "path#unit": { fields,
- * stamps } }`, where `stamps` is the kind the same object stamps, or null.
+ * stamps, unread } }`, where `stamps` is the kind each such object stamps, or
+ * null, and `unread` is each write the scan cannot read in an object that
+ * stamps no other kind, reported rather than skipped.
  */
 function collectionWrites(files) {
   const out = {};
@@ -176,15 +208,23 @@ function collectionWrites(files) {
     const source = parse(text, path);
     for (const [unit, node] of unitsOf(source)) {
       if (!namesCollection(node.getText(source))) continue;
+      const maps = mapsIn(node);
       const visit = (child) => {
         const data = writeData(child);
-        if (data) {
-          const keys = keysOf(data, source).filter((key) => key in FIELD_WRITERS);
-          if (keys.length > 0) {
-            const kind = ts.isObjectLiteralExpression(data) ? data.properties.find((property) => property.name?.getText(source) === "kind") : undefined;
-            const entry = (out[`${path}#${unit}`] ??= { fields: new Set(), stamps: [] });
-            for (const key of keys) entry.fields.add(key);
-            entry.stamps.push(kind && ts.isPropertyAssignment(kind) ? kind.initializer.getText(source) : null);
+        const onMap = data && ts.isIdentifier(child.expression.expression) && maps.has(child.expression.expression.text);
+        if (data && !onMap) {
+          const all = keysOf(data, source);
+          const keys = all.filter((key) => key in FIELD_WRITERS);
+          const kind = ts.isObjectLiteralExpression(data) ? data.properties.find((property) => property.name?.getText(source) === "kind") : undefined;
+          const stamp = kind && ts.isPropertyAssignment(kind) ? kind.initializer.getText(source) : null;
+          const unread = stamp !== null && !/PRESENTING_KIND|intake-presenting/.test(stamp) ? [] : all.filter((key) => key.startsWith("(unread: "));
+          if (keys.length > 0 || unread.length > 0) {
+            const entry = (out[`${path}#${unit}`] ??= { fields: new Set(), stamps: [], unread: new Set() });
+            for (const key of unread) entry.unread.add(key);
+            if (keys.length > 0) {
+              for (const key of keys) entry.fields.add(key);
+              entry.stamps.push(stamp);
+            }
           }
         }
         ts.forEachChild(child, visit);
@@ -205,7 +245,15 @@ function elsewhereProblems(writes) {
       if (typeof why !== "string" || why.trim().length < 30) problems.push(`${where} writes ${field} with no reason`);
     }
   }
+  for (const [where, { unread }] of Object.entries(writes)) {
+    for (const key of [...unread].sort()) if (!UNREAD_WRITES[where]?.writes.includes(key)) problems.push(`${where} writes ${key}, which the scan cannot read, and is not in the registry of unread writes`);
+  }
+  for (const [where, { writes: listed, why }] of Object.entries(UNREAD_WRITES)) {
+    for (const key of listed) if (!writes[where]?.unread.has(key)) problems.push(`${where} is in the registry of unread writes for ${key} and no longer writes it`);
+    if (typeof why !== "string" || why.trim().length < 30) problems.push(`${where} has no reason`);
+  }
   for (const [where, { fields, stamps }] of Object.entries(writes)) {
+    if (stamps.length === 0) continue;
     const another = stamps.every((stamp) => stamp !== null && !/PRESENTING_KIND|intake-presenting/.test(stamp));
     if (another) {
       if (!(where in OTHER_KINDS)) problems.push(`${where} writes ${[...fields].sort().join(", ")} on another kind and is not in the registry of other kinds`);
@@ -298,6 +346,25 @@ class Recorder { save(ref) { return ref.set({ chose: "recorded" }, { merge: true
     const without = { ...writes };
     delete without["lib/firestore/accountDeletion.ts#clearCourseFinishing"];
     assert.deepEqual(elsewhereProblems(without), ["lib/firestore/accountDeletion.ts#clearCourseFinishing is named beside byUid and no longer writes it"]);
+  });
+
+  test("red: a write the scan cannot read, by a function that names the collection, is reported, even beside the record's own kind; a Map's set is not; a registered one gone is found", () => {
+    const writes = collectionWrites(FILES);
+    const stray = new Map([
+      ["lib/courses/somewhere/patch.ts", "export async function patch(tx, db, id, change) { tx.update(db.collection(FINISHING_COLLECTION).doc(id), change); }"],
+      ["lib/courses/somewhere/spread.ts", 'export async function spread(db, id, more) { await db.collection("courseFinishing").doc(id).set({ ...more, at: 1 }); }'],
+      ["lib/courses/somewhere/minted.ts", "export async function minted(db, id, rest) { await db.collection(FINISHING_COLLECTION).doc(id).set({ kind: PRESENTING_KIND, ...rest }); }"],
+      ["lib/courses/somewhere/keep.ts", "export async function keep(db) { const rows = new Map(); for (const doc of (await db.collection(FINISHING_COLLECTION).get()).docs) rows.set(doc.id, doc.data()); return rows; }"],
+    ]);
+    assert.deepEqual(elsewhereProblems({ ...writes, ...collectionWrites(stray) }).sort(), [
+      "lib/courses/somewhere/minted.ts#minted writes (unread: ...rest), which the scan cannot read, and is not in the registry of unread writes",
+      "lib/courses/somewhere/minted.ts#minted writes kind and is not named beside it",
+      "lib/courses/somewhere/patch.ts#patch writes (unread: change), which the scan cannot read, and is not in the registry of unread writes",
+      "lib/courses/somewhere/spread.ts#spread writes (unread: ...more), which the scan cannot read, and is not in the registry of unread writes",
+    ]);
+    const without = { ...writes };
+    delete without["lib/firestore/courseDeletion.ts#destroyRunCascade"];
+    assert.deepEqual(elsewhereProblems(without).sort(), UNREAD_WRITES["lib/firestore/courseDeletion.ts#destroyRunCascade"].writes.map((key) => `lib/firestore/courseDeletion.ts#destroyRunCascade is in the registry of unread writes for ${key} and no longer writes it`).sort());
   });
 });
 
@@ -473,5 +540,47 @@ describe("4. the line of why is read by the one normaliser", () => {
     ]);
     const gone = { ...READS_WHY, [`${RECORD}#gone`]: "a reader that no longer reads the line, for the red case" };
     assert.deepEqual(differences(whyReadsIn(FILES), gone, "reads a field called why"), [`${RECORD}#gone is in the registry and no longer reads a field called why`]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 5. No script reaches the record
+// ---------------------------------------------------------------------------
+
+const SCRIPTS = join(dirname(fileURLToPath(import.meta.url)), "..", "scripts");
+
+/** Every script under `scripts/`, the packages installed there left out. */
+function* walkScripts(dir) {
+  for (const entry of readdirSync(dir).sort()) {
+    if (entry === "node_modules") continue;
+    const full = join(dir, entry);
+    if (statSync(full).isDirectory()) yield* walkScripts(full);
+    else if (/\.(mjs|cjs|js|ts)$/.test(entry)) yield full;
+  }
+}
+
+/** Each script that reaches the record: it names the record, imports its modules, or reads a field called why in a file that names its collection. */
+const scriptsReaching = (files) =>
+  [...files]
+    .filter(([path, source]) => /presenting|whyHeld|courseFinishing|FINISHING_COLLECTION/.test(source) && (namesRecord(source) || importsRecord(path, source) || (namesCollection(source) && whyReaders(source, path).length > 0)))
+    .map(([path]) => path)
+    .sort();
+
+describe("5. no script reaches the record", () => {
+  const scripts = new Map([...walkScripts(SCRIPTS)].map((file) => [relative(SCRIPTS, file).split(sep).join("/"), readFileSync(file, "utf8")]));
+
+  test("the tree: no script names the record, imports its modules, or reads a line of why off its collection", () => {
+    const naming = [...scripts.values()].filter((source) => /courseFinishing|FINISHING_COLLECTION/.test(source) && namesCollection(source)).length;
+    assert.ok(naming >= 1, "no script names the collection: the walk no longer finds the scripts");
+    assert.deepEqual(scriptsReaching(scripts), []);
+  });
+
+  test("red: a fixture writing a record by its id, and a script printing the line off the collection, are found; another why is not", () => {
+    const stray = new Map([
+      ["e2e-fixtures/presenters.mjs", "export async function seed(db, run, uid) { await db.doc(`courseFinishing/${run}__${uid}__presenting`).set({ chose: \"live-call\" }); }"],
+      ["export-lines.mjs", 'const snap = await db.collection("courseFinishing").get();\nfor (const doc of snap.docs) console.log(doc.data().why);'],
+      ["elsewhere.mjs", "export const reason = (result) => result.why;"],
+    ]);
+    assert.deepEqual(scriptsReaching(new Map([...scripts, ...stray])), ["e2e-fixtures/presenters.mjs", "export-lines.mjs"]);
   });
 });
