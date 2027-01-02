@@ -2566,7 +2566,7 @@ describe("18. the sent line and the list's end say only what is so", () => {
     const desk = deskOf(await groupDesk("fern", "mo"));
     assert.deepEqual(desk.list.sections.map((section) => [section.key, section.people.map((person) => person.uid)]), [["to-read", ["mo"]], ["read", ["ines"]]]);
     const ines = desk.list.sections[1].people[0];
-    // J still moves on to Ines, and her name still opens her week; Save and next does not.
+    // J still moves on to Ines, and their name still opens their week; Save and next does not.
     assert.equal(desk.nav.next, ines.href);
     assert.equal(desk.nav.afterSave, null);
     assert.equal(desk.list.everybodyRead, "That’s everybody in Spring Tuesdays for week 1.");

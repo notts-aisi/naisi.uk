@@ -937,7 +937,7 @@ function coLeadSeed() {
 }
 
 describe("9. every lead who stands reads and rates as the lead does; a co-lead whose standing ended does not", () => {
-  test("Tess reads every card with her own rating, and a number she presses is saved as a lead's", async () => {
+  test("Tess reads every card with their own rating, and a number Tess presses is saved as a lead's", async () => {
     w.reset(coLeadSeed());
     const view = viewOf(await leadPage("tess"));
     assert.ok(view, "Tess has no column");
