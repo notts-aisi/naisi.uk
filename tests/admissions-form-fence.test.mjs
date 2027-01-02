@@ -6751,7 +6751,12 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/lib/applications/intakes/placing/intakeRun.ts",
-    { doors: [], why: "whether a run is the one an intake names, and which, from every term (listTermsForHub), and, when the terms cannot be read, whether a combined form names it (listForms); hands on a yes or no, or the intake's two ids, nothing else of the term" },
+    {
+      doors: ["runNamingIfKnown"],
+      why:
+        "whether a run is the one an intake names, and which, from every term (listTermsForHub), and, when the terms cannot be read, whether a combined form names it (listForms); hands on a yes or no, or the intake's two ids, nothing else of the term; " +
+        "runNamingIfKnown hands on that yes, no or not known with the naming programme the same read found (namingProgrammeIn) and whether the combined forms were unread too",
+    },
   ],
   [
     "src/lib/applications/intakes/byHand/add.ts",
@@ -8316,13 +8321,23 @@ const PER_COURSE_READERS = new Map([
   [
     "src/lib/courses/fourChoices/intake.ts",
     {
-      doors: ["intakeOfRunIn", "readIntakeOfRun", "readCourseKind", "readCourseKindOfGroup"],
+      doors: ["intakeOfRunIn", "readIntakeOfRun", "readCourseKind", "readCourseKindOfGroup", "readCourse", "readCourseOfGroup"],
       why:
         "whether a run is an intake's course, from every term of either kind (listTermsForHub) and the naming term's own kind; " +
         "hands on the intake's two ids and the naming programme, and reads the intake's settings for where its sessions are held; " +
-        "when the terms cannot be read, readCourseKind asks whether a combined form names the run (runNamedByIntakeIfKnown) and hands on only that, or not known; " +
-        "readCourseKindOfGroup reads a group's run by the group's address and hands on that run's id and readCourseKind's answer",
+        "when the terms cannot be read, readCourseKind asks whether a combined form names the run (runNamingIfKnown) and hands on only that, or not known; " +
+        "readCourseKindOfGroup reads a group's run by the group's address and hands on that run's id and readCourseKind's answer; " +
+        "readCourse and readCourseOfGroup hand on the same answer with the naming programme the same read found (from the combined forms alone when the terms could not be read) " +
+        "and whether the combined forms were unread too, for a press that stores the programme's ids and asks whether to email",
     },
+  ],
+  [
+    "src/app/api/courses/groups/[groupId]/excused/route.ts",
+    { doors: [], why: "a press to be excused: the course's kind read once through the group (readCourseOfGroup), which refuses somebody whose own place is on an intake's course and is handed to the ask; hands nothing of the term on" },
+  ],
+  [
+    "src/app/api/courses/runs/[runId]/requests/visit/route.ts",
+    { doors: [], why: "a press to go to another session: the course's kind read once for the run (readCourseKind), which refuses somebody whose own place is on an intake's course; hands nothing of the term on" },
   ],
   [
     "src/lib/courses/fourChoices/load.ts",

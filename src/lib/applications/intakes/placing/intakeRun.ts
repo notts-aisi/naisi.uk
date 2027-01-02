@@ -1,7 +1,7 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { listForms, listTermsForHub, programmeNaming } from "@/lib/applications/handover/run";
-import { namingProgrammeIn } from "@/lib/courses/programmeLead";
+import { namingProgrammeIn, type NamingProgramme } from "@/lib/courses/programmeLead";
 import { own } from "../../keys";
 import { INTAKE_SETTINGS_COLLECTION, intakeSettingsId } from "../collections";
 import { isPerCourseReading, normaliseIntakeSettings } from "../normalise";
@@ -71,13 +71,28 @@ export async function runOpensWeeksWhenReady(db: Firestore, runId: string): Prom
  * too, is null: not known, so the caller writes nothing.
  */
 export async function runNamedByIntakeIfKnown(db: Firestore, runId: string): Promise<boolean | null> {
+  return (await runNamingIfKnown(db, runId)).byIntake;
+}
+
+/**
+ * `runNamedByIntakeIfKnown`'s answer (`byIntake`), with what it was read
+ * from, for a caller that stores what a combined form's course has always
+ * stored: `naming`, the programme that names the run (`namingProgrammeIn`)
+ * as the same read found it, every term when they could be read and the
+ * combined forms alone when not; and `unread`, true when the answer is not
+ * known because the combined forms could not be read either.
+ */
+export async function runNamingIfKnown(db: Firestore, runId: string): Promise<{ byIntake: boolean | null; naming: NamingProgramme | null; unread: boolean }> {
   try {
-    return await runNamedByIntake(db, runId);
+    if (!runId) return { byIntake: false, naming: null, unread: false };
+    const terms = await listTermsForHub(db);
+    return { byIntake: intakeNamingIn(terms, runId) !== null, naming: namingProgrammeIn(terms, runId), unread: false };
   } catch {
     try {
-      return programmeNaming(await listForms(db), runId) === null ? null : false;
+      const forms = await listForms(db);
+      return programmeNaming(forms, runId) === null ? { byIntake: null, naming: null, unread: false } : { byIntake: false, naming: namingProgrammeIn(forms, runId), unread: false };
     } catch {
-      return null;
+      return { byIntake: null, naming: null, unread: true };
     }
   }
 }

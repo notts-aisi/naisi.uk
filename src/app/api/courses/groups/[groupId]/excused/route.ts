@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { isAddressableId } from "@/lib/addressableId";
 import { askToBeExcused } from "@/lib/courses/excused/ask";
-import { ownPlaceIsOnIntakeOfGroup } from "@/lib/courses/fourChoices/intake";
+import { ownPlaceIsOnIntake, readCourseOfGroup } from "@/lib/courses/fourChoices/intake";
 import { NO_MORE_REQUESTS } from "@/lib/courses/fourChoices/words";
 import { parseAsk } from "@/lib/courses/excused/model";
 import { EXCUSED_REFUSAL } from "@/lib/courses/excused/words";
@@ -36,6 +36,13 @@ import { getCurrentUser } from "@/lib/firebase/session";
  * written, and says they will miss a week with "Can't make it" instead,
  * which stores no reason. Requests stored before keep their states, and the
  * job that takes their reasons off when the programme closes keeps running.
+ *
+ * The course's kind is read ONCE, before anything else of the press
+ * (`readCourseOfGroup`, which never throws), and handed to the ask: a
+ * combined form's course is answered as it always was with the per-course
+ * terms unread too, and when the kind cannot be known the ask is taken all
+ * the same and the admins are not emailed. A failed read of the terms never
+ * refuses it.
  */
 
 type Ctx = { params: Promise<{ groupId: string }> };
@@ -62,9 +69,10 @@ export async function POST(req: Request, ctx: Ctx) {
   const db = getAdminDb();
   if (!db) return NextResponse.json({ error: "Server not configured" }, { status: 500 });
 
-  if (await ownPlaceIsOnIntakeOfGroup(db, groupId, user.uid)) return NextResponse.json({ error: NO_MORE_REQUESTS }, { status: 409 });
+  const course = await readCourseOfGroup(db, groupId);
+  if (course && (await ownPlaceIsOnIntake(db, course.runId, user.uid, course.kind, groupId))) return NextResponse.json({ error: NO_MORE_REQUESTS }, { status: 409 });
 
-  const outcome = await askToBeExcused(db, user, groupId, parsed.value, new Date());
+  const outcome = await askToBeExcused(db, user, groupId, parsed.value, new Date(), course);
   if (!outcome.ok) return NextResponse.json({ error: outcome.error }, { status: outcome.status });
   return NextResponse.json({ ok: true, request: outcome.request });
 }

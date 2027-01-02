@@ -2,7 +2,7 @@ import "server-only";
 import type { Firestore, Transaction } from "firebase-admin/firestore";
 import { facilitatesGroup, takesPartInWeek } from "@/lib/courses/cantMakeIt/seat";
 import { heldOnline } from "@/lib/courses/joiningOnline/model";
-import { readNamingProgramme } from "@/lib/courses/programmeLead";
+import { COURSE_NOT_KNOWN, KIND_UNKNOWN, readCourse, type CourseRead } from "@/lib/courses/fourChoices/intake";
 import { resolveSessions, sessionInstants, type ResolvedSession } from "@/lib/courses/sessions";
 import { workClosesAt } from "@/lib/courses/weekWork/closes";
 import { londonDateKey } from "@/lib/courses/weekPlan";
@@ -67,6 +67,14 @@ import { EXCUSED_REFUSAL, askClosedWords, type NewRequestWeek } from "./words";
  * emailed. A week whose own request to go to another session still waits is
  * refused ("You already have a request waiting. Withdraw it to send
  * another."): one request at a time.
+ *
+ * THE COURSE'S KIND, read before the transaction (`readCourse`, handed in by
+ * the route, which read it once; read here when no caller has): the
+ * programme that names the run, whose ids the request keeps, as a combined
+ * form's course has always kept them, with the per-course terms unread too.
+ * When the kind cannot be known the request is written all the same, with
+ * no programme's ids, and the admins are not emailed: nothing is stamped
+ * that says they were.
  */
 
 export type AskOutcome =
@@ -134,6 +142,8 @@ export async function askToBeExcused(
   groupId: string,
   press: AskPress,
   now: Date,
+  /** The course's kind as the route read it for the group's run (`readCourseOfGroup`), null when it could not; absent, read here. */
+  course?: ({ runId: string } & CourseRead) | null,
 ): Promise<AskOutcome> {
   const groupRef = db.collection("courseGroups").doc(groupId);
   // When the programme closes is days from any session, read before the
@@ -144,10 +154,11 @@ export async function askToBeExcused(
   if (!runIdBefore || runIdBefore.includes("/")) return refuse(404, EXCUSED_REFUSAL.notYours);
   const runBefore = await db.collection("courseRuns").doc(runIdBefore).get();
   if (!runBefore.exists || runBefore.data()?.destroying === true) return refuse(404, EXCUSED_REFUSAL.notYours);
-  const [closesAt, naming] = await Promise.all([
+  const [closesAt, read] = await Promise.all([
     runClosesAt(db, normalizeCourseRun(runBefore.id, runBefore.data() ?? {})),
-    readNamingProgramme(db, runIdBefore),
+    course === undefined ? readCourse(db, runIdBefore) : course !== null && course.runId === runIdBefore ? course : COURSE_NOT_KNOWN,
   ]);
+  const naming = read.naming;
 
   const requestRef = db.collection(COURSE_REQUESTS_COLLECTION).doc();
   // The London day the ask is made on, for the cap on the admins' email.
@@ -274,7 +285,8 @@ export async function askToBeExcused(
     // still wait on the Requests page. Decided here, in the transaction that
     // writes the request, and kept on it, so asking and withdrawing in a loop
     // never sends more.
-    const tellsAdmins = adminsToldToday < ADMIN_EMAILS_A_DAY;
+    // Not when the course's kind could not be known: the request waits on the Requests page all the same.
+    const tellsAdmins = read.kind !== KIND_UNKNOWN && adminsToldToday < ADMIN_EMAILS_A_DAY;
     const first = sessions[0];
     tx.create(requestRef, {
       kind: EXCUSED_KIND,

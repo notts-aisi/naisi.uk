@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { isAddressableId } from "@/lib/addressableId";
-import { ownPlaceIsOnIntake } from "@/lib/courses/fourChoices/intake";
+import { ownPlaceIsOnIntake, readCourseKind } from "@/lib/courses/fourChoices/intake";
 import { NO_MORE_REQUESTS } from "@/lib/courses/fourChoices/words";
 import { askForVisit } from "@/lib/courses/visitRequest/ask";
 import { parseVisitAsk } from "@/lib/courses/visitRequest/model";
@@ -55,7 +55,7 @@ export async function POST(req: Request, ctx: Ctx) {
   const db = getAdminDb();
   if (!db) return NextResponse.json({ error: "Server not configured" }, { status: 500 });
 
-  if (await ownPlaceIsOnIntake(db, runId, user.uid)) return NextResponse.json({ error: NO_MORE_REQUESTS }, { status: 409 });
+  if (await ownPlaceIsOnIntake(db, runId, user.uid, await readCourseKind(db, runId))) return NextResponse.json({ error: NO_MORE_REQUESTS }, { status: 409 });
 
   const outcome = await askForVisit(db, user, runId, parsed.value, new Date());
   if (!outcome.ok) return NextResponse.json({ error: outcome.error }, { status: outcome.status });
