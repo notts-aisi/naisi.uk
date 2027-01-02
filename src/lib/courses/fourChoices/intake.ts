@@ -91,10 +91,9 @@ export async function readCourse(db: Firestore, runId: string): Promise<CourseRe
  * a combined form's course is null with the per-course terms unread too).
  * Null when the group cannot be read or names no run: the press then takes
  * the kind as not known (`KIND_UNKNOWN`), as when neither the terms nor the
- * combined forms can be read. "Can't make it" then refuses nobody for it, a
- * learner's crafted press on a combined form's course included, and emails
- * nobody; joining online and the requests are refused with one sentence
- * (`COURSE_NOT_CHECKED`) and write nothing. Never throws.
+ * combined forms can be read. "Can't make it", joining online and the
+ * requests are then refused with one sentence (`COURSE_NOT_CHECKED`) and
+ * write nothing. Never throws.
  */
 export async function readCourseKindOfGroup(db: Firestore, groupId: string): Promise<{ runId: string; kind: CourseKind } | null> {
   const read = await readCourseOfGroup(db, groupId);

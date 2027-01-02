@@ -23,7 +23,8 @@ import { courseEnrolmentId, groupForWeek, ownGroupForWeek, placementIsNamedTo, t
 import type { CourseGroupDoc } from "@/lib/firestore/courseGroups";
 import { weekDocId } from "@/lib/firestore/courses";
 import { accountNamesOf, nameForViewer } from "@/lib/names/staffName";
-import { ACCEPT_GROUP_FIRST, SWAP_REFUSAL } from "./words";
+import { KIND_UNKNOWN, readCourse } from "./intake";
+import { ACCEPT_GROUP_FIRST, COURSE_NOT_CHECKED, SWAP_REFUSAL } from "./words";
 
 /**
  * GOING TO ANOTHER GROUP'S SESSION FOR ONE WEEK, THE PERSON'S OWN PRESS, on
@@ -77,7 +78,10 @@ export type SwapInput = { runId: string; uid: string; weekNumber: number; groupI
  */
 export type SwapAnswer = { ok: true; visit: { weekNumber: number; groupId: string; until: string | null; told: string[] }; emailed: boolean };
 
-type SwapRefused = VisitRefusal | { ok: false; status: 429; error: string };
+type SwapRefused = VisitRefusal | { ok: false; status: 429 | 500; error: string };
+
+/** The course's kind could not be known: refused with the one sentence, before anything is read of the place. */
+const COURSE_UNCHECKED: SwapRefused = { ok: false, status: 500, error: COURSE_NOT_CHECKED };
 
 /** The one 404: nothing of theirs here to swap. */
 export const NO_SWAP: VisitRefusal = { ok: false, status: 404, error: SWAP_REFUSAL.nothing };
@@ -101,14 +105,19 @@ function check(read: Awaited<ReturnType<typeof readVisitFacts>>, input: SwapInpu
 }
 
 export async function swapSession(db: Firestore, input: SwapInput): Promise<SwapAnswer | SwapRefused> {
+  // The course's kind, read ONCE and BEFORE the save (`readCourse`, which never throws), and handed to both reads of
+  // the facts, so no term is read inside the transaction. When it cannot be known the press is refused with the one
+  // sentence every press about a person's own sessions answers then: nothing is written and nobody is emailed.
+  const course = await readCourse(db, input.runId);
+  if (course.kind === KIND_UNKNOWN) return COURSE_UNCHECKED;
   // Every refusal first, read outside the save, so a refused press reads no counter.
-  const first = check(await readVisitFacts(dbReader(db), db, input.runId, input.uid, [input.weekNumber], input.now, "person"), input);
+  const first = check(await readVisitFacts(dbReader(db), db, input.runId, input.uid, [input.weekNumber], input.now, "person", course), input);
   if (!first.ok) return first;
   let counted: VisitRecipient[] = [];
   let done: VisitPlan | null = null;
   try {
     await db.runTransaction(async (tx) => {
-      const checked = check(await readVisitFacts(txReader(tx), db, input.runId, input.uid, [input.weekNumber], input.now, "person"), input);
+      const checked = check(await readVisitFacts(txReader(tx), db, input.runId, input.uid, [input.weekNumber], input.now, "person", course), input);
       if (!checked.ok) throw new Stop(checked);
       const { facts, plan } = checked;
       // The limit on how often a press emails, the person being the presser: read here and claimed with the writes.

@@ -67,7 +67,8 @@ import {
   sessionsFromJoinWeek,
   type OwnAttendanceSession,
 } from "@/lib/courses/ownAttendance";
-import { attendanceDocId } from "@/lib/firestore/courseAttendance";
+import { attendanceDocId, normalizeCourseAttendance } from "@/lib/firestore/courseAttendance";
+import { sessionHeldOnline } from "@/lib/courses/joiningOnline/seat";
 import {
   courseEnrolmentId,
   normalizeCourseEnrolment,
@@ -1793,6 +1794,31 @@ export async function GET(
       )
     : new Map<string, OwnPicks>();
 
+  /*
+   * WHO IS HANDED A SESSION'S LINK ON AN INTAKE'S COURSE. Somebody taking part
+   * there (not an admin, not the course's lead, not a facilitator of the run)
+   * is handed a session's link only when that session is held online for
+   * everybody, or they have said they are joining it online (their word on its
+   * register, as read with their own registers above): anybody else's answer
+   * does not carry it, so a card never offers joining online before the page
+   * that shows the other sessions first. Failing closed: a register not read
+   * here says nothing was said, and a course whose kind the terms cannot tell
+   * is answered as an intake's (`namedByIntake`). A combined form's course, and
+   * staff everywhere, exactly as before (`canSeeMeetingUrlFor` alone).
+   */
+  const linkOnlyWhenOnline = readsAsParticipant && namedByIntake;
+  const ownRegisterById = new Map<string, Record<string, unknown>>();
+  for (const snap of ownRegisterDocs) if (snap.exists) ownRegisterById.set(snap.id, snap.data() ?? {});
+  const linkShownFor = (group: CourseGroupDoc, session: ResolvedSession | null): boolean => {
+    if (!linkOnlyWhenOnline) return true;
+    if (isNamedWithStanding(actor, "courseGroups.facilitatorUids", group.facilitatorUids)) return true;
+    if (!session) return false;
+    if (sessionHeldOnline(group, session)) return true;
+    const id = attendanceDocId(runId, group.id, session.weekNumber, session.occurrence);
+    const register = ownRegisterById.get(id);
+    return register !== undefined && normalizeCourseAttendance(id, register).onlineSaid[actor.uid] !== undefined;
+  };
+
   // One card a group, each on its own group's clock (`groupCardsFor`).
   const toCard = groupCardsFor({
     run,
@@ -1800,6 +1826,7 @@ export async function GET(
     now,
     explainers,
     canSeeMeetingUrlFor,
+    linkShownFor,
     nameByUid,
     actor,
     ownLearnerGroup,
@@ -1815,7 +1842,7 @@ export async function GET(
   // the two sessions' starts) with who is told. Absent with none.
   const visits: OverviewVisit[] | undefined =
     ownLearnerGroup && liveEnrolment && hasVisits(liveEnrolment)
-      ? await ownVisitsOf(db, { run, groups, place: liveEnrolment, actor, isAdmin, now })
+      ? await ownVisitsOf(db, { run, groups, place: liveEnrolment, actor, isAdmin, now, linkShownFor })
       : undefined;
   const visitReaders: OverviewVisitReaders[] | undefined =
     ownLearnerGroup && liveEnrolment && hasVisits(liveEnrolment) ? await visitReadersOf(db, { groups, place: liveEnrolment }) : undefined;
@@ -2226,12 +2253,19 @@ export function groupCardsFor(ctx: {
   now: Date;
   explainers: readonly CourseExplainerDoc[];
   canSeeMeetingUrlFor: (group: CourseGroupDoc) => boolean;
+  /**
+   * On an intake's course, whether somebody taking part is handed ONE
+   * session's link as well (held online for everybody, or said they are
+   * joining it online); absent, every session's link the gate above allows.
+   */
+  linkShownFor?: (group: CourseGroupDoc, session: ResolvedSession | null) => boolean;
   nameByUid: ReadonlyMap<string, string>;
   actor: { uid: string };
   ownLearnerGroup: CourseGroupDoc | null;
   liveEnrolment: CourseEnrolmentDoc | null;
 }): (source: CourseGroupDoc) => OverviewGroup {
   const { run, calendarFor, now, explainers, canSeeMeetingUrlFor, nameByUid, actor, ownLearnerGroup, liveEnrolment } = ctx;
+  const linkShownFor = ctx.linkShownFor ?? (() => true);
   const toCard = (source: CourseGroupDoc): OverviewGroup => {
     const groupCalendar = calendarFor(source);
     // The group's own sessions, resolved off the calendar just resolved rather
@@ -2263,6 +2297,8 @@ export function groupCardsFor(ctx: {
     // What "Change a session" did, told to the people this card is for: the
     // next session's own weeks, room and link, and any evening that is off.
     const changes = cardChangeFacts(resolved, source, range.next, londonDateKey(now));
+    // The slot's own session (its week's first), for who is handed the slot's link on an intake's course.
+    const slotSession = resolved.find((each) => each.weekId === slotWeekId && each.occurrence === 1) ?? null;
     return {
       id: source.id,
       name: source.name,
@@ -2284,8 +2320,8 @@ export function groupCardsFor(ctx: {
               weekNumbers: changes.next?.weekNumbers ?? [range.next.weekNumber],
               location: changes.next?.location ?? "",
               campus: range.next.occurrence === 1 ? campusForWeek(source, range.next.weekId) : source.campus,
-              // The same gate as the group's own link, below.
-              meetingUrl: canSeeMeetingUrlFor(source) ? (changes.next?.meetingUrl ?? null) : null,
+              // The same gate as the group's own link, below, and on an intake's course this session's own answer.
+              meetingUrl: canSeeMeetingUrlFor(source) && linkShownFor(source, range.next) ? (changes.next?.meetingUrl ?? null) : null,
               explainer: memberExplainerOn(explainers, source.id, range.next.sessionKey),
               moved: changes.next?.moved ?? null,
             }
@@ -2296,7 +2332,7 @@ export function groupCardsFor(ctx: {
       startTimeLocal: session.startTimeLocal,
       durationMinutes: session.durationMinutes,
       location: session.location,
-      meetingUrl: canSeeMeetingUrlFor(source) ? session.meetingUrl : null,
+      meetingUrl: canSeeMeetingUrlFor(source) && linkShownFor(source, slotSession) ? session.meetingUrl : null,
       sessionModes: sessionModesOf(source),
       facilitatorNames: source.facilitatorUids
         .filter((uid) => uid !== actor.uid)

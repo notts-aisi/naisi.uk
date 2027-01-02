@@ -37,7 +37,8 @@ import { getCurrentUser } from "@/lib/firebase/session";
  * transaction reads no term: a combined form's course is answered as it
  * always was with the per-course terms unread too. When the kind cannot be
  * known the press is answered 500 and one sentence (`COURSE_NOT_CHECKED`)
- * before anything else is read, and nothing is written and nobody is emailed.
+ * before anything is written, counted or emailed (only the terms are read
+ * first).
  */
 
 type Ctx = { params: Promise<{ runId: string }> };

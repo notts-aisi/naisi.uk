@@ -1,59 +1,89 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Button from "@/components/ui/Button";
 import { useHydrated } from "@/hooks/useHydrated";
 import { CANT_MAKE_IT_REFUSAL } from "@/lib/courses/cantMakeIt/words";
 import type { FourChoicesView } from "@/lib/courses/fourChoices/model";
 import {
-  ANOTHER_SESSION_INSTEAD,
-  BEFORE_YOU_DECIDE,
-  COUNTS_AS_COMING,
-  IF_YOU_CANT_MAKE_ANY,
+  GOING_COUNTS_IN_PERSON,
+  GO_TO_ANOTHER_SESSION,
   JOIN_ONLINE_CHOICE,
+  JOIN_ONLINE_LINE,
+  MISS_THIS_WEEK,
+  MOVE_FOR_GOOD,
+  NO_OTHER_SESSION_HAS_ROOM,
+  cantMakeTitleWords,
   hoursOf,
-  insteadWords,
   londonKeyOf,
   missSessionWords,
-  nobodyApprovesMissWords,
-  orJoinOnlineWords,
-  tellMissWords,
-  weekdayOfKey,
+  noOtherSessionHasRoom,
 } from "@/lib/courses/fourChoices/pageWords";
-import { useRunOverview } from "../useRunOverview";
 import { useMemberWrites } from "../memberWrites";
 import CantMakeIt from "../weekly/CantMakeIt";
+import leaving from "../leaving/Leaving.module.css";
+import { choicePages, dueSessionOfView, isTonight } from "./FourChoicesSheet";
 import SessionChoice from "./SessionChoice";
 import styles from "./fourChoices.module.css";
 
 /**
- * MISS THIS WEEK, the page's body on an intake's course. The session, then
- * before they decide what a certificate needs (today's one sentence, where
- * the course has a rule; where they stand against it is a named place left
- * empty), the week's other sessions to go to instead, joining their own
- * group online where the answer offers it, and last, on the quietest
- * button, "Tell Bryn I’ll miss week 3": today's "Can’t make it" for their
- * own session, which sends the session and the press and NOTHING ELSE (no
- * reason is asked for or kept). Each press then goes Home, where the card
- * says what was done. Once said, today's "I can make it after all".
+ * THE ONE PAGE "CAN’T MAKE IT" OPENS, on an intake's course, for one week, in
+ * the owner's order (2 Jan 2027), top to bottom:
+ *
+ *  1. The week's other sessions, with the line above them that going to one
+ *     counts as coming in person; "Go to this one" on each the swap would
+ *     write now, the only primary button here, and on a session held online
+ *     for everybody its own line that it counts as coming online. With none
+ *     that has room, one sentence in their place, and the page goes on.
+ *  2. The named place for where they stand against their allowance
+ *     (`STANDING`, below), just above joining online.
+ *  3. "Join online", a secondary button, with its line: who it is for and how
+ *     it counts. It writes what the card's sheet wrote: their word on the
+ *     session they are due at that week (`onlineAt`, the host's in a week
+ *     they go to another group's).
+ *  4. "Miss this week", a secondary button, last: today's "Can’t make it" for
+ *     their own session, which sends the session and the press and NOTHING
+ *     ELSE (no reason is asked for or kept). Once said, "I can make it after all".
+ *  5. A quiet link to move for good, where the course offers it.
+ *
+ * Each press then goes Home, where the card says what was done. Nothing on
+ * this page is a heading of the sessions' rank but the page's own title.
  */
 
-/** Where they stand against what a certificate needs: a named place, empty until the step that says it. */
-const STANDING: ReactNode = null;
+/**
+ * WHERE THEY STAND AGAINST THEIR ALLOWANCE: how many sessions they can still
+ * join online or miss before the certificate is at risk. A named place, just
+ * above "Join online", left EMPTY here: the line that goes here, and its
+ * figures, are the certificate pieces'.
+ */
+export const STANDING: ReactNode = null;
 
-export default function MissForm({ runId, view, locked }: { runId: string; view: FourChoicesView; locked: boolean }) {
+export default function MissForm({
+  runId,
+  view,
+  locked,
+  onlineAt,
+}: {
+  runId: string;
+  view: FourChoicesView;
+  locked: boolean;
+  /** The session joining online would be said on (the one they are due at that week), or null when the server offers none. */
+  onlineAt: { groupId: string; sessionKey: string } | null;
+}) {
   const router = useRouter();
   const hydrated = useHydrated();
   const writes = useMemberWrites();
-  const { data } = useRunOverview(runId);
-  const certificateNeeds = data?.certificateNeeds ?? null;
   const [busy, setBusy] = useState<"miss" | "online" | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const todayKey = londonKeyOf(new Date());
+  const now = new Date();
+  const todayKey = londonKeyOf(now);
+  const due = dueSessionOfView(view);
+  // Still to come, full ones included (tagged, with no button); none with room: one sentence in their place.
   const ahead = view.swap.sessions.filter((each) => !each.over);
-  const last = ahead.reduce<(typeof ahead)[number] | null>((latest, each) => (!latest || (each.startsAt ?? "") > (latest.startsAt ?? "") ? each : latest), null);
-  const online = view.online.offered && !view.online.said && !view.visiting;
+  const noRoom = noOtherSessionHasRoom(view.swap.sessions);
+  const online = view.online.offered && !view.online.said && onlineAt !== null;
 
   async function tell() {
     setBusy("miss");
@@ -70,9 +100,10 @@ export default function MissForm({ runId, view, locked }: { runId: string; view:
   }
 
   async function joinOnline() {
+    if (!onlineAt) return;
     setBusy("online");
     setProblem(null);
-    const answer = await writes.joiningOnline({ groupId: view.own.groupId, sessionKey: view.own.sessionKey, online: true }).catch(() => ({ ok: false, error: undefined }));
+    const answer = await writes.joiningOnline({ groupId: onlineAt.groupId, sessionKey: onlineAt.sessionKey, online: true }).catch(() => ({ ok: false, error: undefined }));
     setBusy(null);
     if (!answer.ok) {
       setProblem(answer.error ?? CANT_MAKE_IT_REFUSAL.failed);
@@ -82,55 +113,56 @@ export default function MissForm({ runId, view, locked }: { runId: string; view:
   }
 
   return (
-    <div className={styles.stack}>
-      <p className={styles.line}>
-        {missSessionWords({ weekNumber: view.weekNumber, groupName: view.own.groupName, day: view.own.day, hours: hoursOf(view.own.startsAt, view.own.endsAt) })}
-      </p>
-      {(STANDING || certificateNeeds) && (
-        <section className={styles.part}>
-          <h2 className={styles.sectionTitle}>{BEFORE_YOU_DECIDE}</h2>
-          {STANDING}
-          {certificateNeeds && <p className={styles.quiet}>{certificateNeeds}</p>}
+    <>
+      <h1 className={leaving.pageTitle}>{cantMakeTitleWords({ tonight: isTonight(due, now), day: due.day })}</h1>
+      <div className={styles.stack}>
+        <p className={styles.line}>{missSessionWords({ weekNumber: view.weekNumber, groupName: due.groupName, day: due.day, hours: hoursOf(due.startsAt, due.endsAt) })}</p>
+        <section className={styles.part} aria-label={GO_TO_ANOTHER_SESSION}>
+          {noRoom ? (
+            <p className={styles.line}>{NO_OTHER_SESSION_HAS_ROOM}</p>
+          ) : (
+            <>
+              <p className={styles.quiet}>{GOING_COUNTS_IN_PERSON}</p>
+              {ahead.map((session) => (
+                <SessionChoice key={session.groupId} runId={runId} weekNumber={view.weekNumber} session={session} todayKey={todayKey} compact locked={locked} then="/dashboard" />
+              ))}
+            </>
+          )}
         </section>
-      )}
-      {ahead.length > 0 && (
-        <section className={styles.part}>
-          <h2 className={styles.sectionTitle}>{ANOTHER_SESSION_INSTEAD}</h2>
-          <p className={styles.quiet}>{insteadWords(certificateNeeds !== null)}</p>
-          {ahead.map((session) => (
-            <SessionChoice key={session.groupId} runId={runId} weekNumber={view.weekNumber} session={session} todayKey={todayKey} compact locked={locked} then="/dashboard" />
-          ))}
-        </section>
-      )}
-      {online && (
-        <section className={styles.part}>
-          <h2 className={styles.sectionTitle}>{orJoinOnlineWords(view.own.groupName)}</h2>
-          <p className={styles.quiet}>{COUNTS_AS_COMING}</p>
-          <div className={styles.press}>
-            <Button type="button" variant="secondary" onClick={() => void joinOnline()} disabled={!hydrated || locked || busy !== null}>
-              {JOIN_ONLINE_CHOICE}
-            </Button>
+        {STANDING}
+        {online && (
+          <div className={styles.part}>
+            <div className={styles.press}>
+              <Button type="button" variant="secondary" onClick={() => void joinOnline()} disabled={!hydrated || locked || busy !== null}>
+                {JOIN_ONLINE_CHOICE}
+              </Button>
+            </div>
+            <p className={styles.quiet}>{JOIN_ONLINE_LINE}</p>
           </div>
-        </section>
-      )}
-      <section className={styles.part}>
-        <h2 className={styles.sectionTitle}>{IF_YOU_CANT_MAKE_ANY}</h2>
+        )}
         {view.miss.told ? (
           <CantMakeIt view={{ groupId: view.own.groupId, sessionKey: view.own.sessionKey, day: view.own.day, told: true }} locked={locked} />
         ) : (
           view.miss.offered && (
-            <div className={styles.press}>
-              <Button type="button" variant="secondary" onClick={() => void tell()} disabled={!hydrated || locked || busy !== null}>
-                {tellMissWords(view.miss.facilitators, view.weekNumber)}
-              </Button>
+            <div className={styles.part}>
+              <div className={styles.press}>
+                <Button type="button" variant="secondary" onClick={() => void tell()} disabled={!hydrated || locked || busy !== null}>
+                  {MISS_THIS_WEEK}
+                </Button>
+              </div>
+              {view.miss.words && <p className={styles.quiet}>{view.miss.words}</p>}
             </div>
           )
         )}
-        <p className={styles.quiet}>{nobodyApprovesMissWords(last ? weekdayOfKey(last.dateKey) : "")}</p>
         <p className={styles.problem} role="status">
           {problem ?? ""}
         </p>
-      </section>
-    </div>
+        {view.move.offered && (
+          <Link className={styles.link} href={choicePages(runId, view.weekNumber).move}>
+            {MOVE_FOR_GOOD}
+          </Link>
+        )}
+      </div>
+    </>
   );
 }

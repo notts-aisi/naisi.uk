@@ -2,7 +2,7 @@ import "server-only";
 import type { Firestore, Transaction } from "firebase-admin/firestore";
 import { facilitatesGroup, takesPartInWeek } from "@/lib/courses/cantMakeIt/seat";
 import { heldOnline } from "@/lib/courses/joiningOnline/model";
-import { COURSE_NOT_KNOWN, KIND_UNKNOWN, readCourse, type CourseRead } from "@/lib/courses/fourChoices/intake";
+import { COURSE_NOT_KNOWN, KIND_UNKNOWN, intakeOf, readCourse, type CourseRead } from "@/lib/courses/fourChoices/intake";
 import { resolveSessions, sessionInstants, type ResolvedSession } from "@/lib/courses/sessions";
 import { workClosesAt } from "@/lib/courses/weekWork/closes";
 import { londonDateKey } from "@/lib/courses/weekPlan";
@@ -40,7 +40,7 @@ import { ADMIN_EMAILS_A_DAY, adminsToldTodayIn, emailAdminsAboutRequest } from "
 import { standingRequestsIn } from "./standing";
 import { ownVisitRequestsIn, visitRequestStandingRead } from "../visitRequest/standing";
 import { ASK_REFUSAL } from "../visitRequest/words";
-import { COURSE_NOT_CHECKED } from "../fourChoices/words";
+import { COURSE_NOT_CHECKED, NO_MORE_REQUESTS } from "../fourChoices/words";
 import { EXCUSED_REFUSAL, askClosedWords, type NewRequestWeek } from "./words";
 
 /**
@@ -158,7 +158,7 @@ export async function askToBeExcused(
   const runBefore = await db.collection("courseRuns").doc(runIdBefore).get();
   if (!runBefore.exists || runBefore.data()?.destroying === true) return refuse(404, EXCUSED_REFUSAL.notYours);
   const read = course === undefined ? await readCourse(db, runIdBefore) : course !== null && course.runId === runIdBefore ? course : COURSE_NOT_KNOWN;
-  // The kind not known: refused before anything else is read, and nothing is written.
+  // The kind not known: refused before the transaction, and nothing is written, counted or emailed.
   if (read.kind === KIND_UNKNOWN) return refuse(500, COURSE_NOT_CHECKED);
   const closesAt = await runClosesAt(db, normalizeCourseRun(runBefore.id, runBefore.data() ?? {}));
   const naming = read.naming;
@@ -190,6 +190,12 @@ export async function askToBeExcused(
     if (!takesPartInWeek(user, seat, group, run.id, null) || !placementIsTold(seat) || !isNamedWithStanding(user, "courseEnrolments.uid", seat.uid)) {
       return refuse(404, EXCUSED_REFUSAL.notYours);
     }
+    // ON AN INTAKE'S COURSE NOBODY ASKS, at ANY group's address: the route
+    // refuses the group they are in now, and this refuses the rest (the host
+    // of a week they swapped into, the group they were in before a move), so
+    // no reason is stored by a form the course does not offer. The route's own
+    // sentence, before anything is written.
+    if (intakeOf(read.kind) !== null) return refuse(409, NO_MORE_REQUESTS);
     // Somebody who facilitates the group keeps today's "Can't make it": the
     // instant route asks the same question (`facilitatesGroup`).
     if (facilitatesGroup(user, group)) return refuse(403, EXCUSED_REFUSAL.facilitates);

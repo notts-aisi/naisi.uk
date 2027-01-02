@@ -41,9 +41,9 @@ import {
 } from "./model";
 import { tellFacilitatorsJoiningOnline, type JoiningOnlineTell } from "./tell";
 import { JOINING_ONLINE_REFUSAL } from "./words";
-import { KIND_UNKNOWN, intakeOf, joiningOnlineOffered, readCourseKind, readCourseKindOfGroup, readSessionsMode, type CourseKind } from "@/lib/courses/fourChoices/intake";
+import { KIND_UNKNOWN, hasTheChoices, intakeOf, joiningOnlineOffered, readCourseKind, readCourseKindOfGroup, readSessionsMode, type CourseKind } from "@/lib/courses/fourChoices/intake";
 import { dueSessionInWeek } from "@/lib/courses/fourChoices/model";
-import { COURSE_NOT_CHECKED, MEETS_IN_PERSON } from "@/lib/courses/fourChoices/words";
+import { ACCEPT_GROUP_FIRST, COURSE_NOT_CHECKED, MEETS_IN_PERSON } from "@/lib/courses/fourChoices/words";
 
 /**
  * Whether the run is an intake's course that meets in person (`sessionsMode`,
@@ -131,8 +131,12 @@ function lineOf(data: Record<string, unknown> | undefined, id: string, uid: stri
   };
 }
 
-/** Whether one session of the group is held online for everybody, from its own week. */
-function sessionHeldOnline(group: CourseGroupDoc, session: ResolvedSession): boolean {
+/**
+ * Whether one session of the group is held online for everybody, from its own
+ * week: the one reading, asked here, by the four choices' list of the week's
+ * other sessions and by who is handed a session's link.
+ */
+export function sessionHeldOnline(group: CourseGroupDoc, session: ResolvedSession): boolean {
   // The week's mode is kept for the week's first session only (the override
   // maps have no occurrence dimension; `src/lib/courses/sessions.ts`).
   const mode = session.occurrence === 1 ? sessionModeForWeek(group, session.weekId) : null;
@@ -205,9 +209,9 @@ export async function joiningOnlineFor(
 
 export type JoiningOnlineOutcome =
   | { ok: true; online: boolean; hasLink: boolean }
-  | { ok: false; status: 400 | 404 | 409 | 500; error: string };
+  | { ok: false; status: 400 | 403 | 404 | 409 | 500; error: string };
 
-const refuse = (status: 400 | 404 | 409 | 500, error: string): JoiningOnlineOutcome => ({ ok: false, status, error });
+const refuse = (status: 400 | 403 | 404 | 409 | 500, error: string): JoiningOnlineOutcome => ({ ok: false, status, error });
 
 const CLOSED: Record<Extract<JoiningOnlineState, { kind: "closed" }>["why"], string> = {
   started: JOINING_ONLINE_REFUSAL.started,
@@ -406,6 +410,9 @@ async function writeJoiningOnline(
       // read named another run or none: refused, before anything is written.
       const kind: CourseKind = known !== null && known.runId === run.id ? known.kind : KIND_UNKNOWN;
       if (kind === KIND_UNKNOWN) return only(refuse(500, COURSE_NOT_CHECKED));
+      // On an intake's course, somebody asked to accept their group who has not is offered nothing online: the group
+      // answer comes first, as for every other choice there (`hasTheChoices`). A combined form's course asks nobody to accept.
+      if (intakeOf(kind) !== null && !hasTheChoices(seat)) return only(refuse(403, ACCEPT_GROUP_FIRST));
       if (await meetsInPerson(db, kind)) return only(refuse(409, MEETS_IN_PERSON));
       const said = sayingOnlineOn({ group, session, data, registerId: ref.id, uid: user.uid, now });
       if (!said.ok) return only(refuse(409, said.error));

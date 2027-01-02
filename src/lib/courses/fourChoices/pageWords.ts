@@ -4,9 +4,9 @@ import { namesWords } from "./words";
 
 /**
  * THE WORDS OF A PARTICIPANT'S OWN PAGES FOR THE FOUR CHOICES, on an intake's
- * course: the sheet "Can’t make it" opens, the page of the week's other
- * sessions, the card after a swap and after an absence, missing a week and
- * Your sessions.
+ * course: the one page "Can’t make it" opens (the week's other sessions,
+ * then joining online, then missing the week), the page of the week's other
+ * sessions, the card after a swap and after an absence, and Your sessions.
  *
  * Every slot is filled from what the server answered (`FourChoicesView`):
  * names, days, times, places and who is told are never worked out here. The
@@ -67,30 +67,38 @@ export function nextDayKey(dateKey: string): string {
 }
 
 // ---------------------------------------------------------------------------
-// The card's button, and the sheet it opens
+// The card's button, and the one page it opens
 // ---------------------------------------------------------------------------
 
-/** The sheet's title: "Can’t make tonight?" for a session this evening, else "Can’t make Thu 4 Mar?". */
+/** The page's title: "Can’t make tonight?" for a session this evening, else "Can’t make Thu 4 Mar?". */
 export function cantMakeTitleWords(input: { tonight: boolean; day: string }): string {
   if (input.tonight) return "Can’t make tonight?";
   return input.day.trim() ? `Can’t make ${input.day.trim()}?` : "Can’t make it?";
 }
 
-/** Under the title: "Group K, 5pm to 7pm. Pick what suits you." */
-export function sheetLeadWords(groupName: string, hours: string): string {
-  const where = [groupName.trim(), hours.trim()].filter(Boolean).join(", ");
-  return where ? `${where}. Pick what suits you.` : "Pick what suits you.";
-}
-
 export const GO_TO_ANOTHER_SESSION = "Go to another session this week";
 
-/** Beside "Go to another session this week": "2 have room. It counts just as yours would." */
-export function haveRoomWords(n: number): string {
-  return `${n} ${n === 1 ? "has" : "have"} room. It counts just as yours would.`;
+/**
+ * Above the week's other sessions, on the page "Can’t make it" opens: going to
+ * one counts as coming in person. The whole sentence is said on every course:
+ * no course can be said yet to give no certificate.
+ */
+export const GOING_COUNTS_IN_PERSON = "Going to one of these counts as coming in person and uses none of your allowance. It’s done at once, and both facilitators are told.";
+
+/** On one of the week's other sessions held online for everybody: going to it counts as coming online. */
+export const HELD_ONLINE_COUNTS_ONLINE = "Held online this week, so it counts as coming online.";
+
+/** In the sessions' place, when no other session this week has room: every one full or over, or none. */
+export const NO_OTHER_SESSION_HAS_ROOM = "No other session this week has room.";
+
+/** Whether no other session this week has room: every one is full or has started, or there is none. */
+export function noOtherSessionHasRoom(sessions: ReadonlyArray<{ full: boolean; over: boolean }>): boolean {
+  return sessions.every((each) => each.full || each.over);
 }
 
 export const JOIN_ONLINE_CHOICE = "Join online";
-export const COUNTS_AS_COMING = "Counts as coming, but not as in person.";
+/** Under "Join online": who it is for, and how it counts. */
+export const JOIN_ONLINE_LINE = "For when you’re ill or can’t travel. It counts as coming, but not in person.";
 export const MISS_THIS_WEEK = "Miss this week";
 export const MOVE_FOR_GOOD = "Move to another group for good";
 
@@ -130,13 +138,6 @@ export const ALREADY_OVER_HEADING = "Already over";
 export function overLineWords(input: { day: string; hours: string; groupName: string }): string {
   const when = [input.day, input.hours].filter(Boolean).join(", ");
   return [when, input.groupName].filter(Boolean).join(" · ");
-}
-
-/** With no session to go to this week. */
-export const NOTHING_TO_SWAP = "Nothing to swap to this week: every other session is full or over.";
-/** Whether "Nothing to swap to this week: …" is why nothing is offered: there are other sessions, and every one is full or over. */
-export function everySessionFullOrOver(sessions: ReadonlyArray<{ full: boolean; over: boolean }>): boolean {
-  return sessions.length > 0 && sessions.every((each) => each.full || each.over);
 }
 
 // ---------------------------------------------------------------------------
@@ -217,36 +218,6 @@ export function missSessionWords(input: { weekNumber: number; groupName: string;
   return `Week ${input.weekNumber} · ${[input.groupName, input.day, input.hours].filter(Boolean).join(", ")}`;
 }
 
-export const BEFORE_YOU_DECIDE = "Before you decide";
-export const ANOTHER_SESSION_INSTEAD = "Could you make another session instead?";
-
-/** Under it: the certificate's half only where the course has a rule for one. */
-export function insteadWords(hasRule: boolean): string {
-  return hasRule
-    ? "It counts just the same and keeps the certificate in reach. It’s done at once, and both facilitators are told."
-    : "It’s done at once, and both facilitators are told.";
-}
-
-/** "Or join Group K online". */
-export function orJoinOnlineWords(groupName: string): string {
-  return `Or join ${groupName.trim() || "your group"} online`;
-}
-
-export const IF_YOU_CANT_MAKE_ANY = "If you can’t make any of them";
-
-/** The outlined button: "Tell Bryn I’ll miss week 3"; with nobody to name, "I’ll miss week 3". */
-export function tellMissWords(names: readonly string[], weekNumber: number): string {
-  const said = namesWords(names);
-  return said ? `Tell ${said} I’ll miss week ${weekNumber}` : `I’ll miss week ${weekNumber}`;
-}
-
-/** Under it: "Nobody has to approve it. If your week changes, you can still go to another session until the last one starts on Friday." */
-export function nobodyApprovesMissWords(lastWeekday: string): string {
-  return lastWeekday
-    ? `Nobody has to approve it. If your week changes, you can still go to another session until the last one starts on ${lastWeekday}.`
-    : "Nobody has to approve it.";
-}
-
 // ---------------------------------------------------------------------------
 // After an absence
 // ---------------------------------------------------------------------------
@@ -256,10 +227,8 @@ export function missedHeadingWords(words: string): string {
   return words.trim().replace(/\.$/, "");
 }
 
-/** "You can still come this week. Go to one of these and week 4 counts just the same." */
-export function stillComeWords(weekNumber: number): string {
-  return `You can still come this week. Go to one of these and week ${weekNumber} counts just the same.`;
-}
+/** Over the week's sessions still to come, after an absence. */
+export const STILL_COME = "You can still come this week. Going to one of these counts as coming in person.";
 
 export const IF_YOU_CANT_MAKE_EITHER = "If you can’t make either";
 export const SEE_YOUR_SESSIONS = "See your sessions";

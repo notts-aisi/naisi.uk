@@ -44,6 +44,13 @@ export type SwapSessionView = SessionWhen & {
   /** The room, or "" with none set and for a week held online (`sessionModeForWeek`: no room to go to). */
   room: string;
   /**
+   * The session is held online for everybody that week (the week set online,
+   * or the group meeting online: `heldOnline`, as joining online asks it), so
+   * going to it counts as coming online, not in person. Worked out on the
+   * server from the group's own week; nothing else of the session is sent for it.
+   */
+  heldOnline: boolean;
+  /**
    * The group's facilitators who still stand behind the role, named as the
    * names rule names them to the reader (`nameForViewer`: the name they go
    * by, to a participant); empty: "Facilitator to be confirmed".

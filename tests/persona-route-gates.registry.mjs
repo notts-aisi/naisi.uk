@@ -3407,8 +3407,8 @@ export const ROUTES = {
         "whether they can make it) are checked before anything is read, so every signed-in persona meets the same " +
         "400 on an empty one. The caller's own seat is read once a whole body arrives. A press answers ok, told and " +
         "the ticket's sentence, and, only when it had the group's facilitators to email (an intake's course), " +
-        "emailed: whether every one of those emails went (the caller's own press, kept nowhere), false too when the " +
-        "course's kind could not be known and nobody was emailed. No persona here reaches a 2xx, so no fields list is kept.",
+        "emailed: whether every one of those emails went (the caller's own press, kept nowhere). A press whose course's " +
+        "kind cannot be known is refused with one sentence and writes nothing. No persona here reaches a 2xx, so no fields list is kept.",
     },
   },
   "/api/courses/groups/[groupId]/joining-online": {
@@ -3419,7 +3419,8 @@ export const ROUTES = {
         "whether they are joining it online) are checked before anything is read, so every signed-in persona meets " +
         "the same 400 on an empty one. The caller's own seat is read once a whole body arrives. The first time a " +
         "caller says it for a session, the group's facilitators are emailed after the write (never the caller); " +
-        "no refused press reaches that far.",
+        "no refused press reaches that far. On an intake's course somebody asked to accept their group who has not " +
+        "is refused 403 with one sentence before anything is written; nobody in the battery's world is asked.",
     },
   },
   "/api/courses/groups/[groupId]/check-in": {
@@ -4232,7 +4233,10 @@ export const ROUTES = {
       // on a combined form's, and for anybody else): their own group's
       // session and the week's other sessions, each with its day, start and
       // end as instants, room, its facilitators and whoever covers it named
-      // as the names rule names them to the caller; who saying they will
+      // as the names rule names them to the caller, and for each of the
+      // week's other sessions one boolean (`heldOnline`): whether it is held
+      // online for everybody that week, a fact of the session's own week and
+      // nobody's; who saying they will
       // miss the week tells (`miss.facilitators`) and who a swap of theirs
       // told (`visiting.told`), the same names; and `visiting.theirOwn`, one
       // boolean inside it: whether the week's visit was the caller's own

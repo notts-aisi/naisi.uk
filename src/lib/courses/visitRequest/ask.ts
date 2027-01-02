@@ -66,7 +66,7 @@ export async function askForVisit(
   course?: CourseRead,
 ): Promise<VisitAskOutcome> {
   const read = course ?? (await readCourse(db, runId));
-  // The kind not known: refused before anything else is read, and nothing is written.
+  // The kind not known: refused before the transaction, and nothing is written, counted or emailed.
   if (read.kind === KIND_UNKNOWN) return refuse(500, COURSE_NOT_CHECKED);
   const naming = read.naming;
   const requestRef = db.collection(COURSE_REQUESTS_COLLECTION).doc();

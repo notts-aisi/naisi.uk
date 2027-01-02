@@ -14,6 +14,7 @@ import { hasStarted, roomOf, sessionTag, weekSessionOf, whenOf, type FourChoices
 import { MEETS_IN_PERSON, toldNobodyApprovesWords, youAskDecidesWords } from "@/lib/courses/fourChoices/words";
 import type { SessionsMode } from "@/lib/applications/intakes/model";
 import type { JoiningOnlineView } from "@/lib/courses/joiningOnline/model";
+import { sessionHeldOnline } from "@/lib/courses/joiningOnline/seat";
 import { resolveWeekDoc } from "@/lib/courses/groupResolve";
 import { leaveClosedOf } from "@/lib/courses/leaving";
 import type { ChangeGroupView } from "@/lib/courses/moveRequest/own";
@@ -267,6 +268,7 @@ function nobodysFourChoices(
         day: dayWords(session.dateKey),
         time: clockWords(session.session.startTimeLocal),
         room: roomOf(each, session),
+        heldOnline: sessionHeldOnline(each, session),
         facilitators: names,
         covering: null,
         placesLeft: null,

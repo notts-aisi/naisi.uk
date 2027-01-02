@@ -3426,8 +3426,10 @@ and NAMED in it (`placementIsNamedTo` with no staff: accepted, or never
 asked), on an account that stands. A facilitator holding a place in the group
 they facilitate has the same three (not the move for good, which a staff move
 never takes). Somebody asked to accept their group and not yet accepted has
-none: the swap and "Can't make it" answer 403, "Accept your group first.",
-and the card is handed nothing.
+none: the swap, "Can't make it" and saying they are joining online answer
+403, "Accept your group first.", with nothing written, and the card is
+handed nothing (a word about joining online said before stays theirs to
+take back).
 
 1. **Go to another session this week** (`POST /api/courses/runs/[runId]/swap`,
    body `{ weekNumber, groupId }` and nothing else; the place is the
@@ -3462,8 +3464,8 @@ and the card is handed nothing.
    (`readCourseKindOfGroup`, through `readCourseKind`): a combined form's
    course is answered as it always was, also when the per-course terms
    cannot be read, and when the kind cannot be known at all the press is
-   taken, the line written, nothing stamped and nobody emailed, and it
-   answers `emailed: false`. A failed read of the terms never refuses it.
+   refused with one sentence, as every other press about a person's own
+   sessions is (below): nothing written, stamped or emailed.
 4. **Move to another group for good** is the request it already is, decided
    by the intake's lead or an admin.
 
@@ -3506,14 +3508,16 @@ the week's work, nothing of what they handed in, and no link to their week
 card and Home reads from `GET /api/courses/runs/[runId]/next-session`); no
 page works out a time, a name, who is told or whether something is full.
 
-- The card has one button, "Can't make it", opening the four choices
-  (`src/features/courses/fourChoices/FourChoicesSheet.tsx`, the kit's
-  `ChoiceSheet`: a sheet on a phone, a menu under the button on a laptop),
-  each row only where the answer offers it. "Join online" presses today's
-  "Joining online" at once; the other three open their pages. Under them,
-  where the course has a rule, the one sentence of what a certificate needs.
-  Once they have said they will miss it the card has today's "I can make it
-  after all"; once they have said they are joining online, today's way back.
+- The card has one button, "Can't make it"
+  (`src/features/courses/fourChoices/FourChoicesSheet.tsx`), which opens ONE
+  PAGE for that week, `/learn/[runId]/miss?week=N` (below), in the owner's
+  order (2 Jan 2027): another session the same week first, then joining
+  online, then missing it. Nothing online is pressed from a card on an
+  intake's course: not their own card, not the card of a week they swapped
+  into, not a visit staff arranged (each offers "Can't make it" for its
+  week), and nothing online at all before they accept their group. Once they
+  have said they will miss it the card has today's "I can make it after
+  all"; once they have said they are joining online, today's way back.
   The request to be excused, the two request buttons and the card after the
   last session that asks to be excused are not drawn on an intake's course;
   requests stored before keep their states.
@@ -3531,10 +3535,30 @@ page works out a time, a name, who is told or whether something is full.
   reload, another device) the card says nothing about telling: nothing
   stored says whether an email went. A visit staff arranged keeps today's
   card, with its "Arranged by" line and its cancel question.
-- `/learn/[runId]/miss` is the session, what a certificate needs, the week's
-  other sessions to go to instead, joining online where offered, and last,
-  on the quietest button, "Tell ... I'll miss week N": today's "Can't make
-  it", which sends the session and the press and nothing else.
+- `/learn/[runId]/miss` is the one page "Can't make it" opens, top to bottom:
+  the week's other sessions, with the line above them that going to one
+  counts as coming in person and uses none of their allowance, "Go to this
+  one" on each the swap would write now (the only primary button), and on a
+  session held online for everybody its own line that it counts as coming
+  online; with none that has room (all full, all over, or none), "No other
+  session this week has room." in their place, and the page goes on. Then the
+  named place for where they stand against their allowance (`STANDING` in
+  `MissForm.tsx`, empty: its line is the certificate pieces'), then "Join
+  online" (secondary, with its line that it is for when they are ill or
+  cannot travel), which writes their word on the session they are due at
+  that week (the host's in a week they go to another group's), then "Miss
+  this week" (secondary, last): today's "Can't make it", which sends the
+  session and the press and nothing else. Last, a quiet link to move for
+  good where the course offers it. Whether each of the week's other sessions
+  is held online for everybody is worked out on the server
+  (`heldOnline` on each session of `fourChoices.swap.sessions`,
+  `sessionHeldOnline`, the rule joining online asks).
+- On an intake's course somebody taking part is handed a session's meeting
+  link (the overview's `group.meetingUrl`, `calendar.nextSession.meetingUrl`
+  and `visits[].meetingUrl`) only for a session held online for everybody, or
+  one they have said they are joining online; the answer carries it to
+  nobody else, so no card offers the link before the page. Staff, a
+  facilitator of the run and a combined form's course are as before.
 - After an absence (only when the answer says so: the register is finished
   and does not say they came) the answer's card comes first with the week's
   sessions still to come, then next week's card, whose "Can't make it" reads
@@ -3567,37 +3591,40 @@ page works out a time, a name, who is told or whether something is full.
   they could not be read either), the card and those two pages draw one
   sentence in place of their choices, "We couldn’t check your course just
   now. Try again in a moment." (`COURSE_NOT_CHECKED`, the card's
-  `courseNotChecked`), with nothing to press, and Miss this week and Your
-  sessions send them to the course's home. See it as, with its own read of
+  `courseNotChecked`), with nothing to press, and so does the page "Can't
+  make it" opens; Your sessions sends them to the course's home. See it as, with its own read of
   the terms failed and no combined form naming the run, offers nothing to
   press.
 - Each press reads the course's kind ONCE, before its transaction
   (`readCourse`, `readCourseOfGroup` or `readCourseKindOfGroup`, which never
   throw), and nothing reads a term inside a transaction: "Can't make it",
-  joining online, asking to be excused, asking for another session and
-  asking to move for good (and the move's page). On a combined form's course
+  joining online, asking to be excused, asking for another session, asking
+  to move for good (and the move's page) and going to another session this
+  week. On a combined form's course
   each is answered, stores and emails exactly as with every read working,
   with the per-course terms unread too, the requests keeping the programme's
   ids read from the combined forms alone. When the kind cannot be known,
-  joining online and the three requests are refused before anything else is
-  read: 500 and that same sentence, with nothing written, stamped or emailed,
-  so no reason to be excused is ever stored on a course that may not offer
-  the request. That holds for a press the card does not offer too (a crafted
-  one), and for a press whose own read of its group failed a moment before.
-  "Can't make it" alone is still taken then: its line is written, nobody is
-  emailed, nothing says an email went (`missedEmailed`), and its answer says
-  so (`emailed: false`), so a later press tells whoever the first would have.
+  each is refused before anything is written, stamped, counted or emailed
+  (what is read first is the group or the run and the terms, and, when the
+  group could not be read a moment before, the press's usual reads of the
+  group, the run and the seat): 500 and that same sentence. On an intake's
+  course the request to be excused is refused 409 at every group's address of
+  the person's (the group they are in now, the host of a week they swapped
+  into, a group they were in before a move), so no reason to be excused is
+  ever stored on a course that may not offer the request. That holds for a press the card does not offer too (a crafted
+  one), for a press whose own read of its group failed a moment before, and
+  for "Can't make it" and the swap as for the others.
 - A week held online shows no room anywhere a session of it is drawn
   (`roomOf`). Your sessions keeps the weeks spent in a group archived since,
-  with how they counted. "Nothing to swap to this week: ..." is said only
-  when every other session is full or over. The card after an absence is
+  with how they counted. "No other session this week has room." is said
+  where the week's other sessions would be, only when every one is full or
+  over, or there is none. The card after an absence is
   drawn in the course's last week too; on Home, "No more sessions are
   planned for your group." sits above it on an intake's course.
 - After saying they will miss a week, the card says today's line that the
   register records them as excused, and names nobody as told. The
   cant-make-it route's `emailed`, present only when the press had the
-  group's facilitators to email, says whether every one of those emails went
-  (false, too, when the course's kind could not be known and nobody was).
+  group's facilitators to email, says whether every one of those emails went.
 - Each person's own counter of changes to their sessions on a run
   (`courseNudges`, `emailrate__visitperson__<run>__<uid>`) goes with their
   account (with their places, in one batch) and with the run's destroy (by
