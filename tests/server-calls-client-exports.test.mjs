@@ -55,7 +55,9 @@
  *   template, a binding copied into a variable, or one handed to a function
  *   that calls it.
  * - A default its client module gives no name (`export default function
- *   () {}`) is judged by the name given here alone. One exported as an
+ *   () {}`, `export default class {}`) is read by its keyword (`function`,
+ *   `class`), which is not a component's name, so a server module that
+ *   imports it is reported until the default is named. One exported as an
  *   expression (`export default memo(Card)`) is read by the expression's
  *   first word (`memo`), so it is reported until it is named first.
  * - The importers of a server module that hands a client name on
