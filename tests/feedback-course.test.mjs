@@ -474,7 +474,7 @@ const KEYS = {
   "before.questions.groups.bars.label": ["both", "an answer's words"],
   "before.questions.groups.bars.count": ["both", "how many chose it"],
   "before.questions.groups.bars.share": ["both", "its share of the people who answered"],
-  "before.questions.groups.bars.words": ["both", "21 of 36"],
+  "before.questions.groups.bars.words": ["both", "how many chose it, of how many answered"],
   after: ["both", "After the course"],
   "after.state": ["both", "made, sent or not"],
   "after.answered": ["both", "how many answered of how many"],

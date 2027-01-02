@@ -61,7 +61,7 @@ import type { FeedbackReader } from "./source";
 
 type Opened = Extract<FeedbackOpening, { status: "ok" }>;
 
-/** One bar: its words, its count, its length as a share, and "21 of 36" beside it. */
+/** One bar: its words, its count, its length as a share, and "9 of 14" beside it. */
 export type CourseBar = { label: string; count: number; share: number; words: string };
 /** A question's totals: a group per line of a grid, else one. */
 export type CourseQuestion = { id: string; title: string; groups: { heading: string; bars: CourseBar[] }[] };

@@ -12,6 +12,10 @@ import { RETRO_PROGRESS_LIMIT, aggregateRetrospective, type RetroProgressRow } f
  * only once `RETRO_ANONYMITY_FLOOR` people have rated it. A source with fewer
  * ratings is left out here, since there is no average to rank it by.
  *
+ * `readSourceLandings` reads the same rows the same way, for "How each
+ * reading landed" on an intake's Feedback tab, keeping a source below the
+ * floor as its count alone.
+ *
  * WHAT IS READ: the run's weeks, and its progress rows through the same
  * projection the retrospective reads (`itemId`, `rating`, `completed`), so no
  * uid, note or comment is ever read. What leaves is each source's week, title,

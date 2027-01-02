@@ -31,12 +31,12 @@ export const COURSE_WORDS = {
   foot: "Totals about readings show from 3 answers. In the surveys before and after the course, only NAISI’s admins can see who said what, and each opening is recorded.",
 } as const;
 
-/** "36 of 38 answered". */
+/** "14 of 17 answered". */
 export function courseAnsweredWords(answered: number, of: number): string {
   return `${answered} of ${of} answered`;
 }
 
-/** "21 of 36", beside a bar. */
+/** "9 of 14", beside a bar. */
 export function barOfWords(count: number, of: number): string {
   return `${count} of ${of}`;
 }
@@ -46,14 +46,14 @@ export function ratedWords(average: number, ratings: number): string {
   return `Rated ${(Math.round(average * 10) / 10).toFixed(1)} of 5 by ${ratings}`;
 }
 
-/** "2 answers so far", a reading below the floor; "1 answer so far" for one. */
+/** A reading below the floor: "{n} answers so far", "1 answer so far" for one. */
 export function soFarWords(ratings: number): string {
   return `${ratings} ${ratings === 1 ? "answer" : "answers"} so far`;
 }
 
 /**
  * What an admin reads over the leaving survey's answers: "From the leaving
- * survey. You see names because you’re an admin. Tess, who leads the course,
+ * survey. You see names because you’re an admin. Ada, who leads the course,
  * sees the same answers without them. The survey says so." Every lead who
  * stands is named, the verbs agreeing; with none, that sentence is left out.
  */
@@ -70,7 +70,7 @@ export function leadBelowFloorWords(answered: number, from: number): string {
   return `${answered} answered. Their words show from ${from}.`;
 }
 
-/** "1 person gave a place back before the course began. What they said is on Applications." */
+/** "{n} people gave a place back before the course began. What they said is on Applications.", "person" for one. */
 export function gaveBackWords(count: number): string {
   return `${count} ${count === 1 ? "person" : "people"} gave a place back before the course began. What they said is on Applications.`;
 }
