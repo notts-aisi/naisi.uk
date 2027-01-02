@@ -25,6 +25,7 @@ import type { CourseGroupDoc } from "@/lib/firestore/courseGroups";
 import { weekDocId, type CourseRunDoc } from "@/lib/firestore/courses";
 import { COURSE_WEEK_WORK_COLLECTION } from "@/lib/firestore/courseWeekWork";
 import { cardLineWords, changedAfterFeedbackWords, pieceLabelWords, questionHeadWords, type CardWhen } from "./byQuestionWords";
+import { toReadOrder } from "./grid";
 import { courseworkWeekOf, workKey } from "./model";
 import { pieceFactsOf, weekPiecesOf, type FactsOfPiece, type PieceRef } from "./pieceFacts";
 import { isHandedInKind, readingOf, readingStateOf, weekCellOf, weekCountsOf, type PieceKind, type ReadingState } from "./pieceState";
@@ -424,11 +425,11 @@ export async function loadByQuestion(db: Firestore, actor: SessionUser, input: B
   const rates = chosen?.kind === "answer" && rater;
   const cardNames = await cardNamesOf(db, [actor.uid, ...uids, ...coursework.feedback.filter((piece) => piece.weekNumber === n).map((piece) => piece.byUid)]);
   const answerBoxes = chosen?.kind === "answer" && pageWeek ? (weekWrittenAnswers(pageWeek).find((each) => each.id === chosen.id)?.boxes ?? []) : [];
-  const cards: Array<ByQuestionCard & { waiting: number }> = [];
+  const cards: Array<ByQuestionCard & { waiting: Date | null }> = [];
   if (chosen) {
     const key = workKey(n, chosen.id);
     const built = await Promise.all(
-      people.map(async (person): Promise<(ByQuestionCard & { waiting: number }) | null> => {
+      people.map(async (person): Promise<(ByQuestionCard & { waiting: Date | null }) | null> => {
         const found = inColumn(person, chosen.id);
         if (!found) return null;
         const { uid, owner, group } = person;
@@ -500,7 +501,7 @@ export async function loadByQuestion(db: Firestore, actor: SessionUser, input: B
           const text = textOf(ownRow, "text").trim();
           words = text ? { text, boxes: [] } : null;
         }
-        const card: ByQuestionCard & { waiting: number } = {
+        const card: ByQuestionCard & { waiting: Date | null } = {
           uid,
           name,
           firstName,
@@ -521,18 +522,19 @@ export async function loadByQuestion(db: Firestore, actor: SessionUser, input: B
           feedback,
           weekHref: readingHref(input.personBase, uid, n),
           ...(rating !== undefined ? { rating } : {}),
-          waiting: found.version ? Date.parse(found.version) : Number.POSITIVE_INFINITY,
+          waiting: found.version ? new Date(found.version) : null,
         };
         return card;
       }),
     );
     for (const card of built) if (card) cards.push(card);
   }
-  // To read first: a new version first, then whoever has waited longest; then the rest, by name.
+  // To read first, in the one To read order both reading views take (`toReadOrder`: a new version first, then
+  // whoever has waited longest, here this piece's own version); then the rest, by name.
   const ordered = [
-    ...cards
-      .filter((card) => card.toRead)
-      .sort((a, b) => Number(b.state === "new-version") - Number(a.state === "new-version") || a.waiting - b.waiting || a.name.localeCompare(b.name, "en-GB", { sensitivity: "base" }) || a.uid.localeCompare(b.uid)),
+    ...toReadOrder(
+      cards.filter((card) => card.toRead).map((card) => ({ card, uid: card.uid, name: card.name, newVersion: card.state === "new-version", since: card.waiting })),
+    ).map((entry) => entry.card),
     ...byShownName(cards.filter((card) => !card.toRead)),
   ].map(({ waiting: _waiting, ...card }) => card);
 

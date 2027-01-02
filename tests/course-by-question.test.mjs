@@ -275,6 +275,16 @@ describe("1. who reads the column", () => {
     // To read comes first in the column's order, the read after.
     assert.equal(view.cards.at(-1).uid, "chloe");
   });
+
+  test("To read is in the one order both reading views take: whoever has waited longest on this question first, then by name", async () => {
+    const earlier = new Date("2026-11-15T09:00:00Z");
+    w.world.db.seed(rowPath("tom", "k3-wa"), answer("tom", ANSWERS.tom, { sent: earlier, saved: earlier }));
+    const view = viewOf(await leadPage("claudia"));
+    assert.deepEqual(view.cards.map((card) => card.uid), ["tom", "chloe", "kofi", "rahul"]);
+    const source = readFileSync(join(SRC, "lib", "courses", "coursework", "byQuestionLoad.ts"), "utf8");
+    assert.match(source, /import \{ toReadOrder \} from "\.\/grid";/);
+    assert.equal((source.match(/\.sort\(/g) ?? []).length, 0, "the loader sorts by a rule of its own");
+  });
 });
 
 // ---------------------------------------------------------------------------
