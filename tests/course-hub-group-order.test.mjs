@@ -836,13 +836,6 @@ const FETCHES_IT_CANNOT_READ = new Map([
       "(post(url, body)) to the decide route, the send-again route and the test route, addressed by the term's and the intake's " +
       "ids and the applicant's uid. They read nothing back but a sentence and whether the email went, and list no run's groups.",
   ],
-  // ADDED (December 2026), with reading by question on an intake.
-  [
-    "src/features/courses/coursework/byQuestion/ByQuestionColumn.tsx",
-    "Reading by question's presses through one helper (send(url, init), handed to pressInOrder in ./presses.ts): the rating " +
-      "for the team and the read marks of one person's week, each addressed by the run's id. None lists a run's groups: the " +
-      "column's people come from the server, ordered there.",
-  ],
 ]);
 
 // ---------------------------------------------------------------------------

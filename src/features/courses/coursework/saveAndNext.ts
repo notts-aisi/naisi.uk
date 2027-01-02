@@ -17,7 +17,8 @@ import { RATING_NOT_CLEARED, RATING_NOT_SAVED } from "@/lib/courses/workRatings/
  *     changed;
  *  3. the team's read marks and the reader's point-outs
  *     (`/api/courses/runs/[runId]/work-read`), with every piece the view drew
- *     in full and the version of each it drew.
+ *     in full and the version of each it drew (and, for Undo on the page of
+ *     one question, the reader's own marks to take off).
  *
  * THE OUTCOME SAYS WHAT WAS SAVED (`saved`), refused or not: the feedback as
  * its route answered it (so a new piece's id is never lost), the rating, and
@@ -62,6 +63,8 @@ export type SaveAndNextInput = {
   read: readonly PieceRead[];
   /** The reader's own point-outs changed, by piece id: a choice, or null to take it off. Pieces left out are left as they are. */
   pointedOut?: Readonly<Record<string, PointOutChoice | null>>;
+  /** Marks of the reader's own to take off (Undo on the page of one question); absent or empty: none, and none is sent. */
+  unread?: readonly string[];
 };
 
 /** Which press refused. */
@@ -151,6 +154,7 @@ export async function saveAndNext(input: SaveAndNextInput, send: Send = (url, in
       uid: input.uid,
       weekId: input.weekId,
       read: input.read.map(({ id, version }) => ({ id, version })),
+      ...(input.unread && input.unread.length > 0 ? { unread: [...input.unread] } : {}),
       ...(input.pointedOut && Object.keys(input.pointedOut).length > 0 ? { pointedOut: { ...input.pointedOut } } : {}),
     },
     READ_MARKS_NOT_SAVED,

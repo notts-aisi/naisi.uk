@@ -26,10 +26,11 @@
  *     reader's list, both ways (red case).
  *  3. THE WEEK'S QUESTIONS: the written answer first, then the task, the
  *     link box and the reflections, each with "{r} of {m} read".
- *  4. THE PRESSES, through the routes the page presses: a number saves the
- *     rating with its note kept and marks the answer read; Undo takes the
- *     mark off and leaves the rating; Mark as read and a point-out; the keys
- *     move and send nothing.
+ *  4. THE PRESSES, each an input of the one Save and next, through the
+ *     routes the page presses: a number saves the rating with its note kept
+ *     and marks the answer read; Undo takes the mark off and leaves the
+ *     rating; Mark as read and a point-out; a piece with no time on record is
+ *     marked; the keys move and send nothing.
  *  5. A combined form's run draws the page of one question as before.
  *  6. Typed addresses: a link handed in is drawn only as an https address
  *     built where it is drawn.
@@ -65,6 +66,7 @@ const load = await w.loadTs(join("lib", "courses", "coursework", "byQuestionLoad
 const words = await w.loadTs(join("lib", "courses", "coursework", "byQuestionWords.ts"));
 const presses = await w.loadTs(join("features", "courses", "coursework", "byQuestion", "presses.ts"));
 const pieceWords = await w.loadTs(join("lib", "courses", "coursework", "pieceStateWords.ts"));
+const { saveAndNext } = await w.loadTs(join("features", "courses", "coursework", "saveAndNext.ts"));
 const { default: ByQuestionColumn } = await w.loadTs(join("features", "courses", "coursework", "byQuestion", "ByQuestionColumn.tsx"));
 const R = {
   read: await w.courseRoute("runs", "[runId]", "work-read"),
@@ -361,131 +363,6 @@ const sendAs = (who) => async (url, init) => {
   return { ok: res.status >= 200 && res.status < 300, json: async () => res.body };
 };
 
-describe("4. the presses", () => {
-  test("a number saves the rating with its note kept and marks the answer read; Undo takes the mark off and leaves the rating", async () => {
-    w.world.db.seed(`courseWorkRatings/${RUN.agi}__chloe__w03__claudia`, {
-      runId: RUN.agi, uid: "chloe", weekId: "w03", weekNumber: 3, itemId: "k3-wa", rating: 4, comment: "Clear about the sandbar.",
-      raterUid: "claudia", raterRole: "lead", programmeLabel: "AGI Strategy", createdAt: SENT, updatedAt: SENT,
-    });
-    const view = viewOf(await leadPage("claudia"));
-    const chloe = view.cards.find((card) => card.uid === "chloe");
-    assert.deepEqual(chloe.rating, { itemId: "k3-wa", value: 4, comment: "Clear about the sandbar.", earlier: null });
-    const place = { runId: view.runId, weekId: view.weekId, pieceId: view.piece.id };
-    const input = presses.numberPress(place, chloe, 8);
-    const outcome = await presses.pressInOrder(input, sendAs("claudia"));
-    assert.equal(outcome.ok, true, JSON.stringify(outcome));
-    assert.equal(outcome.ratingSaved, true);
-    assert.deepEqual(outcome.read, ["k3-wa"]);
-    assert.deepEqual(outcome.notSaved, []);
-    const rating = w.world.db.read(`courseWorkRatings/${RUN.agi}__chloe__w03__claudia`);
-    assert.equal(rating.rating, 8);
-    assert.equal(rating.comment, "Clear about the sandbar.");
-    assert.equal(w.world.db.read(recordPath("chloe")).teamRead["k3-wa"].byUid, "claudia");
-    const after = viewOf(await leadPage("claudia", { week: "3", question: "k3-wa", show: "everybody" })).cards.find((card) => card.uid === "chloe");
-    assert.equal(after.state, "read");
-    assert.equal(after.rating.value, 8);
-
-    const undone = await presses.pressInOrder(presses.undoPress(place, chloe), sendAs("claudia"));
-    assert.equal(undone.ok, true, JSON.stringify(undone));
-    assert.deepEqual(undone.read, []);
-    assert.equal(w.world.db.read(recordPath("chloe")).teamRead?.["k3-wa"], undefined, "the mark is still there");
-    assert.equal(w.world.db.read(`courseWorkRatings/${RUN.agi}__chloe__w03__claudia`).rating, 8, "Undo took the rating");
-  });
-
-  test("a number pressed by somebody the ratings' gate refuses saves nothing and marks nothing", async () => {
-    const view = viewOf(await leadPage("claudia"));
-    const chloe = view.cards.find((card) => card.uid === "chloe");
-    const input = presses.numberPress({ runId: view.runId, weekId: view.weekId, pieceId: view.piece.id }, chloe, 6);
-    // A facilitator of the group never holds this press; sent anyway, the rating is refused first and no mark follows it.
-    const outcome = await presses.pressInOrder(input, sendAs("sofia"));
-    assert.equal(outcome.ok, false);
-    assert.equal(outcome.ratingSaved, false);
-    assert.equal(w.world.db.read(`courseWorkRatings/${RUN.agi}__chloe__w03__sofia`), undefined);
-    assert.equal(w.world.db.read(recordPath("chloe"))?.teamRead?.["k3-wa"], undefined, "a mark followed a refused rating");
-  });
-
-  test("a facilitator's Mark as read marks the piece, and a point-out is theirs alone, taken off when pressed again", async () => {
-    const view = viewOf(await groupPage("sofia", { week: "3", question: "k3-tk", show: "everybody" }));
-    const [chloe] = view.cards;
-    assert.equal(chloe.markable, true);
-    const place = { runId: view.runId, weekId: view.weekId, pieceId: "k3-tk" };
-    assert.equal(presses.numberPress(place, chloe, 5), null, "a card handed no rating is given a number press");
-    const marked = await presses.pressInOrder(presses.markReadPress(place, chloe), sendAs("sofia"));
-    assert.equal(marked.ok, true, JSON.stringify(marked));
-    assert.deepEqual(marked.read, ["k3-tk"]);
-    const pointed = await presses.pressInOrder(presses.pointOutPress(place, chloe, "standout"), sendAs("sofia"));
-    assert.deepEqual(pointed.pointedOut, { "k3-tk": "standout" });
-    // Nothing else was marked by the point-out.
-    assert.deepEqual(Object.keys(w.world.db.read(recordPath("chloe")).teamRead), ["k3-tk"]);
-    const again = viewOf(await groupPage("sofia", { week: "3", question: "k3-tk", show: "everybody" })).cards[0];
-    assert.equal(again.pointedOut, "standout");
-    // Rahul, the group's other facilitator, is not shown Sofia's.
-    assert.equal(viewOf(await groupPage("rahul", { week: "3", question: "k3-tk", show: "everybody" })).cards[0].pointedOut, null);
-    const off = await presses.pressInOrder(presses.pointOutPress(place, chloe, null), sendAs("sofia"));
-    assert.deepEqual(off.pointedOut, {});
-  });
-
-  test("the keys: J and K step, nothing with a modifier, and the key handler sends nothing", () => {
-    assert.equal(presses.keyStep({ key: "j" }), 1);
-    assert.equal(presses.keyStep({ key: "K" }), -1);
-    assert.equal(presses.keyStep({ key: "j", ctrlKey: true }), 0);
-    assert.equal(presses.keyStep({ key: "1" }), 0);
-    const source = readFileSync(join(SRC, "features", "courses", "coursework", "byQuestion", "ByQuestionColumn.tsx"), "utf8");
-    const handler = source.slice(source.indexOf("const onKey"), source.indexOf('document.addEventListener("keydown"'));
-    assert.ok(handler.includes("keyStep("), "the handler does not ask keyStep");
-    for (const press of ["pressInOrder", "send(", "fetch(", "rate(", "markRead(", "pointOut(", "undo("]) assert.ok(!handler.includes(press), `the key handler calls ${press}`);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 5. A combined form's run
-// ---------------------------------------------------------------------------
-
-describe("5. a course of a combined form keeps the page of one question", () => {
-  test("both doors draw today's page, and never the column", async () => {
-    w.reset(combinedSeed());
-    const group = await groupPage("sofia");
-    assert.equal(findProps(group.element, "ByQuestionView").length, 0);
-    assert.equal(findProps(group.element, "QuestionView").length, 1);
-    const lead = await w.draw(w.pages.leadQuestion, "claudia", { roundId: ROUND, programmeId: AGI }, { group: B, week: "3" });
-    assert.equal(findProps(lead.element, "ByQuestionView").length, 0);
-    assert.equal(findProps(lead.element, "QuestionView").length, 1);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 6. Typed addresses
-// ---------------------------------------------------------------------------
-
-describe("6. a link handed in is drawn only as an address built where it is drawn", () => {
-  test("every file of the column that draws a link builds its https address itself", () => {
-    const dir = join(SRC, "features", "courses", "coursework", "byQuestion");
-    for (const name of readdirSync(dir).filter((file) => file.endsWith(".tsx"))) {
-      const source = readFileSync(join(dir, name), "utf8");
-      if (!/<a\s[^>]*href=\{/.test(source)) continue;
-      assert.match(source, /"https:\/\/" \+ url\.host/, `${name} draws an address it did not build`);
-    }
-  });
-
-  test("anything but an https address is drawn as words, never as a link", () => {
-    const card = (link) => ({
-      uid: "chloe", name: "Chloe", firstName: "Chloe", facilitating: false, groupName: "Group B", line: "Group B", state: "sent", stateLabel: null,
-      toRead: true, shows: ["to-read", "everybody"], version: SENT.toISOString(), markable: true, words: null, link, askedAgain: false,
-      changed: null, pointedOut: null, feedback: null, weekHref: "/x",
-    });
-    for (const link of ["javascript:alert(1)", "http://example.com/a", "https://user:pw@example.com/a", "not a link"]) {
-      const html = renderToStaticMarkup(createElement(ByQuestionColumn, { runId: RUN.agi, weekId: "w03", weekNumber: 3, viewerFirstName: "Sofia", piece: { id: "k3-lb" }, show: "to-read", cards: [card(link)] }));
-      assert.doesNotMatch(html, /<a [^>]*href="(?!\/)/, link);
-    }
-    const html = renderToStaticMarkup(createElement(ByQuestionColumn, { runId: RUN.agi, weekId: "w03", weekNumber: 3, viewerFirstName: "Sofia", piece: { id: "k3-lb" }, show: "to-read", cards: [card("https://example.com/a b")] }));
-    assert.match(html, /href="https:\/\/example\.com\/a%20b"/);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 7. Another question opens its column afresh
-// ---------------------------------------------------------------------------
-
 /**
  * The frame and the column drawn by hand (`tests/lib/handRenderer.mjs`: state
  * kept by place and key, as React keeps it), every stylesheet, Next's link and
@@ -558,6 +435,185 @@ function cardOf(r, uid) {
   const button = (words) => inside.find((el) => el.type === "button" && textOf(el.children) === words) ?? null;
   return { text: textOf(li.children), button };
 }
+
+describe("4. the presses", () => {
+  test("a number saves the rating with its note kept and marks the answer read; Undo takes the mark off and leaves the rating", async () => {
+    w.world.db.seed(`courseWorkRatings/${RUN.agi}__chloe__w03__claudia`, {
+      runId: RUN.agi, uid: "chloe", weekId: "w03", weekNumber: 3, itemId: "k3-wa", rating: 4, comment: "Clear about the sandbar.",
+      raterUid: "claudia", raterRole: "lead", programmeLabel: "AGI Strategy", createdAt: SENT, updatedAt: SENT,
+    });
+    const view = viewOf(await leadPage("claudia"));
+    const chloe = view.cards.find((card) => card.uid === "chloe");
+    assert.deepEqual(chloe.rating, { itemId: "k3-wa", value: 4, comment: "Clear about the sandbar.", earlier: null });
+    const place = { runId: view.runId, weekId: view.weekId, pieceId: view.piece.id };
+    const input = presses.numberPress(place, chloe, 8);
+    const outcome = await saveAndNext(input, sendAs("claudia"));
+    assert.equal(outcome.ok, true, JSON.stringify(outcome));
+    assert.notEqual(outcome.saved.rating, null);
+    assert.deepEqual(outcome.read, ["k3-wa"]);
+    assert.deepEqual(outcome.notSaved, []);
+    const rating = w.world.db.read(`courseWorkRatings/${RUN.agi}__chloe__w03__claudia`);
+    assert.equal(rating.rating, 8);
+    assert.equal(rating.comment, "Clear about the sandbar.");
+    assert.equal(w.world.db.read(recordPath("chloe")).teamRead["k3-wa"].byUid, "claudia");
+    const after = viewOf(await leadPage("claudia", { week: "3", question: "k3-wa", show: "everybody" })).cards.find((card) => card.uid === "chloe");
+    assert.equal(after.state, "read");
+    assert.equal(after.rating.value, 8);
+
+    const undone = await saveAndNext(presses.undoPress(place, chloe), sendAs("claudia"));
+    assert.equal(undone.ok, true, JSON.stringify(undone));
+    assert.deepEqual(undone.read, []);
+    assert.equal(w.world.db.read(recordPath("chloe")).teamRead?.["k3-wa"], undefined, "the mark is still there");
+    assert.equal(w.world.db.read(`courseWorkRatings/${RUN.agi}__chloe__w03__claudia`).rating, 8, "Undo took the rating");
+  });
+
+  test("a number pressed by somebody the ratings' gate refuses saves nothing and marks nothing", async () => {
+    const view = viewOf(await leadPage("claudia"));
+    const chloe = view.cards.find((card) => card.uid === "chloe");
+    const input = presses.numberPress({ runId: view.runId, weekId: view.weekId, pieceId: view.piece.id }, chloe, 6);
+    // A facilitator of the group never holds this press; sent anyway, the rating is refused first and no mark follows it.
+    const outcome = await saveAndNext(input, sendAs("sofia"));
+    assert.equal(outcome.ok, false);
+    assert.equal(outcome.step, "rating");
+    assert.equal(outcome.saved.rating, null);
+    assert.equal(w.world.db.read(`courseWorkRatings/${RUN.agi}__chloe__w03__sofia`), undefined);
+    assert.equal(w.world.db.read(recordPath("chloe"))?.teamRead?.["k3-wa"], undefined, "a mark followed a refused rating");
+  });
+
+  test("a facilitator's Mark as read marks the piece, and a point-out is theirs alone, taken off when pressed again", async () => {
+    const view = viewOf(await groupPage("sofia", { week: "3", question: "k3-tk", show: "everybody" }));
+    const [chloe] = view.cards;
+    assert.equal(chloe.markable, true);
+    const place = { runId: view.runId, weekId: view.weekId, pieceId: "k3-tk" };
+    assert.equal(presses.numberPress(place, chloe, 5), null, "a card handed no rating is given a number press");
+    const marked = await saveAndNext(presses.markReadPress(place, chloe), sendAs("sofia"));
+    assert.equal(marked.ok, true, JSON.stringify(marked));
+    assert.deepEqual(marked.read, ["k3-tk"]);
+    const pointed = await saveAndNext(presses.pointOutPress(place, chloe, "standout"), sendAs("sofia"));
+    assert.deepEqual(pointed.pointedOut, { "k3-tk": "standout" });
+    // Nothing else was marked by the point-out.
+    assert.deepEqual(Object.keys(w.world.db.read(recordPath("chloe")).teamRead), ["k3-tk"]);
+    const again = viewOf(await groupPage("sofia", { week: "3", question: "k3-tk", show: "everybody" })).cards[0];
+    assert.equal(again.pointedOut, "standout");
+    // Rahul, the group's other facilitator, is not shown Sofia's.
+    assert.equal(viewOf(await groupPage("rahul", { week: "3", question: "k3-tk", show: "everybody" })).cards[0].pointedOut, null);
+    const off = await saveAndNext(presses.pointOutPress(place, chloe, null), sendAs("sofia"));
+    assert.deepEqual(off.pointedOut, {});
+  });
+
+  test("the column's presses go through the one Save and next, and the column sends nothing of its own", () => {
+    const source = readFileSync(join(SRC, "features", "courses", "coursework", "byQuestion", "ByQuestionColumn.tsx"), "utf8");
+    assert.match(source, /import \{ saveAndNext \} from "\.\.\/saveAndNext";/);
+    assert.doesNotMatch(source, /\bfetch\(/, "the column sends a request of its own");
+    for (const file of ["ByQuestionColumn.tsx", "presses.ts"]) {
+      assert.doesNotMatch(readFileSync(join(SRC, "features", "courses", "coursework", "byQuestion", file), "utf8"), /pressInOrder|work-ratings|work-read/, `${file} keeps an order of its own`);
+    }
+  });
+
+  test("Save and next sends marks to take off only when a press names some, so the reading view by person's body is as it was", async () => {
+    const bodies = [];
+    const record = async (url, init) => {
+      bodies.push(JSON.parse(init.body));
+      return { ok: true, json: async () => ({ ok: true, read: [], notSaved: [], pointedOut: {} }) };
+    };
+    const input = { runId: RUN.agi, uid: "chloe", weekId: "w03", feedback: null, rating: null, read: [{ id: "k3-wa", version: null }] };
+    await saveAndNext(input, record);
+    await saveAndNext({ ...input, unread: [] }, record);
+    await saveAndNext({ ...input, read: [], unread: ["k3-wa"] }, record);
+    assert.deepEqual(bodies, [
+      { uid: "chloe", weekId: "w03", read: [{ id: "k3-wa", version: null }] },
+      { uid: "chloe", weekId: "w03", read: [{ id: "k3-wa", version: null }] },
+      { uid: "chloe", weekId: "w03", read: [], unread: ["k3-wa"] },
+    ]);
+  });
+
+  test("a reflection with no time on record: Mark as read marks it, and a number's mark is sent with no version too", async () => {
+    const { updatedAt: _none, ...timeless } = w.world.db.read(rowPath("chloe", "k3-rp1"));
+    w.world.db.seed(rowPath("chloe", "k3-rp1"), timeless);
+    const view = viewOf(await groupPage("sofia", { week: "3", question: "k3-rp1" }));
+    const drawn = view.cards.find((card) => card.uid === "chloe");
+    assert.equal(drawn.version, null, "the piece has a time on record");
+    assert.equal(drawn.markable, true);
+    const fetched = fetchAs("sofia");
+    const restore = withDocument();
+    try {
+      const r = makeHandRenderer(HAND);
+      await r.mount(createElement(HandView, { view }));
+      cardOf(r, "chloe").button(words.MARK_AS_READ).props.onClick();
+      await r.settle();
+      assert.ok(cardOf(r, "chloe").text.includes(words.READ_SAVED_JUST_NOW), "Mark as read did nothing");
+    } finally {
+      restore();
+      fetched.restore();
+    }
+    assert.deepEqual(fetched.sent.map((each) => each.body.read), [[{ id: "k3-rp1", version: null }]]);
+    assert.ok(w.world.db.read(recordPath("chloe")).teamRead["k3-rp1"], "the reflection is not marked read");
+    // A number on a written answer with no time on record sends its mark the same way.
+    const place = { runId: RUN.agi, weekId: "w03", pieceId: "k3-wa" };
+    const input = presses.numberPress(place, { uid: "chloe", version: null, rating: { itemId: "k3-wa", value: null, comment: "", earlier: null } }, 7);
+    assert.deepEqual(input.read, [{ id: "k3-wa", version: null }]);
+  });
+
+  test("the keys: J and K step, nothing with a modifier, and the key handler sends nothing", () => {
+    assert.equal(presses.keyStep({ key: "j" }), 1);
+    assert.equal(presses.keyStep({ key: "K" }), -1);
+    assert.equal(presses.keyStep({ key: "j", ctrlKey: true }), 0);
+    assert.equal(presses.keyStep({ key: "1" }), 0);
+    const source = readFileSync(join(SRC, "features", "courses", "coursework", "byQuestion", "ByQuestionColumn.tsx"), "utf8");
+    const handler = source.slice(source.indexOf("const onKey"), source.indexOf('document.addEventListener("keydown"'));
+    assert.ok(handler.includes("keyStep("), "the handler does not ask keyStep");
+    for (const press of ["saveAndNext", "send(", "fetch(", "rate(", "markRead(", "pointOut(", "undo("]) assert.ok(!handler.includes(press), `the key handler calls ${press}`);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 5. A combined form's run
+// ---------------------------------------------------------------------------
+
+describe("5. a course of a combined form keeps the page of one question", () => {
+  test("both doors draw today's page, and never the column", async () => {
+    w.reset(combinedSeed());
+    const group = await groupPage("sofia");
+    assert.equal(findProps(group.element, "ByQuestionView").length, 0);
+    assert.equal(findProps(group.element, "QuestionView").length, 1);
+    const lead = await w.draw(w.pages.leadQuestion, "claudia", { roundId: ROUND, programmeId: AGI }, { group: B, week: "3" });
+    assert.equal(findProps(lead.element, "ByQuestionView").length, 0);
+    assert.equal(findProps(lead.element, "QuestionView").length, 1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 6. Typed addresses
+// ---------------------------------------------------------------------------
+
+describe("6. a link handed in is drawn only as an address built where it is drawn", () => {
+  test("every file of the column that draws a link builds its https address itself", () => {
+    const dir = join(SRC, "features", "courses", "coursework", "byQuestion");
+    for (const name of readdirSync(dir).filter((file) => file.endsWith(".tsx"))) {
+      const source = readFileSync(join(dir, name), "utf8");
+      if (!/<a\s[^>]*href=\{/.test(source)) continue;
+      assert.match(source, /"https:\/\/" \+ url\.host/, `${name} draws an address it did not build`);
+    }
+  });
+
+  test("anything but an https address is drawn as words, never as a link", () => {
+    const card = (link) => ({
+      uid: "chloe", name: "Chloe", firstName: "Chloe", facilitating: false, groupName: "Group B", line: "Group B", state: "sent", stateLabel: null,
+      toRead: true, shows: ["to-read", "everybody"], version: SENT.toISOString(), markable: true, words: null, link, askedAgain: false,
+      changed: null, pointedOut: null, feedback: null, weekHref: "/x",
+    });
+    for (const link of ["javascript:alert(1)", "http://example.com/a", "https://user:pw@example.com/a", "not a link"]) {
+      const html = renderToStaticMarkup(createElement(ByQuestionColumn, { runId: RUN.agi, weekId: "w03", weekNumber: 3, viewerFirstName: "Sofia", piece: { id: "k3-lb" }, show: "to-read", cards: [card(link)] }));
+      assert.doesNotMatch(html, /<a [^>]*href="(?!\/)/, link);
+    }
+    const html = renderToStaticMarkup(createElement(ByQuestionColumn, { runId: RUN.agi, weekId: "w03", weekNumber: 3, viewerFirstName: "Sofia", piece: { id: "k3-lb" }, show: "to-read", cards: [card("https://example.com/a b")] }));
+    assert.match(html, /href="https:\/\/example\.com\/a%20b"/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 7. Another question opens its column afresh
+// ---------------------------------------------------------------------------
 
 describe("7. another question opens its column afresh", () => {
   test("the column is keyed by its own name, the week and the question", () => {

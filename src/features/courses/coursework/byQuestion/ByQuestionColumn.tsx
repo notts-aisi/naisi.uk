@@ -20,7 +20,8 @@ import { ADD_FEEDBACK, ADDED, CHANGE_LEGEND, FACILITATING, NOBODY_HERE, NOW, SEE
 import { FEEDBACK_HINT, YOUR_FEEDBACK } from "@/lib/courses/feedback/words";
 import FeedbackWriter from "../../feedback/FeedbackWriter";
 import styles from "./byQuestion.module.css";
-import { keyStep, madeTheMark, markReadPress, numberPress, pointOutPress, pressInOrder, undoPress, type PointOutChoice, type PressPlace, type Send } from "./presses";
+import { saveAndNext } from "../saveAndNext";
+import { keyStep, madeTheMark, markReadPress, numberPress, pointOutPress, undoPress, type PointOutChoice, type PressPlace } from "./presses";
 
 /**
  * THE COLUMN OF ONE QUESTION, A CARD A PERSON (reading by question, on an
@@ -30,8 +31,9 @@ import { keyStep, madeTheMark, markReadPress, numberPress, pointOutPress, pressI
  *    rating for the team and marks the answer read, in that order (Save and
  *    next's order: no mark for a rating refused); the rating's note is kept
  *    as it is. "MARK AS READ" (every other piece, and every piece for a
- *    facilitator) marks it read alone. Each press is waited for
- *    (`pressInOrder` in `./presses.ts`). Each says "Read. Saved just now."
+ *    facilitator) marks it read alone. Each press is waited for, and goes
+ *    through the one Save and next (`../saveAndNext.ts`), which decides the
+ *    order for both reading views; `./presses.ts` builds what each sends. Each says "Read. Saved just now."
  *    only once the read marks' route has marked that piece, and never on a
  *    card drawn read, which stays "Read" as drawn; a piece it did not mark
  *    says the route's own sentence. UNDO is offered only for a press that
@@ -164,12 +166,6 @@ function Work({ card }: { card: ByQuestionCard }) {
   );
 }
 
-/** How the column's requests go out: each waited for, its answer read by the press that sent it. */
-const send: Send = async (url, init) => {
-  const res = await fetch(url, { method: init.method, headers: init.headers, body: init.body });
-  return res;
-};
-
 export default function ByQuestionColumn({ runId, weekId, weekNumber, viewerFirstName, piece, show, cards }: Props) {
   const hydrated = useHydrated();
   const [local, setLocal] = useState<Record<string, Local>>({});
@@ -221,9 +217,9 @@ export default function ByQuestionColumn({ runId, weekId, weekNumber, viewerFirs
     if (!input || local[card.uid]?.busy) return;
     patch(card.uid, { busy: true, error: null });
     keep(card.uid);
-    const outcome = await pressInOrder(input, send);
+    const outcome = await saveAndNext(input);
     if (!outcome.ok) {
-      patch(card.uid, { busy: false, error: outcome.error, ...(outcome.ratingSaved ? { rating } : {}) });
+      patch(card.uid, { busy: false, error: outcome.error, ...(outcome.saved.rating ? { rating } : {}) });
       return;
     }
     const refused = outcome.notSaved.find((each) => each.id === piece.id);
@@ -232,10 +228,10 @@ export default function ByQuestionColumn({ runId, weekId, weekNumber, viewerFirs
 
   /** Mark as read, alone. */
   async function markRead(card: ByQuestionCard) {
-    if (!card.version || local[card.uid]?.busy) return;
+    if (local[card.uid]?.busy) return;
     patch(card.uid, { busy: true, error: null });
     keep(card.uid);
-    const outcome = await pressInOrder(markReadPress(place, card), send);
+    const outcome = await saveAndNext(markReadPress(place, card));
     if (!outcome.ok) {
       patch(card.uid, { busy: false, error: outcome.error });
       return;
@@ -248,7 +244,7 @@ export default function ByQuestionColumn({ runId, weekId, weekNumber, viewerFirs
   async function undo(card: ByQuestionCard) {
     if (local[card.uid]?.busy || !local[card.uid]?.undoable) return;
     patch(card.uid, { busy: true, error: null });
-    const outcome = await pressInOrder(undoPress(place, card), send);
+    const outcome = await saveAndNext(undoPress(place, card));
     if (!outcome.ok) {
       patch(card.uid, { busy: false, error: outcome.error });
       return;
@@ -264,7 +260,7 @@ export default function ByQuestionColumn({ runId, weekId, weekNumber, viewerFirs
     const next = now === kind ? null : kind;
     patch(card.uid, { busy: true, error: null });
     keep(card.uid);
-    const outcome = await pressInOrder(pointOutPress(place, card, next), send);
+    const outcome = await saveAndNext(pointOutPress(place, card, next));
     if (!outcome.ok) {
       patch(card.uid, { busy: false, error: outcome.error });
       return;
