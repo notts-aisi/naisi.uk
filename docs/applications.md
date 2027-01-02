@@ -4322,11 +4322,15 @@ with it (`answerBy`; `answer` and `answeredAt` null) and nothing else: no place 
 stands on the intake is one answer (`placeOnIntake`, `src/lib/courses/facilitating/coFacilitatorPlace.ts`), asked by
 the panel's line, the writer and the person's answer alike: somebody who holds a place there ("{Name} already holds a
 place on the course.") or who has no record there ("{Name} takes 1 of the {n} places left on the course.", from the
-places count) may be offered it; an application to the course not decided or not sent, an offer of a place waiting
-for an answer, and a place that ended are each refused in their own sentence, writing nothing. For somebody with no
-place, past the places set asks the house's question ("That’s N offers for M places. Send anyway?", answered with
-`anyway: true`), never a refusal; a second place in the term is an admin's to offer; and whether an admin decides
-about this person is asked last, as the add by hand asks it. Its email, "An offer for {course}", goes under the same
+places count, less the places the open offers to co-facilitate hold) may be offered it; an application to the course
+not decided or not sent, an offer of a place waiting for an answer, and a place that ended are each refused in their
+own sentence, writing nothing. For somebody with no place, past the places set asks the house's question ("That’s N
+offers for M places. Send anyway?", answered with `anyway: true`), never a refusal, counting each open offer to
+co-facilitate whose answer will give a place as a place held, read in the decision's transaction (a course's own count
+of its places is not changed by them); a second place in the term is an admin's to offer, and an admin's offer that is
+one is marked so on the record (`offeredAsSecondPlace`); and whether an admin decides about this person is asked last,
+as the add by hand asks it: a lead's offer to somebody an admin has marked is refused with "Talk to an admin first",
+an admin's never is, and the application's page draws no marker. Its email, "An offer for {course}", goes under the same
 claim as the other two, with the day and two buttons that both open the person's own page of the application. Once
 they answered, nothing of it is sent again and its email is no longer spoken of.
 
@@ -4339,8 +4343,11 @@ for yes, a standing with `role: "co-facilitator"`, `how: "application"`, `byUid`
 Somebody who holds a place already gets the standing alone (yes) or nothing but the answer (participant). Then one
 email, transactional, with the owner's sentence for the answer ("You’re co-facilitating {course}" or "Your place on
 {course}"), which the page then says from the record. Refused, writing nothing: no offer of theirs ("There is no
-offer here."), a course no longer on the site, and what they held when offered changed since. An answer after the day
-is taken: nothing lapses. To an admin and the intake's leads the decided card then says "Said yes, {day}" or "Chose to
+offer here."), a course no longer on the site, what they held when offered changed since (their page then draws the
+offer with no buttons and that sentence), a place the hand-over cannot give ("We could not record that. Try again in a
+moment."), and a place that would be a second place in the term beside one they hold on another course, unless an
+admin made the offer as one (the invitation's sentence, naming that course). An answer after the day is taken: nothing
+lapses. To an admin and the intake's leads the decided card then says "Said yes, {day}" or "Chose to
 take part as a participant, {day}"; a reviewer reads the decision alone.
 
 ## What deletes what

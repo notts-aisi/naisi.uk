@@ -4414,10 +4414,13 @@ lead can PUT THEM BACK to a participant at any time, from "Co-facilitators" on
 the intake's Facilitators view (`POST …/facilitators/co-facilitators/<uid>/put-back`
 with `{ note }`, view-as refused first): one write, the standing ended
 (`endedAt`, `endedByUid`), their place, seat, register and work untouched.
-"Your part in {course}" always goes to them, naming their group (the course
-while they have none), with the sender's note when there is one; the press is
-refused before anything is written when it cannot go (no address, or no test
-of it for the intake). A facilitator's standing is refused ("{Name} isn’t a
+"Your part in {course}" always goes to them, naming their group once they
+have been told it (the course while they have none, or one Publish has not
+told them), with the sender's note when there is one; the press is refused
+before anything is written when it cannot go (no address, or no test of it
+for the intake). What the press was told stays above the list after the
+person's row has gone, whether the email went or not; a put back whose email
+did not go is not sent again from the site. A facilitator's standing is refused ("{Name} isn’t a
 co-facilitator on this course."), and a second press is told it is done. The
 account's deletion clears `endedByUid` as it clears `byUid`.
 
