@@ -643,6 +643,18 @@ const RIGHTLY_KEPT = new Map([
     ]),
   ],
   [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/feedback/page.tsx",
+    new Map([
+      ["LookedAtBeacon", { outlives: ["week"], why: "the watch for this mount and the newest draw's time it has been handed; a press of a week (only `?week=` changes) keeps it mounted on purpose, so what was new stays new until the reader leaves the view, and it posts for the run the path names and its own view, never a week" }],
+    ]),
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/feedback/facilitators/page.tsx",
+    new Map([
+      ["LookedAtBeacon", { outlives: ["week"], why: "the watch for this mount and the newest draw's time it has been handed; a press of a week (only `?week=` changes) keeps it mounted on purpose, so what was new stays new until the reader leaves the view, and it posts for the run the path names and its own view, never a week" }],
+    ]),
+  ],
+  [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/coursework/page.tsx",
     new Map([
       ["CourseworkGrid > FeedbackEmails", { outlives: ["*"], why: "whether the feedback emails' list is open, and has been opened; the list is the run's whole batch, read with no part of the query, and stays mounted on purpose so that what a send answered is what is shown again" }],
