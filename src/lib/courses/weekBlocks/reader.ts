@@ -5,6 +5,7 @@ import type {
 } from "@/lib/firestore/courses";
 import {
   SOURCE_KIND_LABEL,
+  canCountTowardsCertificate,
   isBlockWeek,
   type GoFurtherItem,
   type LinkBoxBlock,
@@ -310,14 +311,18 @@ export type CountingPiece = {
  * handed in: each task, link box and written answer whose block says
  * `countsForCertificate: true`, in page order, the weeks in their order. A
  * week written before blocks has none, and neither has a block without the
- * key. The certificate rule's save lists these (`src/lib/courses/certificateRule/`):
- * nobody types the list.
+ * key. A task closed by a tick alone is LEFT OUT even with the key stored on
+ * it (a week copied in, or a task whose way of closing changed after it was
+ * switched on): only a piece with something handed in can count
+ * (`canCountTowardsCertificate`). The certificate rule's save lists these
+ * (`src/lib/courses/certificateRule/`): nobody types the list.
  */
 export function countingPiecesOf(weeks: ReadonlyArray<ReadableWeek & { id: string; weekNumber: number }>): CountingPiece[] {
   const out: CountingPiece[] = [];
   for (const week of [...weeks].sort((a, b) => a.weekNumber - b.weekNumber)) {
     if (!isBlockWeek(week)) continue;
     for (const { block } of placed(week.blocks)) {
+      if (!canCountTowardsCertificate(block)) continue;
       const at = { weekNumber: week.weekNumber, weekId: week.id, blockId: block.id };
       if (block.type === "task" && block.countsForCertificate === true) out.push({ ...at, kind: "task", name: block.title });
       else if (block.type === "linkBox" && block.countsForCertificate === true) out.push({ ...at, kind: "linkBox", name: block.label });

@@ -111,7 +111,7 @@ describe("3. at the end", () => {
     ["short by two", ["in-room", "in-room", "in-room", "missed", "missed", "missed"], { pieces: piece(facts.none) }, "short", "1 session short, no Draw the route"],
     ["a register still not finished at the end counts as no session came to", ["in-room", "in-room", "in-room", W, "missed", "missed"], {}, "short", "1 session short"],
     ["joined late and meets: held to the same numbers", ["before-joined", "before-joined", "in-room", "in-room", "in-room", "in-room"], { joinedWeekNumber: 3 }, "meets", null],
-    ["joined late and short: the words begin with the week they joined", ["before-joined", "before-joined", "in-room", "in-room", "in-room", "missed"], { joinedWeekNumber: 3 }, "short", "Joined in week 3, 1 session short"],
+    ["joined late and short: the words are the week they joined, alone", ["before-joined", "before-joined", "in-room", "in-room", "in-room", "missed"], { joinedWeekNumber: 3 }, "short", "Joined in week 3"],
   ];
   for (const [name, kinds, options, state, short] of cases) {
     test(name, () => {
@@ -215,7 +215,7 @@ describe("6. where presenting counts", () => {
     const over = (kinds, options = {}) => with_(kinds, null, { over: true, ...options }).short;
     assert.equal(over(["in-room", "in-room", "in-room", "missed", "missed", "missed"]), "1 session short, not presented");
     assert.equal(over(ALL, { pieces: piece(facts.none) }), "No Draw the route, not presented");
-    assert.equal(over(["before-joined", "before-joined", "in-room", "in-room", "in-room", "in-room"], { joinedFrom: 3 }), "Joined in week 3, not presented");
+    assert.equal(over(["before-joined", "before-joined", "in-room", "in-room", "in-room", "in-room"], { joinedFrom: 3 }), "Joined in week 3", "a late joiner reads the week they joined alone");
     assert.equal(with_(["in-room", "in-room", "in-room", "missed", "missed", "missed"], { chose: null, presented: "live-call" }, { over: true }).short, "1 session short", "presented, and short of sessions alone");
   });
 

@@ -25,6 +25,14 @@
  *     it was; a rule stored before reads and saves unchanged, with its
  *     fingerprint; a date, a time, a place or a second date changes neither
  *     the words nor the fingerprint; the switch and the name change both.
+ *  7. The forms a fix changed: one session needed in person reads ", in
+ *     person"; two or more written answers that count in one week are
+ *     numbered; a title is kept as written. And every rule outside those
+ *     shapes reads, word for word and fingerprint for fingerprint, as it did
+ *     before the fix (a table of rules, each pinned).
+ *  8. A task closed by a tick alone never counts: with the key stored on it
+ *     it is not in the list, the sentence or the stored rule; the same task
+ *     closed with a link counts from the next save.
  *
  * Every course, title, person and number here is made up.
  */
@@ -49,6 +57,8 @@ const map = { kind: "task", weekNumber: 3, name: "Map the harbour" };
 const answerThree = { kind: "answer", weekNumber: 3, name: "" };
 const sketch = { kind: "linkBox", weekNumber: 5, name: "Your sketch of the lock" };
 const facts = (over) => ({ gives: true, needed: 4, taught: 7, inPerson: 2, pieces: [map], ...over });
+const missing = (piece) => ({ ...piece, counts: false });
+const counted = (piece) => ({ ...piece, counts: true });
 
 describe("1. the sentence is built from the settings, and only here", () => {
   const sentence = (over) => words.certificateRuleSentence(facts(over));
@@ -105,6 +115,16 @@ describe("2. the staff lines", () => {
     assert.equal(words.ruleCardWords(facts({ inPerson: 0, pieces: [] })), "4 of 7 sessions");
   });
 
+  test("one taught session is a session, one needed in person reads in person, and two written answers of a week are numbered", () => {
+    assert.equal(words.ruleSummaryWords(facts({ needed: 1, taught: 1, inPerson: 0, pieces: [] })), "the 1 session.");
+    assert.equal(words.ruleSummaryWords(facts({ needed: 1, taught: 1, inPerson: 1, pieces: [] })), "the 1 session, in person.");
+    assert.equal(words.ruleSummaryWords(facts({ needed: 1, taught: 8, inPerson: 1, pieces: [] })), "1 of the 8 sessions, in person.");
+    assert.equal(words.ruleCardWords(facts({ needed: 1, taught: 1, inPerson: 1, pieces: [] })), "1 of 1 session · 1 in person");
+    assert.equal(words.ruleCardWords(facts({ needed: 1, taught: 8, inPerson: 0, pieces: [] })), "1 of 8 sessions");
+    const second = { kind: "answer", weekNumber: 3, name: "" };
+    assert.equal(words.ruleSummaryWords(facts({ inPerson: 0, pieces: [answerThree, second] })), "4 of the 7 sessions, and the first written answer from week 3 and the second written answer from week 3 handed in.");
+  });
+
   test("the words of each state", () => {
     assert.deepEqual(words.STANDING_WORDS, { "on-track": "On track", "at-the-limit": "At the limit", "past-the-rule": "Past the rule", meets: "Meets the rule" });
     assert.equal(words.AT_THE_LIMIT_MEANS, "At the limit means they need every session left, or every one left in person.");
@@ -112,22 +132,35 @@ describe("2. the staff lines", () => {
 });
 
 describe("3. what is short, in words", () => {
-  const short = (over) => words.shortWords({ joinedWeek: null, sessionsShort: 0, inPerson: 3, inPersonNeeded: 2, missing: [], ...over });
+  const short = (over) => words.shortWords({ joinedWeek: null, sessionsShort: 0, inPerson: 3, inPersonNeeded: 2, pieces: [], ...over });
 
   test("each part, and the parts joined with each after the first lower case", () => {
     assert.equal(short({}), null, "nothing short");
     assert.equal(short({ sessionsShort: 1 }), "1 session short");
     assert.equal(short({ sessionsShort: 2 }), "2 sessions short");
     assert.equal(short({ inPerson: 1, inPersonNeeded: 3 }), "1 in person, needs 3");
-    assert.equal(short({ missing: [map] }), "No Map the harbour");
-    assert.equal(short({ sessionsShort: 1, missing: [map] }), "1 session short, no Map the harbour");
-    assert.equal(short({ sessionsShort: 2, inPerson: 0, inPersonNeeded: 2, missing: [map, sketch] }), "2 sessions short, 0 in person, needs 2, no Map the harbour, no Your sketch of the lock");
+    assert.equal(short({ pieces: [missing(map)] }), "No Map the harbour");
+    assert.equal(short({ pieces: [counted(map), missing(sketch)] }), "No Your sketch of the lock", "only what does not count is named");
+    assert.equal(short({ sessionsShort: 1, pieces: [missing(map)] }), "1 session short, no Map the harbour");
+    assert.equal(short({ sessionsShort: 2, inPerson: 0, inPersonNeeded: 2, pieces: [missing(map), missing(sketch)] }), "2 sessions short, 0 in person, needs 2, no Map the harbour, no Your sketch of the lock");
   });
 
-  test("somebody who joined late: their words begin with the week they joined, only when something is short", () => {
-    assert.equal(short({ joinedWeek: 3, sessionsShort: 1 }), "Joined in week 3, 1 session short");
-    assert.equal(short({ joinedWeek: 3, missing: [map] }), "Joined in week 3, no Map the harbour");
-    assert.equal(short({ joinedWeek: 3 }), null);
+  test("a written answer, a piece taken out of its week, and two pieces of one name", () => {
+    assert.equal(short({ pieces: [missing(answerThree)] }), "No written answer from week 3");
+    assert.equal(short({ sessionsShort: 1, pieces: [missing(answerThree)] }), "1 session short, no written answer from week 3");
+    const second = { kind: "answer", weekNumber: 3, name: "" };
+    assert.equal(short({ pieces: [counted(answerThree), missing(second)] }), "No second written answer from week 3", "numbered as the sentence numbers it");
+    assert.equal(short({ pieces: [missing(answerThree), missing(second), missing({ kind: "answer", weekNumber: 5, name: "" })] }), "No first written answer from week 3, no second written answer from week 3, no written answer from week 5");
+    assert.equal(short({ pieces: [missing({ kind: "task", weekNumber: 4, name: "" }), missing({ kind: "linkBox", weekNumber: 6, name: "  " })] }), "No task from week 4, no link box from week 6");
+    const yours = (weekNumber) => ({ kind: "linkBox", weekNumber, name: "Your link" });
+    assert.equal(short({ pieces: [missing(yours(2)), missing(yours(4)), missing(map)] }), "No Your link from week 2, no Your link from week 4, no Map the harbour");
+    assert.equal(short({ pieces: [missing(yours(2)), counted(yours(4))] }), "No Your link", "a name shared with a piece that counts needs no week");
+  });
+
+  test("somebody who joined late and is short of anything reads the week they joined, alone", () => {
+    assert.equal(short({ joinedWeek: 3, sessionsShort: 1 }), "Joined in week 3");
+    assert.equal(short({ joinedWeek: 3, sessionsShort: 2, inPerson: 1, inPersonNeeded: 3, pieces: [missing(map)] }), "Joined in week 3");
+    assert.equal(short({ joinedWeek: 3 }), null, "nothing short says nothing");
   });
 
   test("no rule in person asks nothing in person", () => {
@@ -141,7 +174,8 @@ describe("3. what is short, in words", () => {
 
 const RULE_PATH = `courseFinishing/${RUN.agi}`;
 const p = (text) => ({ type: "p", runs: [{ text }] });
-const task = (id, title, counts) => ({ id, type: "task", title, what: [p("Do it.")], closes: "tick", linkLabel: "", question: "", answerWords: null, driveOnly: false, minutes: null, ...(counts ? { countsForCertificate: true } : {}) });
+// Closed with a link: a task closed by a tick alone never counts (section 8).
+const task = (id, title, counts, closes = "link") => ({ id, type: "task", title, what: [p("Do it.")], closes, linkLabel: closes === "tick" ? "" : "Link to it", question: "", answerWords: null, driveOnly: false, minutes: null, ...(counts ? { countsForCertificate: true } : {}) });
 const weekOf = (weekNumber, blocks) => ({ id: `w0${weekNumber}`, weekNumber, summary: "", materials: [], exercises: [], checklist: [], blocks: [{ id: `s${weekNumber}`, type: "part", title: "Part", time: "", framing: [], blocks }] });
 
 /** A run of six taught weeks out of seven, the fourth with no session. */
@@ -329,11 +363,11 @@ describe("5. presenting in the words", () => {
   });
 
   test("not presented, last of what is short", () => {
-    const short = (over) => words.shortWords({ joinedWeek: null, sessionsShort: 0, inPerson: 3, inPersonNeeded: 2, missing: [], ...over });
+    const short = (over) => words.shortWords({ joinedWeek: null, sessionsShort: 0, inPerson: 3, inPersonNeeded: 2, pieces: [], ...over });
     assert.equal(short({ notPresented: true }), "Not presented");
     assert.equal(short({ sessionsShort: 1, notPresented: true }), "1 session short, not presented");
-    assert.equal(short({ sessionsShort: 1, missing: [map], notPresented: true }), "1 session short, no Map the harbour, not presented");
-    assert.equal(short({ joinedWeek: 3, notPresented: true }), "Joined in week 3, not presented");
+    assert.equal(short({ sessionsShort: 1, pieces: [missing(map)], notPresented: true }), "1 session short, no Map the harbour, not presented");
+    assert.equal(short({ joinedWeek: 3, notPresented: true }), "Joined in week 3", "a late joiner reads the week they joined alone");
     assert.equal(short({ notPresented: false }), null);
   });
 
@@ -351,7 +385,7 @@ describe("5. presenting in the words", () => {
   });
 
   test("no dash, no gendered word, nothing a member must not read", () => {
-    const all = [on({ pieces: [map, answerThree, sketch] }), words.ruleSummaryWords({ ...facts({}), presenting: true }), words.shortWords({ joinedWeek: 2, sessionsShort: 1, inPerson: 0, inPersonNeeded: 0, missing: [], notPresented: true })].join(" ");
+    const all = [on({ pieces: [map, answerThree, sketch] }), words.ruleSummaryWords({ ...facts({}), presenting: true }), words.shortWords({ joinedWeek: null, sessionsShort: 1, inPerson: 0, inPersonNeeded: 0, pieces: [], notPresented: true })].join(" ");
     assert.doesNotMatch(all, /—|–|\b(he|she|his|her)\b|\bgrade|\bscore|\bmark\b|\bcollate/i);
   });
 });
@@ -438,5 +472,110 @@ describe("6. presenting through the one writer", () => {
     const before = made.everything();
     await assert.rejects(save({ ...BASE, presenting: true, symposium: { first: null, second: SECOND } }), (err) => err.name === "IntakeRuleRefused" && err.words === "Set the first date before a second one.");
     assert.equal(made.everything(), before);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 7. The forms a fix changed, and every other rule as it was
+// ---------------------------------------------------------------------------
+
+describe("7. the forms a fix changed, and every other rule as it was", () => {
+  const sentence = (over) => words.certificateRuleSentence(facts(over));
+  const opening = (over) => sentence(over).split(".")[0];
+  const answer = (weekNumber) => ({ kind: "answer", weekNumber, name: "" });
+
+  test("one session needed, in person: \", in person\", never \"all of them\"", () => {
+    assert.equal(sentence({ needed: 1, taught: 1, inPerson: 1, pieces: [] }), `To earn the certificate, come to the session, in person.${AFTER}`);
+    assert.equal(opening({ needed: 1, taught: 8, inPerson: 1, pieces: [] }), "To earn the certificate, come to at least 1 of the 8 sessions, in person");
+    assert.equal(opening({ needed: 1, taught: 1, inPerson: 1 }), "To earn the certificate, come to the session, in person, and hand in Map the harbour from week 3");
+    assert.equal(opening({ needed: 6, taught: 8, inPerson: 1, pieces: [] }), "To earn the certificate, come to at least 6 of the 8 sessions, 1 of them in person");
+    assert.equal(opening({ needed: 2, taught: 8, inPerson: 2, pieces: [] }), "To earn the certificate, come to at least 2 of the 8 sessions, all of them in person");
+    assert.equal(
+      words.certificateRuleSentence(facts({ needed: 1, taught: 1, inPerson: 1, pieces: [], presenting: true, symposium: { first: null, second: null } })),
+      `To earn the certificate, come to the session, in person, and present your work, in person at the symposium if you can.${AFTER}`,
+      "the presenting clause stays last",
+    );
+  });
+
+  test("two or more written answers that count in one week are numbered in their order; one in a week keeps its name", () => {
+    assert.equal(
+      opening({ inPerson: 0, pieces: [answer(5), map, answer(5)] }),
+      "To earn the certificate, come to at least 4 of the 7 sessions, and hand in the first written answer from week 5, Map the harbour from week 3 and the second written answer from week 5",
+    );
+    assert.equal(
+      opening({ inPerson: 0, pieces: [answer(2), answer(5), answer(5), answer(5)] }),
+      "To earn the certificate, come to at least 4 of the 7 sessions, and hand in the written answer from week 2, the first written answer from week 5, the second written answer from week 5 and the third written answer from week 5",
+    );
+    const twelve = Array.from({ length: 12 }, () => answer(4));
+    const named = opening({ inPerson: 0, pieces: twelve });
+    for (const place of ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth", "11th", "12th"]) assert.match(named, new RegExp(`the ${place} written answer from week 4`));
+  });
+
+  test("a title is kept as written, whatever it ends with", () => {
+    assert.match(sentence({ inPerson: 0, pieces: [{ kind: "task", weekNumber: 4, name: "Who keeps the lock?" }] }), /and hand in Who keeps the lock\? from week 4\. If you don’t/);
+  });
+
+  // Each rule's words and fingerprint as they were before the fix, captured by running the function then: none of these has
+  // one session needed in person or two written answers that count in one week, so not one byte may move.
+  const BEFORE = [
+    ["in person and one task", {"needed": 4, "taught": 7, "inPerson": 2, "pieces": [{"kind": "task", "weekNumber": 3, "name": "Chart the estuary"}]}, "To earn the certificate, come to at least 4 of the 7 sessions, 2 of them in person, and hand in Chart the estuary from week 3.", "5153a97ad0e61c09"],
+    ["none in person, one task", {"needed": 4, "taught": 7, "inPerson": 0, "pieces": [{"kind": "task", "weekNumber": 3, "name": "Chart the estuary"}]}, "To earn the certificate, come to at least 4 of the 7 sessions, and hand in Chart the estuary from week 3.", "92e44ec671dfd8bc"],
+    ["in person, no piece", {"needed": 4, "taught": 7, "inPerson": 2, "pieces": []}, "To earn the certificate, come to at least 4 of the 7 sessions, 2 of them in person.", "bcdc1ef48d9c3869"],
+    ["nothing but sessions", {"needed": 4, "taught": 7, "inPerson": 0, "pieces": []}, "To earn the certificate, come to at least 4 of the 7 sessions.", "424045bd5ca4f815"],
+    ["all of them in person, three kinds", {"needed": 4, "taught": 7, "inPerson": 4, "pieces": [{"kind": "task", "weekNumber": 2, "name": "Chart the estuary"}, {"kind": "answer", "weekNumber": 3, "name": ""}, {"kind": "linkBox", "weekNumber": 5, "name": "Your tide table"}]}, "To earn the certificate, come to at least 4 of the 7 sessions, all of them in person, and hand in Chart the estuary from week 2, the written answer from week 3 and Your tide table from week 5.", "fe585e6431a70405"],
+    ["every session, some in person", {"needed": 7, "taught": 7, "inPerson": 3, "pieces": []}, "To earn the certificate, come to all 7 sessions, 3 of them in person.", "dc5e0608a95743da"],
+    ["every session, all in person", {"needed": 7, "taught": 7, "inPerson": 7, "pieces": [{"kind": "linkBox", "weekNumber": 6, "name": "Your tide table"}]}, "To earn the certificate, come to all 7 sessions, all of them in person, and hand in Your tide table from week 6.", "e027814add24b3bb"],
+    ["one taught session", {"needed": 1, "taught": 1, "inPerson": 0, "pieces": []}, "To earn the certificate, come to the session.", "63a3d798790fecb0"],
+    ["one taught session, a piece", {"needed": 1, "taught": 1, "inPerson": 0, "pieces": [{"kind": "answer", "weekNumber": 1, "name": ""}]}, "To earn the certificate, come to the session, and hand in the written answer from week 1.", "9c367e6a7a47f457"],
+    ["at least 1 of 8, none in person", {"needed": 1, "taught": 8, "inPerson": 0, "pieces": []}, "To earn the certificate, come to at least 1 of the 8 sessions.", "47c57df82012859b"],
+    ["1 of them in person", {"needed": 6, "taught": 8, "inPerson": 1, "pieces": []}, "To earn the certificate, come to at least 6 of the 8 sessions, 1 of them in person.", "8db223206c6fd027"],
+    ["2 needed, both in person", {"needed": 2, "taught": 8, "inPerson": 2, "pieces": []}, "To earn the certificate, come to at least 2 of the 8 sessions, all of them in person.", "cbb339f2506df094"],
+    ["a title ending in a question mark", {"needed": 5, "taught": 8, "inPerson": 2, "pieces": [{"kind": "task", "weekNumber": 4, "name": "Who keeps the lock?"}]}, "To earn the certificate, come to at least 5 of the 8 sessions, 2 of them in person, and hand in Who keeps the lock? from week 4.", "7baf9e1093b6aea6"],
+    ["written answers in two weeks", {"needed": 5, "taught": 8, "inPerson": 0, "pieces": [{"kind": "answer", "weekNumber": 2, "name": ""}, {"kind": "answer", "weekNumber": 6, "name": ""}]}, "To earn the certificate, come to at least 5 of the 8 sessions, and hand in the written answer from week 2 and the written answer from week 6.", "fdf6eb6186cda4a2"],
+    ["a written answer and a task in one week", {"needed": 5, "taught": 8, "inPerson": 0, "pieces": [{"kind": "answer", "weekNumber": 4, "name": ""}, {"kind": "task", "weekNumber": 4, "name": "Chart the estuary"}]}, "To earn the certificate, come to at least 5 of the 8 sessions, and hand in the written answer from week 4 and Chart the estuary from week 4.", "80e8dad9ec2bf205"],
+    ["presenting, the default name", {"needed": 4, "taught": 7, "inPerson": 2, "pieces": [{"kind": "task", "weekNumber": 3, "name": "Chart the estuary"}], "presenting": true, "symposium": {"first": null, "second": null}}, "To earn the certificate, come to at least 4 of the 7 sessions, 2 of them in person, hand in Chart the estuary from week 3, and present your work, in person at the symposium if you can.", "e9a1aae270bd0514"],
+    ["presenting, another name, no piece", {"needed": 4, "taught": 7, "inPerson": 0, "pieces": [], "presenting": true, "symposium": {"name": "the summer showcase", "first": null, "second": null}}, "To earn the certificate, come to at least 4 of the 7 sessions, and present your work, in person at the summer showcase if you can.", "c97ac1eb89accc8c"],
+  ];
+
+  test("every rule outside those shapes reads word for word, and fingerprint for fingerprint, as it did", () => {
+    for (const [name, rule, opened, printed] of BEFORE) {
+      const now = words.certificateRuleSentence({ gives: true, ...rule });
+      assert.equal(now, `${opened}${AFTER}`, name);
+      assert.equal(write.fingerprintOf(now), printed, name);
+      assert.equal(createHash("sha256").update(now, "utf8").digest("hex").slice(0, 16), printed, name);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 8. A task closed by a tick alone never counts
+// ---------------------------------------------------------------------------
+
+describe("8. a task closed by a tick alone never counts", () => {
+  const settings = { gives: true, sessions: { as: "count", atLeast: 4 }, inPerson: 0 };
+  const ticked = [weekOf(2, [task("t2", "Map the harbour", true), task("tick", "Read the tide chart", true, "tick")]), weekOf(6, [task("t6", "Your sketch of the lock", true)])];
+
+  test("with the key stored on it: not in the list, the sentence or the stored rule", async () => {
+    reset();
+    const result = await save(settings, { weeks: ticked });
+    const stored = world.db.read(RULE_PATH);
+    assert.deepEqual(stored.pieces, [{ weekId: "w02", blockId: "t2", kind: "task" }, { weekId: "w06", blockId: "t6", kind: "task" }]);
+    assert.deepEqual(result.pieces.map((piece) => piece.blockId), ["t2", "t6"]);
+    assert.doesNotMatch(stored.words, /Read the tide chart/);
+    assert.equal(stored.words, `To earn the certificate, come to at least 4 of the 6 sessions, and hand in Map the harbour from week 2 and Your sketch of the lock from week 6.${AFTER}`);
+  });
+
+  test("the same task closed with a link, an answer, or both counts from the next save", async () => {
+    for (const closes of ["link", "answer", "link-and-answer"]) {
+      reset();
+      await save(settings, { weeks: ticked });
+      const before = world.db.read(RULE_PATH).words;
+      const changed = [weekOf(2, [task("t2", "Map the harbour", true), task("tick", "Read the tide chart", true, closes)]), ticked[1]];
+      assert.equal(world.db.read(RULE_PATH).words, before, "nothing changes before the save");
+      const again = await save(settings, { weeks: changed });
+      assert.deepEqual(world.db.read(RULE_PATH).pieces.map((piece) => piece.blockId), ["t2", "tick", "t6"], closes);
+      assert.match(world.db.read(RULE_PATH).words, /hand in Map the harbour from week 2, Read the tide chart from week 2 and Your sketch of the lock from week 6\./, closes);
+      assert.equal(again.wordsChanged, true, closes);
+    }
   });
 });

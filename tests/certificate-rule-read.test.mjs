@@ -71,7 +71,8 @@ function weeks() {
           time: "",
           framing: [],
           blocks: [
-            { id: TASK, type: "task", title: "Chart the canal", what: [p("Chart it.")], closes: "tick", linkLabel: "", question: "", answerWords: null, driveOnly: false, minutes: null, countsForCertificate: true },
+            // Closed with a link: a task closed by a tick alone never counts (section 9).
+            { id: TASK, type: "task", title: "Chart the canal", what: [p("Chart it.")], closes: "link", linkLabel: "Link to your chart", question: "", answerWords: null, driveOnly: false, minutes: null, countsForCertificate: true },
             { id: "k1-wa", type: "writtenAnswer", prompt: [p("Why here?")], boxes: [], guidance: [], words: null, due: "dayBefore" },
           ],
         },
@@ -106,9 +107,9 @@ function seedMiddle() {
   world.db.seed(registerPath(TUESDAYS, 2), registerOf(TUESDAYS, 2, {}, { held: false }));
   world.db.seed(registerPath(THURSDAYS, 2), registerOf(THURSDAYS, 2, { paula: "present" }, { pushed: false }));
   // Mo finished the task before the session and left a link; Gwen finished it and was asked for it again; Paula finished it late.
-  world.db.seed(rowPath("mo", "w01", TASK), row("mo", "w01", TASK, { kind: "task", text: "", updatedAt: at("2027-02-08T10:00:00Z"), firstSentAt: at("2027-02-08T10:00:00Z"), sentAt: at("2027-02-08T10:00:00Z") }));
+  world.db.seed(rowPath("mo", "w01", TASK), row("mo", "w01", TASK, { kind: "task", text: "", linkUrl: "https://example.com/mo-chart", updatedAt: at("2027-02-08T10:00:00Z"), firstSentAt: at("2027-02-08T10:00:00Z"), sentAt: at("2027-02-08T10:00:00Z") }));
   world.db.seed(rowPath("mo", "w02", LINK), row("mo", "w02", LINK, { kind: "linkBox", linkUrl: "https://example.com/mo-map", updatedAt: at("2027-02-15T10:00:00Z") }));
-  world.db.seed(rowPath("gwen", "w01", TASK), row("gwen", "w01", TASK, { kind: "task", text: "", updatedAt: at("2027-02-08T11:00:00Z"), firstSentAt: at("2027-02-08T11:00:00Z"), sentAt: at("2027-02-08T11:00:00Z") }));
+  world.db.seed(rowPath("gwen", "w01", TASK), row("gwen", "w01", TASK, { kind: "task", text: "", linkUrl: "https://example.com/gwen-chart", updatedAt: at("2027-02-08T11:00:00Z"), firstSentAt: at("2027-02-08T11:00:00Z"), sentAt: at("2027-02-08T11:00:00Z") }));
   world.db.seed(`courseWeekWork/${SPRING}__gwen__w01`, {
     runId: SPRING,
     uid: "gwen",
@@ -116,7 +117,7 @@ function seedMiddle() {
     weekNumber: 1,
     askedAgain: { [TASK]: [{ id: "ask-1", at: at("2027-02-10T09:00:00Z"), byUid: "tess", byRole: "lead", kind: "task", why: "question", wanted: "Chart the whole canal.", wantedBy: "2027-02-20", aboutSavedAt: null, version: null, copy: null, remindedAt: null }] },
   });
-  world.db.seed(rowPath("paula", "w01", TASK), row("paula", "w01", TASK, { kind: "task", text: "", updatedAt: at("2027-02-12T10:00:00Z"), firstSentAt: at("2027-02-12T10:00:00Z"), sentAt: at("2027-02-12T10:00:00Z") }));
+  world.db.seed(rowPath("paula", "w01", TASK), row("paula", "w01", TASK, { kind: "task", text: "", linkUrl: "https://example.com/paula-chart", updatedAt: at("2027-02-12T10:00:00Z"), firstSentAt: at("2027-02-12T10:00:00Z"), sentAt: at("2027-02-12T10:00:00Z") }));
 }
 
 /** The rule, saved through its one writer over the run's own weeks: 2 of the 3 taught sessions, 1 in person, the two pieces. */

@@ -32,14 +32,53 @@ export type NamedPiece = Pick<CountingPiece, "kind" | "weekNumber" | "name">;
 /** A written answer has no title of its own: this is what the words call it. */
 export const WRITTEN_ANSWER_NAME = "the written answer";
 
-/** A piece's name: a task's title or a link box's label as the editor holds it; a written answer as "the written answer". */
+/** A piece's name: a task's title or a link box's label as the editor holds it (a title is kept as written, whatever it ends with); a written answer as "the written answer". */
 export function pieceNameWords(piece: Pick<NamedPiece, "kind" | "name">): string {
   return piece.kind === "answer" ? WRITTEN_ANSWER_NAME : piece.name.trim();
 }
 
-/** "Map the harbour from week 3", "the written answer from week 2". */
-export function pieceInRuleWords(piece: NamedPiece): string {
-  return `${pieceNameWords(piece)} from week ${piece.weekNumber}`;
+/** The place words, "first" to "tenth"; past ten, "11th", "12th" and on. */
+const PLACES = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"];
+
+function placeWords(place: number): string {
+  if (place >= 1 && place <= PLACES.length) return PLACES[place - 1];
+  const lastTwo = place % 100;
+  const last = place % 10;
+  const suffix = lastTwo >= 11 && lastTwo <= 13 ? "th" : last === 1 ? "st" : last === 2 ? "nd" : last === 3 ? "rd" : "th";
+  return `${place}${suffix}`;
+}
+
+/**
+ * EACH WRITTEN ANSWER'S PLACE among the written answers that count in its
+ * week, in the order the pieces are given (page order), where its week has
+ * two or more that count; null for a week with one, and for every other
+ * kind of piece.
+ */
+function answerPlacesOf(pieces: readonly Pick<NamedPiece, "kind" | "weekNumber">[]): Array<number | null> {
+  const inWeek = new Map<number, number>();
+  for (const piece of pieces) if (piece.kind === "answer") inWeek.set(piece.weekNumber, (inWeek.get(piece.weekNumber) ?? 0) + 1);
+  const seen = new Map<number, number>();
+  return pieces.map((piece) => {
+    if (piece.kind !== "answer" || (inWeek.get(piece.weekNumber) ?? 0) < 2) return null;
+    const place = (seen.get(piece.weekNumber) ?? 0) + 1;
+    seen.set(piece.weekNumber, place);
+    return place;
+  });
+}
+
+/**
+ * EVERY PIECE AS THE RULE NAMES IT, in the order given: "Map the harbour from
+ * week 3", "the written answer from week 2". Two or more written answers that
+ * count in one week are numbered in that order: "the first written answer
+ * from week 5", "the second written answer from week 5".
+ */
+export function piecesInRuleWords(pieces: readonly NamedPiece[]): string[] {
+  const places = answerPlacesOf(pieces);
+  return pieces.map((piece, index) => {
+    const place = places[index];
+    const name = place === null ? pieceNameWords(piece) : `the ${placeWords(place)} written answer`;
+    return `${name} from week ${piece.weekNumber}`;
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -117,8 +156,12 @@ const AFTER_THE_RULE =
  * them in person, and hand in {pieces}. If you don’t, …"
  *
  * With none in person, no "in person" part; with no piece, no "hand in"
- * part. {m} equal to {n}: ", all of them in person"; {n} equal to {t}: "come
- * to all {t} sessions"; {t} of 1: "come to the session".
+ * part. {m} equal to {n}: ", all of them in person", or ", in person" where
+ * that number is one ("come to the session, in person"; "come to at least 1
+ * of the {t} sessions, in person"); {m} below {n}: ", {m} of them in person";
+ * {n} equal to {t}: "come to all {t} sessions"; {t} of 1: "come to the
+ * session". Two or more written answers that count in one week are numbered
+ * ("the first written answer from week {w}"); a title is as written.
  *
  * Where presenting counts, its clause comes last, ", and present your work,
  * in person at {the occasion} if you can", and the pieces' clause loses its
@@ -131,8 +174,8 @@ export function certificateRuleSentence(facts: RuleWordsFacts): string | null {
   const { needed, taught, inPerson, pieces } = facts;
   const presents = facts.presenting === true;
   const come = taught === 1 ? "come to the session" : needed === taught ? `come to all ${taught} sessions` : `come to at least ${needed} of the ${taught} sessions`;
-  const there = inPerson > 0 ? (inPerson === needed ? ", all of them in person" : `, ${inPerson} of them in person`) : "";
-  const handIn = pieces.length > 0 ? `, ${presents ? "" : "and "}hand in ${inWords(pieces.map(pieceInRuleWords))}` : "";
+  const there = inPerson > 0 ? (inPerson === needed ? (needed === 1 ? ", in person" : ", all of them in person") : `, ${inPerson} of them in person`) : "";
+  const handIn = pieces.length > 0 ? `, ${presents ? "" : "and "}hand in ${inWords(piecesInRuleWords(pieces))}` : "";
   const present = presents ? `, and present your work, in person at ${occasionOf(facts)} if you can` : "";
   return `To earn the certificate, ${come}${there}${handIn}${present}. ${AFTER_THE_RULE}`;
 }
@@ -141,21 +184,24 @@ export function certificateRuleSentence(facts: RuleWordsFacts): string | null {
  * THE RULE IN ONE LINE, FOR STAFF (Home, Sessions and Certificates: "The
  * rule: …"), or null for a course that gives no certificate:
  * "{n} of the {t} sessions, {m} of them in person, and {pieces} handed in."
- * Where presenting counts: "…, {pieces} handed in, and presented."
+ * Where presenting counts: "…, {pieces} handed in, and presented." One
+ * taught session: "the 1 session"; one session needed, in person: ", in
+ * person". The pieces are named as the sentence names them.
  */
 export function ruleSummaryWords(facts: RuleWordsFacts): string | null {
   if (!facts.gives) return null;
   const presents = facts.presenting === true;
-  const there = facts.inPerson > 0 ? `, ${facts.inPerson} of them in person` : "";
-  const handedIn = facts.pieces.length > 0 ? `, ${presents ? "" : "and "}${inWords(facts.pieces.map(pieceInRuleWords))} handed in` : "";
+  const sessions = facts.taught === 1 ? "the 1 session" : `${facts.needed} of the ${facts.taught} sessions`;
+  const there = facts.inPerson > 0 ? (facts.inPerson === 1 && facts.needed === 1 ? ", in person" : `, ${facts.inPerson} of them in person`) : "";
+  const handedIn = facts.pieces.length > 0 ? `, ${presents ? "" : "and "}${inWords(piecesInRuleWords(facts.pieces))} handed in` : "";
   const presented = presents ? ", and presented" : "";
-  return `${facts.needed} of the ${facts.taught} sessions${there}${handedIn}${presented}.`;
+  return `${sessions}${there}${handedIn}${presented}.`;
 }
 
-/** THE RULE ON A CARD, FOR STAFF, or null for no certificate: "{n} of {t} sessions · {m} in person · {k} handed in · presented". */
+/** THE RULE ON A CARD, FOR STAFF, or null for no certificate: "{n} of {t} sessions · {m} in person · {k} handed in · presented" ("1 of 1 session"). */
 export function ruleCardWords(facts: RuleWordsFacts): string | null {
   if (!facts.gives) return null;
-  const parts = [`${facts.needed} of ${facts.taught} sessions`];
+  const parts = [`${facts.needed} of ${facts.taught} ${facts.taught === 1 ? "session" : "sessions"}`];
   if (facts.inPerson > 0) parts.push(`${facts.inPerson} in person`);
   if (facts.pieces.length > 0) parts.push(`${facts.pieces.length} handed in`);
   if (facts.presenting === true) parts.push("presented");
@@ -190,8 +236,8 @@ export type ShortFacts = {
   /** Sessions in person, and the sessions needed in person. */
   inPerson: number;
   inPersonNeeded: number;
-  /** The pieces that do not count, in page order. */
-  missing: readonly Pick<NamedPiece, "kind" | "name">[];
+  /** Every piece on the rule, in its order, and whether it counts: those that do not are named. */
+  pieces: readonly (NamedPiece & { counts: boolean })[];
   /** Presenting counts and nobody has recorded that they presented. */
   notPresented?: boolean;
 };
@@ -202,20 +248,44 @@ function lowerFirst(words: string): string {
 }
 
 /**
- * WHAT IS SHORT, IN WORDS, or null when nothing is: "Joined in week {n}"
- * first for somebody who joined late, then "1 session short" or "{k} sessions
- * short", "{m} in person, needs {p}", "No {piece}" for each piece that
- * does not count, and last "Not presented" where presenting counts and it is
- * not recorded; the parts joined with ", ", every one after the first
- * starting lower case.
+ * EACH PIECE THAT DOES NOT COUNT, NAMED FOR STAFF, in the rule's order: a
+ * task's title or a link box's label; a written answer as "written answer
+ * from week {w}", numbered as the sentence numbers it where its week has two
+ * or more that count ("second written answer from week {w}"); a piece whose
+ * block has been taken out of its week (no name left) by its kind and week
+ * ("task from week {w}", "link box from week {w}"); and "from week {w}" after
+ * any name two of the missing pieces share.
+ */
+function missingNamesOf(pieces: ShortFacts["pieces"]): string[] {
+  const places = answerPlacesOf(pieces);
+  const named = pieces.map((piece, index) => ({ piece, place: places[index], name: piece.kind === "answer" ? "" : piece.name.trim() })).filter(({ piece }) => !piece.counts);
+  const shared = new Map<string, number>();
+  for (const { name } of named) if (name) shared.set(name, (shared.get(name) ?? 0) + 1);
+  return named.map(({ piece, place, name }) => {
+    const week = `from week ${piece.weekNumber}`;
+    if (piece.kind === "answer") return `${place === null ? "" : `${placeWords(place)} `}written answer ${week}`;
+    if (!name) return `${piece.kind === "task" ? "task" : "link box"} ${week}`;
+    return (shared.get(name) ?? 0) > 1 ? `${name} ${week}` : name;
+  });
+}
+
+/**
+ * WHAT IS SHORT, IN WORDS, or null when nothing is: "1 session short" or
+ * "{k} sessions short", "{m} in person, needs {p}", "No {piece}" for each
+ * piece that does not count (named by `missingNamesOf`), and last "Not
+ * presented" where presenting counts and it is not recorded; the parts
+ * joined with ", ", every one after the first starting lower case. Somebody
+ * who joined late and is short of anything reads "Joined in week {n}" alone:
+ * what they came to and handed in stays on their standing, for the page that
+ * shows it.
  */
 export function shortWords(facts: ShortFacts): string | null {
   const parts: string[] = [];
   if (facts.sessionsShort > 0) parts.push(facts.sessionsShort === 1 ? "1 session short" : `${facts.sessionsShort} sessions short`);
   if (facts.inPersonNeeded > 0 && facts.inPerson < facts.inPersonNeeded) parts.push(`${facts.inPerson} in person, needs ${facts.inPersonNeeded}`);
-  for (const piece of facts.missing) parts.push(`No ${pieceNameWords(piece)}`);
+  for (const name of missingNamesOf(facts.pieces)) parts.push(`No ${name}`);
   if (facts.notPresented === true) parts.push("Not presented");
   if (parts.length === 0) return null;
-  if (facts.joinedWeek !== null) parts.unshift(`Joined in week ${facts.joinedWeek}`);
+  if (facts.joinedWeek !== null) return `Joined in week ${facts.joinedWeek}`;
   return parts.map((part, index) => (index === 0 ? part : lowerFirst(part))).join(", ");
 }

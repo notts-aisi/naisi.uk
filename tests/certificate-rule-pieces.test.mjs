@@ -14,6 +14,9 @@
  *  3. The pieces switched on, in page order across a week's sections and in
  *     week order across the weeks; a reflection or a fill-in box never
  *     counts, nor does a week written before blocks.
+ *  4. Only a piece with something handed in can count: the one answer to
+ *     "can this block count" for every kind of block, and a task closed by a
+ *     tick alone left out of the pieces even with the key stored on it.
  *
  * Every title and id here is made up.
  */
@@ -66,7 +69,7 @@ describe("3. the pieces switched on", () => {
     const weeks = [
       week(4, [part("s4", [linkBox("lb4", "Your map", { countsForCertificate: true }), task("tk4", "Not this one")])]),
       week(2, [
-        part("s2a", [task("tk2", "Sketch a bridge", { countsForCertificate: true }), { id: "r2", type: "reflection", prompts: [{ id: "r2-a", text: "What did you notice?" }] }]),
+        part("s2a", [task("tk2", "Sketch a bridge", { closes: "link", linkLabel: "Link to it", countsForCertificate: true }), { id: "r2", type: "reflection", prompts: [{ id: "r2-a", text: "What did you notice?" }] }]),
         part("s2b", [answer("wa2", { countsForCertificate: true })]),
       ]),
       week(3, [part("s3", [answer("wa3"), linkBox("lb3", "Not this one either")])]),
@@ -83,5 +86,30 @@ describe("3. the pieces switched on", () => {
     const legacy = { id: "w01", weekNumber: 1, summary: "", materials: [], exercises: [{ id: "e1", prompt: "Old.", maxLength: null, required: true }], checklist: [] };
     assert.deepEqual(reader.countingPiecesOf([legacy]), []);
     assert.deepEqual(reader.countingPiecesOf([]), []);
+  });
+});
+
+describe("4. only a piece with something handed in can count", () => {
+  const week = (weekNumber, blocks) => ({ id: `w0${weekNumber}`, weekNumber, summary: "", materials: [], exercises: [], checklist: [], blocks });
+
+  test("the one answer, for every kind of block", () => {
+    const yes = new Set(["writtenAnswer", "linkBox"]);
+    const kinds = ["thisWeek", "text", "outcomes", "contentNote", "part", "source", "reflection", "chooseOne", "table", "writtenAnswer", "cases", "fillIn", "checklist", "inTheSession", "goFurther", "handsOn", "task", "linkBox"];
+    assert.deepEqual([...new Set([...model.TOP_LEVEL_TYPES, ...model.PART_CHILD_TYPES])].filter((kind) => !kinds.includes(kind)), [], "every kind of block is asked about");
+    for (const kind of kinds.filter((each) => each !== "task")) assert.equal(model.canCountTowardsCertificate({ type: kind }), yes.has(kind), kind);
+    assert.deepEqual(
+      model.TASK_CLOSES.map((closes) => [closes, model.canCountTowardsCertificate(task("tk", "Sketch a bridge", { closes }))]),
+      [["tick", false], ["link", true], ["answer", true], ["link-and-answer", true]],
+    );
+    assert.equal(model.canCountTowardsCertificate({ type: "task" }), false, "a task that says nothing of how it closes");
+    assert.equal(model.canCountTowardsCertificate({ type: "task", closes: "anything" }), false);
+  });
+
+  test("a task closed by a tick alone is left out of the pieces, with the key stored on it", () => {
+    const blocks = model.sanitizeWeekBlocks([part("s1", [task("tick", "Read the tide chart", { countsForCertificate: true }), task("link", "Post your chart", { closes: "link", linkLabel: "Link to it", countsForCertificate: true })])]);
+    assert.equal(blocks[0].blocks[0].countsForCertificate, true, "the key is kept as stored");
+    assert.deepEqual(reader.countingPiecesOf([week(2, blocks)]).map((piece) => piece.blockId), ["link"]);
+    const changed = model.sanitizeWeekBlocks([part("s1", [task("tick", "Read the tide chart", { closes: "answer", question: "What did the chart show?", countsForCertificate: true })])]);
+    assert.deepEqual(reader.countingPiecesOf([week(2, changed)]).map((piece) => piece.blockId), ["tick"], "the same task, closed with an answer, counts");
   });
 });

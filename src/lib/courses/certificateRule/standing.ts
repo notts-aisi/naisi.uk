@@ -53,7 +53,8 @@ import { shortWords, type NamedPiece, type StandingState } from "./words";
  *
  * Somebody who joined after the first session they were due at is held to
  * the same numbers (the owner: the lead decides at the end); once the run is
- * over, what is short of theirs begins "Joined in week {n}".
+ * over, what is short of theirs reads "Joined in week {n}" alone, and the
+ * counts stay on the standing for the page that shows them.
  *
  * The numbers are the rule's own, as it was saved and told: the sessions
  * needed over the taught sessions it said (`sessionsNeededOf`), never worked
@@ -201,7 +202,7 @@ export function standingOf(input: StandingInput): Standing | null {
         sessionsShort: Math.max(0, needed - came),
         inPerson,
         inPersonNeeded,
-        missing: pieces.filter((piece) => !piece.counts),
+        pieces,
         ...(notPresented ? { notPresented } : {}),
       });
     }

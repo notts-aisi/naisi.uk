@@ -680,6 +680,27 @@ export type LinkBoxBlock = {
  */
 export type CountsForCertificate = { countsForCertificate?: true };
 
+/**
+ * CAN THIS BLOCK COUNT TOWARDS THE COURSE'S CERTIFICATE: the one answer, for
+ * the rule's list of pieces (`countingPiecesOf`) and for the editor, which
+ * offers the switch only where this says yes. Only a piece with something
+ * handed in can count (the owner, Sat 2 Jan 2027): a written answer, a link
+ * box, and a task closed with a link, a short answer or both. A task closed
+ * by a tick alone cannot, whatever its block stores, and no other kind of
+ * block can.
+ */
+export function canCountTowardsCertificate(block: Pick<WeekBlock, "type"> & { closes?: unknown }): boolean {
+  switch (block.type) {
+    case "writtenAnswer":
+    case "linkBox":
+      return true;
+    case "task":
+      return TASK_CLOSES.includes(block.closes as TaskCloses) && (closesWithLink(block.closes as TaskCloses) || closesWithAnswer(block.closes as TaskCloses));
+    default:
+      return false;
+  }
+}
+
 export type PartChild =
   | TextBlock
   | SourceBlock
