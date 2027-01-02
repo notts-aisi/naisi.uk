@@ -3541,7 +3541,10 @@ page works out a time, a name, who is told or whether something is full.
   one" on each the swap would write now (the only primary button), and on a
   session held online for everybody its own line that it counts as coming
   online; with none that has room (all full, all over, or none), "No other
-  session this week has room." in their place, and the page goes on. Then the
+  session this week has room." in their place, and the page goes on. In a
+  week they go to another group's session (their own swap, or a visit staff
+  arranged) that part is left out altogether: the week's card carries the way
+  back. Then the
   named place for where they stand against their allowance (`STANDING` in
   `MissForm.tsx`, empty: its line is the certificate pieces'), then "Join
   online" (secondary, with its line that it is for when they are ill or
@@ -3549,7 +3552,9 @@ page works out a time, a name, who is told or whether something is full.
   that week (the host's in a week they go to another group's), then "Miss
   this week" (secondary, last): today's "Can't make it", which sends the
   session and the press and nothing else. Last, a quiet link to move for
-  good where the course offers it. Whether each of the week's other sessions
+  good where the course offers it. A week already over, opened by its
+  address with nothing offered and nothing said (`nothingForTheWeek`), goes to
+  the course's home. Whether each of the week's other sessions
   is held online for everybody is worked out on the server
   (`heldOnline` on each session of `fourChoices.swap.sessions`,
   `sessionHeldOnline`, the rule joining online asks).
@@ -3557,7 +3562,9 @@ page works out a time, a name, who is told or whether something is full.
   link (the overview's `group.meetingUrl`, `calendar.nextSession.meetingUrl`
   and `visits[].meetingUrl`) only for a session held online for everybody, or
   one they have said they are joining online; the answer carries it to
-  nobody else, so no card offers the link before the page. Staff, a
+  nobody else, so no card offers the link before the page. A word taken back
+  on the card has the overview read again (`OverviewRefresh`, provided by Home
+  and the course page), so the link goes at once. Staff, a
   facilitator of the run and a combined form's course are as before.
 - After an absence (only when the answer says so: the register is finished
   and does not say they came) the answer's card comes first with the week's
