@@ -24,6 +24,14 @@
  *     left out or two swapped is otherwise seen only by a browser run. Any other
  *     use of `STEPS` in a spec (an index that is not a written number, another
  *     spec's list, `STEPS["…"]`) is reported as unread, never passed.
+ *     What it counts is where each number is WRITTEN in the spec's code, not
+ *     how often the code runs it: a step written inside a helper that is
+ *     called twice, or inside a loop, counts once and runs more than once; one
+ *     behind an `if` not taken, after an early `return` or under `test.skip`
+ *     counts once and runs never; a step's name held in a `const` and handed
+ *     to `step` twice counts once. None of those shapes is in the folder (each
+ *     step is written `await step(STEPS.<spec>[n], …)` straight down), and the
+ *     browser run still catches them.
  *  6. The spec folder is not one the old suite's runner picks up.
  *  7. Every seeded run but the late intake's has a day for its groups to go
  *     out, worked out from the day the seed runs (a place is not sent without
