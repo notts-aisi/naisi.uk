@@ -22,7 +22,8 @@
  *  5. PRESENTING IS DECIDED IN `standingOf` ALONE: "not presented" is
  *     written in the words file alone and asked for (`notPresented`) by the
  *     standing alone; every file that reads the way a person presented
- *     (`.presented`) is in a registry with a reason, both ways; and the
+ *     (`.presented`, or `{ presented }` destructured) is in a registry with a
+ *     reason, both ways; and the
  *     standing's "Meets the rule" asks it.
  *
  * Each with a red case.
@@ -32,6 +33,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 import { walkSource } from "./lib/functionScan.mjs";
 import { stripSource } from "./lib/stripSource.mjs";
 
@@ -190,8 +192,22 @@ function saysNotPresented(source) {
 /** Whether a file's code asks for "not presented" (hands `notPresented` to the words). */
 const asksNotPresented = (source) => /\bnotPresented\b/.test(stripSource(source));
 
-/** Whether a file's code reads the way somebody presented. */
-const readsPresented = (source) => /\.presented\b/.test(stripSource(source));
+/** Whether a file destructures the way somebody presented (`const { presented } = standing.presenting`, a parameter `{ presented }`). Only a file that says it at all is parsed. */
+function destructuresPresented(source, path = "module.ts") {
+  if (!/\bpresented\b/.test(source)) return false;
+  const tree = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true, path.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+  let found = false;
+  const visit = (node) => {
+    if (found) return;
+    if (ts.isBindingElement(node) && ts.isObjectBindingPattern(node.parent) && (node.propertyName ?? node.name).getText(tree) === "presented") found = true;
+    else ts.forEachChild(node, visit);
+  };
+  visit(tree);
+  return found;
+}
+
+/** Whether a file's code reads the way somebody presented: `.presented`, or destructured. */
+const readsPresented = (source, path) => /\.presented\b/.test(stripSource(source)) || destructuresPresented(source, path);
 
 const ASKS_NOT_PRESENTED = {
   "lib/courses/certificateRule/standing.ts": "where somebody stands: at the end, with presenting on and nothing recorded, they are short, not presented",
@@ -212,7 +228,7 @@ describe("5. presenting is decided in standingOf alone", () => {
   });
 
   test("the tree: every reader of the way somebody presented is registered, both ways", () => {
-    const reading = [...FILES].filter(([, source]) => readsPresented(source)).map(([path]) => path).sort();
+    const reading = [...FILES].filter(([path, source]) => readsPresented(source, path)).map(([path]) => path).sort();
     assert.deepEqual(differences(reading, READS_PRESENTED, "reads the way somebody presented"), []);
   });
 
@@ -227,6 +243,10 @@ describe("5. presenting is decided in standingOf alone", () => {
     assert.equal(saysNotPresented("// not presented, in a comment\nconst a = 1;"), false);
     assert.equal(asksNotPresented("shortWords({ ...facts, notPresented: true });"), true);
     assert.equal(readsPresented("const met = standing.presenting.presented !== null;"), true);
+    assert.equal(readsPresented("const { presented } = standing.presenting ?? {}; const met = presented !== null;"), true, "destructured");
+    assert.equal(readsPresented("export function Row({ presenting: { presented } }) { return presented ? 1 : 0; }", "features/somewhere/Row.tsx"), true, "destructured in a parameter");
+    assert.equal(readsPresented("const { presented: way } = record;"), true, "destructured under another name");
+    assert.equal(readsPresented('const part = { presented: "recorded" };'), false, "a way written, not read");
     assert.deepEqual(differences(["features/somewhere/Row.tsx"], READS_PRESENTED, "reads the way somebody presented").slice(0, 1), ["features/somewhere/Row.tsx reads the way somebody presented and is not in the registry"]);
   });
 });

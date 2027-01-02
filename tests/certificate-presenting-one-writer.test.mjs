@@ -12,16 +12,29 @@
  * presenting is switched off. So, by walking every file under `src`:
  *
  *  1. EACH FIELD OF THE RECORD HAS ITS WRITERS, read from the writers' own
- *     code (every object a transaction sets or updates): a registry of field
- *     to writers, with a reason each, checked both ways, with a red case.
+ *     code (every object set, updated or created through any receiver, in a
+ *     function, a variable or a class's method): a registry of field to
+ *     writers, with a reason each, checked both ways, with a red case. And
+ *     every function elsewhere under `src` that names the record's
+ *     collection and writes a field of the record's: one that stamps another
+ *     kind in the same object is in a registry of the collection's other
+ *     kinds, and one that does not (the account's deletion clearing
+ *     `byUid`) is named beside that field, both ways.
  *  2. WHO TOUCHES THE RECORD: every file that names its kind or builds its
- *     id is in a registry with a reason, both ways; the writers are called
- *     from nowhere yet (no route and no page), both ways; and `whyHeld`, the
- *     mark a line is kept by, is named in the record's two files alone.
+ *     id (by `presentingId` or by hand, `…__presenting`) is in a registry
+ *     with a reason, both ways; the writers are called from nowhere yet (no
+ *     route and no page), both ways; and `whyHeld`, the mark a line is kept
+ *     by, is named in the record's two files alone.
  *  3. THE LINE OF WHY IS NAMED IN NO EMAIL, LOG, AUDIT, EXPORT OR FUNDER'S
  *     MODULE: every file that imports the record's modules is in a registry
  *     with a reason, none of them is one of those, and none of those names
  *     the record, its kind, its id or `whyHeld`.
+ *  4. THE LINE OF WHY IS READ BY THE ONE NORMALISER: in every file that
+ *     imports the record's modules, touches the record or names its
+ *     collection, each function that reads a field called `why` (`x.why`,
+ *     `x?.why`, `x["why"]`, or `{ why }` destructured) is in a registry with
+ *     a reason, both ways: the normaliser of the stored line, and the write
+ *     path's three (the person's body, its writer, the deleter).
  *
  * Each with a red case.
  */
@@ -40,6 +53,13 @@ const RECORD = `${HOME}presenting.ts`;
 const WRITERS = `${HOME}presentingWrite.ts`;
 const FILES = new Map([...walkSource(SRC)].map((file) => [relative(SRC, file).split(sep).join("/"), readFileSync(file, "utf8")]));
 
+/** A file's code with its strings kept (`stripSource`), read once per text. */
+const STRIPPED = new Map();
+const codeOf = (text) => {
+  if (!STRIPPED.has(text)) STRIPPED.set(text, stripSource(text, { keepStrings: true }));
+  return STRIPPED.get(text);
+};
+
 /** Each way a found set and a registry differ, in words. */
 function differences(found, registry, what) {
   const problems = [];
@@ -53,39 +73,58 @@ function differences(found, registry, what) {
 // 1. Each field has its writers
 // ---------------------------------------------------------------------------
 
+/** A module's syntax tree. */
+const parse = (text, path = "module.ts") => ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, path.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+
+/** Each top-level unit of a module and its name: a function, a variable, a class's member, or "(top level)" for any other statement. */
+function unitsOf(source) {
+  const out = [];
+  for (const statement of source.statements) {
+    if (ts.isFunctionDeclaration(statement) && statement.name) out.push([statement.name.text, statement]);
+    else if (ts.isVariableStatement(statement)) {
+      for (const declaration of statement.declarationList.declarations) out.push([declaration.name.getText(source), declaration]);
+    } else if (ts.isClassDeclaration(statement)) {
+      for (const member of statement.members) out.push([`${statement.name?.text ?? "(class)"}.${member.name?.getText(source) ?? "(member)"}`, member]);
+    } else out.push(["(top level)", statement]);
+  }
+  return out;
+}
+
 /**
- * Every field each top-level function of a module writes: the keys of each
- * object a transaction or a batch sets or updates (`tx.set(ref, { … })`,
- * `tx.update(ref, { … })`), as `field -> [functions]`, sorted.
+ * The data of a write, through any receiver: `x.set(ref, data)`,
+ * `x.update(ref, data)`, `x.create(ref, data)` for a transaction or a batch of
+ * any name, and `ref.set(data)`, `ref.update(data)`, `ref.create(data)` for a
+ * document's own write (an object first is the data). Null for a call that is
+ * not one.
+ */
+function writeData(node) {
+  if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression) || !["set", "update", "create"].includes(node.expression.name.text)) return null;
+  const [first, second] = node.arguments;
+  if (!first) return null;
+  return ts.isObjectLiteralExpression(first) || !second ? first : second;
+}
+
+/** The keys of a written object, or the one `(unread: …)` the scan cannot read. */
+function keysOf(data, source) {
+  if (!ts.isObjectLiteralExpression(data)) return [`(unread: ${data.getText(source)})`];
+  return data.properties.map((property) => (property.name && (ts.isIdentifier(property.name) || ts.isStringLiteral(property.name)) ? property.name.text : `(unread: ${property.getText(source)})`));
+}
+
+/**
+ * Every field each top-level unit of a module writes: the keys of each object
+ * it sets, updates or creates through any receiver (`writeData`), as
+ * `field -> [units]`, sorted.
  */
 function fieldWriters(text) {
-  const source = ts.createSourceFile("module.ts", text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const source = parse(text);
   const out = {};
-  const visit = (node, fn) => {
-    if (
-      ts.isCallExpression(node) &&
-      ts.isPropertyAccessExpression(node.expression) &&
-      ["set", "update"].includes(node.expression.name.text) &&
-      ts.isIdentifier(node.expression.expression) &&
-      ["tx", "batch"].includes(node.expression.expression.text)
-    ) {
-      const data = node.arguments[1];
-      if (data && ts.isObjectLiteralExpression(data)) {
-        for (const property of data.properties) {
-          const name = property.name && (ts.isIdentifier(property.name) || ts.isStringLiteral(property.name)) ? property.name.text : `(unread: ${property.getText(source)})`;
-          (out[name] ??= new Set()).add(fn);
-        }
-      } else if (data) {
-        (out[`(unread: ${data.getText(source)})`] ??= new Set()).add(fn);
-      }
-    }
-    ts.forEachChild(node, (child) => visit(child, fn));
-  };
-  for (const statement of source.statements) {
-    if (ts.isFunctionDeclaration(statement) && statement.name) visit(statement, statement.name.text);
-    else if (ts.isVariableStatement(statement)) {
-      for (const declaration of statement.declarationList.declarations) visit(declaration, declaration.name.getText(source));
-    }
+  for (const [unit, node] of unitsOf(source)) {
+    const visit = (child) => {
+      const data = writeData(child);
+      if (data) for (const key of keysOf(data, source)) (out[key] ??= new Set()).add(unit);
+      ts.forEachChild(child, visit);
+    };
+    visit(node);
   }
   return Object.fromEntries(Object.entries(out).map(([field, fns]) => [field, [...fns].sort()]));
 }
@@ -101,8 +140,88 @@ const FIELD_WRITERS = {
   whyHeld: { by: ["readLinesOfWhyIn", "writePresentingChoiceIn"], why: "the mark that a line is kept, written with the line and cleared with it" },
   presented: { by: ["writePresentedIn"], why: "the way a lead or an admin recorded that the person presented, or null after an undo" },
   presentedAt: { by: ["writePresentedIn"], why: "when it was recorded, stamped by the same write" },
-  byUid: { by: ["writePresentedIn"], why: "who recorded it, top-level so the account deletion clears it by one equality" },
+  byUid: {
+    by: ["writePresentedIn"],
+    why: "who recorded it, top-level so the account deletion clears it by one equality",
+    elsewhere: {
+      "lib/firestore/accountDeletion.ts#clearCourseFinishing":
+        "the account's deletion writes byUid too: null on every document of the collection that account recorded, a presenting record among them, keeping the way recorded",
+    },
+  },
 };
+
+/**
+ * Functions elsewhere that name the record's collection and write a field of
+ * the same name as one of the record's, on a document of ANOTHER kind: each
+ * stamps that kind in the same object. Checked both ways.
+ */
+const OTHER_KINDS = {
+  "lib/applications/handover/finishingAct.ts#setFinishRule": "the combined form's rule, stamped kind \"rule\": its kind and its run",
+  "lib/applications/handover/finishingAct.ts#decideFinished": "a lead's decision about who finished, stamped kind \"person\": its kind, run, person and who decided",
+  "lib/courses/certificateRule/write.ts#writeIntakeRuleIn": "an intake's certificate rule, stamped kind INTAKE_RULE_KIND: its kind (the rest is spread from the one builder)",
+};
+
+/** Whether a unit's own code names the record's collection. */
+const namesCollection = (text) => /\bFINISHING_COLLECTION\b|["'`]courseFinishing["'`]/.test(codeOf(text));
+
+/**
+ * Every write of a field of the record's, by a unit that names its collection,
+ * in the files given (the record's writers left out): `{ "path#unit": { fields,
+ * stamps } }`, where `stamps` is the kind the same object stamps, or null.
+ */
+function collectionWrites(files) {
+  const out = {};
+  for (const [path, text] of files) {
+    if (path === WRITERS || !/\.(ts|tsx)$/.test(path)) continue;
+    const source = parse(text, path);
+    for (const [unit, node] of unitsOf(source)) {
+      if (!namesCollection(node.getText(source))) continue;
+      const visit = (child) => {
+        const data = writeData(child);
+        if (data) {
+          const keys = keysOf(data, source).filter((key) => key in FIELD_WRITERS);
+          if (keys.length > 0) {
+            const kind = ts.isObjectLiteralExpression(data) ? data.properties.find((property) => property.name?.getText(source) === "kind") : undefined;
+            const entry = (out[`${path}#${unit}`] ??= { fields: new Set(), stamps: [] });
+            for (const key of keys) entry.fields.add(key);
+            entry.stamps.push(kind && ts.isPropertyAssignment(kind) ? kind.initializer.getText(source) : null);
+          }
+        }
+        ts.forEachChild(child, visit);
+      };
+      visit(node);
+    }
+  }
+  return out;
+}
+
+/** What is wrong between the collection's other writers and the two registries, in words. */
+function elsewhereProblems(writes) {
+  const problems = [];
+  const named = new Map();
+  for (const [field, { elsewhere = {} }] of Object.entries(FIELD_WRITERS)) {
+    for (const [where, why] of Object.entries(elsewhere)) {
+      (named.get(where) ?? named.set(where, new Set()).get(where)).add(field);
+      if (typeof why !== "string" || why.trim().length < 30) problems.push(`${where} writes ${field} with no reason`);
+    }
+  }
+  for (const [where, { fields, stamps }] of Object.entries(writes)) {
+    const another = stamps.every((stamp) => stamp !== null && !/PRESENTING_KIND|intake-presenting/.test(stamp));
+    if (another) {
+      if (!(where in OTHER_KINDS)) problems.push(`${where} writes ${[...fields].sort().join(", ")} on another kind and is not in the registry of other kinds`);
+      continue;
+    }
+    for (const field of [...fields].sort()) if (!named.get(where)?.has(field)) problems.push(`${where} writes ${field} and is not named beside it`);
+  }
+  for (const [where, fields] of named) {
+    for (const field of fields) if (!writes[where]?.fields.has(field)) problems.push(`${where} is named beside ${field} and no longer writes it`);
+  }
+  for (const [where, why] of Object.entries(OTHER_KINDS)) {
+    if (!(where in writes)) problems.push(`${where} is in the registry of other kinds and no longer writes into the collection`);
+    if (typeof why !== "string" || why.trim().length < 30) problems.push(`${where} has no reason`);
+  }
+  return problems;
+}
 
 /** What is wrong between the fields a module writes and the registry, in words. */
 function fieldProblems(written, registry) {
@@ -138,21 +257,63 @@ export async function opaque(tx, ref, patch) { tx.set(ref, patch); }`;
     const gone = { ...FIELD_WRITERS, reason: { by: ["nobody"], why: "a field that nothing writes any more, for the red case" } };
     assert.ok(fieldProblems(fieldWriters(FILES.get(WRITERS)), gone).includes("reason is in the registry and nothing writes it"));
   });
+
+  test("red: a write through a receiver of another name, a document's own write, and a class's method, are found", () => {
+    const stray = `${FILES.get(WRITERS)}
+export async function renamed(transaction, ref) { transaction.set(ref, { presented: "recorded" }, { merge: true }); }
+export const viaRef = async (ref) => { await ref.update({ byUid: "somebody" }); };
+class Recorder { save(ref) { return ref.set({ chose: "recorded" }, { merge: true }); } }`;
+    const problems = fieldProblems(fieldWriters(stray), FIELD_WRITERS);
+    assert.ok(problems.includes("presented is written by renamed, writePresentedIn, and the registry says writePresentedIn"), problems.join("\n"));
+    assert.ok(problems.includes("byUid is written by viaRef, writePresentedIn, and the registry says writePresentedIn"), problems.join("\n"));
+    assert.ok(problems.includes("chose is written by Recorder.save, writePresentingChoiceIn, and the registry says writePresentingChoiceIn"), problems.join("\n"));
+  });
+
+  test("the tree: every function elsewhere that names the collection and writes a field of the record's is registered, both ways", () => {
+    const writes = collectionWrites(FILES);
+    assert.deepEqual(elsewhereProblems(writes), []);
+    assert.deepEqual([...writes["lib/firestore/accountDeletion.ts#clearCourseFinishing"].fields], ["byUid"], "the account's deletion writes byUid, and no other field of the record");
+  });
+
+  test("red: the account's deletion left unnamed, a new writer of the record's field, and one stamping the record's own kind, are found", () => {
+    const writes = collectionWrites(FILES);
+    const saved = FIELD_WRITERS.byUid.elsewhere;
+    try {
+      FIELD_WRITERS.byUid.elsewhere = {};
+      assert.deepEqual(elsewhereProblems(writes), ["lib/firestore/accountDeletion.ts#clearCourseFinishing writes byUid and is not named beside it"]);
+    } finally {
+      FIELD_WRITERS.byUid.elsewhere = saved;
+    }
+    const stray = new Map([
+      ["lib/courses/somewhere/tidy.ts", 'export async function tidy(db) { const rows = db.collection(FINISHING_COLLECTION); for (const doc of (await rows.get()).docs) await doc.ref.update({ presented: null }); }'],
+      ["lib/courses/somewhere/mint.ts", 'export async function mint(db, id) { await db.collection("courseFinishing").doc(id).set({ kind: PRESENTING_KIND, chose: "recorded" }); }'],
+      ["lib/courses/somewhere/rule.ts", 'export async function rule(db, id) { await db.collection(FINISHING_COLLECTION).doc(id).set({ kind: "rule", runId: id }); }'],
+    ]);
+    assert.deepEqual(elsewhereProblems({ ...writes, ...collectionWrites(stray) }).sort(), [
+      "lib/courses/somewhere/mint.ts#mint writes chose and is not named beside it",
+      "lib/courses/somewhere/mint.ts#mint writes kind and is not named beside it",
+      "lib/courses/somewhere/rule.ts#rule writes kind, runId on another kind and is not in the registry of other kinds",
+      "lib/courses/somewhere/tidy.ts#tidy writes presented and is not named beside it",
+    ]);
+    const without = { ...writes };
+    delete without["lib/firestore/accountDeletion.ts#clearCourseFinishing"];
+    assert.deepEqual(elsewhereProblems(without), ["lib/firestore/accountDeletion.ts#clearCourseFinishing is named beside byUid and no longer writes it"]);
+  });
 });
 
 // ---------------------------------------------------------------------------
 // 2. Who touches the record
 // ---------------------------------------------------------------------------
 
-/** Whether a file's code names the record's kind, or builds its id. */
+/** Whether a file's code names the record's kind, or builds its id: by `presentingId`, or by hand with the id's end in a string (`…__presenting`). */
 const touchesRecord = (source) => {
-  const code = stripSource(source, { keepStrings: true });
-  return /\bPRESENTING_KIND\b|\bpresentingId\(|["'`]intake-presenting["'`]/.test(code);
+  const code = codeOf(source);
+  return /\bPRESENTING_KIND\b|\bpresentingId\(|["'`]intake-presenting["'`]|__presenting\b/.test(code);
 };
 
 /** Whether a file imports the record's writers. */
 const importsWriters = (path, source) => {
-  const code = stripSource(source, { keepStrings: true });
+  const code = codeOf(source);
   return path.startsWith(HOME) ? /from\s+["']\.\/presentingWrite["']/.test(code) : /from\s+["'][^"']*certificateRule\/presentingWrite["']/.test(code);
 };
 
@@ -177,13 +338,16 @@ describe("2. who touches the record", () => {
   });
 
   test("the tree: the mark a line is kept by is named in the record's two files alone", () => {
-    const naming = [...FILES].filter(([, source]) => /\bwhyHeld\b/.test(stripSource(source, { keepStrings: true }))).map(([path]) => path).sort();
+    const naming = [...FILES].filter(([, source]) => /\bwhyHeld\b/.test(codeOf(source))).map(([path]) => path).sort();
     assert.deepEqual(naming, [RECORD, WRITERS].sort());
   });
 
   test("red: a route writing the record, and a file naming its kind, are found", () => {
     assert.equal(touchesRecord('tx.set(db.collection("courseFinishing").doc(`${runId}__${uid}__presenting`), { kind: "intake-presenting" });'), true);
+    assert.equal(touchesRecord('db.collection("courseFinishing").doc(`${runId}__${uid}__presenting`).update({ presented: null });'), true, "an id built by hand, with no kind named");
+    assert.equal(touchesRecord('const id = runId + "__" + uid + "__presenting";'), true, "an id joined by hand");
     assert.equal(touchesRecord("// presentingId( in a comment\nconst a = 1;"), false);
+    assert.equal(touchesRecord("// an id ending __presenting, in a comment\nconst a = 1;"), false);
     assert.equal(importsWriters("app/api/somewhere/route.ts", 'import { writePresentedIn } from "@/lib/courses/certificateRule/presentingWrite";'), true);
     assert.deepEqual(differences(["app/api/somewhere/route.ts"], CALLS_WRITERS, "calls the record's writers"), ["app/api/somewhere/route.ts calls the record's writers and is not in the registry"]);
   });
@@ -212,12 +376,12 @@ const isOutlet = (path) => OUTLETS.some((pattern) => pattern.test(path));
 
 /** Whether a file imports the record's model or its writers. */
 const importsRecord = (path, source) => {
-  const code = stripSource(source, { keepStrings: true });
+  const code = codeOf(source);
   return path.startsWith(HOME) ? /from\s+["']\.\/presenting(?:Write)?["']/.test(code) : /from\s+["'][^"']*certificateRule\/presenting(?:Write)?["']/.test(code);
 };
 
 /** Whether a file names the record in its code: its kind, its id, its normaliser or the mark a line is kept by. */
-const namesRecord = (source) => touchesRecord(source) || /\bnormalizePresenting\b|\bwhyHeld\b|\breadLinesOfWhyIn\b/.test(stripSource(source, { keepStrings: true }));
+const namesRecord = (source) => touchesRecord(source) || /\bnormalizePresenting\b|\bwhyHeld\b|\breadLinesOfWhyIn\b/.test(codeOf(source));
 
 const IMPORTS_RECORD = {
   [WRITERS]: "the writers, which import the record's model",
@@ -247,5 +411,67 @@ describe("3. the line of why is named in no email, log, audit, export or funder'
     assert.equal(namesRecord("const lines = records.filter((r) => r.whyHeld);"), true);
     assert.equal(importsRecord("lib/surveys/exportTable.ts", 'import { normalizePresenting } from "@/lib/courses/certificateRule/presenting";'), true);
     assert.equal(importsRecord("lib/applications/status/x.ts", 'import { a } from "./presenting";'), false, "another module of the same name is not this one");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 4. The line of why is read by the one normaliser
+// ---------------------------------------------------------------------------
+
+/** Each unit of a module that reads a field called `why`: `x.why`, `x?.why`, `x["why"]`, or `{ why }` (or `{ why: alias }`) destructured. */
+function whyReaders(text, path = "module.ts") {
+  const source = parse(text, path);
+  const out = new Set();
+  for (const [unit, node] of unitsOf(source)) {
+    const visit = (child) => {
+      const reads =
+        (ts.isPropertyAccessExpression(child) && child.name.text === "why" && !(ts.isBinaryExpression(child.parent) && child.parent.left === child && child.parent.operatorToken.kind === ts.SyntaxKind.EqualsToken)) ||
+        (ts.isElementAccessExpression(child) && ts.isStringLiteralLike(child.argumentExpression) && child.argumentExpression.text === "why") ||
+        (ts.isBindingElement(child) && ts.isObjectBindingPattern(child.parent) && (child.propertyName ?? child.name).getText(source) === "why");
+      if (reads) out.add(unit);
+      ts.forEachChild(child, visit);
+    };
+    visit(node);
+  }
+  return [...out].sort();
+}
+
+/** Whether a file is read for the line: it imports the record's modules, touches the record, or names its collection. */
+const inReach = (path, source) => path === RECORD || path === WRITERS || importsRecord(path, source) || touchesRecord(source) || namesCollection(source);
+
+/** Each unit that reads a field called `why` in those files, and why it may. Checked both ways. */
+const READS_WHY = {
+  [`${RECORD}#normalizePresenting`]: "THE ONE NORMALISER of the stored line: read only beside a way that asks for one, through the cleaner",
+  [`${RECORD}#parsePresentingChoice`]: "the person's own body, cleaned and checked before it is written: never a stored line",
+  [`${WRITERS}#writePresentingChoiceIn`]: "takes the parsed line to write it, and answers the ways alone",
+  [`${WRITERS}#readLinesOfWhyIn`]: "reads whether a record keeps a line, only to empty it; answers a count, never the line",
+};
+
+/** Every unit that reads `why` in the files given, as `path#unit`, sorted. */
+const whyReadsIn = (files) => [...files].filter(([path, source]) => /\.(ts|tsx)$/.test(path) && inReach(path, source)).flatMap(([path, source]) => whyReaders(source, path).map((unit) => `${path}#${unit}`)).sort();
+
+describe("4. the line of why is read by the one normaliser", () => {
+  test("the tree: every reader of a field called why, in every file that reaches the record, is registered, both ways", () => {
+    const reach = [...FILES].filter(([path, source]) => inReach(path, source)).length;
+    assert.ok(reach >= 8, `only ${reach} files reach the record: the scan no longer finds them`);
+    assert.deepEqual(differences(whyReadsIn(FILES), READS_WHY, "reads a field called why"), []);
+  });
+
+  test("red: a loader handing the line on, one destructuring it, one reading it by key, and a page reading it off a record, are found", () => {
+    const stray = new Map([
+      ["lib/courses/somewhere/load.ts", 'import { normalizePresenting } from "@/lib/courses/certificateRule/presenting";\nexport function load(id, data) { return normalizePresenting(id, data)?.why ?? ""; }'],
+      ["lib/courses/somewhere/take.ts", 'import type { PresentingRecord } from "@/lib/courses/certificateRule/presenting";\nexport const take = (record: PresentingRecord) => { const { why } = record; return why; };'],
+      ["lib/courses/somewhere/raw.ts", 'export async function raw(db, id) { const snap = await db.collection(FINISHING_COLLECTION).doc(id).get(); return snap.data()["why"]; }'],
+      ["features/somewhere/Line.tsx", 'import type { PresentingRecord } from "@/lib/courses/certificateRule/presenting";\nexport function Line({ record }: { record: PresentingRecord }) { return <p>{record?.why}</p>; }'],
+      ["lib/elsewhere/unrelated.ts", "export const unrelated = (result) => result.why;"],
+    ]);
+    assert.deepEqual(differences(whyReadsIn(new Map([...FILES, ...stray])), READS_WHY, "reads a field called why").sort(), [
+      "features/somewhere/Line.tsx#Line reads a field called why and is not in the registry",
+      "lib/courses/somewhere/load.ts#load reads a field called why and is not in the registry",
+      "lib/courses/somewhere/raw.ts#raw reads a field called why and is not in the registry",
+      "lib/courses/somewhere/take.ts#take reads a field called why and is not in the registry",
+    ]);
+    const gone = { ...READS_WHY, [`${RECORD}#gone`]: "a reader that no longer reads the line, for the red case" };
+    assert.deepEqual(differences(whyReadsIn(FILES), gone, "reads a field called why"), [`${RECORD}#gone is in the registry and no longer reads a field called why`]);
   });
 });

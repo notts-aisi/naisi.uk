@@ -34,7 +34,8 @@
  *     file alone: no other file under src holds the word "symposium" in a
  *     string, nor the clause's words; one function answers the name
  *     (`occasionOf`, or `occasionAtLineStartOf` at the start of a line), so
- *     no other file reads the name off a rule, and its askers and the
+ *     no other file reads the name off a rule (`.symposium.name`, or `{ name }`
+ *     destructured from the occasion), and its askers and the
  *     readers of the default name are in registries, both ways, with a red
  *     case.
  */
@@ -45,6 +46,7 @@ import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import ts from "typescript";
 import { createLoader } from "./lib/tsLoader.mjs";
 import { stripSource } from "./lib/stripSource.mjs";
 
@@ -427,8 +429,29 @@ function stringsIn(text) {
  */
 const holdsOccasionWords = (text) => stringsIn(text).some((literal) => (/symposium/i.test(literal) && literal !== "symposium") || /present your work/i.test(literal));
 
-/** Whether a file reads the occasion's name off a rule itself. */
-const readsOccasionName = (text) => /\bsymposium\s*\??\.\s*name\b/.test(stripSource(text, { keepStrings: true }));
+/**
+ * Whether a file reads the occasion's name by destructuring: `{ name }` bound
+ * from anything that says symposium (`const { name } = rule.symposium ?? {}`,
+ * `{ symposium: { name } }`, a parameter typed `RuleSymposium`). Only a file
+ * that says symposium at all is parsed.
+ */
+function destructuresOccasionName(text, path = "module.ts") {
+  if (!/symposium/i.test(text)) return false;
+  const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, path.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+  const bindsName = (pattern) => ts.isObjectBindingPattern(pattern) && pattern.elements.some((element) => (element.propertyName ?? element.name).getText(source) === "name");
+  let found = false;
+  const visit = (node) => {
+    if (found) return;
+    if (ts.isBindingElement(node) && node.propertyName?.getText(source) === "symposium" && bindsName(node.name)) found = true;
+    else if ((ts.isVariableDeclaration(node) || ts.isParameter(node)) && bindsName(node.name) && /symposium/i.test(`${node.initializer?.getText(source) ?? ""} ${node.type?.getText(source) ?? ""}`)) found = true;
+    else ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return found;
+}
+
+/** Whether a file reads the occasion's name off a rule itself: `.symposium.name`, or destructured. */
+const readsOccasionName = (text, path) => /\bsymposium\s*\??\.\s*name\b/.test(stripSource(text, { keepStrings: true })) || destructuresOccasionName(text, path);
 
 /** Who asks the one function for the occasion's name, outside the words file, and why. Checked both ways: none yet. */
 const OCCASION_ASKERS = new Map();
@@ -445,7 +468,7 @@ describe("6. presenting's clause and the occasion's name live in the words file 
   });
 
   test("one function answers the name: no other file reads it off a rule, and its askers are registered, both ways", () => {
-    assert.deepEqual([...SOURCES].filter(([, text]) => readsOccasionName(text)).map(([path]) => path), [SENTENCE_HOME]);
+    assert.deepEqual([...SOURCES].filter(([path, text]) => readsOccasionName(text, path)).map(([path]) => path), [SENTENCE_HOME]);
     const askers = filesMatching(SOURCES, /\b(?:occasionOf|occasionAtLineStartOf)\(/).filter((path) => path !== SENTENCE_HOME);
     assert.deepEqual(differences(askers, OCCASION_ASKERS, "asks for the occasion's name"), []);
     const readers = filesMatching(SOURCES, /\bDEFAULT_OCCASION\b/).filter((path) => path !== SENTENCE_HOME);
@@ -460,6 +483,10 @@ describe("6. presenting's clause and the occasion's name live in the words file 
     assert.equal(holdsOccasionWords('const way = "symposium-day";'), true, "anything more than the key is a word");
     assert.equal(readsOccasionName("const name = rule.symposium?.name ?? 'x';"), true);
     assert.equal(readsOccasionName("const name = occasionOf(rule);"), false);
+    assert.equal(readsOccasionName("const { name } = rule.symposium ?? {};"), true, "destructured off the occasion");
+    assert.equal(readsOccasionName("export function Card({ symposium: { name } }) { return name; }", "src/features/somewhere/Card.tsx"), true, "destructured in a parameter");
+    assert.equal(readsOccasionName("const show = ({ name, first }: RuleSymposium) => name;"), true, "a parameter typed as the occasion");
+    assert.equal(readsOccasionName("const { symposium: { first } } = rule; const { name } = person;"), false, "another name, off something else");
     const stray = new Map([...SOURCES, ["src/features/somewhere/Card.tsx", "export const c = (rule) => occasionAtLineStartOf(rule);"]]);
     const askers = filesMatching(stray, /\b(?:occasionOf|occasionAtLineStartOf)\(/).filter((path) => path !== SENTENCE_HOME);
     assert.deepEqual(differences(askers, OCCASION_ASKERS, "asks for the occasion's name"), ["src/features/somewhere/Card.tsx asks for the occasion's name and is not in the registry"]);
