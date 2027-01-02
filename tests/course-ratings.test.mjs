@@ -171,11 +171,8 @@ describe("the facilitator's page", () => {
     assert.equal(rahul.to, null, rahul.to);
     assert.ok(rahul.text.includes(RATINGS_WORDS.title("Group B")));
     assert.ok(rahul.text.includes(RATINGS_WORDS.intro));
-    assert.match(
-      RATINGS_WORDS.intro,
-      /Unless the person rated has said no, their ratings go to Kairos, one of our funders, with their name and never yours\./,
-      "a rater is told where the ratings go, and that the rater's name never does",
-    );
+    // Nothing with a name goes to Kairos, so a rater is not told ratings go there.
+    assert.doesNotMatch(rahul.html, /Kairos/, "a rater is told ratings go to Kairos");
     // Each by the name they go by (`fullNameOfUser`): facilitators read this page.
     assert.deepEqual(namesOn(rahul), ["Amara"], "Rahul rates Amara alone: not Rahul, not Sofia");
     assert.ok(rahul.text.includes("Came to 6 of 6 sessions, from the register"));
@@ -250,11 +247,11 @@ describe("the programme's Ratings page, for its lead and admins", () => {
     await w.rate("zach", B, "rahul", { f5: "no" });
     const lead = await w.programmeView("claudia");
     assert.ok(lead.text.includes(RATINGS_WORDS.readerIntro));
-    assert.match(
+    assert.equal(
       RATINGS_WORDS.readerIntro,
-      /Unless the person rated has said no, their ratings go to Kairos, one of our funders, with their name and never the rater’s\./,
-      "the lead, who rates too, is told where the ratings go",
+      "What each group’s facilitators said about their fellows, and your own ratings of the facilitators. Nobody is ever shown what was said about them.",
     );
+    assert.doesNotMatch(lead.html, /Kairos/, "the lead is told ratings go to Kairos");
     for (const group of ["Group A", "Group B", "Group C"]) assert.ok(lead.text.includes(group), group);
     const names = namesOn(lead);
     // The lead is on the committee, so the names rule shows the lead each full name; a facilitator, the name each goes by.

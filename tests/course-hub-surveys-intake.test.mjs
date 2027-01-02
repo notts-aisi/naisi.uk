@@ -55,8 +55,8 @@
  *     Autumn lead reads them; never a check-in's answer, another programme's
  *     survey, a source rated by fewer than three, or an anonymous answer from
  *     today. The reports and Ratings name people as they do for an Autumn
- *     lead; Ratings does not say an intake's ratings go to Kairos, which reads
- *     the combined forms alone, and says so for a combined form as before.
+ *     lead; Ratings does not say ratings go to Kairos, for an intake or a
+ *     combined form: nothing with a name goes there.
  *  3. Every route the opened views send (a rating, from Ratings), as every
  *     kind of reader: who it lets through, refusing everybody else before
  *     anything is written, a view-as session first; it emails nobody.
@@ -527,25 +527,22 @@ describe("2. what each opened view hands the intake's lead", () => {
     }
   });
 
-  test("Ratings never tells an intake's lead or admins that its ratings go to Kairos, and a combined form's says so as before", async () => {
+  test("Ratings never tells anybody that ratings go to Kairos, an intake's or a combined form's", async () => {
     const kairos = /Kairos/;
     for (const who of ["tess", "zach"]) {
       const page = await draw(who, PAGES.ratings, at());
       assert.doesNotMatch(page.html, kairos, `${who}: Kairos on an intake's Ratings`);
-      // The line's other two sentences stand, and nothing is said in the Kairos sentence's place.
-      assert.ok(page.text.includes(RATINGS_WORDS.readerIntroFor(false)), page.text);
-      assert.ok(!page.text.includes(RATINGS_WORDS.readerIntro), who);
+      assert.ok(page.text.includes(RATINGS_WORDS.readerIntro), page.text);
     }
     for (const who of ["claudia", "zach"]) {
       const autumn = await draw(who, PAGES.ratings, { roundId: ROUND, programmeId: AGI });
-      assert.ok(autumn.text.includes(RATINGS_WORDS.readerIntro), `${who}: ${autumn.text}`);
+      assert.doesNotMatch(autumn.html, kairos, `${who}: Kairos on a combined form's Ratings`);
       assert.match(
         autumn.text,
-        /What each group’s facilitators said about their fellows, and your own ratings of the facilitators\. Unless the person rated has said no, their ratings go to Kairos, one of our funders, with their name and never the rater’s\. Nobody is ever shown what was said about them\./,
+        /What each group’s facilitators said about their fellows, and your own ratings of the facilitators\. Nobody is ever shown what was said about them\./,
         who,
       );
     }
-    assert.equal(RATINGS_WORDS.readerIntroFor(true), RATINGS_WORDS.readerIntro);
   });
 
   test("the anonymous answers: the intake's, from a day that is over, and nothing from today", async () => {

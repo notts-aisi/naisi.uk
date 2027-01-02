@@ -2755,9 +2755,9 @@ Ratings and the anonymous form's answers, each reading the run's own records
 or the surveys whose audience names the term and the intake, with the same
 readers' rule as a programme's. The Surveys tab's own address sends an
 intake's lead and admins on to Before, and its row of views draws only the
-four views that open for an intake. An intake's Ratings does not say its
-ratings go to Kairos: the Kairos file and report read the combined forms
-alone. "Write in Messages" is not drawn for an intake: Messages chooses its
+four views that open for an intake. Ratings, of an intake or a programme,
+does not say ratings go to Kairos: nothing with a name goes there, and the
+Kairos report reads the combined forms alone. "Write in Messages" is not drawn for an intake: Messages chooses its
 term from the combined forms alone. The run an intake names takes no
 application of its own, and no programme on a combined form can name it. Every
 other screen of the hub still loads through the combined form's own loaders,
@@ -2768,7 +2768,7 @@ neither. It includes the Surveys tab's Check-ins (and its Overview draws
 nothing for an intake, sending it on to Before), though a check-in opens on
 an intake's run as on a programme's, the `surveys-check-in-weeks` job fixes
 its weeks, an admin makes and sends an intake's surveys from New survey
-(with no Kairos box: nothing of such a course goes to Kairos), and the
+(with no Kairos box, as no survey has one), and the
 course's own leaving survey is made by the site with the course and opened
 the first time it is needed: when somebody leaves by their own press, or when
 a member of staff opens the take-off dialog; while the course has no dated

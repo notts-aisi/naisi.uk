@@ -67,9 +67,8 @@ kind of survey starts with, changed by an admin).
   reason. Worksheets' `required` field is never read (every survey stored
   before the rule carries `required: false`, which means nothing), so the
   open surveys became required with no data migration. **Consent boxes are
-  never required** and have no switch: the follow-ups box, "Don’t share my
-  details with Kairos" and "You can quote this, without my name". Consent is
-  freely given.
+  never required** and have no switch: the follow-ups box and "You can quote
+  this, without my name". Consent is freely given.
 - **Nothing is kept before "Send my answers"**: no draft, no record of when the
   survey was opened or for how long, and no IP address, ever.
   `tests/surveys-no-tracking.test.mjs` walks every survey file for that.
@@ -175,9 +174,8 @@ the incubator's research (`strand`: alignment or governance), picked when its
 survey is made; its survey at the end takes its before survey's.
 
 P1 (the email registered with) and P2 (the programme) are not asked: the site
-knows both. The questionnaire's second opt-in, sharing with Kairos, is shared
-by default instead, with a way to say no at the end of every programme
-survey's form (see "The Kairos choice").
+knows both. The questionnaire's second opt-in, sharing with Kairos, is not
+asked: nothing with a name goes to Kairos (see "The Kairos choice").
 
 **Optional by default: the questions that do not apply to everybody.** The
 site cannot show a question only to some people, so these template text
@@ -348,57 +346,32 @@ about it reaches the admins but the count on the send button.
 
 ## The Kairos choice
 
-NAISI shares each person's name and programme record (the sessions they
-came to, whether they finished, and the ratings they were given at the end)
-with Kairos, its funder, BY DEFAULT, and the privacy policy says so (Zach,
-26 Oct 2026). Every programme survey's form ends with a way to say no,
-beside the sentence that sharing helps NAISI make its case to its funders
-and sponsors, and the person's profile has the same choice.
+Nothing with a person's name goes to Kairos, so nothing asks about it. The
+site once made a file with names, programme records and ratings for Kairos,
+and every programme survey's form and the profile carried a way to say no. The file, the survey's box, the profile's section and its route
+are gone.
 
-- **One record per person**, `kairosChoices/{uid}` (`src/lib/kairos/`),
-  server-only in both directions. Shared until the person says no: most
-  people have no document, and no document reads as shared. It keeps their
-  latest word (`shared`), when (`at`) and where (`via`: `survey` or
-  `settings`). `kairosChoicesOf` is its one reader and `writeKairosChoice`
-  its one writer; `tests/kairos-choice.test.mjs` walks the tree for anything
-  else that names it.
-- **On the form**: every programme survey (`asksKairos`: before, at the end
-  and the follow-ups, whatever their items, so no edit takes it off) ends its
-  last page with "Sharing with Kairos" and the box "Don’t share my details
-  with Kairos", ticked before the person touches it only when their record
-  already says no. The form sends the choice only when the person changed the
-  box there, so a form left open never puts back a choice changed elsewhere;
-  it is kept with the answers, in their transaction. A test link draws it
-  unticked and keeps nothing.
-- **Not on a course's own survey.** A survey of a course that takes its own
-  applications (an intake of a per-course term) ends with no Kairos box:
-  nothing of such a course goes to Kairos (the owner, 26 Dec 2026), so the
-  box's sentence would be untrue there. The answer page and both answer
-  routes decide it from the survey's own term (`asksKairosHere` in
-  `src/lib/surveys/courseTerm.ts`), and an answer to such a survey that
-  sends a choice anyway is refused whole, with nothing kept, so no answer to
-  one ever sets or changes the person's Kairos choice. It fails closed: the
-  box is drawn, and a choice taken, only while the survey's own combined
-  form is found, so a survey still open after its term was destroyed, of
-  either kind, draws no box and refuses a choice.
-- **On the profile**: the same choice, changed by `POST /api/account/kairos`
-  on the caller's own record. Refused during view-as.
-- **Saying no** stops only what goes to Kairos with the person's name (the
-  Kairos file leaves them out). Admins still see their answers, and the
-  answers still count in the totals.
-- **Deleting an account** deletes its choice (step 1f).
+- **The record**, `kairosChoices/{uid}` (`src/lib/kairos/model.ts`), one
+  document per person who ever changed the choice, server-only in both
+  directions. Nothing reads or writes it. The documents written before stay
+  until they are deleted: with the person's account (`deleteKairosChoice` in
+  `src/lib/kairos/choice.ts`, step 1f of the account's deletion, the one
+  thing in `src` that touches the collection), or all at once by the script
+  an admin runs by hand (`scripts/delete-kairos-choices.mjs`, in
+  docs/courses-ops.md). `tests/kairos-choice.test.mjs` walks the tree for
+  anything else that names it.
+- **No survey draws the box**, of either kind of term. An answer that still
+  carries a choice (`kairos` in the body, from a form left open in a tab) is
+  refused whole, with "This survey doesn’t ask about sharing with Kairos.",
+  and nothing is kept; a whole answer stores exactly what it always did.
+- **Profile has no Kairos section**, and `POST /api/account/kairos` is gone.
+- **The download log keeps its past**: `kairos` stays a known kind of
+  `dataExports` row, so a row written when the file was made still reads and
+  is drawn as a "Kairos file" download on the Exports tab. It is retired:
+  `logExport` refuses it, so no new one can be written.
 
-**The Kairos file** (`POST /api/kairos/export`, `src/lib/kairos/file.ts`), from
-Numbers › Reports › Kairos: admins only, once a programme's last session is
-over, one row per person on it at its end (the register's rows, leavers left
-out) who has not said no, with their name, the programme, the sessions they
-came to and of how many, whether they finished (`recordOf`, the lead's
-decision or the rule's suggestion), how many ratings they were given and each
-rating question's answers in its own column, several joined by "; ". Never an
-email address, who gave a rating, or a survey answer. Every press is a
-download the site records before it hands the file over (`dataExports`, kind
-`kairos`, scope `roundId` and `runId`), and it is refused when that record
-cannot be written.
+**The Kairos page** (Numbers › Reports › Kairos) lists each programme of a
+combined form that names a run, with "See the report". No file is made.
 
 **The Kairos report** (Numbers › Reports › Kairos › a programme,
 `src/lib/surveys/kairosReport.ts`, read by `kairosReportLoad.ts`): the
@@ -611,8 +584,8 @@ One page, two doors: `/survey/<secret>` with no sign-in, and
 The cards on Home, My programmes, week 1 and the page that says somebody left
 link the first, the person's own link (see The cards). The page shows the programme, the title and intro, "Every question
 needs an answer unless it’s marked optional." (followed by "The boxes asking
-your permission are up to you." on a form with a consent box, the Kairos box
-or the quote tick: `answerRuleWords`), the confidential box, the questions a
+your permission are up to you." on a form with a consent box or the quote
+tick: `answerRuleWords`), the confidential box, the questions a
 page (a section) at a time with Back and Next, an optional question marked
 "(optional)", "Send my answers", and "It closes on Wed 4 Nov. Once sent, your
 answers can’t change."
@@ -676,8 +649,8 @@ or deleted: what they send later is added beside them.
   shows the person with no point yet; "How valuable was each part?" (any one
   line answers it) is blank only when no line has a point, and then shows
   every line. A line hidden from the person (the facilitators line, to a
-  facilitator) is never theirs. A consent box, the Kairos choice and the
-  quote tick are never blanks.
+  facilitator) is never theirs. A consent box and the quote tick are never
+  blanks.
 - **The press** (`POST /api/surveys/[surveyId]/people/[who]/blanks`, body
   `{ questions }`, `pressBlanks` in `src/lib/surveys/blanksStore.ts`): admins
   only, view-as refused first, the session and the admin bar, then the body,
@@ -929,7 +902,7 @@ reminder the morning after).
   (`checkInSurveyId`), so two presses make one. Its rows and answers are
   `surveyPeople` and `surveyAnswers` as every survey's, and an answer keeps
   exactly what every survey's does. Every reader that tells kinds apart asks
-  `isCheckIn`, so none reads it as a programme's before survey: no Kairos box,
+  `isCheckIn`, so none reads it as a programme's before survey: no consent box,
   no quote tick, and the lead's survey pages never read it (`LEAD_READS`): the
   lead reads check-ins only a whole week at a time, floored (below).
 - **Who opens it**: the group's live facilitators and admins, the register's
@@ -1560,7 +1533,7 @@ tied to, and can take them down at any time.
 - **Only the programme's own surveys** (`src/lib/surveys/publicNumbersLoad.ts`):
   its before survey, its survey at the end and its follow-ups, one per stage.
   Never the survey about leaving, a survey after an event, the anonymous form,
-  the ratings or the Kairos file, even where they hold the same question ids.
+  the ratings or the Kairos report, even where they hold the same question ids.
 - **The numbers** (`src/lib/surveys/publicNumbers.ts`, `MEASURES`): a fixed
   list, each a sentence true of the counting beside it, read by the
   questionnaire's fixed ids: would recommend it (Q1, 9 or 10 out of 10), getting

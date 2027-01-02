@@ -11,13 +11,11 @@ import type { RateRefusal } from "./rules";
 
 /**
  * The line over a run's ratings for the programme's lead and admins, in its
- * three sentences: what the page holds, where the ratings go, and that nobody
- * is shown what was said about them. The second is said only of a run whose
- * ratings reach the Kairos file (`readerIntroFor`).
+ * two sentences: what the page holds, and that nobody is shown what was said
+ * about them. Nothing says ratings go anywhere with a name: none do.
  */
 const READER_INTRO = {
   holds: "What each group’s facilitators said about their fellows, and your own ratings of the facilitators.",
-  kairos: "Unless the person rated has said no, their ratings go to Kairos, one of our funders, with their name and never the rater’s.",
   nobody: "Nobody is ever shown what was said about them.",
 } as const;
 
@@ -25,16 +23,8 @@ export const RATINGS_WORDS = {
   title: (groupName: string) => `Rate ${groupName}`,
   runTitle: "Ratings",
   intro:
-    "About two minutes a person, once the last session is over. Only the programme’s lead and NAISI’s admins see who gave each rating. Unless the person rated has said no, their ratings go to Kairos, one of our funders, with their name and never yours. Nobody is ever shown what was said about them.",
-  readerIntro: `${READER_INTRO.holds} ${READER_INTRO.kairos} ${READER_INTRO.nobody}`,
-  /**
-   * The same line, leaving out where the ratings go when they go nowhere: the
-   * Kairos file and report read the combined forms' programmes alone, so an
-   * intake of a per-course term's ratings reach neither. Nothing is said in
-   * its place.
-   */
-  readerIntroFor: (reachesKairos: boolean) =>
-    reachesKairos ? `${READER_INTRO.holds} ${READER_INTRO.kairos} ${READER_INTRO.nobody}` : `${READER_INTRO.holds} ${READER_INTRO.nobody}`,
+    "About two minutes a person, once the last session is over. Only the programme’s lead and NAISI’s admins see who gave each rating. Nobody is ever shown what was said about them.",
+  readerIntro: `${READER_INTRO.holds} ${READER_INTRO.nobody}`,
   notYet: (groupName: string, day: string | null) =>
     day
       ? `You can rate ${groupName} once the last session is over, on ${day}.`
