@@ -65,7 +65,7 @@ for (const [uid, name] of [
   ["teel", "Teel Harrow"],
   ["ulla", "Ulla Fenwick"],
   ["vane", "Vane Corrie"],
-  ["wyck", "Wyck Dunmore"],
+  ["wyck", "Wyck Oddleigh"],
 ]) {
   CAST[uid] = session(uid, "member", false, name);
 }
