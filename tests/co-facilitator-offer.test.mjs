@@ -100,6 +100,7 @@ const deletion = await loadTs(join("lib", "firestore", "accountDeletion.ts"));
 const decideModel = await loadTs(join("lib", "applications", "intakes", "decide", "model.ts"));
 const replyRules = await loadTs(join("lib", "applications", "intakes", "apply", "replyRules.ts"));
 const placesLib = await loadTs(join("lib", "applications", "intakes", "decide", "places.ts"));
+const adminFirstWords = await loadTs(join("lib", "applications", "intakes", "decide", "adminFirstWords.ts"));
 
 /**
  * THE CO-FACILITATORS LIST, drawn and pressed with no browser (React's hooks drawn by `tests/lib/handRenderer.mjs`):
@@ -248,6 +249,21 @@ const OUTSIDERS = [
   ["nobody", "a member on nothing"],
 ];
 
+/** A Deprioritise flag on the person's record, as an admin sets one: the one kind that asks for an admin first. */
+const flagPath = (uid) => `memberConductFlags/${uid}`;
+const FLAGGED_AT = new Date("2026-12-04T15:20:00Z");
+const deprioritised = (uid) => ({
+  uid,
+  entries: [{
+    id: "coflag0001", kind: "deprioritise", about: { kind: "other", label: "A note of the suite's own" }, reason: "Words of the suite's own.",
+    setByUid: "adminq", setByName: "Orla Vance", setAt: FLAGGED_AT, reasonByUid: "adminq", reasonByName: "Orla Vance", reasonAt: FLAGGED_AT,
+    changedByUid: null, changedByName: null, changedAt: null, lookAgainOn: "2099-05-11",
+  }],
+  updatedAt: FLAGGED_AT,
+});
+const showings = () => world.db.paths().filter((path) => path.startsWith("recordOpenings/")).map(read).filter((row) => row.kind === "conduct-flag-marker");
+const allButOpenings = () => JSON.stringify(world.db.paths().filter((path) => !path.startsWith("recordOpenings/")).sort().map((path) => [path, read(path)]));
+
 /** Offered by Tess, answered by the person: the usual way to a co-facilitator. */
 async function offeredAndAnswered(uid, value = "yes") {
   assert.equal((await offer("tess", uid)).status, 200);
@@ -394,6 +410,55 @@ describe("1. the third outcome: an offer to co-facilitate", () => {
     assert.equal((await placesLib.readIntakePlaces(world.db, TERM, INTAKE)).held, 2);
   });
 
+  test("somebody an admin has marked, with no place: the lead's offer is refused last with the marker's words, the showing recorded, nothing else written, nobody emailed", async () => {
+    fresh();
+    world.db.seed(flagPath("rowan"), deprioritised("rowan"));
+    const before = allButOpenings();
+    const refused = await offer("tess", "rowan");
+    assert.equal(refused.status, 403, JSON.stringify(refused.body));
+    assert.ok(refused.body.marker.admins.length > 0, "the admins are named");
+    assert.deepEqual(refused.body, { error: adminFirstWords.adminFirstRefusal(refused.body.marker.admins), marker: { admins: refused.body.marker.admins } });
+    assert.equal(allButOpenings(), before, "nothing written but the showing");
+    assert.equal(world.mail.length, 0);
+    assert.deepEqual(showings().map((row) => [row.actorUid, row.subjectUids, row.where]), [["tess", ["rowan"], "refused"]]);
+  });
+
+  test("the marker is asked only of a press that would make the offer: an admin is never asked, nor an offer to somebody who holds a place, nor one answered with the places question", async () => {
+    fresh();
+    world.db.seed(flagPath("rowan"), deprioritised("rowan"));
+    const admin = await offer("zach", "rowan");
+    assert.equal(admin.status, 200, JSON.stringify(admin.body));
+    assert.equal(read(facPath("rowan")).decision, "co-facilitator");
+    fresh();
+    world.db.seed(flagPath("sefa"), deprioritised("sefa"));
+    world.db.seed(placePath("sefa"), handPlace("sefa"));
+    assert.equal((await offer("tess", "sefa")).status, 200, "a place held: no place to give, so not asked");
+    fresh({ places: 1 });
+    world.db.seed(flagPath("rowan"), deprioritised("rowan"));
+    world.db.seed(placePath("juno"), handPlace("juno"));
+    const asked = await offer("tess", "rowan");
+    assert.deepEqual([asked.status, asked.body.question], [409, "That’s 2 offers for 1 place. Send anyway?"], "the question first, as for anybody");
+    assert.deepEqual(showings(), [], "nothing shown to anybody until a press would make the offer");
+  });
+
+  test("a reviewer never reaches the marker, and nothing a reviewer or the lead is sent before a press differs by it", async () => {
+    const asEach = async () => {
+      const out = {};
+      for (const who of ["lloyd", "tess"]) out[who] = await readLib.readFacilitatorApplicationForStaff(world.db, CAST[who], TERM, INTAKE, "rowan");
+      out.reviewerPress = await offer("lloyd", "rowan");
+      return JSON.stringify(out);
+    };
+    fresh();
+    const plain = await asEach();
+    fresh();
+    world.db.seed(flagPath("rowan"), deprioritised("rowan"));
+    const marked = await asEach();
+    assert.equal(marked, plain, "the page as the reviewer and the lead read it, and the reviewer's press, are the same");
+    assert.equal(JSON.parse(marked).reviewerPress.status, 404);
+    assert.deepEqual(showings(), []);
+    assert.equal(world.mail.length, 0);
+  });
+
   test("a second place in the term is an admin's to offer: a lead is refused, an admin is not", async () => {
     fresh();
     world.db.seed(placePath("rowan", INTAKE_TWO), { ...handPlace("rowan"), intakeId: INTAKE_TWO });
@@ -523,10 +588,10 @@ describe("2b. an answer never gives a second place in the term that no admin gav
   const placeElsewhere = (uid) => world.db.seed(placePath(uid, INTAKE_TWO), { ...handPlace(uid), intakeId: INTAKE_TWO });
 
   for (const [maker, what] of [
-    ["tess", "the intake's lead"],
-    ["zach", "an admin, while they held nothing"],
+    ["tess", "made by the intake's lead"],
+    ["zach", "made by an admin while they held nothing"],
   ]) {
-    test(`${what} offers it, they take a place on another course of the term, then answer: refused in the invitation's sentence, nothing written, nobody emailed`, async () => {
+    test(`an offer ${what}, then a place on another course of the term, then their answer: refused in the invitation's sentence, nothing written, nobody emailed`, async () => {
       for (const value of ["yes", "participant"]) {
         fresh();
         assert.equal((await offer(maker, "rowan")).status, 200);
