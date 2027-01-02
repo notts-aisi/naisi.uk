@@ -1,6 +1,6 @@
 /**
- * THE WORDS OF THE MARKER, as a lead or a reviewer reads them on an
- * application whose decision an admin makes. They name the admins to ask and
+ * THE WORDS OF THE MARKER, as an intake's lead reads them on an
+ * application whose decision an admin makes (a reviewer is never shown them). They name the admins to ask and
  * say nothing of why: never a flag, its kind, its words, how many there are,
  * who set one or when.
  *
@@ -14,7 +14,7 @@ export const TALK_TO_AN_ADMIN_FIRST = "Talk to an admin first";
 /** The first sentence, in full-strength weight where it is drawn. */
 export const AN_ADMIN_DECIDES = "An admin decides this one.";
 
-/** What a reviewer, or the lead as a reviewer, may still do. */
+/** What the lead, who cannot decide it, may still do. */
 export const YOU_CAN_STILL_REVIEW = "You can still read it and add your review.";
 
 /** "Ana", "Ana or Ben", "Ana, Ben or Cal"; with nobody to name, "an admin". */

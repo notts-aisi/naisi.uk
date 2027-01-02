@@ -33,8 +33,9 @@ import { FieldValue, type Firestore } from "firebase-admin/firestore";
  *    `recordConductFlagMarkerShown` before the answer that carries it, naming
  *    the people it was shown about (`subjectUids`) and where (`where`: one
  *    application, the Ready to send list, or a refused press). THE ONE KIND
- *    WHOSE ACTOR IS NOT AN ADMIN: it is shown only to a lead or a reviewer,
- *    and the row says which. It says nothing a flag says, as no row here does.
+ *    WHOSE ACTOR IS NOT AN ADMIN: it is shown only to an intake's standing
+ *    lead (a row written before reviewers stopped being shown it may name a
+ *    reviewer), and the row names who. It says nothing a flag says, as no row here does.
  *
  * Another kind of record joins by adding its kind below, and its ids.
  *
@@ -103,7 +104,7 @@ export type RecordOpeningKind =
   | "conduct-flag"
   /** A list that shows several people's flags by kind (the Flags page), never a reason. */
   | "conduct-flags-list"
-  /** "Talk to an admin first" shown to a lead or a reviewer about these people, never the flag. */
+  /** "Talk to an admin first" shown to an intake's lead about these people, never the flag (a row written before reviewers stopped being shown it may name a reviewer). */
   | "conduct-flag-marker";
 
 export const RECORD_OPENING_KINDS: readonly RecordOpeningKind[] = ["sealed-predictions", "survey-answers", "survey-bar", "survey-comment", "survey-table", "conduct-flag", "conduct-flags-list", "conduct-flag-marker"];
@@ -386,7 +387,7 @@ export type ConductFlagMarkerWhere = "application" | "ready-to-send" | "refused"
 
 /** A showing of the marker to somebody deciding about these people, who is not an admin. */
 export type ConductFlagMarkerShowing = {
-  /** Who it was shown to: a lead or a reviewer. */
+  /** Who it was shown to: the intake's lead (a row written before reviewers stopped being shown it may name a reviewer). */
   actorUid: string;
   /** Their name when it was shown. */
   actorName: string;
@@ -431,7 +432,7 @@ export type ConductFlagOpeningRow = {
   actorUid: string;
   actorName: string;
   at: Date | null;
-  /** "marker": "Talk to an admin first" shown to a lead or a reviewer, never the record itself. */
+  /** "marker": "Talk to an admin first" shown to a lead (or, in a row from before, a reviewer), never the record itself. */
   where: "record" | "application" | "list" | "marker";
 };
 

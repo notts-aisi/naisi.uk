@@ -11,8 +11,8 @@ import { WorkClosedError, assertWeekTakesWork, logWork, ownSeatOn, shutWeekWords
 import { lastSentAt } from "@/lib/courses/weekWork/versions";
 import { stopsSending, wordsAgainst, type WordRule } from "@/lib/courses/weekBlocks/wordRule";
 import { NOTHING_TO_SEND, SEND_FAILED, closedWords, stoppedSendWords } from "@/lib/courses/weekWork/words";
-import { wordRuleOfRun } from "@/lib/courses/wordRuleOfRun";
-import { answerPiece, isWordCountedAnswer, readWrittenAnswerAsAsked } from "@/lib/courses/writtenAnswers/model";
+import { wordRuleReader } from "@/lib/courses/wordRuleOfRun";
+import { answerPiece, countWhereAskedTurnsOnRule, isWordCountedAnswer, readWrittenAnswerAsAsked } from "@/lib/courses/writtenAnswers/model";
 import { writtenAnswerWire, type WrittenAnswerWire } from "@/lib/courses/writtenAnswers/wire";
 import { ANSWER_NOT_HERE } from "@/lib/courses/writtenAnswerWords";
 import { exerciseResponseId, isReflectionResponse } from "@/lib/firestore/courseExercises";
@@ -124,16 +124,19 @@ export async function POST(req: Request, ctx: { params: Promise<{ runId: string;
   const ref = db.collection("courseExerciseResponses").doc(exerciseResponseId(runId, actor.uid, weekId, answerId));
   const now = new Date();
   const logged = { runId, uid: actor.uid, weekId, weekNumber, itemKind: "writtenAnswer" as const, itemId: answerId };
-  // The course's word rule, read only for an answer with a fewest or a most to be held to.
+  // The course's word rule, read before the transaction for an answer with a fewest or a most to be held to, and
+  // inside it only when the two rules count its words differently (`countWhereAskedTurnsOnRule`): one read at most.
+  const reader = wordRuleReader(db, runId);
   let rule: WordRule = "combined";
   if (answer.words) {
     try {
-      rule = await wordRuleOfRun(db, runId);
+      rule = await reader.held();
     } catch (err) {
       console.error("[courses send answer] word rule unread", runId, err);
       return NextResponse.json({ error: SEND_FAILED }, { status: 500 });
     }
   }
+  const asked = answer.boxes.map((box) => box.id);
 
   let sent: SendAnswerAnswer;
   try {
@@ -148,8 +151,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ runId: string;
       if (!data || isReflectionResponse(data) || !isWordCountedAnswer(data) || data.uid !== actor.uid) {
         throw new SendRefusal(NOTHING_TO_SEND, 409);
       }
-      // Its words where the answer asks now, as the page counts them: never a count kept from the shape it had before staff changed its boxes.
-      const record = readWrittenAnswerAsAsked(data, answer.boxes.map((box) => box.id));
+      // Its words where the answer asks now, as the page counts them, by the course's rule: never a count kept from
+      // the shape it had before staff changed its boxes, nor one made by a rule it is not held to.
+      const counting = answer.words || !countWhereAskedTurnsOnRule(data, asked) ? rule : await reader.count();
+      const record = readWrittenAnswerAsAsked(data, asked, counting);
       if (record.words === 0) throw new SendRefusal(NOTHING_TO_SEND, 409);
       const last = lastSentAt(answerPiece(record));
       const sentAsItStands = last !== null && record.savedAt !== null && record.savedAt.getTime() <= last.getTime();

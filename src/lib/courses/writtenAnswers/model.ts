@@ -1,5 +1,7 @@
+import { countAnswerWords } from "@/lib/answers/wordRange";
 import { countWords } from "@/lib/firestore/worksheets";
 import { normalizeGivenLevels, type GivenLevel } from "../rubric";
+import type { PageWordRule } from "../weekBlocks/wordRule";
 import { readEarlierVersions, type EarlierVersion, type PieceFacts } from "../weekWork/versions";
 
 /**
@@ -13,8 +15,11 @@ import { readEarlierVersions, type EarlierVersion, type PieceFacts } from "../we
  * the reviewer's (`.../review`).
  *
  * COUNTED IN WORDS, NEVER CHARACTERS. A row a block week's written answer
- * stores always carries `words`, the count of what it holds, counted as
- * Worksheets count (`countWords`, imported, so the two can never differ).
+ * stores always carries `words`, the count of what it holds when it was last
+ * saved, counted by the course's word rule (`writtenWords`): on a course an
+ * intake of a per-course term names, a run holding a letter or a digit, as a
+ * task's short answer is counted (`countAnswerWords`); on every other course
+ * as Worksheets count (`countWords`, imported, so the two can never differ).
  * Summer's answers have no `words`: `isWordCountedAnswer` is how a reader
  * that does not read the week tells the two apart, and every field summer's
  * rows hold keeps its meaning (`reviewStatus`, `seen` among it, is never
@@ -55,6 +60,37 @@ import { readEarlierVersions, type EarlierVersion, type PieceFacts } from "../we
  */
 
 export { countWords };
+
+/**
+ * WHAT A WORD IS IN A WRITTEN ANSWER, BY THE COURSE'S WORD RULE
+ * (`src/lib/courses/weekBlocks/wordRule.ts`). The browser's counter and every
+ * route that holds an answer to its words count with this, so the number on
+ * the page is the number the server holds the answer to.
+ *
+ *  - "intake", a course an intake of a per-course term names: a word is a
+ *    run of characters that are not white space holding at least one letter
+ *    or digit, in any script (`countAnswerWords`, the one function that says
+ *    what a word is on such a course, and the one a task's short answer is
+ *    counted with on every course). So "don’t", "well-known", "3" and "e.g."
+ *    are one each, and a dash, an ellipsis, a bullet or an emoji standing
+ *    alone is none.
+ *  - "combined", and "unread" (a page that could not read the rule, which
+ *    holds nothing to it): any run of characters that are not white space,
+ *    exactly as a written answer has always been counted (`countWords`).
+ */
+export function writtenWords(text: string, rule: PageWordRule): number {
+  return rule === "intake" ? countAnswerWords(text) : countWords(text);
+}
+
+/**
+ * Whether the two rules count these words differently, so that the course's
+ * rule decides the count: only then does a route read the rule to count them.
+ * Ordinary prose counts the same under both; a run with no letter or digit
+ * in it (a dash, a bullet) is where they part.
+ */
+export function countTurnsOnRule(text: string, boxes: Record<string, string> | null): boolean {
+  return answerWords(text, boxes, "intake") !== answerWords(text, boxes, "combined");
+}
 
 /** The caps the routes hold an answer and a comment to. */
 export const WRITTEN_ANSWER_LIMITS = {
@@ -184,10 +220,10 @@ export function waitsForFeedback(record: WrittenAnswerRecord | null): boolean {
   return state === "sent" || state === "opened";
 }
 
-/** The words of an answer, every box together. */
-export function answerWords(text: string, boxes: Record<string, string> | null): number {
-  if (boxes) return Object.values(boxes).reduce((sum, value) => sum + countWords(value), 0);
-  return countWords(text);
+/** The words of an answer, every box together, by the course's rule (`writtenWords`). */
+export function answerWords(text: string, boxes: Record<string, string> | null, rule: PageWordRule): number {
+  if (boxes) return Object.values(boxes).reduce((sum, value) => sum + writtenWords(value, rule), 0);
+  return writtenWords(text, rule);
 }
 
 /**
@@ -196,21 +232,27 @@ export function answerWords(text: string, boxes: Record<string, string> | null):
  * text), as the week page counts them. After staff change an answer's boxes,
  * the row's stored count is of the shape it was last saved in until its
  * writer saves again; words left where the answer no longer asks are not
- * counted here.
+ * counted here. Counted by the course's rule (`writtenWords`).
  */
-export function wordsWhereAsked(data: Record<string, unknown>, asked: readonly string[]): number {
-  if (asked.length === 0) return typeof data.text === "string" ? countWords(data.text) : 0;
+export function wordsWhereAsked(data: Record<string, unknown>, asked: readonly string[], rule: PageWordRule): number {
+  if (asked.length === 0) return typeof data.text === "string" ? writtenWords(data.text, rule) : 0;
   const boxes = data.boxes && typeof data.boxes === "object" && !Array.isArray(data.boxes) ? (data.boxes as Record<string, unknown>) : {};
-  return asked.reduce((sum, id) => sum + (typeof boxes[id] === "string" ? countWords(boxes[id] as string) : 0), 0);
+  return asked.reduce((sum, id) => sum + (typeof boxes[id] === "string" ? writtenWords(boxes[id] as string, rule) : 0), 0);
+}
+
+/** What `wordsWhereAsked` counts, as it stands where the answer asks now: whether the course's rule decides it. */
+export function countWhereAskedTurnsOnRule(data: Record<string, unknown>, asked: readonly string[]): boolean {
+  return wordsWhereAsked(data, asked, "intake") !== wordsWhereAsked(data, asked, "combined");
 }
 
 /**
  * A stored row read as Send and the week's old Submit hold it: its count is
  * the words where the answer asks now (`wordsWhereAsked`), never a count kept
  * from an older shape, so nothing is sent for words the page does not count.
+ * Counted by the course's rule, as the page counts them.
  */
-export function readWrittenAnswerAsAsked(data: Record<string, unknown>, asked: readonly string[]): WrittenAnswerRecord {
-  return { ...readWrittenAnswer(data), words: wordsWhereAsked(data, asked) };
+export function readWrittenAnswerAsAsked(data: Record<string, unknown>, asked: readonly string[], rule: PageWordRule): WrittenAnswerRecord {
+  return { ...readWrittenAnswer(data), words: wordsWhereAsked(data, asked, rule) };
 }
 
 /**

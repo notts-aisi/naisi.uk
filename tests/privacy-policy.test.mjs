@@ -2808,12 +2808,12 @@ describe("the application form passage", () => {
         ["src/features/admin/flags/flagTones.ts", "the colour of each kind's pill on the admin screens"],
         ["src/lib/firestore/accountDeletion.ts", "removes the flags when the account is deleted"],
         ["src/lib/firestore/memberRecords.ts", "a comment comparing the two collections' readers. It reads no flag"],
-        // The marker v17 describes, where a lead or a reviewer decides on an
-        // application: one boolean and nothing else of a flag, shown only
+        // The marker v17 describes, where an intake's lead decides on an
+        // application (a reviewer is never shown it): one boolean and nothing else of a flag, shown only
         // after the showing is recorded (tests/member-conduct-flag.test.mjs).
         ["src/lib/firestore/conductFlagMarker.ts", "the marker: whether a person's record holds a Deprioritise flag, one boolean and nothing else, read by id"],
         ["src/lib/applications/intakes/decide/adminFirst.ts", "where a lead decides an application an admin decides alone: refused with the marker's words and the admins' names, the showing recorded first"],
-        ["src/lib/applications/intakes/decide/adminFirstMarkers.ts", "the marker on an application and on a lead's Ready to send, for a lead or a reviewer, the showing recorded first; nothing else of a flag"],
+        ["src/lib/applications/intakes/decide/adminFirstMarkers.ts", "the marker on an application and on a lead's Ready to send, for an intake's standing lead alone (a reviewer is answered as for nobody flagged), the showing recorded first; nothing else of a flag"],
         [
           "src/app/api/courses/runs/[runId]/enrolments/[uid]/remove/route.ts",
           "taking somebody off an intake's course: an admin's press alone may set a flag about that course, in the same act; a lead's press with one is refused first, the question shows no flag already held, and no answer carries anything of one",
@@ -9995,7 +9995,8 @@ describe("the last pass before version 7 goes live, held to v15", () => {
     // CHANGED ON PURPOSE (flags in kinds): and a list that shows several
     // people's flags by kind, a row naming each of them by account id.
     // CHANGED ON PURPOSE (the marker where decisions are made): and each
-    // showing of the marker to a lead or a reviewer, a row naming who it was
+    // showing of the marker to an intake's lead (to a reviewer too, in a row
+    // from before reviewers stopped being shown it), a row naming who it was
     // shown to and the people it was shown about by account id, and where.
     assert.match(
       read("src/lib/firestore/recordOpenings.ts"),

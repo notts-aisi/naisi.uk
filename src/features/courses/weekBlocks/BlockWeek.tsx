@@ -77,6 +77,7 @@ import {
   sectionsDoneWords,
 } from "@/lib/courses/weekBlocks/sectionWords";
 import { wordRuleOf, type PageWordRule } from "@/lib/courses/weekBlocks/wordRule";
+import { wordsWhereAsked } from "@/lib/courses/writtenAnswers/model";
 import { facilitatorTaskReadersWords, taskReadersWords } from "@/lib/courses/handIns/words";
 import { leadNamesOf, leadsAndAdminsWords, type LeadNames } from "@/lib/courses/leadNames";
 import {
@@ -489,11 +490,18 @@ export default function BlockWeek({
    * words" with "Due tonight" on its last day, "Sent Mon 16 Nov", then
    * "Feedback from Rahul", leading to the week's Feedback. Nothing before
    * anything is written.
+   *
+   * The draft's count: on an intake's course, the words themselves where the
+   * answer asks now, by the course's rule (`wordsWhereAsked`, through the one
+   * function), the count the answer's own counter and Send make, so a row
+   * saved under an older count says what the page says. On any other course,
+   * and on a page that could not read the rule, the stored count, as always.
    */
   const answerTaskLine = (answerIds: readonly string[], dueKey: string | null): ReactNode => {
     if (!participant || answerIds.length === 0) return null;
-    const own = ownRows.byId.get(answerIds[0])?.written ?? null;
-    if (!own) return null;
+    const row = ownRows.byId.get(answerIds[0]) ?? null;
+    const own = row?.written ?? null;
+    if (!row || !own) return null;
     const given = firstFeedbackOn(answerIds[0]);
     if (given) {
       return (
@@ -507,9 +515,12 @@ export default function BlockWeek({
     if (own.firstSentAt) return <p className={styles.taskWhen}>{sentOnWords(new Date(own.firstSentAt))}</p>;
     if (own.words === 0) return null;
     const dueToday = dueKey !== null && dueKey === todayKey;
+    const block = wordRule === "intake" ? allBlocks(blocks).find((each) => each.type === "writtenAnswer" && each.id === answerIds[0]) : undefined;
+    const asked = block?.type === "writtenAnswer" ? block.boxes.map((box) => box.id) : [];
+    const words = wordRule === "intake" ? wordsWhereAsked({ text: row.text ?? "", boxes: own.boxes }, asked, "intake") : own.words;
     return (
       <p className={answerStyles.taskState}>
-        <span>{draftStateWords(own.words)}</span>
+        <span>{draftStateWords(words)}</span>
         {dueToday && (
           <span className={answerStyles.dueChip}>{overviewWeek?.thisWeek?.dayBeforeTime ? DUE_TODAY : DUE_TONIGHT}</span>
         )}

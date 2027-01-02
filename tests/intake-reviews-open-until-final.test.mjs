@@ -484,16 +484,21 @@ describe("9. a marked person's application on the waiting list", () => {
   });
   const showings = () => world.db.paths().filter((path) => path.startsWith("recordOpenings/")).map((path) => world.db.read(path)).filter((row) => row.kind === "conduct-flag-marker").map((row) => [row.actorUid, row.subjectUids, row.where]);
 
-  test("a reviewer adds their review; the marker, its record and the lead's refusal are as they were", async () => {
+  // CHANGED ON PURPOSE: the reviewer was shown the marker, with a showing recorded. The marker is now the intake's
+  // standing leads' alone: the reviewer is answered as for nobody flagged, and the lead is shown it as before.
+  test("a reviewer adds their review, told nothing of the marker; the lead's marker, its record and refusal are as they were", async () => {
     reset(seed({ [flagPath("bea")]: marked() }));
     // An admin decides a marked person's application alone.
     await onTheList("bea", "zach");
-    const shown = await call("lloyd", markerRoute.POST, { ...P, uid: "bea" });
-    assert.deepEqual([shown.status, shown.body], [200, { marker: { admins: ["Zach Levin"] } }]);
-    assert.deepEqual(showings(), [["lloyd", ["bea"], "application"]]);
+    const asked = await call("lloyd", markerRoute.POST, { ...P, uid: "bea" });
+    assert.deepEqual([asked.status, asked.body], [200, { marker: null }]);
+    assert.deepEqual(showings(), [], "a showing was recorded for a reviewer");
     const saved = await mine("lloyd", "bea", review({ candidateNote: "Read and reviewed." }));
     assert.deepEqual([saved.status, saved.body], [200, { ok: true, submitted: true }]);
-    assert.deepEqual(showings(), [["lloyd", ["bea"], "application"]], "a review recorded a showing");
+    assert.deepEqual(showings(), [], "a review recorded a showing");
+    const shown = await call("tess", markerRoute.POST, { ...P, uid: "bea" });
+    assert.deepEqual([shown.status, shown.body], [200, { marker: { admins: ["Zach Levin"] } }]);
+    assert.deepEqual(showings(), [["tess", ["bea"], "application"]]);
     const refused = await call("tess", decideRoute.PUT, { ...P, uid: "bea" }, { body: { kind: "decide", outcome: "accept" } });
     assert.deepEqual([refused.status, refused.body], [403, { error: "An admin decides this one. To talk about it, ask Zach Levin.", marker: { admins: ["Zach Levin"] } }]);
     assert.ok(!JSON.stringify((await one("lloyd", "bea")).body).includes(PLANTED));

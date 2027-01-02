@@ -9,9 +9,9 @@ import { WorkClosedError, assertWeekTakesWork, logWork, ownSeatOn, shutWeekWords
 import { lastSentAt } from "@/lib/courses/weekWork/versions";
 import { stopsSending, wordsAgainst, type WordRule } from "@/lib/courses/weekBlocks/wordRule";
 import { NOTHING_TO_SUBMIT, NOT_A_SUBMIT_WEEK, closedWords, stoppedSendWords } from "@/lib/courses/weekWork/words";
-import { wordRuleOfRun } from "@/lib/courses/wordRuleOfRun";
+import { wordRuleReader } from "@/lib/courses/wordRuleOfRun";
 import { isReflectionResponse, exerciseResponseId } from "@/lib/firestore/courseExercises";
-import { answerPiece, isWordCountedAnswer, readWrittenAnswerAsAsked } from "@/lib/courses/writtenAnswers/model";
+import { answerPiece, countWhereAskedTurnsOnRule, isWordCountedAnswer, readWrittenAnswerAsAsked } from "@/lib/courses/writtenAnswers/model";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { assertNotImpersonating } from "@/lib/firebase/impersonation";
 import { getCurrentUser } from "@/lib/firebase/session";
@@ -130,11 +130,13 @@ export async function POST(req: Request, ctx: { params: Promise<{ runId: string;
     db.collection("courseExerciseResponses").doc(exerciseResponseId(runId, actor.uid, weekId, answer.id)),
   );
   const now = new Date();
-  // The course's word rule, read only when an answer has a fewest or a most to be held to.
+  // The course's word rule, read before the transaction when an answer has a fewest or a most to be held to, and
+  // inside it only when the two rules count an answer's words differently: one read at most.
+  const reader = wordRuleReader(db, runId);
   let rule: WordRule = "combined";
   if (answers.some((answer) => answer.words)) {
     try {
-      rule = await wordRuleOfRun(db, runId);
+      rule = await reader.held();
     } catch (err) {
       console.error("[courses submit week] word rule unread", runId, err);
       return NextResponse.json({ error: "That didn’t submit. Check your connection and try again." }, { status: 500 });
@@ -156,12 +158,23 @@ export async function POST(req: Request, ctx: { params: Promise<{ runId: string;
       // combined form's course every answer is held, as it always was; on an intake's, only the answers this
       // Submit is about to send: one sent and not changed since keeps the rule it was sent against.
       const toSend: Array<{ index: number; first: boolean }> = [];
-      answers.forEach((answer, index) => {
+      const own = answers.map((_, index) => {
         const snap = rows[index];
         const data = snap.exists ? ((snap.data() ?? {}) as Record<string, unknown>) : null;
-        if (!data || isReflectionResponse(data) || !isWordCountedAnswer(data) || data.uid !== actor.uid) return;
+        return !data || isReflectionResponse(data) || !isWordCountedAnswer(data) || data.uid !== actor.uid ? null : data;
+      });
+      // The rule the words are counted by: the one read above where an answer is held to its range; else read
+      // only when the two rules count an answer's words differently (`countWhereAskedTurnsOnRule`).
+      const turns = answers.some((answer, index) => {
+        const data = own[index];
+        return data !== null && countWhereAskedTurnsOnRule(data, answer.boxes.map((box) => box.id));
+      });
+      const counting: WordRule = answers.some((answer) => answer.words) ? rule : turns ? await reader.count() : "combined";
+      answers.forEach((answer, index) => {
+        const data = own[index];
+        if (!data) return;
         // Its words where the answer asks now, as the page counts them: never a count kept from an older shape.
-        const written = readWrittenAnswerAsAsked(data, answer.boxes.map((box) => box.id));
+        const written = readWrittenAnswerAsAsked(data, answer.boxes.map((box) => box.id), counting);
         const last = lastSentAt(answerPiece(written));
         const unsent = last === null || (written.savedAt !== null && written.savedAt.getTime() > last.getTime());
         const stand = wordsAgainst(written.words, answer.words);

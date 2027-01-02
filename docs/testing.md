@@ -615,8 +615,8 @@ The same shape, older:
   and without SU recognition, a membership holder, a course drafter, a
   pending account, an admin on their own record and a view-as session, and
   holds each opening to being recorded before the answer it is for. The
-  marker a lead or a reviewer is shown where an admin decides an application
-  alone adds four kinds of file, each allowed only at the exact paths in
+  marker an intake's standing lead is shown (never a reviewer) where an admin
+  decides an application alone adds four kinds of file, each allowed only at the exact paths in
   `MARKER_PLACES`: the marker function's own file (one record read by id,
   one exported function, run for every kind of record to answer one
   boolean), the files that call it (each held in order to recording a

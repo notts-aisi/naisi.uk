@@ -76,7 +76,8 @@ const at = (iso: string | null) => (iso ? new Date(iso) : null);
  * an application, and the card links to the person's record.
  *
  * Apart from the admins' openings it lists who was shown the marker about
- * the person (a lead or a reviewer deciding on an application), by day.
+ * the person (a lead deciding on an application; a row from before reviewers
+ * stopped being shown it may name a reviewer, and reads as any other), by day.
  */
 export default function FlagsCard({ uid, name, firstName, from = "record", recordHref }: Props) {
   const ids = useId();
@@ -261,7 +262,7 @@ export default function FlagsCard({ uid, name, firstName, from = "record", recor
           {view.shown.length > 0 && (
             <div className={styles.openings}>
               <h3 className={`meta ${styles.openingsTitle}`}>Shown “{TALK_TO_AN_ADMIN_FIRST}”</h3>
-              <p className={styles.quiet}>Leads and reviewers deciding on {firstName}’s applications see this, and never the flags.</p>
+              <p className={styles.quiet}>Leads deciding on {firstName}’s applications see this, and never the flags.</p>
               <ul className={styles.openingList}>
                 {view.shown.map((shown) => (
                   <li key={`${shown.byName}-${shown.day}`} className={styles.opening}>

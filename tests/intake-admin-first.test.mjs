@@ -2,11 +2,14 @@
  * AN ADMIN DECIDES SOME APPLICATIONS ALONE: THE MARKER AND THE REFUSAL ON AN
  * INTAKE'S APPLICATION (run via `npm test`).
  *
- * When the person an application is from holds a Deprioritise flag, the
- * intake's lead and its reviewers are shown "Talk to an admin first" with the
- * admins to ask, and nothing else of the flag; a decision by anybody who is
- * not an admin is refused inside each deciding transaction; and an admin is
- * never refused and never shown the marker. Held here, against the real
+ * When the person an application is from holds a Deprioritise flag, each
+ * standing lead of the intake (the lead, and every co-lead who meets the
+ * lead's bar) is shown "Talk to an admin first" with the admins to ask, and
+ * nothing else of the flag; the lead's decision is refused inside each
+ * deciding transaction; an admin is never refused and never shown the
+ * marker; and a reviewer is never told it, on any page. Who is told is one
+ * function (`markerShownAs`, `src/lib/applications/intakes/access.ts`), which
+ * the marker asks before it reads anything. Held here, against the real
  * routes and writers on a small in-memory Firestore (`tests/lib/handoverWorld.mjs`):
  *
  *  1. As the intake's lead: the marker's POST records one showing naming the
@@ -15,8 +18,9 @@
  *     words, write nothing, email nobody and record a refused showing; "Send
  *     n now" skips the row; the Ready to send marker names the row and records
  *     it. With the record of showings failing, no marker and nothing decided.
- *  2. As a reviewer: the marker, recorded; the review saves and submits; a
- *     decision made by hand is "Not found", as it was.
+ *  2. As a reviewer: every answer about the person, whole, is the one for
+ *     nobody flagged, and nothing is recorded; the review saves and submits;
+ *     a decision made by hand is "Not found", as it was.
  *  3. As an admin: never the marker, every decision and send goes through,
  *     and the Flags card beside the decision opens as opened from an
  *     application.
@@ -43,7 +47,11 @@
  *     caller's own: every press and both marker POSTs answer exactly as for
  *     the same account with no flag, as the lead and as a reviewer, and
  *     nothing is recorded.
- * 11. A refused press is throttled by account: past the limit, the limiter's
+ * 11. Every standing lead is told it: a co-lead who meets the lead's bar as
+ *     the lead is; a co-lead whose standing has ended is told nothing.
+ * 12. THE WALK: who is told is decided in one function, the marker asks it
+ *     before it reads, and nothing else reads the marker's flag.
+ * 13. A refused press is throttled by account: past the limit, the limiter's
  *     own refusal, and nothing recorded.
  *
  * Every person, reason and day here is made up for this file.
@@ -305,27 +313,58 @@ describe("1. as the intake's lead, on an application an admin decides alone", ()
 });
 
 // ---------------------------------------------------------------------------
-describe("2. as a reviewer", () => {
-  test("the marker, recorded; the review saves and submits; a decision made by hand is Not found, recording nothing", async () => {
-    reset(seed());
-    const shown = await marker("lloyd", "bea");
-    assert.deepEqual([shown.status, shown.body], [200, { marker: { admins: ADMINS } }]);
-    assert.deepEqual(showings(), [{ actorUid: "lloyd", actorName: "Lloyd Brandon", subjectUids: ["bea"], where: "application" }]);
+describe("2. as a reviewer: told nothing of it", () => {
+  // CHANGED ON PURPOSE: a reviewer was shown the marker, with each showing recorded. It is now the intake's standing
+  // leads' alone (and the admins' flags): a reviewer's browser is sent nothing of it, as an answer, a count or an order.
+  /** Every answer a reviewer has about Bea, in order, bodies whole; the stamps of a save are this moment's, so said as "at". */
+  async function reviewerAnswers() {
+    const out = [];
+    const keep = async (what, response) => out.push([what, response.status, response.body]);
+    await keep("marker", await marker("lloyd", "bea"));
+    await keep("application", await call("lloyd", oneRoute.GET, P({ uid: "bea" })));
+    await keep("queue", await call("lloyd", listRoute.GET, P(), { query: "?view=queue" }));
+    await keep("all", await call("lloyd", listRoute.GET, P(), { query: "?view=all" }));
+    await keep("ready", await call("lloyd", readyRoute.GET, P()));
+    await keep("ready marker", await readyMarker("lloyd"));
+    await keep("an outcome", await decide("lloyd", "bea", accept));
+    await keep("a send", await call("lloyd", sendRoute.POST, P(), { body: { uid: "bea", message: "" } }));
+    await keep("the interview", await call("lloyd", interviewRoute.POST, P(), { body: meeting("bea") }));
     const review = { scores: {}, notes: {}, sectionNotes: {}, candidateNote: "Clear reasons for coming.", lean: "accept", flag: null };
-    assert.equal((await call("lloyd", mineRoute.PUT, P({ uid: "bea" }), { body: { ...review, submit: false } })).status, 200);
-    const submitted = await call("lloyd", mineRoute.PUT, P({ uid: "bea" }), { body: { ...review, submit: true } });
-    assert.deepEqual([submitted.status, submitted.body.submitted], [200, true]);
-    for (const press of [
-      () => decide("lloyd", "bea", accept),
-      () => call("lloyd", sendRoute.POST, P(), { body: { uid: "bea", message: "" } }),
-      () => call("lloyd", interviewRoute.POST, P(), { body: meeting("bea") }),
-    ]) {
-      assert.deepEqual([(await press()).status, (await press()).body], [404, { error: "Not found" }]);
+    await keep("save", await call("lloyd", mineRoute.PUT, P({ uid: "bea" }), { body: { ...review, submit: false } }));
+    await keep("submit", await call("lloyd", mineRoute.PUT, P({ uid: "bea" }), { body: { ...review, submit: true } }));
+    await keep("application after", await call("lloyd", oneRoute.GET, P({ uid: "bea" })));
+    return JSON.parse(JSON.stringify(out).replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/g, "at"));
+  }
+
+  test("every answer about the person, whole, is the one for nobody flagged; nothing is recorded; the review saves and submits", async () => {
+    reset(seed("none"));
+    const plain = await reviewerAnswers();
+    reset(seed());
+    const flagged = await reviewerAnswers();
+    assert.deepEqual(flagged, plain, "a reviewer's answer differs when the person holds a Deprioritise flag");
+    assert.deepEqual(openingRows(), [], "a showing was recorded for a reviewer");
+    assert.equal(world.mail.length, 0);
+    const byWhat = Object.fromEntries(flagged.map(([what, status, body]) => [what, [status, body]]));
+    assert.deepEqual(byWhat.marker, [200, { marker: null }]);
+    assert.deepEqual([byWhat.submit[0], byWhat.submit[1].submitted], [200, true]);
+    for (const what of ["an outcome", "a send", "the interview", "ready marker"]) assert.deepEqual(byWhat[what], [404, { error: "Not found" }], what);
+    const text = JSON.stringify(flagged);
+    for (const said of [words.TALK_TO_AN_ADMIN_FIRST, words.AN_ADMIN_DECIDES, REFUSAL, "To talk about it"]) assert.ok(!text.includes(said), `a reviewer was sent ${said}`);
+  });
+
+  test("the same for a reviewer with only Prioritise, For the record or an older flag, and for a flag set while the page is open", async () => {
+    reset(seed("none"));
+    const plain = await reviewerAnswers();
+    for (const record of ["prioritise", "record", "earlier"]) {
+      reset(seed(record));
+      assert.deepEqual(await reviewerAnswers(), plain, record);
     }
-    assert.equal(showings().length, 1, "a refusal that is Not found records a showing");
-    // Ready to send is the deciders': the reviewer is told Not found there too, and nothing is recorded.
-    assert.deepEqual([(await readyMarker("lloyd")).status, (await readyMarker("lloyd")).body], [404, { error: "Not found" }]);
-    assert.equal(showings().length, 1);
+    // The page drawn, then the flag set, then the reviewer asks and presses: still nothing.
+    reset(seed("none"));
+    assert.equal((await call("lloyd", oneRoute.GET, P({ uid: "bea" }))).status, 200);
+    world.db.seed(flagPath("bea"), RECORDS.deprioritise("bea"));
+    assert.deepEqual((await marker("lloyd", "bea")).body, { marker: null });
+    assert.deepEqual(openingRows(), []);
   });
 });
 
@@ -353,13 +392,14 @@ describe("3. as an admin", () => {
     reset(seed());
     await marker("tess", "bea");
     await marker("tess", "bea");
+    // CHANGED ON PURPOSE: the reviewer's asking is no showing (the marker is not theirs), so the record lists the lead alone.
     await marker("lloyd", "bea");
     const opened = await call("zach", openRecordRoute.POST, { uid: "bea" }, { body: { where: "application" } });
     assert.equal(opened.status, 200);
     const recorded = openingRows().map((path) => world.db.read(path)).filter((row) => row.kind === "conduct-flag");
     assert.deepEqual(recorded.map((row) => [row.actorUid, row.subjectUid, row.where]), [["zach", "bea", "application"]]);
     // Who was shown the marker, apart from the admins' openings, by person and day.
-    assert.deepEqual(opened.body.shown.map((each) => [each.byName, each.count]).sort(), [["Lloyd Brandon", 1], ["Tess Okoro", 2]]);
+    assert.deepEqual(opened.body.shown.map((each) => [each.byName, each.count]).sort(), [["Tess Okoro", 2]]);
     assert.deepEqual(opened.body.openings.map((each) => each.where), [["application"]]);
     // No body is the record itself; anything but exactly { where: "application" } is a 400, with nothing recorded.
     assert.equal((await call("zach", openRecordRoute.POST, { uid: "bea" })).status, 200);
@@ -765,8 +805,157 @@ describe("10. an account with no sent application of this intake, and the caller
 });
 
 // ---------------------------------------------------------------------------
+describe("11. every standing lead of the intake is told it, and only they", () => {
+  /** Spring with Bea flagged, and two co-leads beside Tess: Yusuf, who meets the lead's bar, and Cole, who no longer does. */
+  function withCoLeads() {
+    const base = seed();
+    base[`admissionRounds/${TERM}`].programmes[INTAKE].coLeadUids = ["yusuf", "cole"];
+    base["users/cole"] = userDoc(CAST.cole);
+    return base;
+  }
+  // Cole is committee and not recognised by the union: below the bar a lead and a reviewer stand behind.
+  CAST.cole = session("cole", "committee", false, "Cole Whitaker");
+
+  test("a co-lead who meets the lead's bar is shown the marker and refused as the lead is, each showing recorded in their name", async () => {
+    reset(withCoLeads());
+    assert.equal((await decide("zach", "bea", accept)).status, 200);
+    const shown = await marker("yusuf", "bea");
+    assert.deepEqual([shown.status, shown.body], [200, { marker: { admins: ADMINS } }]);
+    const marks = await readyMarker("yusuf");
+    assert.deepEqual([marks.status, marks.body], [200, { marker: { uids: ["bea"], admins: ADMINS } }]);
+    const refused = await call("yusuf", sendRoute.POST, P(), { body: { uid: "bea", message: "" } });
+    assert.deepEqual([refused.status, refused.body], [403, REFUSED]);
+    assert.deepEqual(showings(), ["application", "ready-to-send", "refused"].map((where) => ({ actorUid: "yusuf", actorName: "Yusuf Demir", subjectUids: ["bea"], where })));
+    assert.equal(world.db.read(appPath("bea")).result, undefined, "the co-lead sent a decision an admin decides alone");
+  });
+
+  test("a co-lead whose standing has ended, the lead of the term's other intake and committee named on nothing: Not found, nothing read of a flag, nothing recorded", async () => {
+    reset(withCoLeads());
+    assert.equal((await decide("zach", "bea", accept)).status, 200);
+    for (const who of ["cole", "nadia", "yusuf-as-nobody"]) {
+      const caller = who === "yusuf-as-nobody" ? "yusuf" : who;
+      if (who === "yusuf-as-nobody") reset(seed());
+      if (who === "yusuf-as-nobody") assert.equal((await decide("zach", "bea", accept)).status, 200);
+      for (const response of [await marker(caller, "bea"), await readyMarker(caller), await decide(caller, "bea", accept), await call(caller, sendRoute.POST, P(), { body: { uid: "bea", message: "" } })]) {
+        assert.deepEqual([response.status, response.body], [404, { error: "Not found" }], who);
+      }
+    }
+    assert.deepEqual(openingRows(), []);
+  });
+
+  test("the one function: an admin reads the flags, a standing lead is told the marker, and nobody else is told anything", async () => {
+    const access = await lib("applications", "intakes", "access.ts");
+    assert.deepEqual(["admin", "lead", "reviewer", null, undefined, "facilitator"].map((role) => access.markerShownAs(role)), ["flags", "marker", null, null, null, null]);
+    // Who gets each role is the intake's one reader of leads (`roleOnIntake`, through `leadsWithStanding`).
+    const intake = { termId: TERM, intakeId: INTAKE, leadUid: "tess", coLeadUids: ["yusuf", "cole"], reviewerUids: ["lloyd", "cole"] };
+    const told = Object.fromEntries(["zach", "tess", "yusuf", "cole", "lloyd", "nadia", "fola", "bea"].map((uid) => [uid, access.markerShownAs(access.roleOnIntake(CAST[uid], intake))]));
+    assert.deepEqual(told, { zach: "flags", tess: "marker", yusuf: "marker", cole: null, lloyd: null, nadia: null, fola: null, bea: null });
+  });
+});
+
+// ---------------------------------------------------------------------------
+describe("12. THE WALK: who is told is one function, and nothing else reads the marker's flag", () => {
+  const SRC_DIR = join(process.cwd(), "src");
+  /** The one function that says who is told, and its one home. */
+  const ONE = { file: "lib/applications/intakes/access.ts", name: "markerShownAs" };
+  /** The marker's own file: the only one that asks who is told, and asks it before it reads anything. */
+  const MARKER = "lib/firestore/conductFlagMarker.ts";
+  /**
+   * EVERY CALL OF THE MARKER, by file, with exactly what each hands it as the caller's role: a role the intake's one
+   * reader of leads answered (`roleOnIntake`, directly or as the reader of the page returned it). Both ways.
+   */
+  const CALLS = new Map([
+    ["lib/applications/intakes/decide/adminFirst.ts", { hands: ["roleOnIntake(actor, access)"], why: "a deciding transaction's question, with the caller's role on the intake that transaction read" }],
+    ["lib/applications/intakes/decide/adminFirstMarkers.ts", { hands: ["read.value.role", "view.value.role"], why: "the marker on one application and on Ready to send, with the role the page's own reader answered (readIntakeApplication, readReadyToSend, each through roleOnIntake)" }],
+  ]);
+
+  /** The arguments of a call whose "(" ends just before `from`, split at the commas outside any brackets. */
+  function argumentsAt(code, from) {
+    const args = [];
+    let depth = 0;
+    let part = "";
+    for (let at = from; at < code.length; at += 1) {
+      const c = code[at];
+      if (depth === 0 && (c === "," || c === ")")) {
+        args.push(part.trim());
+        part = "";
+        if (c === ")") break;
+        continue;
+      }
+      if ("([{".includes(c)) depth += 1;
+      if (")]}".includes(c)) depth -= 1;
+      part += c;
+    }
+    return args;
+  }
+
+  /** What the walk finds wrong in `files` (path under src to code with comments stripped). */
+  function problemsIn(files) {
+    const problems = [];
+    const found = new Map();
+    for (const [path, code] of files) {
+      if (path !== ONE.file && new RegExp(`\\bfunction\\s+${ONE.name}\\b|\\b(?:const|let|var)\\s+${ONE.name}\\s*=`).test(code)) problems.push(`${path} says who is told a second time`);
+      if (path !== ONE.file && path !== MARKER && new RegExp(`\\b${ONE.name}\\(`).test(code)) problems.push(`${path} asks who is told itself, beside the marker`);
+      // A second copy of the rule: anything outside the one function that picks the lead out of a role for the marker.
+      if (path !== ONE.file && /\bneedsAnAdminFirst\b/.test(code) && /role\s*[!=]==\s*"(?:lead|reviewer)"/.test(code)) problems.push(`${path} decides who is told beside the one function`);
+      const calls = [...code.matchAll(/\bneedsAnAdminFirst\(/g)].map((m) => argumentsAt(code, m.index + m[0].length));
+      if (calls.length > 0 && path !== MARKER) found.set(path, calls);
+    }
+    for (const [path, calls] of found) {
+      const listed = CALLS.get(path);
+      if (!listed) {
+        problems.push(`${path} reads the marker and is not listed`);
+        continue;
+      }
+      for (const args of calls) {
+        if (args[0] !== "db" || !listed.hands.includes(args[1])) problems.push(`${path} hands the marker ${args.slice(0, 2).join(", ")}, not a role the intake's reader of leads answered`);
+      }
+    }
+    for (const path of CALLS.keys()) if (!found.has(path)) problems.push(`${path} is listed and no longer reads the marker`);
+    const marker = files.get(MARKER) ?? "";
+    const asks = marker.indexOf(`if (${ONE.name}(role) !== "marker") return false;`);
+    const reads = marker.search(/\.get\(/);
+    if (asks < 0 || reads < 0 || asks > reads) problems.push(`${MARKER} reads a flag before it asks who is told`);
+    if (!new RegExp(`export function ${ONE.name}\\(role: IntakeRole \\| null\\)`).test(files.get(ONE.file) ?? "")) problems.push(`${ONE.file} no longer holds the one function`);
+    return problems;
+  }
+
+  async function readSrc() {
+    const { walkSource } = await import("./lib/functionScan.mjs");
+    const { stripSource } = await import("./lib/stripSource.mjs");
+    const { readFileSync } = await import("node:fs");
+    const files = new Map();
+    for (const full of walkSource(SRC_DIR)) files.set(full.slice(SRC_DIR.length + 1).split("\\").join("/"), stripSource(readFileSync(full, "utf8"), { keepStrings: true }));
+    return files;
+  }
+
+  test("the tree: every reader of the marker is listed, hands it the caller's role, and the marker asks who is told first", async () => {
+    const files = await readSrc();
+    assert.ok(files.size > 1000, `read ${files.size} files: the walk reached too little of the tree`);
+    assert.deepEqual(problemsIn(files), []);
+    for (const [path, { why }] of CALLS) assert.ok(why.length >= 40, `${path}: a reason is missing`);
+  });
+
+  test("the walk fails on a new reader, a role it did not get from the reader of leads, a second rule and a listed reader gone", async () => {
+    const files = await readSrc();
+    const red = (change, expected) => {
+      const copy = new Map(files);
+      change(copy);
+      const found = problemsIn(copy);
+      assert.ok(found.some((problem) => problem.includes(expected)), `the walk missed: ${expected} (found ${JSON.stringify(found)})`);
+    };
+    red((copy) => copy.set("lib/applications/intakes/review/newList.ts", 'const waits = await needsAnAdminFirst(db, role, uid);'), "newList.ts reads the marker and is not listed");
+    red((copy) => copy.set("lib/applications/intakes/decide/adminFirstMarkers.ts", copy.get("lib/applications/intakes/decide/adminFirstMarkers.ts").replace("needsAnAdminFirst(db, read.value.role, uid)", 'needsAnAdminFirst(db, "lead", uid)')), 'hands the marker db, "lead"');
+    red((copy) => copy.set("features/applications/intakeReview/shown.ts", 'export function markerShownAs(role) { return role === "reviewer" ? "marker" : null; }'), "says who is told a second time");
+    red((copy) => copy.set("lib/applications/intakes/decide/adminFirst.ts", copy.get("lib/applications/intakes/decide/adminFirst.ts").replace("return needsAnAdminFirst(db, roleOnIntake(actor, access), uid, tx);", "return false;")), "adminFirst.ts is listed and no longer reads the marker");
+    red((copy) => copy.set(MARKER, copy.get(MARKER).replace('if (markerShownAs(role) !== "marker") return false;', "")), "reads a flag before it asks who is told");
+    red((copy) => copy.set("lib/applications/intakes/decide/adminFirstMarkers.ts", copy.get("lib/applications/intakes/decide/adminFirstMarkers.ts") + '\nconst told = view.value.role === "reviewer" || (await needsAnAdminFirst(db, view.value.role, uid));'), "decides who is told beside the one function");
+  });
+});
+
+// ---------------------------------------------------------------------------
 // LAST IN THIS FILE: the limiter counts in memory for the whole process, and this fills the lead's count for Bea.
-describe("11. a refused press is throttled, for one person at a time", () => {
+describe("13. a refused press is throttled, for one person at a time", () => {
   test("past the limit on one person, the limiter's own refusal and nothing recorded; a press about anybody else answers as always, its showing recorded", async () => {
     reset(seed());
     world.db.seed(flagPath("cora"), RECORDS.deprioritise("cora"));

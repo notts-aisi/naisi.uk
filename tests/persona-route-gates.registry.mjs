@@ -1476,7 +1476,7 @@ export const ROUTES = {
     POST: {
       expect: signedIn(404),
       why:
-        "Whether one application shows the marker: a view-as session is refused first, then the session (401). Who may ask is asked as the application's own GET asks it, and the battery's ids name no per-course term, so every signed-in persona is told \"Not found\". The real answers (the lead and a reviewer with and without the marker, an admin, the lead of another intake, a member, the applicant, the showing recorded first and the refusal when it cannot be) are executed by tests/intake-admin-first.test.mjs.",
+        "Whether one application shows the marker: a view-as session is refused first, then the session (401). Who may ask is asked as the application's own GET asks it, and the battery's ids name no per-course term, so every signed-in persona is told \"Not found\". The real answers (the lead with and without the marker, a co-lead, a reviewer answered as for nobody flagged whatever the flags say, an admin, the lead of another intake, a member, the applicant, the showing recorded first and the refusal when it cannot be) are executed by tests/intake-admin-first.test.mjs.",
     },
   },
   "/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/preview": {

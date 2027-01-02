@@ -24,9 +24,10 @@ import { formatSiteDate, siteDayKey } from "@/lib/datetime/siteTime";
  *
  * Nothing a flag holds, not even that one exists or its kind, reaches anybody
  * who is not an admin, the person it is about included, with one exception:
- * where a lead or a reviewer decides on the person's application, a
- * Deprioritise flag shows them the marker and nothing else
- * (`./conductFlagMarker.ts`), each showing recorded. An answer from the
+ * where an intake's lead decides on the person's application, a
+ * Deprioritise flag shows the lead the marker and nothing else
+ * (`./conductFlagMarker.ts`), each showing recorded. A reviewer is never
+ * shown it. An answer from the
  * server that shows a named person's flag is recorded in `recordOpenings`
  * BEFORE it is given (`src/lib/firestore/recordOpenings.ts`): one person's
  * record as a `conduct-flag` row, a list that shows kinds as a
@@ -80,12 +81,13 @@ export const FLAG_KIND_WORDS: Record<FlagKind, string> = {
 
 /**
  * What each kind does, as the form says it beside the choice. Prioritise and
- * For the record are seen by admins alone; a Deprioritise flag shows leads
- * and reviewers the marker on the person's applications, and nothing else.
+ * For the record are seen by admins alone; a Deprioritise flag shows an
+ * intake's leads the marker on the person's applications, and nothing else
+ * (never its reviewers).
  */
 export const FLAG_KIND_MEANS: Record<FlagKind, string> = {
   prioritise: "Consider first for places, facilitating and the incubators. Only admins see it.",
-  deprioritise: `Consider after others. On their applications, leads and reviewers see only “${TALK_TO_AN_ADMIN_FIRST}”.`,
+  deprioritise: `Consider after others. On their applications, leads see only “${TALK_TO_AN_ADMIN_FIRST}”.`,
   record: "No effect. A fact worth keeping. Only admins see it.",
 };
 
@@ -97,7 +99,7 @@ export const FLAG_KIND_MEANS: Record<FlagKind, string> = {
 export function flagOthersSee(kind: FlagKind, firstName: string): string | null {
   if (kind !== "deprioritise") return null;
   const whose = firstName.trim() ? `${firstName.trim()}’s` : "their";
-  return `Leads and reviewers see “${TALK_TO_AN_ADMIN_FIRST}” on ${whose} applications. Never the reason.`;
+  return `Leads see “${TALK_TO_AN_ADMIN_FIRST}” on ${whose} applications. Never the reason.`;
 }
 
 /** The id a flag set before there were several reads with, before and after it moves into the list. */
@@ -692,8 +694,9 @@ export type FlagOpeningRow = {
   at: Date | null;
   /**
    * Where it was opened: this record, beside an application, or a list that
-   * shows kinds; or "marker", the marker shown to a lead or a reviewer
-   * deciding on an application, who were shown nothing of the record itself.
+   * shows kinds; or "marker", the marker shown to a lead deciding on an
+   * application (or, in a row from before reviewers stopped being shown it, a
+   * reviewer), who were shown nothing of the record itself.
    */
   where: "record" | "application" | "list" | "marker";
 };

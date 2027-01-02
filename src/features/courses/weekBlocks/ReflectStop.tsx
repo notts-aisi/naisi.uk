@@ -2,6 +2,7 @@
 
 import { useCallback, useId, useRef, useState } from "react";
 import { useDebouncedWrite } from "@/hooks/useDebouncedWrite";
+import { countAnswerWords } from "@/lib/answers/wordRange";
 import { useRegisterFlush } from "./weekSaves";
 import type { ExerciseResponseWire } from "@/app/api/courses/runs/[runId]/exercises/[exerciseId]/submit/route";
 import {
@@ -16,7 +17,6 @@ import { savedLineWords } from "@/lib/courses/weekWork/words";
 import { YOU_ANSWERED_AN_EARLIER_WORDING, earlierQuestionWords, type AskedWords } from "@/lib/courses/weekEdit/wordsThen";
 import type { ReflectionBlock, ReflectionPrompt } from "@/lib/courses/weekBlocks/model";
 import { wordRuleOf, type PageWordRule } from "@/lib/courses/weekBlocks/wordRule";
-import { countWords } from "@/lib/courses/writtenAnswers/model";
 import { plainCountWords } from "@/lib/courses/writtenAnswerWords";
 import { REFLECTION_MAX_CHARS } from "@/lib/firestore/courseExercises";
 import styles from "./blockWeek.module.css";
@@ -235,8 +235,9 @@ function ReflectionBox({
   const pending = touched && value.trim() !== stored.trim();
   // Nothing is kept in "See it as", so nothing there says it was saved.
   const showSaved = writes.keeps && saver.state !== "error" && !pending && stored.trim() !== "";
-  // A count, in words, never stored and never stopping anything: shown once something is typed.
-  const words = counted ? countWords(value) : 0;
+  // A count, in words, never stored and never stopping anything: shown once something is typed. Drawn only on an
+  // intake's course, so counted as a word is counted everywhere on such a course (`countAnswerWords`).
+  const words = counted ? countAnswerWords(value) : 0;
 
   return (
     <div className={styles.prompt}>

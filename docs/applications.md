@@ -2553,9 +2553,15 @@ account, each of them as the applicant too.
 
 **Some applications an admin decides alone.** When the person an
 application is from holds a Deprioritise flag (admins' flags,
-`memberConductFlags`), the intake's lead and its reviewers who are not admins
-are shown "Talk to an admin first" with the admins to ask, and nothing else of
-the flag: not its kind, its words, how many there are, who set one or when.
+`memberConductFlags`), each standing lead of the intake (the lead, and every
+co-lead who meets the lead's bar) is shown "Talk to an admin first" with the
+admins to ask, and nothing else of the flag: not its kind, its words, how
+many there are, who set one or when. Nobody else is told it, on any page: a
+reviewer of the intake is answered exactly as for nobody flagged, whole, with
+nothing read of a flag and nothing recorded, and so is a lead whose standing
+has ended. Who is told is one function, `markerShownAs` (beside `roleOnIntake`
+in `intakes/access.ts`), which the marker asks before it reads anything; a
+walk in `tests/intake-admin-first.test.mjs` fails on any other reader.
 Prioritise and For the record show nothing. The marker and the refusal that
 carries it exist only for a SENT application of that intake the caller may
 already read and decide: for an account with no application, one on another

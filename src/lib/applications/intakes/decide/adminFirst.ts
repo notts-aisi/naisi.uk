@@ -11,11 +11,13 @@ import { adminFirstRefusal } from "./adminFirstWords";
 /**
  * A DECISION THAT WAITS FOR AN ADMIN. When the person an application is from
  * holds a Deprioritise flag, nobody but an admin decides it: the intake's lead
- * is refused every decision on it (an outcome, on hold, clear, met, an
- * interview, a send, "Offer and send now"), and a lead or a reviewer is shown
- * "Talk to an admin first" with the admins' names, and nothing else of the
- * flag (`src/lib/firestore/conductFlagMarker.ts`). An admin is never refused,
- * whatever the flag.
+ * (each standing lead and co-lead) is refused every decision on it (an
+ * outcome, on hold, clear, met, an interview, a send, "Offer and send now"),
+ * and is shown "Talk to an admin first" with the admins' names, and nothing
+ * else of the flag (`src/lib/firestore/conductFlagMarker.ts`). An admin is
+ * never refused, whatever the flag. A reviewer is never told it: who is, is
+ * the one answer `markerShownAs` gives (`../access.ts`), which the marker
+ * asks before it reads anything.
  *
  * ONLY ON AN APPLICATION THE CALLER MAY ALREADY READ AND DECIDE: one of THAT
  * intake, sent and not kept back, which is somebody else's. For any other id
@@ -85,13 +87,15 @@ const TOO_MANY_ATTEMPTS = "Too many attempts. Please wait a few minutes and try 
 
 /**
  * Whether this caller's decision on `uid`'s application waits for an admin:
- * never for an admin, and for anybody else when the person holds a
- * Deprioritise flag, read by id through `tx`. Asked only after `canDecide`
- * and after the application is found to be there and sent.
+ * never for an admin, and for the intake's standing lead when the person
+ * holds a Deprioritise flag, read by id through `tx` (the marker asks who is
+ * told before it reads). Asked only after `canDecide` and after the
+ * application is found to be there and sent, so only an admin or a lead
+ * reaches it.
  */
 export async function waitsForAnAdmin(db: Firestore, tx: Transaction, actor: SessionUser, access: IntakeAccess, uid: string): Promise<boolean> {
   if (roleOnIntake(actor, access) === "admin") return false;
-  return needsAnAdminFirst(db, uid, tx);
+  return needsAnAdminFirst(db, roleOnIntake(actor, access), uid, tx);
 }
 
 /**
@@ -139,8 +143,8 @@ export async function showMarker(
 
 /**
  * Every account whose role is admin, by the name this viewer is shown
- * (`nameForViewer`: a lead and a reviewer are the committee or an admin, so
- * the full name), in alphabetical order. Never the people the marker is
+ * (`nameForViewer`: the viewer is the intake's lead, who is committee or an
+ * admin, so the full name), in alphabetical order. Never the people the marker is
  * about: nobody is told to ask the person their own decision waits on.
  * One equality on one field, so no declared index.
  */
