@@ -52,7 +52,8 @@ import styles from "./Requests.module.css";
  * the rows of the one kind of message they read, those an "asked again" card
  * sent about a course they lead, and the section is drawn for them with
  * those rows alone. An admin also has a second switch, "Email me about
- * messages to the team", off unless they switch it on.
+ * messages to the team", off unless they switch it on, and so does a lead,
+ * whom a message a card sends about their course emails under it.
  *
  * ACCESS NEEDS are an admin's alone, in their own section before messages,
  * tagged "Admins only": who, "Access needs", when, who has it or who
@@ -87,7 +88,7 @@ export default function RequestsList({
 }: {
   view: RequestsPageView;
   emailMe?: boolean | null;
-  /** An admin's own switch for the email about messages to the team; null draws none. */
+  /** An admin's or a lead's own switch for the email about messages to the team; null draws none. */
   emailMeTeam?: boolean | null;
 }) {
   const [tab, setTab] = useState<Tab>(view.counts.waiting > 0 || view.counts.handling === 0 ? "waiting" : "handling");

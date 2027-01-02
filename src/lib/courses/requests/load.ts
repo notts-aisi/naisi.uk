@@ -175,6 +175,17 @@ async function ledRuns(db: Firestore, actor: SessionUser): Promise<{ runIds: str
   return { runIds, naming };
 }
 
+/**
+ * Whether somebody who is not an admin leads at least one course, as the
+ * Requests page decides it shows them anything (`ledRuns`, each run held to
+ * the lead's gate): who has "Email me about messages to the team" beside the
+ * admins, because a message an "asked again" card sends about a course they
+ * lead emails them as it emails an admin.
+ */
+export async function leadsACourse(db: Firestore, actor: SessionUser): Promise<boolean> {
+  return (await ledRuns(db, actor)).runIds.length > 0;
+}
+
 /** Everything a list of requests names, read once. */
 async function context(db: Firestore, requests: readonly CourseRequestDoc[], viewer: SessionUser, alsoNamed: readonly string[] = []) {
   const groupIds = [...new Set(requests.map((each) => each.groupId))].filter(isAddressableId);

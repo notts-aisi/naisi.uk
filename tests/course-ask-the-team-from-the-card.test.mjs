@@ -17,7 +17,8 @@
  *     committee who leads nothing, a reviewer, the run's track lead, the
  *     group's facilitators, a member of the same group, a member of another
  *     group, the sender); a view-as session is refused first. Who is emailed
- *     about it is unchanged: the admins who switched it on, never the lead.
+ *     about it: the admins who switched it on and, since 2 Jan 2027 (the
+ *     owner), the course's standing leads who switched on the same switch.
  *     With a co-lead beside the lead, the form names both ("who lead"), and
  *     each admin, the lead and the co-lead read it, and nobody else: a
  *     co-lead named below the bar is refused at every door.
@@ -39,6 +40,13 @@
  *     and its course; a lead's reply stays as an admin's does; no reader
  *     keyed by the run finds it.
  *  6. The words, exactly, and 7. guards on the tree.
+ *  8. THE LEADS' EMAIL: every standing lead of the course is sent the
+ *     admins' own email about a message from the card, under the same
+ *     switch (off unless they switch it on, which the Requests page and its
+ *     route now offer a lead, the second switch alone); a lead who is also
+ *     an admin is sent one, the sender none, a co-lead below the bar none;
+ *     an access ask and a message from anywhere else reach no lead; a failed
+ *     send to a lead fails nothing; the daily cap holds for the leads too.
  *
  * The world is week 3 of AGI Strategy's run written as blocks
  * (`tests/lib/facilitatorWeekWorld.mjs`), named by an intake of a per-course
@@ -79,6 +87,7 @@ const R = {
   take: await w.courseRoute("requests", "[requestId]", "team", "take"),
   reply: await w.courseRoute("requests", "[requestId]", "team", "reply"),
   open: await w.courseRoute("requests", "[requestId]", "team", "open"),
+  emails: await w.courseRoute("requests", "emails"),
 };
 const askPage = (await w.loadTs(join("app", "(app)", "ask-the-team", "page.tsx"))).default;
 const requestsPage = (await w.loadTs(join("app", "(app)", "admin", "admissions", "requests", "page.tsx"))).default;
@@ -87,6 +96,7 @@ const RequestsList = (await w.loadTs(join("features", "courses", "requests", "Re
 const { loadTeamMessagePage, loadAccessNeedsPage } = await w.loadTs(join("lib", "courses", "teamAsk", "page.ts"));
 const { loadRequestsPage } = await w.loadTs(join("lib", "courses", "requests", "load.ts"));
 const home = await w.loadTs(join("lib", "courses", "requests", "home.ts"));
+const alert = await w.loadTs(join("lib", "courses", "excused", "alert.ts"));
 const course = await w.loadTs(join("lib", "courses", "teamAsk", "course.ts"));
 const model = await w.loadTs(join("lib", "courses", "teamAsk", "model.ts"));
 const words = await w.loadTs(join("lib", "courses", "teamAsk", "words.ts"));
@@ -371,8 +381,10 @@ describe("1. sent from the card, it reaches each admin and the course's lead, an
     world.db.seed(`admissionRounds/${TERM}`, term);
     // Each is flagged as somebody named on the intake, as naming them there flags them (`ensureReviewerFlags`).
     for (const uid of ["nadia", "farah"]) world.db.poke(`users/${uid}`, { admissionsReviewer: true });
-    // A co-lead is no admin, so is not emailed about it, whatever their account carries.
+    // CHANGED ON PURPOSE (the owner, 2 Jan 2027): every standing lead of the course is sent the admins' email about it,
+    // under the same switch; Nadia has switched it on, and Farah (below the bar) has too, and is no lead.
     world.db.poke("users/nadia", { requestEmails: { team: true } });
+    world.db.poke("users/farah", { requestEmails: { team: true } });
 
     const title = read(`courseRuns/${RUN.agi}`).courseTitle;
     const form = await w.draw(askPage, "chloe", {}, { course: CARD });
@@ -381,7 +393,10 @@ describe("1. sent from the card, it reaches each admin and the course's lead, an
 
     const id = await sent();
     assert.equal(read(`courseRequests/${id}`).aboutRunId, CARD);
-    assert.equal(mailTo("nadia").length, 0, "a co-lead is emailed about it");
+    assert.deepEqual(mailTo("nadia").map((each) => [each.subject, each.kind]), [["Chloe Nguyen sent the team a message", "course-request"]], "the co-lead who switched it on");
+    assert.equal(mailTo("farah").length, 0, "a co-lead below the bar is emailed about it");
+    assert.equal(world.mail.length, 1, "somebody else was emailed about it");
+    world.mail.length = 0;
     for (const who of [...ADMINS_AND_LEAD, "nadia"]) {
       assert.ok((await listedFor(who)).some((each) => each.id === id && each.kind === "team-message"), `${who} is not shown its row`);
       const page = await pageFor(who, id);
@@ -413,6 +428,7 @@ describe("1. sent from the card, it reaches each admin and the course's lead, an
     const beforeOpen = w.everything();
     assert.equal((await open("nadia", access)).status, 403);
     assert.equal(w.everything(), beforeOpen, "the co-lead's refused opening wrote something");
+    assert.equal(mailTo("nadia").length + mailTo("claudia").length, 0, "an access ask emailed a lead");
 
     // The co-lead takes it and replies, as the lead does, and the reply is signed with the co-lead's first name.
     assert.equal((await take("nadia", id)).status, 200);
@@ -476,7 +492,10 @@ describe("1. sent from the card, it reaches each admin and the course's lead, an
     assert.ok(list.text.includes("Something’s wrong, something else"), list.text);
     assert.ok(list.text.includes("Chloe Nguyen · Something else"), list.text);
     assert.ok(!list.text.includes("The week page took a long time"));
-    assert.ok(!list.text.includes("Email me about messages to the team"));
+    // CHANGED ON PURPOSE (the owner, 2 Jan 2027): a message a card sends about their course emails the lead as it emails
+    // an admin, under the same switch, so the lead has that switch; the one about requests to be excused stays an admin's.
+    assert.ok(list.text.includes("Email me about messages to the team"), list.text);
+    assert.ok(!list.text.includes("Email me about new requests"));
     assert.ok(!list.text.includes("Messages to the team are for admins only"));
     assert.ok(!list.text.includes("Access needs"));
     // Narrowed to the course, as each programme's head links: a message belongs to no run's list.
@@ -544,18 +563,24 @@ describe("1. sent from the card, it reaches each admin and the course's lead, an
     assert.match(page.text, /The team replied Tue 17 Nov: “Fixed now\.”/);
   });
 
-  test("who is told is unchanged: the admins who switched it on, in the same words; never the lead", async () => {
-    world.db.poke("users/zach", { requestEmails: { team: true } });
-    // Even a lead whose account carries the switch by hand is not emailed: the email is an admin's.
+  // CHANGED ON PURPOSE (the owner, 2 Jan 2027): this said the lead is never emailed. The course's lead is now sent the
+  // admins' own email about it, under the same switch.
+  test("who is told: the admins who switched it on and the course's lead who switched it on, the same email; never the sender", async () => {
+    world.db.poke("users/ada", { requestEmails: { team: true } });
     world.db.poke("users/claudia", { requestEmails: { team: true } });
     await sent();
-    const toAdmin = mailTo("zach");
+    const toAdmin = mailTo("ada");
     assert.equal(toAdmin.length, 1);
     assert.equal(toAdmin[0].subject, "Chloe Nguyen sent the team a message");
     assert.match(JSON.stringify(toAdmin[0]), /Chloe Nguyen sent the team a message today at 12pm, about something else\./);
     assert.doesNotMatch(JSON.stringify(toAdmin[0]), /estuary/);
-    assert.equal(mailTo("ada").length, 0, "an admin who did not switch it on is emailed");
-    assert.equal(mailTo("claudia").length, 0, "the lead is emailed about it");
+    assert.equal(mailTo("zach").length, 0, "an admin who did not switch it on is emailed");
+    const toLead = mailTo("claudia");
+    assert.equal(toLead.length, 1, "the lead who switched it on");
+    const [lead, admin] = [toLead[0], toAdmin[0]];
+    assert.deepEqual([lead.subject, lead.kind, lead.actorUid, lead.referenceId], [admin.subject, admin.kind, admin.actorUid, admin.referenceId], "not the admins' email");
+    assert.equal(renderToStaticMarkup(lead.react).replace(/Claudia/g, "{first}"), renderToStaticMarkup(admin.react).replace(/Ada/g, "{first}"), "not the same words");
+    assert.doesNotMatch(renderToStaticMarkup(lead.react), /estuary/, "what they wrote is in the lead's email");
     assert.equal(mailTo("chloe").length, 0);
   });
 });
@@ -1114,5 +1139,115 @@ describe("7. guards on the tree", () => {
     const wordsCode = stripSource(readFileSync(join(SRC, "lib", "courses", "teamAsk", "words.ts"), "utf8"), { keepStrings: true });
     assert.match(wordsCode, /import \{ leadsInWords, leadsVerb \} from "@\/lib\/courses\/leadNames";/);
     assert.match(wordsCode, /\$\{leadsInWords\(leads\)\}, who \$\{leadsVerb\(leads, "leads", "lead"\)\} \$\{course\}\./);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 8. The leads' email
+// ---------------------------------------------------------------------------
+
+describe("8. every standing lead of the course is sent the admins' email about a message from the card, under the same switch", () => {
+  const switchTo = (who, body, options = {}) => w.call(who, R.emails.POST, {}, { body, course: true, ...options });
+
+  test("a lead who never switched it on, or switched it off, is not sent it; one who switched it on is, once, and once when also an admin", async () => {
+    await sent();
+    assert.equal(mailTo("claudia").length, 0, "off unless switched on, as for an admin");
+    world.db.poke("users/claudia", { requestEmails: { team: false } });
+    await sent();
+    assert.equal(mailTo("claudia").length, 0, "switched off");
+    world.db.poke("users/claudia", { requestEmails: { team: true } });
+    world.mail.length = 0;
+    await sent();
+    assert.equal(mailTo("claudia").length, 1);
+    // The next London day, so the daily cap (three a person a day) does not decide the rest.
+    mock.timers.setTime(new Date("2026-11-18T09:00:00Z").getTime());
+    // The switch for requests to be excused does not let it through, as for an admin.
+    world.db.poke("users/claudia", { requestEmails: { team: false, excused: true } });
+    world.mail.length = 0;
+    await sent();
+    assert.equal(mailTo("claudia").length, 0);
+    // The lead made an admin: the admins' loop sends it, and the leads' does not send it again.
+    world.db.poke("users/claudia", { role: "admin", requestEmails: { team: true } });
+    world.mail.length = 0;
+    await sent();
+    assert.equal(mailTo("claudia").length, 1, "a lead who is also an admin");
+  });
+
+  test("an access ask carrying the course and a message from anywhere else reach the admins who switched it on and no lead", async () => {
+    world.db.poke("users/ada", { requestEmails: { team: true } });
+    world.db.poke("users/claudia", { requestEmails: { team: true } });
+    const access = await ask("chloe", { topic: "access", words: "A seat near the door, please.", tellFacilitator: false, course: CARD, namedLead: true });
+    assert.equal(access.status, 200, JSON.stringify(access.body));
+    assert.deepEqual([mailTo("ada").length, mailTo("claudia").length], [1, 0], "an access ask");
+    world.mail.length = 0;
+    await sent("chloe", { topic: "site", words: "The week page took a long time to open." });
+    assert.deepEqual([mailTo("ada").length, mailTo("claudia").length], [1, 0], "a message from anywhere else");
+    world.mail.length = 0;
+    // A card's message the form named no lead for keeps no course, so reaches no lead.
+    await sent("chloe", { topic: "else", words: WORDS, course: CARD, namedLead: false });
+    assert.deepEqual([mailTo("ada").length, mailTo("claudia").length], [1, 0], "a form that named no lead");
+  });
+
+  test("a failed send to the lead fails nothing: the message is written and answered, and the admins are still emailed", async () => {
+    world.db.poke("users/ada", { requestEmails: { team: true } });
+    world.db.poke("users/claudia", { requestEmails: { team: true } });
+    world.mailFate = (args) => (String(args.to).startsWith("claudia@") ? "fail" : "sent");
+    try {
+      const id = await sent();
+      assert.equal(read(`courseRequests/${id}`).aboutRunId, CARD);
+      assert.deepEqual([mailTo("ada").length, mailTo("claudia").length], [1, 0]);
+    } finally {
+      world.mailFate = null;
+    }
+  });
+
+  test("the first three a day by one person reach the lead, as they reach the admins; later ones wait on the Requests page", async () => {
+    world.db.poke("users/claudia", { requestEmails: { team: true } });
+    for (let i = 1; i <= 4; i += 1) await sent("chloe", { topic: "else", words: `${WORDS} (${i})`, course: CARD, namedLead: true });
+    assert.equal(mailTo("claudia").length, alert.ADMIN_EMAILS_A_DAY);
+  });
+
+  test("the send: never the person asking, never twice to an admin, nobody it was not handed, and its counts hold the leads", async () => {
+    world.db.poke("users/ada", { requestEmails: { team: true } });
+    for (const uid of ["claudia", "nadia"]) world.db.poke(`users/${uid}`, { requestEmails: { team: true } });
+    const words = { subject: "A made-up alert", before: ["Somebody sent the team a message."], quote: null, after: [], button: "Open the request", footnote: null };
+    const done = await alert.emailAdminsWords(world.courseDb, { runId: "", askerUid: "claudia", words, link: "", which: "team", leadUids: ["claudia", "nadia", "ada", "nobody-here"] });
+    assert.deepEqual(world.mail.map((each) => each.to.split("@")[0]).sort(), ["ada", "nadia"]);
+    assert.deepEqual(done, { sent: 2, failed: 0, skipped: 3 }, "the admin who is off, the asker and an account that is not there");
+    world.mail.length = 0;
+    assert.deepEqual(await alert.emailAdminsWords(world.courseDb, { runId: "", askerUid: "chloe", words, link: "", which: "team" }), { sent: 1, failed: 0, skipped: 1 });
+    assert.deepEqual(world.mail.map((each) => each.to.split("@")[0]), ["ada"], "with no leads handed, the admins alone");
+  });
+
+  test("the second switch is a lead's too, on their own account alone; the first stays an admin's; nobody else has either", async () => {
+    const before = w.everything();
+    for (const body of [{}, { on: true }, { on: true, which: "excused" }, { on: "yes", which: "team" }, { on: true, which: "team", uid: "ada" }]) {
+      assert.equal((await switchTo("claudia", body)).status, 403, `the lead: ${JSON.stringify(body)}`);
+    }
+    for (const who of ["nadia", "lloyd", "rahul", "chloe"]) assert.equal((await switchTo(who, { on: true, which: "team" })).status, 403, `${who}, who leads nothing`);
+    assert.equal((await switchTo("claudia", { on: true, which: "team" }, { viewAs: true })).status, 403, "a view-as session");
+    assert.equal((await switchTo(null, { on: true, which: "team" })).status, 401);
+    assert.equal(w.everything(), before, "a refusal wrote something");
+    const on = await switchTo("claudia", { on: true, which: "team" });
+    assert.deepEqual([on.status, on.body], [200, { ok: true, on: true }]);
+    assert.deepEqual(read("users/claudia").requestEmails, { team: true });
+    const list = await w.draw(requestsPage, "claudia", {}, {});
+    assert.match(list.html, /aria-checked="true"|checked=""/, "the switch is not drawn on");
+    assert.equal((await switchTo("claudia", { on: false, which: "team" })).status, 200);
+    assert.deepEqual(read("users/claudia").requestEmails, { team: false });
+    // An admin's two switches, as before.
+    assert.equal((await switchTo("ada", { on: false })).status, 200);
+    assert.equal((await switchTo("ada", {})).status, 400);
+    assert.deepEqual(read("users/ada").requestEmails, { excused: false });
+    assert.equal(world.mail.length, 0);
+  });
+
+  test("the leads are read through the one reader of a run's leads, after the commit, a failed read telling no lead", () => {
+    const askCode = stripSource(readFileSync(join(SRC, "lib", "courses", "teamAsk", "ask.ts"), "utf8"), { keepStrings: true });
+    assert.match(askCode, /press\.topic !== ACCESS_TOPIC && aboutRunId !== null\s*\?\s*\(await readRunLeads\(db, aboutRunId\)\.catch\(\(\): RunLead\[\] => \[\]\)\)\.map\(\(lead\) => lead\.uid\)/);
+    assert.ok(askCode.indexOf("readRunLeads(db, aboutRunId)") > askCode.indexOf("db.runTransaction("), "the leads are read before the message is written");
+    assert.equal((askCode.match(/\bleadUids\b/g) ?? []).length, 2, "the leads are handed anywhere but the admins' send");
+    const alertCode = stripSource(readFileSync(join(SRC, "lib", "courses", "excused", "alert.ts"), "utf8"), { keepStrings: true });
+    assert.match(alertCode, /filter\(\(uid\) => isAddressableId\(uid\) && !considered\.has\(uid\)\)/);
   });
 });

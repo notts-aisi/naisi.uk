@@ -6,6 +6,7 @@ import type { SessionUser } from "@/lib/firebase/session";
 import { COURSE_REQUESTS_COLLECTION } from "@/lib/firestore/courseRequests";
 import { ACCESS_NEEDS_KIND, ACCESS_TOPIC, TEAM_MESSAGE_KIND, TEAM_MESSAGE_LIMITS } from "@/lib/firestore/courseTeamAsks";
 import { ADMIN_EMAILS_A_DAY, adminsToldTodayIn, askerNameForAdmins, emailAdminsWords } from "../excused/alert";
+import { readRunLeads, type RunLead } from "../programmeLead";
 import { courseTheMessageKeeps } from "./course";
 import type { AskPress } from "./model";
 import { ASK_REFUSAL, accessNeedsEmailWords, newMessageEmailWords } from "./words";
@@ -40,7 +41,13 @@ import { ASK_REFUSAL, accessNeedsEmailWords, newMessageEmailWords } from "./word
  * WHO IS TOLD: each admin who switched on "Email me about messages to the
  * team" (`requestEmails.team`, off unless a stored true), never the sender,
  * after the commit and outside the transaction, through the alert requests
- * to be excused send (`emailAdminsWords`). Under the same daily cap as every
+ * to be excused send (`emailAdminsWords`). A message that carries its course
+ * (`aboutRunId`) also tells EVERY STANDING LEAD OF THAT COURSE (the owner, 2
+ * Jan 2027), read after the commit through the one reader of a run's leads
+ * (`readRunLeads`): the same email, in the same send, under the same switch
+ * on their own account, a lead who is also an admin once, never the sender;
+ * a failed read of the leads tells no lead and still tells the admins. An
+ * access ask never carries a course, so never reaches a lead. Under the same daily cap as every
  * other kind: the first three messages by one person in one London day
  * (`adminsToldTodayIn` with no run, which only these messages have) email
  * the admins, and later ones that day wait on the Requests page. NEVER what
@@ -117,6 +124,11 @@ export async function sendTeamMessage(db: Firestore, user: SessionUser, press: A
       // An access ask's alert names nobody (its subject is kept in the email log), so no name is read for it,
       // and the log's own row for the send carries no actor (`namesNobody`).
       const personName = press.topic === ACCESS_TOPIC ? "" : await askerNameForAdmins(db, user.uid);
+      // Every standing lead of the course a card's message carries, read now; none for any other message, and never for an access ask.
+      const leadUids =
+        press.topic !== ACCESS_TOPIC && aboutRunId !== null
+          ? (await readRunLeads(db, aboutRunId).catch((): RunLead[] => [])).map((lead) => lead.uid)
+          : [];
       await emailAdminsWords(db, {
         runId: "",
         askerUid: user.uid,
@@ -127,6 +139,7 @@ export async function sendTeamMessage(db: Firestore, user: SessionUser, press: A
         link: excusedRequestUrl(process.env.NEXT_PUBLIC_APP_URL ?? "", outcome.request.id),
         which: "team",
         namesNobody: press.topic === ACCESS_TOPIC,
+        leadUids,
       });
     } catch (err) {
       console.error("[team message email] could not tell the admins", err instanceof Error ? err.message : "unknown");

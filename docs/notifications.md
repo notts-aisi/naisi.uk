@@ -375,10 +375,16 @@ reply is stored on the message, closes it, and is emailed to the person
 through its own door (`src/lib/email/teamAskEmail.ts`, `kind: "team-reply"`),
 whatever their settings, with the reply and never their own message. It is
 not sent through Messages and is not listed in Sent. Taking a message emails
-nobody. A message sent from an "asked again" card, which that course's lead
-reads too (docs/courses-ops.md, "Ask the team"), emails exactly as any other:
-the admins who switched it on, in the same words, and never the lead, who
-has no such switch and reads it on the Requests page. The lead's reply is
+nobody. A message sent from an "asked again" card that carries its course,
+which that course's leads read too (docs/courses-ops.md, "Ask the team"),
+also emails every standing lead of that course (read after the commit
+through `readRunLeads`, passed to the same send as `leadUids`): the same
+email, the same kind, under the same switch on the lead's own account, which
+the Requests page draws for a lead too and the switch route writes for
+somebody who leads a course (`which: "team"` alone). A lead who is also an
+admin is sent one; the sender none; an access-needs ask never reaches a
+lead, and a message from anywhere else reaches the admins alone. A failed
+send to a lead never fails the message. The lead's reply is
 the same reply email, signed with the lead's first name. A lead whose
 account holds no name is signed "The team", as the person's own list signs
 them, never "An admin"; an admin with no name is "An admin", as always.
