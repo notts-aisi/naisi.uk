@@ -1174,6 +1174,9 @@ describe("18. the terms unread: each of a combined form's four choices is answer
     for (const choice of CHOICES) {
       const { working, unread } = await threeWays(choice.setUp, choice.press);
       assert.equal(working.answer.status, 200, `${choice.name}: ${working.text}`);
+      // A control: each but a combined form's "Can’t make it" emails somebody with every read working, so the comparison below compares an email.
+      if (choice !== CHOICES[0]) assert.notEqual(working.mail, "[]", `${choice.name}: with every read working somebody is emailed`);
+      else assert.equal(working.mail, "[]", `${choice.name}: a combined form's facilitator's press emails nobody`);
       assert.equal(unread.answer.status, working.answer.status, `${choice.name}, the terms unread: ${unread.text}`);
       assert.equal(unread.text, working.text, `${choice.name}: the answer, key for key and in the same order`);
       assert.equal(unread.stored, working.stored, `${choice.name}: what is stored`);
