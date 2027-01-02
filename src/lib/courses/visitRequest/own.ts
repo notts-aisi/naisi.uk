@@ -248,16 +248,16 @@ export async function anotherSessionOf(db: Firestore, facts: VisitFacts, now: Da
 /**
  * The view for the card, or null for anybody who can have no visit at all
  * (`readVisitFacts` as the member). The course's kind is the card's own read
- * when it hands one (`course`), else read here (`readCourse`, which never
+ * when it hands one (`kindRead`), else read here (`readCourse`, which never
  * throws): a combined form's course is answered as it always was with the
  * per-course terms unread too.
  */
 export async function anotherSessionFor(
   db: Firestore,
-  input: { user: SessionUser; run: CourseRunDoc; enrolment: CourseEnrolmentDoc | null; groups: readonly CourseGroupDoc[]; now: Date; course?: CourseRead },
+  input: { user: SessionUser; run: CourseRunDoc; enrolment: CourseEnrolmentDoc | null; groups: readonly CourseGroupDoc[]; now: Date; kindRead?: CourseRead },
 ): Promise<AnotherSessionView | null> {
   if (!input.enrolment?.groupId || input.enrolment.uid !== input.user.uid) return null;
-  const course = input.course ?? (await readCourse(db, input.run.id));
+  const course = input.kindRead ?? (await readCourse(db, input.run.id));
   const read = await readVisitFacts(dbReader(db), db, input.run.id, input.user.uid, "ahead", input.now, "member", course);
   if (!read.ok) return null;
   return anotherSessionOf(db, read.facts, input.now);

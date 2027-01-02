@@ -133,7 +133,7 @@ export async function nextSessionAnswersFor(
     cantMakeItFor(db, asked).catch(() => null),
     online,
     excusedFor(db, asked).catch(() => null),
-    course.then((read) => anotherSessionFor(db, read ? { ...asked, course: read } : asked)).catch(() => null),
+    course.then((read) => anotherSessionFor(db, read ? { ...asked, kindRead: read } : asked)).catch(() => null),
     weekOnline.then((said) => fourChoicesFor(db, { ...asked, online: said, intake, ...(input.weekNumber === undefined ? {} : { weekNumber: input.weekNumber }) })).catch(() => null),
     acceptFirstFor(asked, intake).catch(() => null),
   ]);
