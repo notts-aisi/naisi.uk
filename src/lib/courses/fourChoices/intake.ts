@@ -91,9 +91,10 @@ export async function readCourse(db: Firestore, runId: string): Promise<CourseRe
  * a combined form's course is null with the per-course terms unread too).
  * Null when the group cannot be read or names no run: the press then takes
  * the kind as not known (`KIND_UNKNOWN`), as when neither the terms nor the
- * combined forms can be read, so it refuses nobody for it, a learner's
- * crafted press on a combined form's course included, and emails nobody.
- * Never throws.
+ * combined forms can be read. "Can't make it" then refuses nobody for it, a
+ * learner's crafted press on a combined form's course included, and emails
+ * nobody; joining online and the requests are refused with one sentence
+ * (`COURSE_NOT_CHECKED`) and write nothing. Never throws.
  */
 export async function readCourseKindOfGroup(db: Firestore, groupId: string): Promise<{ runId: string; kind: CourseKind } | null> {
   const read = await readCourseOfGroup(db, groupId);
@@ -114,7 +115,7 @@ export async function readCourseOfGroup(db: Firestore, groupId: string): Promise
   return { runId, ...(await readCourse(db, runId)) };
 }
 
-/** The kind and naming of a press whose read before it was made for another run, or could not be made: not known, and nobody told. */
+/** The kind and naming of a press whose read before it was made for another run, or could not be made: not known, so the press is refused. */
 export const COURSE_NOT_KNOWN: CourseRead = { kind: KIND_UNKNOWN, naming: null, unread: false };
 
 /** Whether a read kind is an intake's. */
@@ -153,8 +154,9 @@ export function joiningOnlineOffered(mode: SessionsMode): boolean {
  * place, so somebody with no place there is answered as they always were.
  *
  * The course's kind is the one the press read before it (`readCourse`), so
- * nothing here reads a term: a combined form's course (null) and a course
- * whose kind is not known refuse nobody, and no seat is read for them.
+ * nothing here reads a term: a combined form's course (null) refuses nobody
+ * and reads no seat, and so does a kind not known, which every caller
+ * refuses before it asks (`COURSE_NOT_CHECKED`).
  */
 export async function ownPlaceIsOnIntake(db: Firestore, runId: string, uid: string, kind: CourseKind, inGroup: string | null = null): Promise<boolean> {
   if (intakeOf(kind) === null) return false;

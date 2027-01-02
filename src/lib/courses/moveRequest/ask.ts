@@ -9,6 +9,7 @@ import { COURSE_REQUESTS_COLLECTION } from "@/lib/firestore/courseRequests";
 import { ADMIN_EMAILS_A_DAY, adminsToldTodayIn, askerNameForAdmins, emailAdminsWords } from "../excused/alert";
 import { aRequestWaits } from "../requests/oneAtATime";
 import { txReader } from "../visit/plan";
+import { COURSE_NOT_CHECKED } from "../fourChoices/words";
 import { ASK_REFUSAL } from "../visitRequest/words";
 import { choiceStateOf, groupsWithAPlace, readChangeFacts } from "./facts";
 import type { MoveAskPress } from "./model";
@@ -43,9 +44,9 @@ import { MOVE_ASK_REFUSAL, newMoveRequestEmailWords } from "./words";
 
 export type MoveAskOutcome =
   | { ok: true; request: { id: string; askedAt: string; toGroupId: string } }
-  | { ok: false; status: 404 | 409; error: string };
+  | { ok: false; status: 404 | 409 | 500; error: string };
 
-const refuse = (status: 404 | 409, error: string): MoveAskOutcome => ({ ok: false, status, error });
+const refuse = (status: 404 | 409 | 500, error: string): MoveAskOutcome => ({ ok: false, status, error });
 
 export async function askToChangeGroup(db: Firestore, user: SessionUser, runId: string, press: MoveAskPress, now: Date): Promise<MoveAskOutcome> {
   // The course's kind, read ONCE and BEFORE the transaction (`readCourse`,
@@ -53,9 +54,10 @@ export async function askToChangeGroup(db: Firestore, user: SessionUser, runId: 
   // it: the programme whose ids the request keeps, and whether it is an
   // intake's course, as a combined form's course has always been answered,
   // with the per-course terms unread too. When the kind cannot be known the
-  // request is written all the same, with no programme's ids, and the admins
-  // are not emailed: nothing is stamped that says they were.
+  // press is refused here, with one sentence: nothing is written and nobody
+  // is emailed.
   const known = await readCourse(db, runId);
+  if (known.kind === KIND_UNKNOWN) return refuse(500, COURSE_NOT_CHECKED);
   const naming = known.naming;
   const requestRef = db.collection(COURSE_REQUESTS_COLLECTION).doc();
   const todayKey = londonDateKey(now);
@@ -77,8 +79,7 @@ export async function askToChangeGroup(db: Firestore, user: SessionUser, runId: 
     }
     const to = facts.groups.find((group) => group.id === press.toGroupId);
     const adminsToldToday = await adminsToldTodayIn(tx, db, user.uid, runId, todayKey);
-    // Not when the course's kind could not be known: the request waits on the Requests page all the same.
-    const tellsAdmins = known.kind !== KIND_UNKNOWN && adminsToldToday < ADMIN_EMAILS_A_DAY;
+    const tellsAdmins = adminsToldToday < ADMIN_EMAILS_A_DAY;
     tx.create(requestRef, {
       kind: MOVE_KIND,
       runId: facts.run.id,

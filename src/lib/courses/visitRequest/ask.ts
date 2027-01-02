@@ -13,6 +13,7 @@ import { moveStandingsOf } from "../moveRequest/standing";
 import { offeredWeekOf, standingsOf } from "./own";
 import type { VisitAskPress } from "./model";
 import { ASK_REFUSAL, newVisitRequestEmailWords } from "./words";
+import { COURSE_NOT_CHECKED } from "../fourChoices/words";
 
 /**
  * ASKING TO GO TO ANOTHER GROUP'S SESSION FOR ONE WEEK: the ask route's work.
@@ -45,15 +46,15 @@ import { ASK_REFUSAL, newVisitRequestEmailWords } from "./words";
  * no term is read inside it: the programme whose ids the request keeps, and
  * whether it is an intake's course, as a combined form's course has always
  * been answered, with the per-course terms unread too. When the kind cannot
- * be known the request is written all the same, with no programme's ids,
- * and the admins are not emailed: nothing is stamped that says they were.
+ * be known the press is refused with one sentence (`COURSE_NOT_CHECKED`)
+ * before the transaction: nothing is written and nobody is emailed.
  */
 
 export type VisitAskOutcome =
   | { ok: true; request: { id: string; askedAt: string; weekNumber: number; hostGroupId: string } }
-  | { ok: false; status: 404 | 409; error: string };
+  | { ok: false; status: 404 | 409 | 500; error: string };
 
-const refuse = (status: 404 | 409, error: string): VisitAskOutcome => ({ ok: false, status, error });
+const refuse = (status: 404 | 409 | 500, error: string): VisitAskOutcome => ({ ok: false, status, error });
 
 export async function askForVisit(
   db: Firestore,
@@ -65,6 +66,8 @@ export async function askForVisit(
   course?: CourseRead,
 ): Promise<VisitAskOutcome> {
   const read = course ?? (await readCourse(db, runId));
+  // The kind not known: refused before anything else is read, and nothing is written.
+  if (read.kind === KIND_UNKNOWN) return refuse(500, COURSE_NOT_CHECKED);
   const naming = read.naming;
   const requestRef = db.collection(COURSE_REQUESTS_COLLECTION).doc();
   const todayKey = londonDateKey(now);
@@ -90,8 +93,7 @@ export async function askForVisit(
     if (!planned.ok) return refuse(409, ASK_REFUSAL.notOffered);
     if (planned.plan.overLimit !== null) return refuse(409, ASK_REFUSAL.justFilled);
     const adminsToldToday = await adminsToldTodayIn(tx, db, user.uid, runId, todayKey);
-    // Not when the course's kind could not be known: the request waits on the Requests page all the same.
-    const tellsAdmins = read.kind !== KIND_UNKNOWN && adminsToldToday < ADMIN_EMAILS_A_DAY;
+    const tellsAdmins = adminsToldToday < ADMIN_EMAILS_A_DAY;
     const host = planned.plan.hostSession;
     tx.create(requestRef, {
       kind: VISIT_KIND,

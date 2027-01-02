@@ -40,6 +40,7 @@ import { ADMIN_EMAILS_A_DAY, adminsToldTodayIn, emailAdminsAboutRequest } from "
 import { standingRequestsIn } from "./standing";
 import { ownVisitRequestsIn, visitRequestStandingRead } from "../visitRequest/standing";
 import { ASK_REFUSAL } from "../visitRequest/words";
+import { COURSE_NOT_CHECKED } from "../fourChoices/words";
 import { EXCUSED_REFUSAL, askClosedWords, type NewRequestWeek } from "./words";
 
 /**
@@ -72,9 +73,11 @@ import { EXCUSED_REFUSAL, askClosedWords, type NewRequestWeek } from "./words";
  * the route, which read it once; read here when no caller has): the
  * programme that names the run, whose ids the request keeps, as a combined
  * form's course has always kept them, with the per-course terms unread too.
- * When the kind cannot be known the request is written all the same, with
- * no programme's ids, and the admins are not emailed: nothing is stamped
- * that says they were.
+ * When the kind cannot be known (or the route's read was of another run, or
+ * could not be made) the press is refused with one sentence
+ * (`COURSE_NOT_CHECKED`) before the transaction: nothing is written and
+ * nobody is emailed, so no reason is ever stored on a course that may not
+ * offer the request.
  */
 
 export type AskOutcome =
@@ -86,9 +89,9 @@ export type AskOutcome =
         weeks: { sessionKey: string; weekNumber: number; occurrence: number; dateKey: string; asked: ExcusedAsked; state: "waiting" }[];
       };
     }
-  | { ok: false; status: 400 | 403 | 404 | 409; error: string };
+  | { ok: false; status: 400 | 403 | 404 | 409 | 500; error: string };
 
-const refuse = (status: 400 | 403 | 404 | 409, error: string): AskOutcome => ({ ok: false, status, error });
+const refuse = (status: 400 | 403 | 404 | 409 | 500, error: string): AskOutcome => ({ ok: false, status, error });
 
 /** Most groups a run holds: one equality, read for when the programme closes. */
 const MAX_GROUPS = 100;
@@ -154,10 +157,10 @@ export async function askToBeExcused(
   if (!runIdBefore || runIdBefore.includes("/")) return refuse(404, EXCUSED_REFUSAL.notYours);
   const runBefore = await db.collection("courseRuns").doc(runIdBefore).get();
   if (!runBefore.exists || runBefore.data()?.destroying === true) return refuse(404, EXCUSED_REFUSAL.notYours);
-  const [closesAt, read] = await Promise.all([
-    runClosesAt(db, normalizeCourseRun(runBefore.id, runBefore.data() ?? {})),
-    course === undefined ? readCourse(db, runIdBefore) : course !== null && course.runId === runIdBefore ? course : COURSE_NOT_KNOWN,
-  ]);
+  const read = course === undefined ? await readCourse(db, runIdBefore) : course !== null && course.runId === runIdBefore ? course : COURSE_NOT_KNOWN;
+  // The kind not known: refused before anything else is read, and nothing is written.
+  if (read.kind === KIND_UNKNOWN) return refuse(500, COURSE_NOT_CHECKED);
+  const closesAt = await runClosesAt(db, normalizeCourseRun(runBefore.id, runBefore.data() ?? {}));
   const naming = read.naming;
 
   const requestRef = db.collection(COURSE_REQUESTS_COLLECTION).doc();
@@ -285,8 +288,7 @@ export async function askToBeExcused(
     // still wait on the Requests page. Decided here, in the transaction that
     // writes the request, and kept on it, so asking and withdrawing in a loop
     // never sends more.
-    // Not when the course's kind could not be known: the request waits on the Requests page all the same.
-    const tellsAdmins = read.kind !== KIND_UNKNOWN && adminsToldToday < ADMIN_EMAILS_A_DAY;
+    const tellsAdmins = adminsToldToday < ADMIN_EMAILS_A_DAY;
     const first = sessions[0];
     tx.create(requestRef, {
       kind: EXCUSED_KIND,

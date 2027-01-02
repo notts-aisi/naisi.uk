@@ -75,7 +75,7 @@ const { normalizeCourseRun } = await loadTs(join("lib", "firestore", "courses.ts
 const { normalizeCourseGroup } = await loadTs(join("lib", "firestore", "courseGroups.ts"));
 const { normalizeCourseEnrolment } = await loadTs(join("lib", "firestore", "courseEnrolments.ts"));
 const words = await loadTs(join("lib", "courses", "fourChoices", "pageWords.ts"));
-const { ACCEPT_GROUP_FIRST } = await loadTs(join("lib", "courses", "fourChoices", "words.ts"));
+const { ACCEPT_GROUP_FIRST, COURSE_NOT_CHECKED } = await loadTs(join("lib", "courses", "fourChoices", "words.ts"));
 const LearnHome = (await loadTs(join(LEARN, "page.tsx"))).default;
 const RunHomeView = (await loadTs(join("features", "courses", "RunHomeView.tsx"))).default;
 const NextSessionCards = (await loadTs(join("features", "courses", "nextSession", "NextSessionCards.tsx"))).default;
@@ -1075,7 +1075,7 @@ describe("17. the terms unread: Can’t make it is never refused for it, and a c
   });
 });
 
-describe("18. the terms unread: each of a combined form's four choices is answered as with every read working, and none is refused when the kind cannot be known", () => {
+describe("18. the terms unread: each of a combined form's four choices is answered as with every read working, and when the kind cannot be known each request and joining online is refused with nothing written", () => {
   /** A fresh world at `NOW`, as each test of this file starts. */
   function fresh() {
     mock.timers.setTime(NOW.getTime());
@@ -1152,31 +1152,36 @@ describe("18. the terms unread: each of a combined form's four choices is answer
     }
   });
 
-  test("with the combined forms unread too, so the kind cannot be known, each is taken, written and emails nobody", async () => {
+  // CHANGED ON PURPOSE: a press that cannot tell the course's kind is refused and saves nothing (the owner, 2 Jan 2027).
+  // "Can’t make it" keeps what it was decided to do before: taken, and nobody emailed.
+  test("with the combined forms unread too, so the kind cannot be known, each request and joining online is refused and nothing at all is written; Can’t make it is taken and emails nobody", async () => {
     for (const choice of CHOICES) {
       fresh();
       choice.setUp();
+      const before = stored();
       const answer = await readingAs("neither", choice.press);
-      assert.equal(answer.status, 200, `${choice.name}: ${JSON.stringify(answer.body)}`);
-      assert.equal(answer.body.ok, true, choice.name);
-      assert.ok(choice.written(), `${choice.name}: what it writes is written`);
       assert.deepEqual(world.mail, [], `${choice.name}: nobody is emailed`);
-      // Nothing written says an email went.
-      for (const request of requestsOf("chloe")) assert.equal(request.adminsToldOn, undefined, `${choice.name}: the admins' day is not stamped`);
-      assert.equal(Object.hasOwn(register(4).onlineEmailed ?? {}, "chloe"), false, `${choice.name}: nothing says the facilitators were told`);
-      assert.equal(Object.hasOwn(register(4).missedEmailed ?? {}, "chloe"), false, choice.name);
+      if (choice === CHOICES[0]) {
+        assert.equal(answer.status, 200, `${choice.name}: ${JSON.stringify(answer.body)}`);
+        assert.ok(choice.written(), `${choice.name}: what it writes is written`);
+        assert.equal(Object.hasOwn(register(4).missedEmailed ?? {}, "chloe"), false, `${choice.name}: nothing says the facilitators were told`);
+        continue;
+      }
+      assert.deepEqual({ status: answer.status, body: answer.body }, { status: 500, body: { error: COURSE_NOT_CHECKED } }, choice.name);
+      assert.equal(stored(), before, `${choice.name}: nothing at all is written`);
+      assert.equal(choice.written(), false, choice.name);
     }
   });
 
-  test("the kind not known: the answers are the shapes they always were, and Can’t make it alone says its email did not go", async () => {
+  test("the kind not known: Can’t make it answers the shape it always had and says its email did not go; each of the others answers the one sentence and nothing else", async () => {
     const shapes = [];
     for (const choice of CHOICES) {
       const { working, neither } = await threeWays(choice.setUp, choice.press);
-      shapes.push([choice.name, Object.keys(neither.answer.body)]);
+      shapes.push([neither.answer.status, Object.keys(neither.answer.body)]);
       if (choice.press === CHOICES[0].press) assert.deepEqual(neither.answer.body, { ...working.answer.body, emailed: false });
-      else assert.equal(neither.text.replace(/"auto-\d+"/g, "ID"), working.text.replace(/"auto-\d+"/g, "ID"), choice.name);
+      else assert.deepEqual(neither.answer.body, { error: COURSE_NOT_CHECKED }, choice.name);
     }
-    assert.deepEqual(shapes.map(([, keys]) => keys), [["ok", "told", "emailed", "message"], ["ok", "request"], ["ok", "request"], ["ok", "online", "message"], ["ok", "request"]]);
+    assert.deepEqual(shapes, [[200, ["ok", "told", "emailed", "message"]], [500, ["error"]], [500, ["error"]], [500, ["error"]], [500, ["error"]]]);
   });
 
   test("the page to move for good: with the per-course terms unread it is drawn as with every read working, and with the kind not known it offers the form", async () => {

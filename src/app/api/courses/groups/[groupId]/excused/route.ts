@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { isAddressableId } from "@/lib/addressableId";
 import { askToBeExcused } from "@/lib/courses/excused/ask";
-import { ownPlaceIsOnIntake, readCourseOfGroup } from "@/lib/courses/fourChoices/intake";
-import { NO_MORE_REQUESTS } from "@/lib/courses/fourChoices/words";
+import { KIND_UNKNOWN, ownPlaceIsOnIntake, readCourseOfGroup } from "@/lib/courses/fourChoices/intake";
+import { COURSE_NOT_CHECKED, NO_MORE_REQUESTS } from "@/lib/courses/fourChoices/words";
 import { parseAsk } from "@/lib/courses/excused/model";
 import { EXCUSED_REFUSAL } from "@/lib/courses/excused/words";
 import { getAdminDb } from "@/lib/firebase/admin";
@@ -40,9 +40,10 @@ import { getCurrentUser } from "@/lib/firebase/session";
  * The course's kind is read ONCE, before anything else of the press
  * (`readCourseOfGroup`, which never throws), and handed to the ask: a
  * combined form's course is answered as it always was with the per-course
- * terms unread too, and when the kind cannot be known the ask is taken all
- * the same and the admins are not emailed. A failed read of the terms never
- * refuses it.
+ * terms unread too. When the kind cannot be known the press is answered 500
+ * and one sentence (`COURSE_NOT_CHECKED`) before anything else is read, and
+ * nothing is written and nobody is emailed: no reason is ever stored on a
+ * course that may not offer the request.
  */
 
 type Ctx = { params: Promise<{ groupId: string }> };
@@ -70,6 +71,7 @@ export async function POST(req: Request, ctx: Ctx) {
   if (!db) return NextResponse.json({ error: "Server not configured" }, { status: 500 });
 
   const course = await readCourseOfGroup(db, groupId);
+  if (course?.kind === KIND_UNKNOWN) return NextResponse.json({ error: COURSE_NOT_CHECKED }, { status: 500 });
   if (course && (await ownPlaceIsOnIntake(db, course.runId, user.uid, course.kind, groupId))) return NextResponse.json({ error: NO_MORE_REQUESTS }, { status: 409 });
 
   const outcome = await askToBeExcused(db, user, groupId, parsed.value, new Date(), course);

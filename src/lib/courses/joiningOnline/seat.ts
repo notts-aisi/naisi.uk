@@ -43,13 +43,13 @@ import { tellFacilitatorsJoiningOnline, type JoiningOnlineTell } from "./tell";
 import { JOINING_ONLINE_REFUSAL } from "./words";
 import { KIND_UNKNOWN, intakeOf, joiningOnlineOffered, readCourseKind, readCourseKindOfGroup, readSessionsMode, type CourseKind } from "@/lib/courses/fourChoices/intake";
 import { dueSessionInWeek } from "@/lib/courses/fourChoices/model";
-import { MEETS_IN_PERSON } from "@/lib/courses/fourChoices/words";
+import { COURSE_NOT_CHECKED, MEETS_IN_PERSON } from "@/lib/courses/fourChoices/words";
 
 /**
  * Whether the run is an intake's course that meets in person (`sessionsMode`,
  * read through the intake the course's kind names): then nobody joins
- * online. A run a combined form names reads "either", and so does a course
- * whose kind is not known: a failed read of the terms refuses nobody.
+ * online. A run a combined form names reads "either". A press whose kind is
+ * not known never asks: it is refused before (`COURSE_NOT_CHECKED`).
  */
 async function meetsInPerson(db: Firestore, kind: CourseKind): Promise<boolean> {
   const intake = intakeOf(kind);
@@ -205,9 +205,9 @@ export async function joiningOnlineFor(
 
 export type JoiningOnlineOutcome =
   | { ok: true; online: boolean; hasLink: boolean }
-  | { ok: false; status: 400 | 404 | 409; error: string };
+  | { ok: false; status: 400 | 404 | 409 | 500; error: string };
 
-const refuse = (status: 400 | 404 | 409, error: string): JoiningOnlineOutcome => ({ ok: false, status, error });
+const refuse = (status: 400 | 404 | 409 | 500, error: string): JoiningOnlineOutcome => ({ ok: false, status, error });
 
 const CLOSED: Record<Extract<JoiningOnlineState, { kind: "closed" }>["why"], string> = {
   started: JOINING_ONLINE_REFUSAL.started,
@@ -249,12 +249,7 @@ export type SayingOnline =
       ok: true;
       hasLink: boolean;
       tells: boolean;
-      /**
-       * `stamp` false: the word is written and `onlineEmailed` is not, for a
-       * press that tells nobody (the course's kind could not be known), so a
-       * later first press tells them.
-       */
-      write: ((tx: Transaction, ref: DocumentReference, runId: string, stamp?: boolean) => void) | null;
+      write: ((tx: Transaction, ref: DocumentReference, runId: string) => void) | null;
       /**
        * Said already, and never stamped as emailed: the stamp alone, for a
        * caller whose own email says it (an approval). The press never writes
@@ -304,7 +299,7 @@ export function sayingOnlineOn(input: {
     hasLink,
     tells,
     stampOnly: null,
-    write: (tx, ref, runId, stamp = true) => {
+    write: (tx, ref, runId) => {
       // `set` with `merge`: it makes the register when this is the session's
       // first line, and otherwise merges this one key into the map, so
       // nobody else's word is ever written. The parts of the id live as
@@ -320,7 +315,7 @@ export function sayingOnlineOn(input: {
           // Their line says who set it: their own word, before the session,
           // whoever's press it rode on.
           [SET_BY]: { [uid]: { byUid: uid, at: FieldValue.serverTimestamp(), how: "self" } },
-          ...(tells && stamp ? { [ONLINE_EMAILED]: { [uid]: FieldValue.serverTimestamp() } } : {}),
+          ...(tells ? { [ONLINE_EMAILED]: { [uid]: FieldValue.serverTimestamp() } } : {}),
           ...(startsAt ? { sessionAt: startsAt } : {}),
         },
         { merge: true },
@@ -348,9 +343,11 @@ export async function recordJoiningOnline(
   // The course's kind, read ONCE and BEFORE the transaction, only for a press
   // that says it (taking it back asks no kind), by the reader "Can't make it"
   // reads it with. It never throws: a combined form's course is answered as
-  // it always was with the per-course terms unread too, and when the kind
-  // cannot be known the word is written all the same and nobody is told.
+  // it always was with the per-course terms unread too. When the kind cannot
+  // be known the press is refused here, with one sentence: nothing is
+  // written and nobody is told.
   const known = request.online ? await readCourseKindOfGroup(db, groupId) : null;
+  if (known?.kind === KIND_UNKNOWN) return refuse(500, COURSE_NOT_CHECKED);
   const { outcome, tell } = await writeJoiningOnline(db, user, groupId, request, now, known);
   // After the write and outside its transaction. It never throws, and what
   // it sends never changes the answer.
@@ -405,18 +402,18 @@ async function writeJoiningOnline(
     const registerSnap = await tx.get(ref);
     const data = registerSnap.exists ? (registerSnap.data() ?? {}) : undefined;
     if (request.online) {
-      // The kind read before the transaction, for this run; not known when that read named another run or none.
+      // The kind read before the transaction, for this run; not known when that
+      // read named another run or none: refused, before anything is written.
       const kind: CourseKind = known !== null && known.runId === run.id ? known.kind : KIND_UNKNOWN;
+      if (kind === KIND_UNKNOWN) return only(refuse(500, COURSE_NOT_CHECKED));
       if (await meetsInPerson(db, kind)) return only(refuse(409, MEETS_IN_PERSON));
       const said = sayingOnlineOn({ group, session, data, registerId: ref.id, uid: user.uid, now });
       if (!said.ok) return only(refuse(409, said.error));
       // Already said: nothing written, nobody told again.
       if (!said.write) return only({ ok: true, online: true, hasLink: said.hasLink });
-      // The kind could not be known: the word is written and nobody is told or stamped as told.
-      const kindKnown = kind !== KIND_UNKNOWN;
-      said.write(tx, ref, run.id, kindKnown);
+      said.write(tx, ref, run.id);
       // Somebody asked to accept their group who has not is named to no facilitator of it (`placementIsNamedTo`).
-      const tell: JoiningOnlineTell | null = kindKnown && said.tells && placementIsNamedTo(seat, { staff: false })
+      const tell: JoiningOnlineTell | null = said.tells && placementIsNamedTo(seat, { staff: false })
         ? {
             runId: run.id,
             group: { id: group.id, name: group.name, facilitatorUids: group.facilitatorUids },
