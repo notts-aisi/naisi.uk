@@ -32,7 +32,9 @@ import { certificateRuleSentence } from "./words";
  * sessions of the run's plan (`taughtSessionsOf`), the sentence
  * (`certificateRuleSentence`, over the sessions needed as a number) and its
  * fingerprint. It stamps `setAt` at every save, `firstSetAt` at the first
- * only, and `byUid`.
+ * only, and `byUid`. Where presenting counts it stores `presenting: true` and
+ * the occasion (`symposium`), and the sentence says it; with presenting off
+ * neither key is stored, so such a rule is stored exactly as before.
  *
  * It READS THE RULE'S OWN DOCUMENT FIRST, in the transaction, and then
  * writes it: call it after every other read of the transaction. It refuses
@@ -107,12 +109,14 @@ export function intakeRuleToStore(input: Omit<IntakeRuleWriteInput, "byUid">): {
   if (pieces.length > INTAKE_RULE_LIMITS.maxPieces) return { ok: false, words: INTAKE_RULE_REFUSALS.tooManyPieces };
   const needed = sessionsNeededOf(settings, taught);
   const inPerson = inPersonNeededOf(settings, taught);
-  const words = certificateRuleSentence({ gives: true, needed, taught, inPerson, pieces }) ?? "";
+  // Presenting and its occasion are kept only while presenting is on: no key at all otherwise.
+  const presenting = settings.presenting === true && settings.symposium ? { presenting: true as const, symposium: settings.symposium } : {};
+  const words = certificateRuleSentence({ gives: true, needed, taught, inPerson, pieces, ...presenting }) ?? "";
   if (!words || words.length > INTAKE_RULE_LIMITS.maxWords) return { ok: false, words: INTAKE_RULE_REFUSALS.wordsTooLong };
   const stored: RulePiece[] = pieces.map(({ weekId, blockId, kind }) => ({ weekId, blockId, kind }));
   return {
     ok: true,
-    fields: { runId: run.id, gives: true, sessions: settings.sessions, inPerson: settings.inPerson, pieces: stored, taught, words, fingerprint: fingerprintOf(words) },
+    fields: { runId: run.id, gives: true, sessions: settings.sessions, inPerson: settings.inPerson, pieces: stored, taught, words, fingerprint: fingerprintOf(words), ...presenting },
     pieces,
   };
 }

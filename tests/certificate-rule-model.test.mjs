@@ -17,6 +17,11 @@
  *  4. The body the settings' route takes, with its refusals in staff words.
  *  5. The offers' check, and the taught sessions of a run's plan.
  *  6. The account's deletion clears who last saved it, and nothing else.
+ *  7. Presenting on the rule: absent reads off and a rule stored before
+ *     reads exactly as it did; on, with its occasion (a name kept only when
+ *     it is not the default, two dates, a second only with a first); every
+ *     malformed value reads as no rule; the body the settings' route takes,
+ *     with its refusals; a course with no certificate keeps nothing of it.
  *
  * Every run, person and number here is made up.
  */
@@ -237,5 +242,106 @@ describe("6. an account that is deleted", () => {
     assert.deepEqual({ ...after, byUid: "claudia" }, stored({ byUid: "claudia" }), "nothing else of it changes");
     assert.equal(world.db.read("courseFinishing/another-run").byUid, "tess");
     assert.equal(model.normalizeIntakeRule(RUN.agi, after).byUid, null, "and it still reads as the rule");
+  });
+});
+
+describe("7. presenting, on the rule", () => {
+  const DAY = { dateKey: "2031-03-14", startTimeLocal: "17:30", place: "The old boathouse" };
+  const LATER = { dateKey: "2031-03-21", startTimeLocal: "", place: "" };
+  const on = (symposium = { first: DAY, second: null }, over = {}) => stored({ presenting: true, symposium, ...over });
+
+  test("absent reads off: a rule stored before reads exactly as it did, with no key of presenting", () => {
+    const read = model.normalizeIntakeRule(RUN.agi, stored());
+    assert.deepEqual(Object.keys(read).sort(), ["byUid", "fingerprint", "firstSetAt", "gives", "inPerson", "pieces", "runId", "sessions", "setAt", "taught", "words"]);
+  });
+
+  test("on, with its occasion: as stored, a name kept only where it is not the default", () => {
+    const read = model.normalizeIntakeRule(RUN.agi, on());
+    assert.deepEqual([read.presenting, read.symposium], [true, { first: DAY, second: null }]);
+    assert.deepEqual(model.normalizeIntakeRule(RUN.agi, on({ name: "the open evening", first: DAY, second: LATER })).symposium, { name: "the open evening", first: DAY, second: LATER });
+    assert.deepEqual(model.normalizeIntakeRule(RUN.agi, on({ first: null, second: null })).symposium, { first: null, second: null }, "no date set yet");
+    assert.deepEqual(model.normalizeIntakeRule(RUN.agi, on({ name: "the symposium", first: null, second: null })).symposium, { first: null, second: null }, "the default stored by hand reads as none");
+  });
+
+  test("every value no rule can hold reads as no rule, failing closed", () => {
+    const none = (over) => model.normalizeIntakeRule(RUN.agi, stored(over));
+    for (const presenting of [false, "yes", 1, null]) assert.equal(none({ presenting, symposium: { first: null, second: null } }), null, String(presenting));
+    assert.equal(none({ symposium: { first: DAY, second: null } }), null, "an occasion without presenting");
+    assert.equal(none({ presenting: true }), null, "presenting without its occasion");
+    assert.equal(none({ presenting: true, symposium: "soon" }), null);
+    assert.equal(none({ presenting: true, symposium: { second: null } }), null, "a first date neither set nor null");
+    assert.equal(none({ presenting: true, symposium: { first: null, second: LATER } }), null, "a second date with no first");
+    for (const date of [
+      { ...DAY, dateKey: "2031-02-30" },
+      { ...DAY, dateKey: "14/03/2031" },
+      { ...DAY, startTimeLocal: "25:00" },
+      { ...DAY, startTimeLocal: "5.30pm" },
+      { ...DAY, place: "x".repeat(121) },
+      { ...DAY, place: "two\nlines" },
+      { ...DAY, place: " spaced " },
+      { dateKey: "2031-03-14", startTimeLocal: "17:30" },
+    ]) {
+      assert.equal(none({ presenting: true, symposium: { first: date, second: null } }), null, JSON.stringify(date));
+    }
+    for (const name of ["", " the open evening", "x".repeat(41), "two\nlines", 7, null]) {
+      assert.equal(none({ presenting: true, symposium: { name, first: null, second: null } }), null, JSON.stringify(name));
+    }
+    assert.equal(model.normalizeIntakeRule(RUN.agi, on({ first: { ...DAY, place: "x".repeat(120) }, second: null })).symposium.first.place.length, 120);
+  });
+
+  test("a course that gives no certificate reads with nothing of presenting, whatever is stored", () => {
+    const read = model.normalizeIntakeRule(RUN.agi, on(undefined, { gives: false }));
+    assert.equal("presenting" in read || "symposium" in read, false);
+  });
+
+  const parse = (raw, taught = 6) => model.parseIntakeRuleSettings(raw, taught);
+  const BASE = { gives: true, sessions: { as: "count", atLeast: 4 }, inPerson: 2 };
+
+  test("the body: off or absent keeps no occasion; on keeps it, the name trimmed and the default dropped", () => {
+    assert.deepEqual(parse({ ...BASE, presenting: false, symposium: { first: DAY } }), { ok: true, value: BASE });
+    assert.deepEqual(parse({ ...BASE, symposium: { first: DAY } }), { ok: true, value: BASE });
+    assert.deepEqual(parse({ ...BASE, presenting: true }), { ok: true, value: { ...BASE, presenting: true, symposium: { first: null, second: null } } }, "no date set yet");
+    assert.deepEqual(parse({ ...BASE, presenting: true, symposium: { name: "  the open evening ", first: { dateKey: "2031-03-14", place: "  The old boathouse " }, second: null } }).value.symposium, {
+      name: "the open evening",
+      first: { dateKey: "2031-03-14", startTimeLocal: "", place: "The old boathouse" },
+      second: null,
+    });
+    for (const name of ["the symposium", "", "   ", null]) {
+      assert.deepEqual(parse({ ...BASE, presenting: true, symposium: { name, first: DAY, second: LATER } }).value.symposium, { first: DAY, second: LATER }, JSON.stringify(name));
+    }
+    assert.deepEqual(parse({ gives: false, presenting: true, symposium: { first: DAY } }), { ok: true, value: { gives: false, sessions: null, inPerson: 0 } }, "no certificate keeps nothing of presenting");
+  });
+
+  test("what the body keeps, sent again, is kept unchanged: the writer checks it a second time", () => {
+    const first = parse({ ...BASE, presenting: true, symposium: { name: "the open evening", first: DAY, second: LATER } }).value;
+    assert.deepEqual(parse(first), { ok: true, value: first });
+  });
+
+  test("each refusal in staff words, from one place", () => {
+    const R = model.INTAKE_RULE_REFUSALS;
+    const error = (over) => parse({ ...BASE, presenting: true, ...over }).error;
+    assert.equal(parse({ ...BASE, presenting: "yes" }).error, R.presenting);
+    assert.equal(error({ symposium: "soon" }), R.dates);
+    assert.equal(error({ symposium: { first: "2031-03-14" } }), R.dates);
+    assert.equal(error({ symposium: { first: null, second: LATER } }), R.secondNeedsFirst);
+    assert.equal(error({ symposium: { first: { ...DAY, dateKey: "2031-02-30" } } }), R.notADate);
+    assert.equal(error({ symposium: { first: { ...DAY, startTimeLocal: "5.30pm" } } }), R.notATime);
+    assert.equal(error({ symposium: { first: { ...DAY, place: "x".repeat(121) } } }), R.place);
+    assert.equal(error({ symposium: { first: { ...DAY, place: "two\nlines" } } }), R.place);
+    assert.equal(error({ symposium: { name: "x".repeat(41), first: null } }), R.occasion);
+    assert.equal(error({ symposium: { name: "two\nlines", first: null } }), R.occasion);
+    assert.equal(error({ symposium: { name: 7, first: null } }), R.occasion);
+    assert.deepEqual(
+      [R.presenting, R.dates, R.occasion, R.secondNeedsFirst, R.notADate, R.notATime, R.place],
+      [
+        "Say whether presenting counts towards the certificate.",
+        "Send the dates as a first and a second, each a day or nothing yet.",
+        "The name has to be one line, 40 characters at most.",
+        "Set the first date before a second one.",
+        "That isn’t a date.",
+        "A start time is like 18:00.",
+        "The place has to be one line, 120 characters at most.",
+      ],
+    );
   });
 });

@@ -16,6 +16,15 @@
  *     first save's time kept, who saved it; a course with no certificate
  *     stores no words; each refusal writes nothing; the combined form's rule
  *     is never written over.
+ *  5. Presenting in the words: the clause last in every variant, with the
+ *     default name of the occasion and with another, the pieces' clause
+ *     without its "and"; with presenting off every variant byte for byte
+ *     what it was; no date, time or place in the words; the staff lines and
+ *     "not presented"; the occasion's name.
+ *  6. Presenting through the one writer: off, the stored document is what
+ *     it was; a rule stored before reads and saves unchanged, with its
+ *     fingerprint; a date, a time, a place or a second date changes neither
+ *     the words nor the fingerprint; the switch and the name change both.
  *
  * Every course, title, person and number here is made up.
  */
@@ -241,5 +250,187 @@ describe("4. the one writer", () => {
     const { kind, byUid, setAt, firstSetAt, ...rest } = world.db.read(RULE_PATH);
     assert.deepEqual([kind, byUid, setAt, firstSetAt], ["intake-rule", "claudia", END, END]);
     assert.deepEqual(rest, built.fields);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 5. Presenting in the words
+// ---------------------------------------------------------------------------
+
+describe("5. presenting in the words", () => {
+  const CLAUSE = ", and present your work, in person at the symposium if you can";
+  const on = (over, symposium = { first: null, second: null }) => words.certificateRuleSentence(facts({ presenting: true, symposium, ...over }));
+  const off = (over) => words.certificateRuleSentence(facts(over));
+  const VARIANTS = [
+    ["in person and one piece", {}, "come to at least 4 of the 7 sessions, 2 of them in person, hand in Map the harbour from week 3"],
+    ["none in person", { inPerson: 0 }, "come to at least 4 of the 7 sessions, hand in Map the harbour from week 3"],
+    ["no piece", { pieces: [] }, "come to at least 4 of the 7 sessions, 2 of them in person"],
+    ["neither", { inPerson: 0, pieces: [] }, "come to at least 4 of the 7 sessions"],
+    ["three pieces", { pieces: [map, answerThree, sketch] }, "come to at least 4 of the 7 sessions, 2 of them in person, hand in Map the harbour from week 3, the written answer from week 3 and Your sketch of the lock from week 5"],
+    ["all of them in person", { inPerson: 4 }, "come to at least 4 of the 7 sessions, all of them in person, hand in Map the harbour from week 3"],
+    ["every session", { needed: 7, inPerson: 3 }, "come to all 7 sessions, 3 of them in person, hand in Map the harbour from week 3"],
+    ["a course of one session", { needed: 1, taught: 1, inPerson: 0, pieces: [] }, "come to the session"],
+  ];
+
+  for (const [name, over, middle] of VARIANTS) {
+    test(`the clause last: ${name}`, () => {
+      assert.equal(on(over), `To earn the certificate, ${middle}${CLAUSE}.${AFTER}`);
+    });
+  }
+
+  test("with presenting off, every variant is byte for byte what it was, whatever occasion is handed in", () => {
+    const before = {
+      "in person and one piece": `To earn the certificate, come to at least 4 of the 7 sessions, 2 of them in person, and hand in Map the harbour from week 3.${AFTER}`,
+      "none in person": `To earn the certificate, come to at least 4 of the 7 sessions, and hand in Map the harbour from week 3.${AFTER}`,
+      "no piece": `To earn the certificate, come to at least 4 of the 7 sessions, 2 of them in person.${AFTER}`,
+      neither: `To earn the certificate, come to at least 4 of the 7 sessions.${AFTER}`,
+      "three pieces": `To earn the certificate, come to at least 4 of the 7 sessions, 2 of them in person, and hand in Map the harbour from week 3, the written answer from week 3 and Your sketch of the lock from week 5.${AFTER}`,
+      "all of them in person": `To earn the certificate, come to at least 4 of the 7 sessions, all of them in person, and hand in Map the harbour from week 3.${AFTER}`,
+      "every session": `To earn the certificate, come to all 7 sessions, 3 of them in person, and hand in Map the harbour from week 3.${AFTER}`,
+      "a course of one session": `To earn the certificate, come to the session.${AFTER}`,
+    };
+    for (const [name, over] of VARIANTS) {
+      assert.equal(off(over), before[name], name);
+      assert.equal(off({ ...over, presenting: false, symposium: { name: "the open evening", first: null, second: null } }), before[name], name);
+      assert.equal(off({ ...over, symposium: { name: "the open evening" } }), before[name], name);
+    }
+    assert.equal(words.certificateRuleSentence(facts({ gives: false, presenting: true })), null, "no certificate says nothing, presenting or not");
+  });
+
+  test("another name for the occasion reads in the clause, as set", () => {
+    assert.equal(on({ inPerson: 0, pieces: [] }, { name: "the open evening", first: null, second: null }), `To earn the certificate, come to at least 4 of the 7 sessions, and present your work, in person at the open evening if you can.${AFTER}`);
+    assert.match(on({}, { name: "Harbour Night", first: null, second: null }), /, hand in Map the harbour from week 3, and present your work, in person at Harbour Night if you can\./);
+  });
+
+  test("no date, time or place is in the words: setting, moving or taking one off changes nothing", () => {
+    const none = on({});
+    const first = { dateKey: "2031-03-14", startTimeLocal: "17:30", place: "The old boathouse" };
+    for (const symposium of [
+      { first, second: null },
+      { first: { ...first, dateKey: "2031-03-15" }, second: null },
+      { first: { ...first, startTimeLocal: "" }, second: null },
+      { first: { ...first, place: "The long gallery" }, second: null },
+      { first, second: { dateKey: "2031-03-21", startTimeLocal: "12:00", place: "" } },
+    ]) {
+      assert.equal(on({}, symposium), none, JSON.stringify(symposium));
+    }
+  });
+
+  test("the staff lines", () => {
+    const staff = (over) => ({ ...facts(over), presenting: true });
+    assert.equal(words.ruleSummaryWords(staff({})), "4 of the 7 sessions, 2 of them in person, Map the harbour from week 3 handed in, and presented.");
+    assert.equal(words.ruleSummaryWords(staff({ inPerson: 0, pieces: [map, sketch] })), "4 of the 7 sessions, Map the harbour from week 3 and Your sketch of the lock from week 5 handed in, and presented.");
+    assert.equal(words.ruleSummaryWords(staff({ pieces: [] })), "4 of the 7 sessions, 2 of them in person, and presented.");
+    assert.equal(words.ruleSummaryWords(staff({ inPerson: 0, pieces: [] })), "4 of the 7 sessions, and presented.");
+    assert.equal(words.ruleCardWords(staff({ pieces: [map, sketch] })), "4 of 7 sessions · 2 in person · 2 handed in · presented");
+    assert.equal(words.ruleCardWords(staff({ inPerson: 0, pieces: [] })), "4 of 7 sessions · presented");
+    assert.equal(words.ruleSummaryWords(facts({ presenting: false })), "4 of the 7 sessions, 2 of them in person, and Map the harbour from week 3 handed in.", "off: as it was");
+    assert.equal(words.ruleCardWords(facts({ presenting: false, pieces: [map, sketch] })), "4 of 7 sessions · 2 in person · 2 handed in", "off: as it was");
+  });
+
+  test("not presented, last of what is short", () => {
+    const short = (over) => words.shortWords({ joinedWeek: null, sessionsShort: 0, inPerson: 3, inPersonNeeded: 2, missing: [], ...over });
+    assert.equal(short({ notPresented: true }), "Not presented");
+    assert.equal(short({ sessionsShort: 1, notPresented: true }), "1 session short, not presented");
+    assert.equal(short({ sessionsShort: 1, missing: [map], notPresented: true }), "1 session short, no Map the harbour, not presented");
+    assert.equal(short({ joinedWeek: 3, notPresented: true }), "Joined in week 3, not presented");
+    assert.equal(short({ notPresented: false }), null);
+  });
+
+  test("the occasion's name, at the start of a line too", () => {
+    assert.equal(words.DEFAULT_OCCASION, "the symposium");
+    assert.deepEqual([words.occasionOf(null), words.occasionOf({}), words.occasionOf({ symposium: { first: null, second: null } })], ["the symposium", "the symposium", "the symposium"]);
+    assert.deepEqual([words.occasionOf({ symposium: { name: "the open evening" } }), words.occasionAtLineStartOf({ symposium: { name: "the open evening" } })], ["the open evening", "The open evening"]);
+    assert.equal(words.occasionAtLineStartOf(null), "The symposium");
+  });
+
+  test("no dash, no gendered word, nothing a member must not read", () => {
+    const all = [on({ pieces: [map, answerThree, sketch] }), words.ruleSummaryWords({ ...facts({}), presenting: true }), words.shortWords({ joinedWeek: 2, sessionsShort: 1, inPerson: 0, inPersonNeeded: 0, missing: [], notPresented: true })].join(" ");
+    assert.doesNotMatch(all, /—|–|\b(he|she|his|her)\b|\bgrade|\bscore|\bmark\b|\bcollate/i);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 6. Presenting through the one writer
+// ---------------------------------------------------------------------------
+
+describe("6. presenting through the one writer", () => {
+  const BASE = { gives: true, sessions: { as: "count", atLeast: 4 }, inPerson: 2 };
+  const FIRST = { dateKey: "2031-03-14", startTimeLocal: "17:30", place: "The old boathouse" };
+  const SECOND = { dateKey: "2031-03-21", startTimeLocal: "12:00", place: "" };
+  const OFF_WORDS = `To earn the certificate, come to at least 4 of the 6 sessions, 2 of them in person, and hand in Map the harbour from week 2 and Your sketch of the lock from week 6.${AFTER}`;
+  const ON_WORDS = `To earn the certificate, come to at least 4 of the 6 sessions, 2 of them in person, hand in Map the harbour from week 2 and Your sketch of the lock from week 6, and present your work, in person at the symposium if you can.${AFTER}`;
+  const print = (text) => createHash("sha256").update(text).digest("hex").slice(0, 16);
+
+  test("presenting off: the stored document is byte for byte what it was, whatever occasion the page sent", async () => {
+    reset();
+    await save(BASE);
+    const plain = made.everything();
+    reset();
+    await save({ ...BASE, presenting: false, symposium: { name: "the open evening", first: FIRST, second: SECOND } });
+    assert.equal(made.everything(), plain);
+    const stored = world.db.read(RULE_PATH);
+    assert.deepEqual([stored.words, stored.fingerprint, "presenting" in stored, "symposium" in stored], [OFF_WORDS, print(OFF_WORDS), false, false]);
+  });
+
+  test("a rule stored before reads unchanged, and saving the same settings again changes neither its words nor its fingerprint", async () => {
+    reset();
+    const before = { kind: "intake-rule", runId: RUN.agi, gives: true, sessions: BASE.sessions, inPerson: 2, pieces: [{ weekId: "w02", blockId: "t2", kind: "task" }, { weekId: "w06", blockId: "t6", kind: "task" }], taught: 6, words: OFF_WORDS, fingerprint: print(OFF_WORDS), byUid: "tess", setAt: END, firstSetAt: END };
+    world.db.seed(RULE_PATH, before);
+    const model = await loadTs("lib/courses/certificateRule/model.ts");
+    const { kind, ...fields } = before;
+    assert.equal(kind, "intake-rule");
+    assert.deepEqual(model.normalizeIntakeRule(RUN.agi, world.db.read(RULE_PATH)), fields);
+    const again = await save(BASE);
+    assert.deepEqual([again.first, again.wordsChanged, world.db.read(RULE_PATH).fingerprint], [false, false, print(OFF_WORDS)]);
+    assert.deepEqual(world.db.read(RULE_PATH), { ...before, byUid: "claudia" });
+  });
+
+  test("presenting on: both keys stored, and the sentence says it", async () => {
+    reset();
+    const result = await save({ ...BASE, presenting: true, symposium: { first: FIRST, second: null } });
+    const stored = world.db.read(RULE_PATH);
+    assert.deepEqual([stored.presenting, stored.symposium, stored.words, stored.fingerprint], [true, { first: FIRST, second: null }, ON_WORDS, print(ON_WORDS)]);
+    assert.deepEqual([result.written.presenting, result.written.symposium], [true, { first: FIRST, second: null }]);
+  });
+
+  test("a date set, moved or taken off, a time, a place, a second date: the words and the fingerprint do not change", async () => {
+    reset();
+    await save({ ...BASE, presenting: true });
+    const words0 = world.db.read(RULE_PATH).words;
+    for (const symposium of [
+      { first: FIRST, second: null },
+      { first: { ...FIRST, dateKey: "2031-03-15" }, second: null },
+      { first: { ...FIRST, startTimeLocal: "18:00", place: "The long gallery" }, second: null },
+      { first: FIRST, second: SECOND },
+      { first: FIRST, second: null },
+      { first: null, second: null },
+    ]) {
+      const result = await save({ ...BASE, presenting: true, symposium });
+      assert.deepEqual([result.wordsChanged, world.db.read(RULE_PATH).words, world.db.read(RULE_PATH).fingerprint], [false, words0, print(ON_WORDS)], JSON.stringify(symposium));
+      assert.deepEqual(world.db.read(RULE_PATH).symposium, symposium, "the dates are kept as set");
+    }
+  });
+
+  test("the switch and the name change the words and the fingerprint", async () => {
+    reset();
+    await save(BASE);
+    const on = await save({ ...BASE, presenting: true, symposium: { first: FIRST, second: null } });
+    assert.deepEqual([on.wordsChanged, world.db.read(RULE_PATH).fingerprint], [true, print(ON_WORDS)]);
+    const renamed = await save({ ...BASE, presenting: true, symposium: { name: "the open evening", first: FIRST, second: null } });
+    const renamedWords = ON_WORDS.replace("in person at the symposium", "in person at the open evening");
+    assert.deepEqual([renamed.wordsChanged, world.db.read(RULE_PATH).words, world.db.read(RULE_PATH).fingerprint], [true, renamedWords, print(renamedWords)]);
+    const back = await save({ ...BASE, presenting: true, symposium: { name: "the symposium", first: FIRST, second: null } });
+    assert.deepEqual([back.wordsChanged, world.db.read(RULE_PATH).words, "name" in world.db.read(RULE_PATH).symposium], [true, ON_WORDS, false], "the default name is not stored");
+    const off = await save(BASE);
+    const stored = world.db.read(RULE_PATH);
+    assert.deepEqual([off.wordsChanged, stored.words, stored.fingerprint, "presenting" in stored, "symposium" in stored], [true, OFF_WORDS, print(OFF_WORDS), false, false]);
+  });
+
+  test("a second date with no first is refused with nothing written", async () => {
+    reset();
+    const before = made.everything();
+    await assert.rejects(save({ ...BASE, presenting: true, symposium: { first: null, second: SECOND } }), (err) => err.name === "IntakeRuleRefused" && err.words === "Set the first date before a second one.");
+    assert.equal(made.everything(), before);
   });
 });

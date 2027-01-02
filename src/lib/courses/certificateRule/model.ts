@@ -1,6 +1,8 @@
 import { finishRuleId } from "../finishing/model";
 import { resolveSessions } from "../sessions";
+import { isValidDateKey } from "../weekPlan";
 import type { CourseRunDoc } from "@/lib/firestore/courses";
+import { DEFAULT_OCCASION } from "./words";
 
 /**
  * AN INTAKE'S CERTIFICATE RULE: the settings a course of a per-course term
@@ -45,6 +47,16 @@ import type { CourseRunDoc } from "@/lib/firestore/courses";
  *  - `setAt`, `firstSetAt`: when it was last saved, and first. `byUid`: who
  *    last saved it, cleared when that account is deleted
  *    (`clearCourseFinishing`).
+ *  - `presenting`: `true` where presenting counts towards the certificate,
+ *    and absent otherwise, so a rule stored before it reads exactly as it did.
+ *  - `symposium`: kept only while `presenting` is on: `{ name?, first,
+ *    second }`. `name` is the occasion's name as it reads in a sentence,
+ *    kept only when it is not the default (`occasionOf` in `./words.ts`
+ *    answers it); `first` and `second` are each a date (`{ dateKey,
+ *    startTimeLocal, place }`, London) or null for not set yet, and `second`
+ *    only with a `first`. No date is in the words, so a date moved changes
+ *    neither the words nor their fingerprint. How each person presents is
+ *    a record of its own (`./presenting.ts`).
  *
  * WHY THE PIECES AND THE WORDS ARE STORED and not worked out at each read:
  * what people were told must not change because somebody switched a piece or
@@ -79,6 +91,10 @@ export const INTAKE_RULE_LIMITS = {
   maxWords: 1200,
   /** Taught sessions a rule can be said over. */
   maxTaught: 60,
+  /** The occasion's name, in characters. */
+  maxOccasion: 40,
+  /** A date's place, in characters. */
+  maxPlace: 120,
 } as const;
 
 /** The three kinds of coursework a course can count: a task, a link box and a written answer. */
@@ -91,6 +107,12 @@ export type RulePiece = { weekId: string; blockId: string; kind: CountingPieceKi
 /** The sessions needed, as set: a number of sessions, or a share of the taught sessions. */
 export type RuleSessions = { as: "count"; atLeast: number } | { as: "share"; percent: number };
 
+/** One date of the occasion people present at: a London day, a start time ("" for none yet) and a place ("" for none yet). */
+export type SymposiumDate = { dateKey: string; startTimeLocal: string; place: string };
+
+/** The occasion, while presenting counts: its name where it is not the default, and its two dates, each null until set. */
+export type RuleSymposium = { name?: string; first: SymposiumDate | null; second: SymposiumDate | null };
+
 /** What the settings page sends and the rule keeps of it: the rest is read from the weeks and the run. */
 export type IntakeRuleSettings = {
   gives: boolean;
@@ -98,6 +120,10 @@ export type IntakeRuleSettings = {
   sessions: RuleSessions | null;
   /** 0 for none. */
   inPerson: number;
+  /** Presenting counts towards the certificate. Absent when it does not. */
+  presenting?: true;
+  /** The occasion and its dates, only while `presenting` is on. */
+  symposium?: RuleSymposium;
 };
 
 /** A stored rule, as every reader reads it. */
@@ -156,6 +182,38 @@ function sessionsIn(value: unknown): RuleSessions | null {
   return null;
 }
 
+const LINE_BREAK = /[\r\n\u2028\u2029]/;
+
+/** A date's start time: "" for not set yet, or a 24-hour "HH:MM". */
+function isStartTime(value: unknown): value is string {
+  return typeof value === "string" && (value === "" || /^([01]\d|2[0-3]):[0-5]\d$/.test(value));
+}
+
+/** A date as stored, or null for one not of the shape. */
+function symposiumDateIn(value: unknown): SymposiumDate | null {
+  if (!isRecord(value)) return null;
+  const { dateKey, startTimeLocal, place } = value;
+  if (typeof dateKey !== "string" || !isValidDateKey(dateKey) || !isStartTime(startTimeLocal)) return null;
+  if (typeof place !== "string" || place.length > INTAKE_RULE_LIMITS.maxPlace || LINE_BREAK.test(place) || place !== place.trim()) return null;
+  return { dateKey, startTimeLocal, place };
+}
+
+/** The occasion as stored, or undefined for a value no rule can hold. */
+function symposiumIn(value: unknown): RuleSymposium | undefined {
+  if (!isRecord(value)) return undefined;
+  let name: string | undefined;
+  if (value.name !== undefined) {
+    const given = value.name;
+    if (typeof given !== "string" || !given || given !== given.trim() || given.length > INTAKE_RULE_LIMITS.maxOccasion || LINE_BREAK.test(given)) return undefined;
+    name = given === DEFAULT_OCCASION ? undefined : given;
+  }
+  const first = value.first === null ? null : symposiumDateIn(value.first);
+  const second = value.second === null ? null : symposiumDateIn(value.second);
+  if ((value.first !== null && first === null) || (value.second !== null && second === null)) return undefined;
+  if (second !== null && first === null) return undefined;
+  return { ...(name !== undefined ? { name } : {}), first, second };
+}
+
 /** A stored piece, or null for one not of the shape. */
 function pieceIn(value: unknown): RulePiece | null {
   if (!isRecord(value)) return null;
@@ -209,6 +267,9 @@ export function taughtSessionsOf(run: CourseRunDoc): number {
  * A stored rule, or null for a document that is not one: another kind, a run
  * id that is not the document's own, or values no rule can hold. A course
  * that gives no certificate reads with nothing else, whatever else is stored.
+ * `presenting` reads off when absent; anything but `true` there, an occasion
+ * stored without it, or an occasion not of its shape, is no rule (failing
+ * closed, as every other value does).
  */
 export function normalizeIntakeRule(id: string, data: Raw | undefined): IntakeRule | null {
   if (!data || data.kind !== INTAKE_RULE_KIND) return null;
@@ -231,6 +292,13 @@ export function normalizeIntakeRule(id: string, data: Raw | undefined): IntakeRu
   if (pieces.some((piece) => piece === null)) return null;
   if (typeof data.words !== "string" || !data.words || data.words.length > INTAKE_RULE_LIMITS.maxWords) return null;
   if (typeof data.fingerprint !== "string" || !/^[0-9a-f]{16}$/.test(data.fingerprint)) return null;
+  let presenting: Pick<IntakeRuleSettings, "presenting" | "symposium"> = {};
+  if (data.presenting !== undefined || data.symposium !== undefined) {
+    if (data.presenting !== true) return null;
+    const symposium = symposiumIn(data.symposium);
+    if (!symposium) return null;
+    presenting = { presenting: true, symposium };
+  }
   return {
     runId: data.runId,
     gives: true,
@@ -240,6 +308,7 @@ export function normalizeIntakeRule(id: string, data: Raw | undefined): IntakeRu
     taught,
     words: data.words,
     fingerprint: data.fingerprint,
+    ...presenting,
     ...stamps,
   };
 }
@@ -258,6 +327,13 @@ export const INTAKE_RULE_REFUSALS = {
   noTaught: "This course has no taught sessions yet, so no rule for its certificate can be set.",
   tooManyPieces: `At most ${INTAKE_RULE_LIMITS.maxPieces} pieces of coursework can count towards the certificate. Switch some off in the weeks.`,
   wordsTooLong: "The sentence people read would be too long. Switch some coursework off in the weeks, or shorten its titles.",
+  presenting: "Say whether presenting counts towards the certificate.",
+  dates: "Send the dates as a first and a second, each a day or nothing yet.",
+  occasion: `The name has to be one line, ${INTAKE_RULE_LIMITS.maxOccasion} characters at most.`,
+  secondNeedsFirst: "Set the first date before a second one.",
+  notADate: "That isn’t a date.",
+  notATime: "A start time is like 18:00.",
+  place: `The place has to be one line, ${INTAKE_RULE_LIMITS.maxPlace} characters at most.`,
 } as const;
 
 /** "The sessions needed can’t be more than the 6 taught sessions." */
@@ -272,11 +348,49 @@ export function inPersonAboveNeededWords(needed: number): string {
 
 type Parsed<T> = { ok: true; value: T } | { ok: false; error: string };
 
+/** One date from a body: null or absent for not set yet. */
+function parseSymposiumDate(raw: unknown): Parsed<SymposiumDate | null> {
+  if (raw === null || raw === undefined) return { ok: true, value: null };
+  if (!isRecord(raw)) return { ok: false, error: INTAKE_RULE_REFUSALS.dates };
+  if (typeof raw.dateKey !== "string" || !isValidDateKey(raw.dateKey)) return { ok: false, error: INTAKE_RULE_REFUSALS.notADate };
+  const startTimeLocal = raw.startTimeLocal === undefined || raw.startTimeLocal === null ? "" : raw.startTimeLocal;
+  if (!isStartTime(startTimeLocal)) return { ok: false, error: INTAKE_RULE_REFUSALS.notATime };
+  const given = raw.place === undefined || raw.place === null ? "" : raw.place;
+  if (typeof given !== "string") return { ok: false, error: INTAKE_RULE_REFUSALS.place };
+  const place = given.trim();
+  if (place.length > INTAKE_RULE_LIMITS.maxPlace || LINE_BREAK.test(place)) return { ok: false, error: INTAKE_RULE_REFUSALS.place };
+  return { ok: true, value: { dateKey: raw.dateKey, startTimeLocal, place } };
+}
+
 /**
- * `{ gives, sessions, inPerson }`, checked against the run's taught sessions.
- * A course that gives no certificate keeps nothing else, whatever else the
- * page sent (the rest of the page goes with the switch). Refusals are in
- * staff words, from `INTAKE_RULE_REFUSALS`.
+ * The occasion from a body, `{ name?, first, second }`, any part absent for
+ * not set yet. The name is trimmed and kept only when it is not the default;
+ * a second date only with a first.
+ */
+function parseSymposium(raw: unknown): Parsed<RuleSymposium> {
+  if (raw === undefined || raw === null) return { ok: true, value: { first: null, second: null } };
+  if (!isRecord(raw)) return { ok: false, error: INTAKE_RULE_REFUSALS.dates };
+  let name: string | undefined;
+  if (raw.name !== undefined && raw.name !== null) {
+    if (typeof raw.name !== "string") return { ok: false, error: INTAKE_RULE_REFUSALS.occasion };
+    const trimmed = raw.name.trim();
+    if (trimmed.length > INTAKE_RULE_LIMITS.maxOccasion || LINE_BREAK.test(trimmed)) return { ok: false, error: INTAKE_RULE_REFUSALS.occasion };
+    name = trimmed && trimmed !== DEFAULT_OCCASION ? trimmed : undefined;
+  }
+  const first = parseSymposiumDate(raw.first);
+  if (!first.ok) return first;
+  const second = parseSymposiumDate(raw.second);
+  if (!second.ok) return second;
+  if (second.value !== null && first.value === null) return { ok: false, error: INTAKE_RULE_REFUSALS.secondNeedsFirst };
+  return { ok: true, value: { ...(name !== undefined ? { name } : {}), first: first.value, second: second.value } };
+}
+
+/**
+ * `{ gives, sessions, inPerson, presenting?, symposium? }`, checked against
+ * the run's taught sessions. A course that gives no certificate keeps nothing
+ * else, whatever else the page sent (the rest of the page goes with the
+ * switch); with presenting off or absent, no occasion is kept either. Refusals
+ * are in staff words, from `INTAKE_RULE_REFUSALS`.
  */
 export function parseIntakeRuleSettings(raw: unknown, taught: number): Parsed<IntakeRuleSettings> {
   if (!isRecord(raw) || typeof raw.gives !== "boolean") return { ok: false, error: INTAKE_RULE_REFUSALS.shape };
@@ -300,5 +414,9 @@ export function parseIntakeRuleSettings(raw: unknown, taught: number): Parsed<In
   if (inPerson === null) return { ok: false, error: INTAKE_RULE_REFUSALS.inPerson };
   const needed = sessionsNeededOf({ gives: true, sessions }, most);
   if (inPerson > needed) return { ok: false, error: inPersonAboveNeededWords(needed) };
-  return { ok: true, value: { gives: true, sessions, inPerson } };
+  if (raw.presenting !== undefined && typeof raw.presenting !== "boolean") return { ok: false, error: INTAKE_RULE_REFUSALS.presenting };
+  if (raw.presenting !== true) return { ok: true, value: { gives: true, sessions, inPerson } };
+  const symposium = parseSymposium(raw.symposium);
+  if (!symposium.ok) return symposium;
+  return { ok: true, value: { gives: true, sessions, inPerson, presenting: true, symposium: symposium.value } };
 }

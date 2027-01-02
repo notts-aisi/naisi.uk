@@ -17,6 +17,11 @@ import type { CountingPiece } from "../weekBlocks/reader";
  * A piece's name is its title as the editor holds it, and no piece is
  * special.
  *
+ * THE OCCASION PEOPLE PRESENT AT, where presenting counts towards the
+ * certificate, is named by `occasionOf` alone ("the symposium" unless the
+ * course's rule names it otherwise), and every word here that names it asks
+ * that function. Its default name is written in this file and nowhere else.
+ *
  * Pure: no reads, nothing server-only.
  */
 
@@ -36,6 +41,32 @@ export function pieceInRuleWords(piece: NamedPiece): string {
   return `${pieceNameWords(piece)} from week ${piece.weekNumber}`;
 }
 
+// ---------------------------------------------------------------------------
+// The occasion people present at
+// ---------------------------------------------------------------------------
+
+/** The occasion's name when the rule names none: as it reads in a sentence. */
+export const DEFAULT_OCCASION = "the symposium";
+
+/** What names the occasion: the rule's own `symposium`, whose `name` is kept only when it is not the default. */
+export type OccasionSource = { symposium?: { name?: string } | null } | null | undefined;
+
+/**
+ * THE OCCASION'S NAME, AS IT READS IN A SENTENCE: the name the rule keeps, or
+ * "the symposium". The one function that answers it: every sentence, line
+ * and page that names the occasion asks this (or `occasionAtLineStartOf`).
+ */
+export function occasionOf(rule: OccasionSource): string {
+  const name = rule?.symposium?.name?.trim();
+  return name ? name : DEFAULT_OCCASION;
+}
+
+/** The occasion's name at the start of a line: "The symposium". */
+export function occasionAtLineStartOf(rule: OccasionSource): string {
+  const name = occasionOf(rule);
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
 /** What the sentence and the staff lines are built from. */
 export type RuleWordsFacts = {
   /** Whether the course gives a certificate. With false there are no words at all. */
@@ -48,6 +79,10 @@ export type RuleWordsFacts = {
   inPerson: number;
   /** The pieces that count, in page order. */
   pieces: readonly NamedPiece[];
+  /** Presenting counts towards the certificate (the rule's `presenting`). Absent or false: nothing is said of it. */
+  presenting?: boolean;
+  /** The rule's occasion, whose name the presenting clause reads through `occasionOf`. */
+  symposium?: { name?: string } | null;
 };
 
 /** The rule's own last sentences: the same for every course. */
@@ -65,34 +100,46 @@ const AFTER_THE_RULE =
  * With none in person, no "in person" part; with no piece, no "hand in"
  * part. {m} equal to {n}: ", all of them in person"; {n} equal to {t}: "come
  * to all {t} sessions"; {t} of 1: "come to the session".
+ *
+ * Where presenting counts, its clause comes last, ", and present your work,
+ * in person at {the occasion} if you can", and the pieces' clause loses its
+ * "and" (", hand in {pieces}"). No date, time or place is in the words, so
+ * setting or moving one changes neither the words nor their fingerprint;
+ * switching presenting on or off, or renaming the occasion, changes both.
  */
 export function certificateRuleSentence(facts: RuleWordsFacts): string | null {
   if (!facts.gives) return null;
   const { needed, taught, inPerson, pieces } = facts;
+  const presents = facts.presenting === true;
   const come = taught === 1 ? "come to the session" : needed === taught ? `come to all ${taught} sessions` : `come to at least ${needed} of the ${taught} sessions`;
   const there = inPerson > 0 ? (inPerson === needed ? ", all of them in person" : `, ${inPerson} of them in person`) : "";
-  const handIn = pieces.length > 0 ? `, and hand in ${inWords(pieces.map(pieceInRuleWords))}` : "";
-  return `To earn the certificate, ${come}${there}${handIn}. ${AFTER_THE_RULE}`;
+  const handIn = pieces.length > 0 ? `, ${presents ? "" : "and "}hand in ${inWords(pieces.map(pieceInRuleWords))}` : "";
+  const present = presents ? `, and present your work, in person at ${occasionOf(facts)} if you can` : "";
+  return `To earn the certificate, ${come}${there}${handIn}${present}. ${AFTER_THE_RULE}`;
 }
 
 /**
  * THE RULE IN ONE LINE, FOR STAFF (Home, Sessions and Certificates: "The
  * rule: …"), or null for a course that gives no certificate:
  * "{n} of the {t} sessions, {m} of them in person, and {pieces} handed in."
+ * Where presenting counts: "…, {pieces} handed in, and presented."
  */
 export function ruleSummaryWords(facts: RuleWordsFacts): string | null {
   if (!facts.gives) return null;
+  const presents = facts.presenting === true;
   const there = facts.inPerson > 0 ? `, ${facts.inPerson} of them in person` : "";
-  const handedIn = facts.pieces.length > 0 ? `, and ${inWords(facts.pieces.map(pieceInRuleWords))} handed in` : "";
-  return `${facts.needed} of the ${facts.taught} sessions${there}${handedIn}.`;
+  const handedIn = facts.pieces.length > 0 ? `, ${presents ? "" : "and "}${inWords(facts.pieces.map(pieceInRuleWords))} handed in` : "";
+  const presented = presents ? ", and presented" : "";
+  return `${facts.needed} of the ${facts.taught} sessions${there}${handedIn}${presented}.`;
 }
 
-/** THE RULE ON A CARD, FOR STAFF, or null for no certificate: "{n} of {t} sessions · {m} in person · {k} handed in". */
+/** THE RULE ON A CARD, FOR STAFF, or null for no certificate: "{n} of {t} sessions · {m} in person · {k} handed in · presented". */
 export function ruleCardWords(facts: RuleWordsFacts): string | null {
   if (!facts.gives) return null;
   const parts = [`${facts.needed} of ${facts.taught} sessions`];
   if (facts.inPerson > 0) parts.push(`${facts.inPerson} in person`);
   if (facts.pieces.length > 0) parts.push(`${facts.pieces.length} handed in`);
+  if (facts.presenting === true) parts.push("presented");
   return parts.join(" · ");
 }
 
@@ -126,6 +173,8 @@ export type ShortFacts = {
   inPersonNeeded: number;
   /** The pieces that do not count, in page order. */
   missing: readonly Pick<NamedPiece, "kind" | "name">[];
+  /** Presenting counts and nobody has recorded that they presented. */
+  notPresented?: boolean;
 };
 
 /** A part after the first starts lower case, as the parts are joined: "1 session short, no Map the harbour". */
@@ -136,8 +185,9 @@ function lowerFirst(words: string): string {
 /**
  * WHAT IS SHORT, IN WORDS, or null when nothing is: "Joined in week {n}"
  * first for somebody who joined late, then "1 session short" or "{k} sessions
- * short", "{m} in person, needs {p}", and "No {piece}" for each piece that
- * does not count; the parts joined with ", ", every one after the first
+ * short", "{m} in person, needs {p}", "No {piece}" for each piece that
+ * does not count, and last "Not presented" where presenting counts and it is
+ * not recorded; the parts joined with ", ", every one after the first
  * starting lower case.
  */
 export function shortWords(facts: ShortFacts): string | null {
@@ -145,6 +195,7 @@ export function shortWords(facts: ShortFacts): string | null {
   if (facts.sessionsShort > 0) parts.push(facts.sessionsShort === 1 ? "1 session short" : `${facts.sessionsShort} sessions short`);
   if (facts.inPersonNeeded > 0 && facts.inPerson < facts.inPersonNeeded) parts.push(`${facts.inPerson} in person, needs ${facts.inPersonNeeded}`);
   for (const piece of facts.missing) parts.push(`No ${pieceNameWords(piece)}`);
+  if (facts.notPresented === true) parts.push("Not presented");
   if (parts.length === 0) return null;
   if (facts.joinedWeek !== null) parts.unshift(`Joined in week ${facts.joinedWeek}`);
   return parts.map((part, index) => (index === 0 ? part : lowerFirst(part))).join(", ");
