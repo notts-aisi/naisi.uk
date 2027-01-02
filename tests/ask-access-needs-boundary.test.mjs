@@ -217,9 +217,10 @@ const HANDED_TO = new Map([
   ["accountNamesOf", "an account, from users, for a name"],
   ["firstNameOfUser", "an account, from users, for a first name"],
   ["displayNameOf", "an account, from users, for a name"],
-  ["wantsRequestEmails", "an admin's account, for their email switches"],
+  ["wantsRequestEmails", "an admin's or a standing lead's account, from users, for their email switches"],
   [
-    "sendTo",
+    // A name only the alert's inner send is called, so no other local function is let through by it.
+    "alertOneAccount",
     "excused/alert.ts hands it an admin's or a standing lead's account, from users, for its address, its email switch and its name, to send the alert about a new request",
   ],
   ["reviewWithout", "the account cascade: a review document without the deleted person"],
@@ -416,6 +417,9 @@ describe("every raw read of the requests collection", () => {
     // Handed to a helper that is not listed, or kept in an object for later.
     assert.notDeepEqual(caught("const snap = await ref.get(); helper(snap.data());"), []);
     assert.notDeepEqual(caught("const snap = await ref.get(); const d = snap.data(); out.push({ d });"), []);
+    // Handed to a local function of the generic name the alert's inner send once had: not listed, so reported.
+    assert.equal(HANDED_TO.has("sendTo"), false, "a generic name is listed, which would let any local function of it through");
+    assert.deepEqual(caught("const snap = await ref.get(); const sendTo = (id, d) => mail(id, d.change); await sendTo(snap.id, snap.data());"), ["a raw document handed to sendTo"]);
     // And what the readers do today passes.
     assert.deepEqual(caught("const snap = await ref.get(); const ask = snap.exists ? normalizeAccessNeeds(snap.id, snap.data() ?? {}) : null;"), []);
     assert.deepEqual(caught("const kind = doc.data()?.kind; if (!snap.data()) return;"), []);

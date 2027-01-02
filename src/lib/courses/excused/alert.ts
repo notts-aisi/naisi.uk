@@ -78,8 +78,9 @@ const MAX_ADMINS = 50;
  * later kind adds its own key here, with its own default.
  *
  * Messages to the team (`src/lib/courses/teamAsk/ask.ts`) are on `team`, OFF
- * unless an admin stored true: "Email me about messages to the team", the
- * second switch on the Requests page.
+ * unless the person stored true: "Email me about messages to the team", the
+ * second switch on the Requests page, an admin's and, for a message from an
+ * "asked again" card, a standing lead's of that course.
  */
 export const REQUEST_EMAIL_SWITCHES = { excused: { on: true }, team: { on: false } } as const;
 
@@ -91,7 +92,7 @@ export function requestEmailSwitchOf(raw: unknown): RequestEmailSwitch | null {
   return typeof raw === "string" && Object.hasOwn(REQUEST_EMAIL_SWITCHES, raw) ? (raw as RequestEmailSwitch) : null;
 }
 
-/** Whether an admin's own switch lets this email through: its stored value, or the switch's default. */
+/** Whether a person's own switch (an admin's, or a lead's sent a card's message) lets this email through: its stored value, or the switch's default. */
 export function wantsRequestEmails(data: Record<string, unknown>, which: RequestEmailSwitch = "excused"): boolean {
   const stored = data.requestEmails;
   const value = stored && typeof stored === "object" ? (stored as Record<string, unknown>)[which] : undefined;
@@ -138,7 +139,7 @@ export async function emailAdminsWords(
   // Everybody the admins' loop read, sent or not: a lead among them is never sent a second.
   const considered = new Set<string>();
   /** One email of these words to one account, if its own switch lets it through. */
-  const sendTo = async (uid: string, data: Record<string, unknown>): Promise<void> => {
+  const alertOneAccount = async (uid: string, data: Record<string, unknown>): Promise<void> => {
     const email = typeof data.email === "string" ? data.email.trim() : "";
     // Never the person asking, never somebody who switched it off, never an account with no address.
     if (uid === input.askerUid || !email || !wantsRequestEmails(data, which)) {
@@ -167,7 +168,7 @@ export async function emailAdminsWords(
         done.skipped += 1;
         continue;
       }
-      await sendTo(doc.id, data);
+      await alertOneAccount(doc.id, data);
     }
   } catch (err) {
     console.error("[request email] could not tell the admins", input.runId, err instanceof Error ? err.message : "unknown");
@@ -182,7 +183,7 @@ export async function emailAdminsWords(
         done.skipped += 1;
         continue;
       }
-      await sendTo(snap.id, snap.data() ?? {});
+      await alertOneAccount(snap.id, snap.data() ?? {});
     }
   } catch (err) {
     console.error("[request email] could not tell the course's leads", input.runId, err instanceof Error ? err.message : "unknown");
