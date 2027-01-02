@@ -41,7 +41,7 @@ import {
 } from "./model";
 import { tellFacilitatorsJoiningOnline, type JoiningOnlineTell } from "./tell";
 import { JOINING_ONLINE_REFUSAL } from "./words";
-import { KIND_UNKNOWN, intakeOf, joiningOnlineOffered, readCourseKindOfGroup, readIntakeOfRun, readSessionsMode, type CourseKind } from "@/lib/courses/fourChoices/intake";
+import { KIND_UNKNOWN, intakeOf, joiningOnlineOffered, readCourseKind, readCourseKindOfGroup, readSessionsMode, type CourseKind } from "@/lib/courses/fourChoices/intake";
 import { dueSessionInWeek } from "@/lib/courses/fourChoices/model";
 import { MEETS_IN_PERSON } from "@/lib/courses/fourChoices/words";
 
@@ -172,6 +172,8 @@ export async function joiningOnlineFor(
      * its week, by the card's own pairing (`dueSessionInWeek`).
      */
     weekNumber?: number;
+    /** The course's kind, when the card has read it already (`readCourseKind`); absent, read here when it is asked. */
+    kind?: CourseKind;
   },
 ): Promise<JoiningOnlineView | null> {
   const seat = input.enrolment;
@@ -190,7 +192,7 @@ export async function joiningOnlineFor(
   const state = stateOn(group, next, lineOf(snap.exists ? snap.data() : undefined, id, input.user.uid), input.now);
   if (state.kind !== "open" && state.kind !== "said" && state.kind !== "told") return null;
   // A course that meets in person offers nobody the choice; a word said before stays theirs to take back.
-  if (state.kind !== "said" && (await meetsInPerson(db, await readIntakeOfRun(db, input.run.id)))) return null;
+  if (state.kind !== "said" && (await meetsInPerson(db, input.kind !== undefined ? input.kind : await readCourseKind(db, input.run.id)))) return null;
   const startsAt = sessionInstants(next).startsAt;
   return {
     groupId: group.id,

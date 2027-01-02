@@ -8500,7 +8500,11 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/lib/courses/nextSession/answers.ts",
-    { doors: [], why: "the session card's answers: whether the run is an intake's course, read once, which the card chooses its buttons by and which says to accept a group first; hands nothing of the term on" },
+    { doors: [], why: "the session card's answers: whether the run is an intake's course, read once (readCourse) and handed to the answers that ask it, which the card chooses its buttons by and which says to accept a group first; hands nothing of the term on" },
+  ],
+  [
+    "src/lib/courses/visitRequest/own.ts",
+    { doors: [], why: "the card's request to go to another session: the course's kind and naming programme as the card read them, else read once here (readCourse), handed to the visit's facts; hands nothing of the term on" },
   ],
   [
     "src/features/courses/fourChoices/pageData.ts",

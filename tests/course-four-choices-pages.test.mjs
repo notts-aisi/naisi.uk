@@ -352,7 +352,7 @@ describe("5. the card chooses by the course's kind, never by whether the four ch
     assert.doesNotMatch(card.html, /data-four-choices/);
   });
 
-  test("the kind itself unread: every answer is nothing, so neither the four choices nor a request is offered on a guess", async () => {
+  test("the kind itself unread: nothing of an intake's own is offered, and the card is answered what a combined form's card is", async () => {
     const { nextSessionAnswersFor: answer, NO_ANSWERS } = await loadTs(join("lib", "courses", "nextSession", "answers.ts"));
     const run = normalizeCourseRun(SPRING, world.db.read(`courseRuns/${SPRING}`));
     const snap = await world.db.collection("courseEnrolments").doc(`${SPRING}__mo`).get();
@@ -369,7 +369,14 @@ describe("5. the card chooses by the course's kind, never by whether the four ch
       },
     });
     const answers = await answer(broken, { user: w.sessionFor("mo"), run, enrolment, groups, takesPart: true, now: new Date() });
-    assert.deepEqual(answers, NO_ANSWERS);
+    // CHANGED ON PURPOSE: with the combined forms unread too the kind cannot be
+    // known, and the card offers what a combined form's card offers (each of
+    // those presses is then taken and emails nobody), never the four choices.
+    assert.notDeepEqual(answers, NO_ANSWERS);
+    assert.deepEqual([answers.fourChoices, answers.acceptGroupFirst, answers.onIntake], [null, null, false]);
+    const asked = { user: w.sessionFor("mo"), run, enrolment, groups, now: new Date() };
+    for (const [key, reader] of Object.entries(older)) assert.deepEqual(answers[key], await reader(broken, asked).catch(() => null), key);
+    assert.notEqual(answers.excused, null, "the request to be excused a combined form's card offers");
   });
 });
 
@@ -704,14 +711,18 @@ describe("13. the terms unread: a combined form's course is drawn today's, read 
     for (const each of [pages.miss, pages.sessions]) assert.equal((await termsUnread(() => draw("mo", each))).to, home());
   });
 
-  test("both unread: nothing is offered to Chloe either", async () => {
+  test("both unread: Chloe is offered what a combined form's card offers, and nothing of an intake's own", async () => {
     mock.timers.setTime(NOW.getTime());
     const answers = await termsUnread(() => nextAs("chloe", RUN.agi), { all: true });
-    for (const key of ["cantMakeIt", "joiningOnline", "excused", "anotherSession", "fourChoices", "acceptGroupFirst"]) assert.equal(answers[key], null, key);
+    // CHANGED ON PURPOSE: the kind cannot be known, so the card is a combined
+    // form's card (what the live site offers), never nothing and never the four choices.
+    for (const key of ["fourChoices", "acceptGroupFirst"]) assert.equal(answers[key], null, key);
+    for (const key of ["joiningOnline", "excused", "anotherSession"]) assert.notEqual(answers[key], null, key);
     assert.equal(answers.onIntake, false);
     // The course's overview cannot be read either then (its week rule throws), so the card is drawn from one read before.
     const card = await homeCard("chloe", { runId: RUN.agi, answers });
-    assert.doesNotMatch(card.html, /data-testid="excuse-open"|data-four-choices/);
+    assert.match(card.html, /data-testid="excuse-open"/);
+    assert.doesNotMatch(card.html, /data-four-choices/);
     const page = await termsUnread(() => draw("chloe", pages.swap, { runId: RUN.agi }), { all: true });
     assert.match(page.text, /Another session this week/);
     assert.doesNotMatch(page.html, /<button|<textarea|<input/);
