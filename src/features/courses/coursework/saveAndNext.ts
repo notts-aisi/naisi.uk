@@ -17,14 +17,18 @@ import { RATING_NOT_CLEARED, RATING_NOT_SAVED } from "@/lib/courses/workRatings/
  *     changed;
  *  3. the team's read marks and the reader's point-outs
  *     (`/api/courses/runs/[runId]/work-read`), with every piece the view drew
- *     in full and the version of each it drew.
+ *     in full and the version of each it drew (and, for Undo on the page of
+ *     one question, the reader's own marks to take off).
  *
  * THE OUTCOME SAYS WHAT WAS SAVED (`saved`), refused or not: the feedback as
  * its route answered it (so a new piece's id is never lost), the rating, and
  * the marks. After a refusal, the next press sends only what was not saved:
  * `leftToSave(input, outcome.saved)`, so the same feedback is never saved
  * twice (a box changed again since is the page's to send as a change of the
- * piece saved, by its id). The marks route marks what it may and answers each
+ * piece saved, by its id). Each press after a refusal is the press before it
+ * less what that press saved (`leftToSave(lastInput, outcome.saved)`), never
+ * the first press's input, or a feedback saved two presses back would be
+ * saved again. The marks route marks what it may and answers each
  * piece it did not mark with its own sentence (`notSaved`); that is not a
  * refusal of the press.
  *
@@ -45,8 +49,8 @@ export type FeedbackChange =
 /** What changed in the rating for the team: null when nothing did, or the reader rates nothing. */
 export type RatingChange = { kind: "save"; itemId: string; rating: number; comment: string } | { kind: "clear" };
 
-/** One piece the view drew in full, with its version as drawn (`FactsOfPiece.version`). */
-export type PieceRead = { id: string; version: string };
+/** One piece the view drew in full, with its version as drawn (`FactsOfPiece.version`: null for a piece with no time on record, which the route takes). */
+export type PieceRead = { id: string; version: string | null };
 
 export type SaveAndNextInput = {
   runId: string;
@@ -59,6 +63,8 @@ export type SaveAndNextInput = {
   read: readonly PieceRead[];
   /** The reader's own point-outs changed, by piece id: a choice, or null to take it off. Pieces left out are left as they are. */
   pointedOut?: Readonly<Record<string, PointOutChoice | null>>;
+  /** Marks of the reader's own to take off (Undo on the page of one question); absent or empty: none, and none is sent. */
+  unread?: readonly string[];
 };
 
 /** Which press refused. */
@@ -111,7 +117,8 @@ export function leftToSave(input: SaveAndNextInput, saved: SaveAndNextSaved): Sa
   return { ...input, feedback: saved.feedback ? null : input.feedback, rating: saved.rating ? null : input.rating };
 }
 
-export async function saveAndNext(input: SaveAndNextInput, send: Send = (url, init) => fetch(url, init)): Promise<SaveAndNextOutcome> {
+// Each press outlives the page that made it: the reading view opens the next person once it is answered.
+export async function saveAndNext(input: SaveAndNextInput, send: Send = (url, init) => fetch(url, { ...init, keepalive: true })): Promise<SaveAndNextOutcome> {
   const base = `/api/courses/runs/${encodeURIComponent(input.runId)}`;
   const saved: SaveAndNextSaved = { feedback: null, rating: null, read: false };
 
@@ -147,6 +154,7 @@ export async function saveAndNext(input: SaveAndNextInput, send: Send = (url, in
       uid: input.uid,
       weekId: input.weekId,
       read: input.read.map(({ id, version }) => ({ id, version })),
+      ...(input.unread && input.unread.length > 0 ? { unread: [...input.unread] } : {}),
       ...(input.pointedOut && Object.keys(input.pointedOut).length > 0 ? { pointedOut: { ...input.pointedOut } } : {}),
     },
     READ_MARKS_NOT_SAVED,

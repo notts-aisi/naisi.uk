@@ -918,6 +918,10 @@ const COPY_READERS = {
     kind: "person",
     why: "the one reminder of a piece asked for again names the piece from the copy of that week the person worked in (copyGroupIdFor over their seat)",
   },
+  "lib/courses/coursework/byQuestionLoad.ts": {
+    kind: "person",
+    why: "reading by question lists the questions of the copy its door reads, and reads each person's piece on the copy they worked in that week (copyGroupIdFor): a person whose copy does not ask the piece is not in the column",
+  },
 };
 
 describe("the tree: whose copy of a week each reader reads", () => {

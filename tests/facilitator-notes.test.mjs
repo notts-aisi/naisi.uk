@@ -920,6 +920,8 @@ const DOOR = {
     "an intake's Home, after its own gate: the line after a second note and the hands asked for, through secondNotesOn and handsAskedOn behind forLeadOrAdmin, and the words",
   "lib/courses/personPage/fromFacilitators.ts":
     "the person's page's loader, after its own gate: the card, through notesAbout behind forLeadOrAdmin, and the words",
+  "lib/courses/coursework/deskLoad.ts":
+    "the reading view of one person's week on an intake: one person's notes that week through forLeadOrAdmin and notesAbout, asked only for an admin or the course's lead and drawn in the report fold to them alone, never to a facilitator",
 };
 
 /**

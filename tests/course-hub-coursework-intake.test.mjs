@@ -107,10 +107,14 @@
  */
 import { after, afterEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
+import { walkSource } from "./lib/functionScan.mjs";
+import { makeHandRenderer, stubSource } from "./lib/handRenderer.mjs";
+import { createLoader } from "./lib/tsLoader.mjs";
 import { groupDoc, runDoc } from "./lib/handoverWorld.mjs";
 import { account, enrolment, register } from "./lib/hubAttendanceWorld.mjs";
 import { makeFacilitatorPagesWorld } from "./lib/facilitatorPagesWorld.mjs";
@@ -1781,5 +1785,949 @@ describe("11. the grid's rules", () => {
     assert.equal(gridWords.sendFeedbackEmailsWords(7), "Send feedback emails to 7 people");
     const all = JSON.stringify(gridWords) + Object.values(gridWords).filter((value) => typeof value === "function").map((fn) => fn(2, 3, 4, "Monday")).join(" ");
     for (const banned of [/\bgrade/i, /\bscore/i, /\bflag/i, /detect/i, /\bAI\b/, /—|–/, /\bmark\b/i]) assert.doesNotMatch(all, banned, String(banned));
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 12. The reading view of one person's week on an intake
+// ---------------------------------------------------------------------------
+
+const deskLib = await w.loadTs(join("lib", "courses", "coursework", "deskLoad.ts"));
+const { deskKeyOf } = await w.loadTs(join("features", "courses", "coursework", "desk", "DeskPanel.tsx"));
+const { default: DeskView } = await w.loadTs(join("features", "courses", "coursework", "desk", "DeskView.tsx"));
+const workRead = await w.loadTs(join("app", "api", "courses", "runs", "[runId]", "work-read", "route.ts"));
+const askedAgain = await w.loadTs(join("app", "api", "courses", "runs", "[runId]", "asked-again", "route.ts"));
+const feedbackTest = await w.loadTs(join("app", "api", "courses", "runs", "[runId]", "feedback", "send", "test", "route.ts"));
+const homePage = (await w.loadTs(join(TABS, "home", "page.tsx"))).default;
+
+/** The desk a page drew: exactly one, and never today's reading view beside it. */
+function deskOf(drawn) {
+  assert.equal(drawn.to, null, `sent to ${drawn.to}`);
+  assert.equal(findProps(drawn.element, "ReadingView").length, 0, "an intake's person drew the combined form's reading view");
+  const found = findProps(drawn.element, "DeskView");
+  assert.equal(found.length, 1, `no desk:\n${drawn.text}`);
+  return found[0].desk;
+}
+
+/** The list as it reads: each heading's people, with the one word beside each. */
+const listOf = (desk) => desk.list.sections.map((section) => [section.key, section.people.map((person) => [person.uid, person.word])]);
+
+const programmeDesk = (who, uid, query = { week: "1" }) => draw(pages.person, who, { ...INTAKE_PARAMS, uid }, query);
+const groupDesk = (who, uid, groupId = SPRING_GROUP) => draw(pages.groupPerson, who, { runId: SPRING, groupId, uid }, { week: "1" });
+
+/**
+ * WHAT EACH READER'S PANEL IS HANDED (`deskFieldsFor`: every field that is not
+ * null or false), held both ways for each reader the pages admit.
+ */
+const PANEL_FIELDS = {
+  admin: ["ask", "checks", "feedback", "notes", "pointOut", "read", "reportTitle", "team"],
+  lead: ["ask", "feedback", "notes", "pointOut", "read", "reportTitle", "team"],
+  facilitator: ["ask", "feedback", "pointOut", "read", "reportTitle"],
+};
+/** What the team keeps and a facilitator is never handed: the rating and its note, the facilitators' notes, and the checks. */
+const TEAM_KEEPS = ["team", "notes", "checks"];
+const keptFrom = (fields) => fields.filter((field) => TEAM_KEEPS.includes(field));
+/** Anything of Claude's or Pangram's, as section 5 looks for it. */
+const DESK_TOOLS = /Pangram|Draft grade|Claude’s draft grade/;
+
+describe("12. the reading view of one person's week on an intake", () => {
+  test("an admin on the programme's side: the desk, everybody left in every group, the full panel and the checks, and no first-read beacon", async () => {
+    reset();
+    const before = everything();
+    const drawn = await programmeDesk("zach", "mo");
+    const desk = deskOf(drawn);
+    assert.deepEqual(desk.menu.options.map((option) => option.label), ["All groups", "Spring Mondays", "Spring Tuesdays", "Not in a group yet"]);
+    assert.equal(desk.menu.chosen, "all");
+    // Mo sent in time; Rahul and Dev late: all three to read, nobody read yet, the late ones say so.
+    const [toRead] = listOf(desk);
+    assert.equal(toRead[0], "to-read");
+    assert.deepEqual(new Map(toRead[1]), new Map([["mo", null], ["rahul", "Late"], ["dev", "Late"]]));
+    assert.deepEqual(desk.progress, { read: 0, of: 3, line: "0 of 3 read" });
+    assert.deepEqual(deskLib.deskFieldsFor(desk), PANEL_FIELDS.admin);
+    // Save and next marks every piece drawn in full, at the version drawn: the written answer among them.
+    assert.deepEqual(desk.panel.read, desk.pieces.filter((piece) => piece.markable).map((piece) => ({ id: piece.id, version: piece.version })));
+    assert.ok(desk.panel.read.some((piece) => piece.id === "k1-wa" && typeof piece.version === "string"));
+    for (const said of [MO_ANSWER, MO_REFLECTION, LEAD_RATING, ADMIN_RATING, MO_PRIVATE_NOTE, "Pangram: worth a look", "Checks (admins only)", "Save and next", "Write this as if the person may read it."]) {
+      assert.ok(drawn.text.includes(said), `an admin is not served ${JSON.stringify(said)}`);
+    }
+    // The answer comes first in the middle, before the reflection.
+    assert.ok(drawn.html.indexOf(MO_ANSWER.slice(0, 40)) < drawn.html.indexOf(MO_REFLECTION), "the written answer is not first");
+    assert.equal(findProps(drawn.element, "MarkFirstRead").length, 0, "the desk mounts the first-read beacon");
+    assert.equal(everything(), before, "drawing the desk wrote something");
+  });
+
+  test("the intake's lead: the same list, a rating and the team's note, and nothing of Claude's or Pangram's", async () => {
+    reset();
+    const drawn = await programmeDesk("tess", "mo");
+    const desk = deskOf(drawn);
+    assert.deepEqual(deskLib.deskFieldsFor(desk), PANEL_FIELDS.lead);
+    assert.equal(desk.panel.team.mine.comment, LEAD_RATING);
+    assert.doesNotMatch(drawn.html, DESK_TOOLS);
+    assert.ok(!drawn.text.includes("Checks (admins only)"));
+    // The column beside the person, as today's page draws it for the lead.
+    assert.equal(findProps(drawn.element, "PersonBeside").length, 1);
+  });
+
+  test("a facilitator of the person's group, and a second facilitator named on another: feedback, a point-out, the ask and Save and next; no rating, note, notes or checks", async () => {
+    reset();
+    const fern = await groupDesk("fern", "mo");
+    const desk = deskOf(fern);
+    assert.deepEqual(deskLib.deskFieldsFor(desk), PANEL_FIELDS.facilitator);
+    assert.deepEqual(listOf(desk), [["to-read", [["mo", null]]]]);
+    assert.equal(desk.menu, null, "a facilitator is offered other groups");
+    assert.deepEqual(desk.panel.ask.pieces.map((piece) => [piece.id, piece.line]), [["k1-wa", "The written answer. The rest of the week stays as it is."]]);
+    assert.equal(desk.panel.ask.part, "facilitator");
+    for (const kept of [LEAD_RATING, ADMIN_RATING, "Note for the team", "Rating for the written answer", "Checks (admins only)"]) assert.ok(!fern.html.includes(kept), `Fern is drawn ${kept}`);
+    assert.doesNotMatch(fern.html, DESK_TOOLS);
+    const grace = await groupDesk("grace", "dev", MONDAYS);
+    assert.deepEqual(deskLib.deskFieldsFor(deskOf(grace)), PANEL_FIELDS.facilitator);
+    assert.ok(!grace.html.includes(RAHUL_ANSWER), "Grace's list or page carries Rahul's own work");
+    assert.ok(!listOf(deskOf(grace)).flatMap(([, people]) => people.map(([uid]) => uid)).includes("rahul"), "Grace is listed Rahul's own work");
+  });
+
+  test("the guard: a facilitator is never handed what the team keeps, and the registry is held both ways", async () => {
+    reset();
+    for (const [who, uid, side, reader] of [
+      ["zach", "mo", "programme", "admin"],
+      ["tess", "mo", "programme", "lead"],
+      ["fern", "mo", "group", "facilitator"],
+      ["grace", "dev", "group", "facilitator"],
+    ]) {
+      const drawn = side === "programme" ? await programmeDesk(who, uid) : await groupDesk(who, uid, uid === "dev" ? MONDAYS : SPRING_GROUP);
+      assert.deepEqual(deskLib.deskFieldsFor(deskOf(drawn)), PANEL_FIELDS[reader], `${who} on ${uid} (${side})`);
+    }
+    assert.deepEqual(keptFrom(PANEL_FIELDS.facilitator), []);
+    // Red: a facilitator's panel handed the rating would be caught.
+    assert.deepEqual(keptFrom(deskLib.deskFieldsFor({ panel: { team: { itemId: "k1-wa" }, notes: null, checks: false, read: [] } })), ["team"]);
+    // Another's point-out is never the facilitator's: the lead points Mo's answer out, Fern's panel says nothing of it.
+    world.db.poke(`courseWeekWork/${SPRING}__mo__w01`, { runId: SPRING, uid: "mo", weekId: "w01", pointOuts: { tess: { "k1-wa": { kind: "standout", role: "lead", at: READ_AT } } }, pointOutByUids: ["tess"] });
+    assert.deepEqual(deskOf(await groupDesk("fern", "mo")).panel.pointOut, { pieceId: "k1-wa", value: null });
+    assert.deepEqual(deskOf(await programmeDesk("tess", "mo")).panel.pointOut, { pieceId: "k1-wa", value: "standout" });
+  });
+
+  test("everybody else is sent away: a facilitator of another group, one who facilitates another and holds a place, the person, a reviewer, the lead of another course, a member", async () => {
+    reset();
+    const before = everything();
+    for (const [who, uid, groupId] of [
+      ["fern", "dev", MONDAYS],
+      ["fern", "dev", SPRING_GROUP],
+      ["rahul", "mo", SPRING_GROUP],
+      ["mo", "mo", SPRING_GROUP],
+      ["nadia", "mo", SPRING_GROUP],
+      ["nobody", "mo", SPRING_GROUP],
+    ]) {
+      const drawn = await groupDesk(who, uid, groupId);
+      assert.notEqual(drawn.to, null, `${who} reads ${uid}'s week through ${groupId}`);
+    }
+    for (const who of ["lloyd", "nadia", "fern", "nobody"]) {
+      const drawn = await programmeDesk(who, "mo");
+      assert.equal(drawn.element ? findProps(drawn.element, "DeskView").length : 0, 0, `${who} is drawn the desk`);
+      assert.ok(!drawn.html.includes(MO_ANSWER), `${who} is served Mo's answer`);
+    }
+    assert.equal(everything(), before);
+  });
+
+  test("marks: somebody read moves under Read with the reader's own rating, the lead's and the admin's each their own; to a facilitator no rating at all", async () => {
+    reset();
+    markRead("mo");
+    assert.deepEqual(listOf(deskOf(await programmeDesk("zach", "dev"))).find(([key]) => key === "read"), ["read", [["mo", "Rated 6"]]]);
+    assert.deepEqual(listOf(deskOf(await programmeDesk("tess", "dev"))).find(([key]) => key === "read"), ["read", [["mo", "Rated 8"]]]);
+    assert.deepEqual(listOf(deskOf(await groupDesk("fern", "mo"))), [["read", [["mo", null]]]]);
+    // A chosen group narrows the list, and its people's links keep the choice.
+    const mondays = deskOf(await programmeDesk("zach", "dev", { week: "1", group: MONDAYS }));
+    assert.deepEqual(listOf(mondays).map(([key, people]) => [key, new Set(people.map(([uid]) => uid))]), [["to-read", new Set(["rahul", "dev"])]]);
+    assert.ok(mondays.list.sections.flatMap((section) => section.people).every((person) => person.href.includes(`group=${MONDAYS}`)));
+  });
+
+  test("a view-as session: the programme's side is closed, the group's side draws as the person viewed would see it, and every press is refused first", async () => {
+    reset();
+    // An admin viewing as the lead, and as a facilitator: the marker names the admin, so it is live for both.
+    world.viewAs = true;
+    try {
+      const lead = await programmeDesk("tess", "mo");
+      assert.equal(lead.element ? findProps(lead.element, "DeskView").length : 0, 0, "a view-as session is drawn an intake's desk on the programme's side");
+      assert.ok(!lead.html.includes(MO_ANSWER));
+      const fern = deskOf(await groupDesk("fern", "mo"));
+      assert.deepEqual(deskLib.deskFieldsFor(fern), PANEL_FIELDS.facilitator);
+      const before = everything();
+      const piece = fern.pieces.find((each) => each.id === "k1-wa");
+      for (const [route, body] of [
+        [workRead.POST, { uid: "mo", weekId: "w01", read: [{ id: "k1-wa", version: piece.version }] }],
+        [askedAgain.POST, { uid: "mo", weekId: "w01", itemId: "k1-wa", version: piece.version, why: "other", wanted: "More of your own.", wantedBy: "2027-02-20" }],
+      ]) {
+        const answer = await w.call("fern", route, { runId: SPRING }, { body, viewAs: true });
+        assert.equal(answer.status, 403);
+      }
+      assert.equal(everything(), before);
+      assert.equal(world.mail.length, 0);
+    } finally {
+      world.viewAs = false;
+    }
+  });
+
+  test("the keys: J and K move only while the focus is not in a box; Ctrl or Cmd with Enter saves from anywhere", () => {
+    const press = (key, over = {}) => deskKeyOf({ key, ctrlKey: false, metaKey: false, altKey: false, defaultPrevented: false, target: { tagName: "BODY" }, ...over });
+    assert.equal(press("j"), "next");
+    assert.equal(press("K"), "previous");
+    assert.equal(press("j", { target: { tagName: "TEXTAREA" } }), null);
+    assert.equal(press("k", { target: { tagName: "INPUT", type: "date" } }), null);
+    assert.equal(press("j", { target: { tagName: "INPUT", type: "radio" } }), "next");
+    assert.equal(press("j", { ctrlKey: true }), null);
+    assert.equal(press("Enter", { ctrlKey: true, target: { tagName: "TEXTAREA" } }), "save");
+    assert.equal(press("Enter", { metaKey: true }), "save");
+    assert.equal(press("Enter"), null);
+    assert.equal(press("j", { defaultPrevented: true }), null);
+  });
+
+  test("a link somebody handed in is drawn as its host and path, under a scheme the page writes, with the right Open", async () => {
+    reset();
+    const week = springWeekOne();
+    week.blocks[week.blocks.length - 1].blocks.push({ id: "k1-lb", type: "linkBox", label: "Your map", hint: "", driveOnly: false, minutes: null });
+    world.db.poke(`courseRuns/${SPRING}/weeks/w01`, week);
+    world.db.seed(`courseExerciseResponses/${rowId("mo", "k1-lb")}`, {
+      runId: SPRING, uid: "mo", weekId: "w01", weekNumber: 1, exerciseId: "k1-lb", kind: "linkBox", linkUrl: "http://docs.google.com/document/d/made-up-id/edit", updatedAt: SUBMITTED, createdAt: SUBMITTED,
+    });
+    const drawn = await programmeDesk("zach", "mo");
+    const desk = deskOf(drawn);
+    assert.deepEqual(desk.linkBoxes.map((box) => [box.id, box.url]), [["k1-lb", "http://docs.google.com/document/d/made-up-id/edit"]]);
+    assert.ok(drawn.html.includes('href="https://docs.google.com/document/d/made-up-id/edit"'), drawn.html);
+    assert.ok(drawn.text.includes("docs.google.com/document/d/made-up-id/edit") && drawn.text.includes("Open in Google Docs"));
+    assert.equal(await deskLib.deskRunOf(world.db, SPRING), true);
+  });
+
+  test("every address the desk draws from a stored link is built in the same file, under the literal scheme", async () => {
+    const { readFileSync, readdirSync } = await import("node:fs");
+    const dir = join(process.cwd(), "src", "features", "courses", "coursework", "desk");
+    /** A source's `href`s that take a value straight from a stored link. */
+    const straight = (source) => [...source.matchAll(/href=\{([^}]+)\}/g)].map((match) => match[1].trim()).filter((value) => /\b(?:url|raw|linkUrl|link)\b(?!\.href)/.test(value) && !/^link\.href$/.test(value));
+    for (const file of readdirSync(dir).filter((name) => name.endsWith(".tsx"))) {
+      const source = readFileSync(join(dir, file), "utf8");
+      assert.deepEqual(straight(source), [], `${file} draws a stored link as it is`);
+      if (/<a\s/.test(source)) assert.match(source, /href: "https:\/\/" \+ url\.host \+ rest/, `${file} draws an address it did not build`);
+    }
+    // Red: an anchor handed the stored value is caught.
+    assert.deepEqual(straight('<a href={task.link.url}>'), ["task.link.url"]);
+    assert.deepEqual(straight('<a href={link.href}>'), []);
+  });
+
+  test("a combined form's run keeps today's reading view, on both sides", async () => {
+    reset();
+    const autumn = await draw(pages.person, "claudia", { roundId: ROUND, programmeId: AGI, uid: "chloe" });
+    assert.equal(findProps(autumn.element, "ReadingView").length, 1);
+    assert.equal(findProps(autumn.element, "DeskView").length, 0);
+    assert.equal(await deskLib.deskRunOf(world.db, RUN.agi), false);
+  });
+
+  test("the desk draws what it is handed, with nothing to read for a week with nothing in it", () => {
+    const view = {
+      door: "group", runId: SPRING, programmeName: "AGI Strategy", viewer: "facilitator", viewerFirstName: "Fern",
+      person: { uid: "una", name: "Una Byrne", firstName: "Una", facilitating: false, groupName: null, notToldYet: false },
+      self: false, weekNumber: 1, weeksTotal: 1,
+      week: { weekNumber: 1, title: "The first lamps", counted: true, parts: [], answer: null, boxes: null, sources: [], ticked: 0, feedback: null },
+      answerBoxes: [], ticks: {}, state: null, due: { at: null, by: "undated" }, answerFeedback: null, changed: null, questionHref: null, firstRead: null,
+      team: null, answerRange: null, afterDeadline: false, pangram: null, reportLines: null, draftGrade: null, draftGradeWaits: null, prediction: null,
+      notesShown: false, askedThen: {}, empty: { ticked: 0, of: 0, lastReminded: null, remind: null },
+      nav: { previousPerson: null, nextPerson: null, previousWeek: null, nextWeek: null, back: { label: "Coursework", href: "/x" }, crumb: { label: "Coursework", href: "/x" } },
+    };
+    const desk = {
+      week: view, list: { sections: [], notAnsweredYet: "", groupLabel: "All groups", left: 0 }, menu: null, progress: { read: 0, of: 0, line: "0 of 0 read" },
+      head: { groupWith: null, chip: null, late: false, sentLine: "" }, pieces: [], tasks: [], linkBoxes: [], asked: {}, otherWeeks: [], panel: null, nav: { previous: null, next: null },
+    };
+    const html = renderToStaticMarkup(createElement(DeskView, { desk }));
+    assert.ok(html.includes("Nothing to read for Una this week."), html);
+    assert.ok(!html.includes("Save and next"), "a desk with no panel draws Save and next");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 13. What rode with the reading view: the grid's own loose ends
+// ---------------------------------------------------------------------------
+
+describe("13. the grid's loose ends", () => {
+  test("the feedback email's subject names an intake's course, as a combined form's does", async () => {
+    reset();
+    feedbackOnMo();
+    world.mail.length = 0;
+    const answer = await w.call("zach", feedbackTest.POST, { runId: SPRING }, { body: {} });
+    assert.equal(answer.status, 200, JSON.stringify(answer.body));
+    assert.deepEqual(world.mail.map((message) => message.subject), ["[TEST] New feedback on your AGI Strategy work"]);
+  });
+
+  test("the feedback list, once opened, stays mounted: closing it only hides it, so reopening never shows the list from before a send", async () => {
+    const { readFileSync } = await import("node:fs");
+    const source = readFileSync(join(process.cwd(), "src", "features", "courses", "coursework", "grid", "FeedbackEmails.tsx"), "utf8");
+    assert.doesNotMatch(source, /\{open && <FeedbackToSend/, "the list is unmounted on close");
+    assert.match(source, /\{\(open \|\| opened\) && <FeedbackToSend/);
+    assert.match(source, /hidden=\{!open\}/);
+  });
+
+  test("a week that asks for nothing to be handed in is never the reading list's week: the head and Home never say nought of nought", async () => {
+    reset();
+    // Week 2 of reflections alone, its sessions over by the clock.
+    const two = springWeekOne();
+    two.weekNumber = 2;
+    two.blocks = two.blocks.filter((block) => block.id !== "k1-p4").map((block) => JSON.parse(JSON.stringify(block).replaceAll('"k1-', '"k2-')));
+    world.db.seed(`courseRuns/${SPRING}/weeks/w02`, two);
+    w.at("2027-02-17T10:00:00Z");
+    const view = gridOf(await draw(pages.tab, "zach", INTAKE_PARAMS));
+    assert.equal(view.head.weekNumber, 1, `the head is on week ${view.head.weekNumber}`);
+    assert.doesNotMatch(view.head.line, /0 of 0/);
+    const home = await loadWorkToRead(world.db, w.sessionOf("zach"), TERM, INTAKE, new Date());
+    assert.ok(home && !/0 of 0/.test(home.line), JSON.stringify(home));
+  });
+
+  test("Home's work to read is reached through Home: on the list's week, and absent before it", async () => {
+    reset();
+    const on = findProps((await draw(homePage, "zach", INTAKE_PARAMS)).element, "WorkToRead");
+    assert.equal(on.length, 1, "Home does not draw its work to read");
+    assert.equal(on[0].card.startHref, `${INTAKE_PATH}/coursework/dev?week=1`);
+    w.at(TUESDAY_IN_SESSION);
+    assert.equal(findProps((await draw(homePage, "zach", INTAKE_PARAMS)).element, "WorkToRead").length, 0, "Home draws work to read before a week is on the list");
+  });
+
+  test("a view-as session is drawn neither the grid nor Home's card", async () => {
+    reset();
+    // Viewing as the lead: the marker names the admin who started it, so it is live.
+    world.viewAs = true;
+    try {
+      const drawn = await draw(pages.tab, "tess", INTAKE_PARAMS);
+      assert.equal(drawn.element ? findProps(drawn.element, "CourseworkGrid").length : 0, 0);
+      assert.equal(await loadWorkToRead(world.db, w.sessionOf("tess"), TERM, INTAKE, new Date()), null);
+      assert.equal(findProps((await draw(homePage, "tess", INTAKE_PARAMS)).element ?? null, "WorkToRead").length, 0);
+    } finally {
+      world.viewAs = false;
+    }
+  });
+
+  test("the people holding a place in no group open their page, and none of their cells opens a week", async () => {
+    reset();
+    const drawn = await draw(pages.tab, "zach", INTAKE_PARAMS);
+    const noGroup = gridOf(drawn).sections.find((section) => section.key === "none");
+    for (const uid of ["freya", "una", "yasmin"]) {
+      const row = noGroup.rows.find((each) => each.uid === uid);
+      assert.equal(row.href, `${INTAKE_PATH}/people/${uid}`, `no way to ${uid}`);
+      assert.ok(row.cells.every((cell) => cell.href === null), `${uid}'s week opens`);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 14. Another week of the same person opens the desk afresh
+// ---------------------------------------------------------------------------
+
+/**
+ * THE ROUTER KEEPS A PAGE'S COMPONENTS MOUNTED WHEN ONLY THE QUERY CHANGES, so
+ * "{first name}’s other weeks" (the same address, another `?week=`) would draw
+ * the week before's panel, with its saved feedback's id, and the next press
+ * would change or delete that week's feedback. The desk keys what keeps state
+ * by the person and the week. Held here by the key, and by drawing the desk
+ * by hand (`tests/lib/handRenderer.mjs`: state kept by place and key, as
+ * React keeps it), changing the week under it, and pressing Save and next
+ * through the world's own routes. `tests/page-state-follows-the-address.test.mjs`
+ * holds the class across every page.
+ */
+const feedbackRoute = await w.loadTs(join("app", "api", "courses", "runs", "[runId]", "feedback", "route.ts"));
+const ratingsRoute = await w.loadTs(join("app", "api", "courses", "runs", "[runId]", "work-ratings", "route.ts"));
+
+const DESK_HAND = "__cwiDeskHand";
+globalThis.__cwiDeskRouter = { pushed: [] };
+const DESK_SHEETS = new Set();
+for (const file of walkSource(join(process.cwd(), "src"))) for (const [, specifier] of readFileSync(file, "utf8").matchAll(/from\s+"([^"]+\.module\.css)"/g)) DESK_SHEETS.add(specifier);
+const deskHand = createLoader({
+  stubs: new Map([
+    ["react", stubSource(DESK_HAND)],
+    [
+      "next/navigation",
+      "export function useRouter() { const r = globalThis.__cwiDeskRouter; return { push: (href) => r.pushed.push(href), prefetch() {}, refresh() {} }; }",
+    ],
+    ["next/link", "export default function Link(p) { return p.children ?? null; }"],
+    // The phone's sheet draws into a portal, which a hand drawing has none of; the sheet is not what is held here.
+    ["@/components/ui/Drawer", "export default function Drawer() { return null; }"],
+    ...[...DESK_SHEETS].map((specifier) => [specifier, "export default new Proxy({}, { get: (_, name) => String(name) });"]),
+  ]),
+});
+const { default: HandDeskView } = await deskHand.loadTs(join("features", "courses", "coursework", "desk", "DeskView.tsx"));
+const { default: HandDeskPanel } = await deskHand.loadTs(join("features", "courses", "coursework", "desk", "DeskPanel.tsx"));
+
+const WEEK_TWO_ANSWER = "The harbour board again, now that the lamp is lit every night.";
+const WEEK_TWO_WORDS = "Words of my own about the second week, for the second week.";
+
+/** Mo's week 2, handed in: a copy of week 1's blocks under their own ids, and an answer. */
+function moWeekTwo() {
+  const two = springWeekOne();
+  two.weekNumber = 2;
+  two.title = "The second lamps";
+  two.blocks = JSON.parse(JSON.stringify(two.blocks).replaceAll('"k1-', '"k2-'));
+  world.db.seed(`courseRuns/${SPRING}/weeks/w02`, two);
+  const sent = new Date("2027-02-15T12:00:00Z");
+  world.db.seed(`courseExerciseResponses/${SPRING}__mo__w02__k2-wa`, {
+    runId: SPRING, uid: "mo", weekId: "w02", weekNumber: 2, exerciseId: "k2-wa", responseType: "text",
+    text: WEEK_TWO_ANSWER, words: WEEK_TWO_ANSWER.split(/\s+/).length, submittedAt: sent, firstSentAt: sent,
+    reviewStatus: "unreviewed", firstWrittenAt: sent, updatedAt: sent,
+  });
+  world.db.seed(`courseWeekWork/${SPRING}__mo__w02`, { runId: SPRING, uid: "mo", weekId: "w02", weekNumber: 2, submittedAt: sent, firstSubmittedAt: sent, submitCount: 1, updatedAt: sent });
+  w.at("2027-02-17T10:00:00Z");
+}
+
+const fernOnMo = async (week) => deskOf(await draw(pages.groupPerson, "fern", { runId: SPRING, groupId: SPRING_GROUP, uid: "mo" }, { week }));
+
+/** A page in a test: whatever it is handed, in state, so a test can change it under what is drawn. */
+function holder(draw) {
+  const live = { set: null };
+  function Holder() {
+    const [desk, setDesk] = globalThis[DESK_HAND].useState(live.first);
+    live.set = setDesk;
+    return draw(desk);
+  }
+  return { live, Holder };
+}
+
+/** The document the desk's keys listen on, there only while a test draws it. */
+function withDocument() {
+  const was = Object.getOwnPropertyDescriptor(globalThis, "document");
+  globalThis.document = { addEventListener() {}, removeEventListener() {} };
+  return () => {
+    if (was) Object.defineProperty(globalThis, "document", was);
+    else delete globalThis.document;
+  };
+}
+
+const feedbackBox = (r) => r.elements().find((el) => el.type === "textarea" && String(el.props.id).endsWith("-feedback"));
+const saveButton = (r) => r.elements().find((el) => el.type === "button" && el.children.join("") === "Save and next");
+
+describe("14. another week of the same person opens the desk afresh", () => {
+  test("the panel, the list and Remind are each keyed by the person and the week", () => {
+    const source = readFileSync(join(process.cwd(), "src", "features", "courses", "coursework", "desk", "DeskView.tsx"), "utf8");
+    assert.match(source, /function recordOf\(view: DeskModel\["week"\]\): string \{\s*return `\$\{view\.person\.uid\} week \$\{view\.weekNumber\}`;\s*\}/);
+    assert.match(source, /const record = recordOf\(view\);/);
+    // Side by side in one column, so each names itself as well as the record: one key between two siblings is one child to React.
+    for (const [name, own] of [["DeskPeople", "people"], ["DeskPanel", "panel"]]) {
+      assert.match(source, new RegExp(`<${name}\\s+key=\\{\`${own} \\$\\{record\\}\`\\}`), `${name} is not keyed by its own name, the person and the week`);
+    }
+    assert.match(source, /<RemindOne key=\{recordOf\(view\)\}/);
+  });
+
+  test("Fern reads Mo's week 1, then week 2: the panel is week 2's, and a save writes week 2's feedback and leaves week 1's as it was", async () => {
+    reset();
+    feedbackOnMo();
+    moWeekTwo();
+    const one = await fernOnMo("1");
+    const two = await fernOnMo("2");
+    assert.equal(one.panel.feedback.own.id, "spring-mo-1");
+    assert.equal(two.week.weekNumber, 2);
+    assert.equal(two.panel.feedback.own, null, "week 2 holds feedback of Fern's");
+    assert.deepEqual(two.panel.feedback.on, { kind: "writtenAnswer", itemId: "k2-wa" });
+    const weekOneBefore = JSON.stringify(world.db.read("courseFeedback/spring-mo-1"));
+
+    const sent = [];
+    globalThis.fetch = async (url, init) => {
+      const body = JSON.parse(init.body);
+      sent.push({ url, method: init.method, body });
+      const route = url.endsWith("/feedback") ? feedbackRoute : url.endsWith("/work-ratings") ? ratingsRoute : workRead;
+      const answer = await w.call("fern", route[init.method], { runId: SPRING }, { body });
+      return { ok: answer.status >= 200 && answer.status < 300, json: async () => answer.body };
+    };
+    const { live, Holder } = holder((desk) => createElement(HandDeskView, { desk }));
+    live.first = one;
+    const restore = withDocument();
+    try {
+      const r = makeHandRenderer(DESK_HAND);
+      await r.mount(createElement(Holder));
+      assert.equal(feedbackBox(r).props.value, FEEDBACK_WORDS, "week 1's panel does not hold Fern's feedback");
+      // "Mo’s other weeks: Week 2": the same address with another week.
+      live.set(two);
+      await r.settle();
+      assert.equal(feedbackBox(r).props.value, "", "week 2's panel holds week 1's feedback");
+      feedbackBox(r).props.onChange({ target: { value: WEEK_TWO_WORDS } });
+      await r.settle();
+      saveButton(r).props.onClick();
+      await r.settle();
+    } finally {
+      restore();
+    }
+    assert.deepEqual(
+      sent.filter((each) => each.url.endsWith("/feedback")).map((each) => [each.method, each.body.weekId, each.body.itemId, each.body.id ?? null]),
+      [["POST", "w02", "k2-wa", null]],
+    );
+    assert.ok(sent.every((each) => each.body.id !== "spring-mo-1"), "a press reached week 1's feedback");
+    assert.equal(JSON.stringify(world.db.read("courseFeedback/spring-mo-1")), weekOneBefore, "week 1's feedback changed");
+    const weekTwo = world.db.paths().filter((path) => path.startsWith("courseFeedback/")).map((path) => world.db.read(path)).filter((doc) => doc.weekId === "w02");
+    assert.deepEqual(weekTwo.map((doc) => [doc.uid, doc.on, doc.text, doc.byUid]), [["mo", { kind: "writtenAnswer", itemId: "k2-wa" }, WEEK_TWO_WORDS, "fern"]]);
+  });
+
+  test("red: the panel drawn with no key keeps week 1's feedback and its id, so the drawing above can see the fault", async () => {
+    reset();
+    feedbackOnMo();
+    moWeekTwo();
+    const one = await fernOnMo("1");
+    const two = await fernOnMo("2");
+    const sent = [];
+    globalThis.fetch = async (url, init) => {
+      sent.push({ url, method: init.method, body: JSON.parse(init.body) });
+      return { ok: false, json: async () => ({ ok: false, error: "Not sent." }) };
+    };
+    // DeskPanel as DeskView hands it its props, with no key.
+    const panelOf = (desk) =>
+      createElement(HandDeskPanel, {
+        runId: desk.week.runId, uid: desk.week.person.uid, weekId: `w${String(desk.week.weekNumber).padStart(2, "0")}`, weekNumber: desk.week.weekNumber,
+        firstName: desk.week.person.firstName, team: desk.panel.team, feedback: desk.panel.feedback, feedbackTitle: "Feedback", pointOut: desk.panel.pointOut,
+        ask: desk.panel.ask, read: desk.panel.read, next: desk.nav.next, previous: desk.nav.previous, everybodyRead: desk.list.everybodyRead,
+        byQuestionHref: null, teamSaid: null, report: null, checks: null,
+      });
+    const { live, Holder } = holder(panelOf);
+    live.first = one;
+    const restore = withDocument();
+    try {
+      const r = makeHandRenderer(DESK_HAND);
+      await r.mount(createElement(Holder));
+      live.set(two);
+      await r.settle();
+      assert.equal(feedbackBox(r).props.value, FEEDBACK_WORDS, "an unkeyed panel started afresh: the drawing cannot see the fault");
+      feedbackBox(r).props.onChange({ target: { value: WEEK_TWO_WORDS } });
+      await r.settle();
+      saveButton(r).props.onClick();
+      await r.settle();
+    } finally {
+      restore();
+    }
+    assert.deepEqual(sent.map((each) => [each.method, each.body.id ?? null]), [["PATCH", "spring-mo-1"]]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 15. A note for the team is never lost without a word
+// ---------------------------------------------------------------------------
+
+const NOTE_NEEDS_RATING = "Choose a rating to save the note for the team, or clear the note.";
+const noteBox = (r) => r.elements().find((el) => el.type === "textarea" && String(el.props.id).endsWith("-note"));
+const ratingButton = (r, n) => r.elements().find((el) => el.type === "button" && "aria-pressed" in el.props && el.children.join("") === String(n));
+const alertsOf = (r) => r.elements().filter((el) => el.props?.role === "alert").map((el) => el.children.join(""));
+
+/** The desk drawn by hand, every press recorded and answered as saved. */
+async function deskByHand(desk) {
+  const sent = [];
+  globalThis.fetch = async (url, init) => {
+    sent.push({ url, method: init.method, body: JSON.parse(init.body) });
+    return { ok: true, json: async () => ({ ok: true, read: [], notSaved: [], pointedOut: {} }) };
+  };
+  const restore = withDocument();
+  const r = makeHandRenderer(DESK_HAND);
+  await r.mount(createElement(HandDeskView, { desk }));
+  const act = async (fn) => {
+    fn();
+    await r.settle();
+  };
+  return { r, sent, act, restore };
+}
+
+describe("15. a note for the team is never lost without a word", () => {
+  test("an admin writes a note about Dev and chooses no rating: Save and next saves nothing and says why where a screen reader hears it, until a number is chosen", async () => {
+    reset();
+    const desk = deskOf(await programmeDesk("zach", "dev"));
+    assert.equal(desk.panel.team.mine, null);
+    const { r, sent, act, restore } = await deskByHand(desk);
+    try {
+      await act(() => noteBox(r).props.onChange({ target: { value: "Strong on the council's side of it." } }));
+      await act(() => saveButton(r).props.onClick());
+      assert.deepEqual(sent, [], "the press saved something");
+      assert.deepEqual(alertsOf(r), [NOTE_NEEDS_RATING]);
+      assert.equal(noteBox(r).props.value, "Strong on the council's side of it.");
+      await act(() => ratingButton(r, 7).props.onClick());
+      assert.deepEqual(alertsOf(r), [], "the sentence stays once a number is chosen");
+      await act(() => saveButton(r).props.onClick());
+      assert.deepEqual(
+        sent.map((each) => [each.method, each.url.split("/").pop(), each.body.rating ?? null, each.body.comment ?? null]),
+        [
+          ["PUT", "work-ratings", 7, "Strong on the council's side of it."],
+          ["POST", "work-read", null, null],
+        ],
+      );
+    } finally {
+      restore();
+    }
+  });
+
+  test("the lead takes their rating off: the note stays in the box and the press refuses; only clearing the note too clears the rating", async () => {
+    reset();
+    const desk = deskOf(await programmeDesk("tess", "mo"));
+    assert.equal(desk.panel.team.mine.rating, 8);
+    const { r, sent, act, restore } = await deskByHand(desk);
+    try {
+      await act(() => ratingButton(r, 8).props.onClick());
+      assert.equal(ratingButton(r, 8).props["aria-pressed"], false);
+      assert.equal(noteBox(r).props.value, LEAD_RATING, "taking the rating off emptied its note");
+      await act(() => saveButton(r).props.onClick());
+      assert.deepEqual(sent, [], "the rating and its note were deleted while the note was in the box");
+      assert.deepEqual(alertsOf(r), [NOTE_NEEDS_RATING]);
+      await act(() => noteBox(r).props.onChange({ target: { value: "" } }));
+      assert.deepEqual(alertsOf(r), []);
+      await act(() => saveButton(r).props.onClick());
+      assert.deepEqual(sent.map((each) => [each.method, each.url.split("/").pop()]), [["DELETE", "work-ratings"], ["POST", "work-read"]]);
+    } finally {
+      restore();
+    }
+  });
+
+  test("a rating of words since changed is said so beside the scale, and Save and next saves the same number again, about these words", async () => {
+    reset();
+    const desk = deskOf(await programmeDesk("tess", "mo"));
+    const stale = { ...desk, panel: { ...desk.panel, team: { ...desk.panel.team, mine: { ...desk.panel.team.mine, changedSince: true } } } };
+    const { r, sent, act, restore } = await deskByHand(stale);
+    try {
+      assert.ok(r.text().includes("Mo’s answer has changed since this rating."), r.text());
+      await act(() => saveButton(r).props.onClick());
+      assert.deepEqual(sent.map((each) => [each.method, each.url.split("/").pop(), each.body.rating ?? null, each.body.comment ?? null])[0], ["PUT", "work-ratings", 8, LEAD_RATING]);
+      assert.ok(!r.text().includes("has changed since this rating"), "the line stays once the rating is saved again");
+    } finally {
+      restore();
+    }
+    // Words that have not changed: nothing is sent for the rating.
+    const fresh = await deskByHand(desk);
+    try {
+      await fresh.act(() => saveButton(fresh.r).props.onClick());
+      assert.deepEqual(fresh.sent.map((each) => each.url.split("/").pop()), ["work-read"]);
+    } finally {
+      fresh.restore();
+    }
+  });
+});
+
+describe("16. the feedback already given is drawn in the panel, as today's reading view draws it", () => {
+  test("Fern reads Mo's week after the lead's feedback was emailed: the lead's card is drawn above Fern's box, from the view the page already reads", async () => {
+    reset();
+    const LEADS_WORDS = "Emailed thoughts from the lead on the lamp oil.";
+    world.db.seed("courseFeedback/spring-mo-lead", {
+      runId: SPRING, uid: "mo", weekId: "w01", weekNumber: 1, on: { kind: "writtenAnswer", itemId: "k1-wa" }, text: LEADS_WORDS,
+      aboutSavedAt: SUBMITTED, byUid: "tess", byRole: "lead", createdAt: READ_AT, editedAt: null, emailedAt: READ_AT,
+      emailedByUid: "zach", emailDelivery: null, emailClaimedAt: null, sendId: "",
+    });
+    const drawn = await groupDesk("fern", "mo");
+    const desk = deskOf(drawn);
+    assert.deepEqual(desk.week.answerFeedback.cards.map((card) => card.id), ["spring-mo-lead"]);
+    const at = drawn.html.indexOf(LEADS_WORDS);
+    assert.ok(at > 0, "the lead's feedback is not drawn");
+    assert.ok(at < drawn.html.indexOf("-feedback\">Feedback to Mo</label>"), "the card is not above the box");
+    // The cards are the reading view's own, keyed with the panel by the person and the week.
+    const source = readFileSync(join(process.cwd(), "src", "features", "courses", "coursework", "desk", "DeskView.tsx"), "utf8");
+    assert.match(source, /<StaffFeedbackCards\s+key=\{record\}/);
+  });
+});
+
+describe("17. every lead who stands reads and rates on the desk as the lead does", () => {
+  test("a co-lead who stands is handed the lead's panel and rates; one named below the bar is drawn no desk and refused the rating; the group's side treats both as the lead", async () => {
+    reset();
+    world.db.poke(`admissionRounds/${TERM}`, { [`programmes.${INTAKE}.coLeadUids`]: ["yusuf", "nico"] });
+    // Named on the term, so the admissions pages' gate admits both, as it does Nadia (`reset`).
+    for (const uid of ["yusuf", "nico"]) world.db.poke(`users/${uid}`, { admissionsReviewer: true });
+    const lead = deskOf(await programmeDesk("tess", "mo"));
+    const coLead = deskOf(await programmeDesk("yusuf", "mo"));
+    assert.deepEqual(deskLib.deskFieldsFor(coLead), PANEL_FIELDS.lead);
+    assert.equal(coLead.panel.team.mine, null, "the co-lead is handed another's rating as their own");
+    assert.deepEqual(new Set(coLead.panel.team.said.map((row) => row.raterUid)), new Set(lead.panel.team.said.map((row) => row.raterUid)));
+    assert.deepEqual(coLead.panel.notes, lead.panel.notes);
+    const below = await programmeDesk("nico", "mo");
+    assert.equal(below.element ? findProps(below.element, "DeskView").length : 0, 0, "a co-lead below the bar is drawn the desk");
+    const before = everything();
+    const rate = (who) => w.call(who, ratingsRoute.PUT, { runId: SPRING }, { body: { uid: "mo", weekId: "w01", itemId: "k1-wa", rating: 5, comment: "" } });
+    assert.notEqual((await rate("nico")).status, 200);
+    assert.equal(everything(), before, "a co-lead below the bar saved a rating");
+    assert.equal((await rate("yusuf")).status, 200);
+    assert.equal(world.db.read(`courseWorkRatings/${SPRING}__mo__w01__yusuf`).raterRole, "lead");
+    // The group's side: the lead is sent to the course's own pages unless the run admits them otherwise, and so is a co-lead.
+    assert.equal((await groupDesk("yusuf", "mo")).to !== null, (await groupDesk("tess", "mo")).to !== null);
+  });
+});
+
+describe("18. the sent line and the list's end say only what is so", () => {
+  /** Before Spring Tuesdays meets for week 1: Tue 9 Feb 2027 at noon. */
+  const TUESDAY_BEFORE = "2027-02-09T12:00:00Z";
+
+  test("'{group} met on {day} at {time}.' is said of a session that has started, never of one still to come or one cancelled", async () => {
+    reset();
+    const met = deskOf(await groupDesk("fern", "mo"));
+    assert.equal(met.week.due.by, "session");
+    assert.match(met.head.sentLine, /Spring Tuesdays met on Tue 9 Feb at 6pm\./);
+    // The same morning, before it meets: nothing said of a meeting.
+    w.at(TUESDAY_BEFORE);
+    const ahead = deskOf(await groupDesk("fern", "mo"));
+    assert.equal(ahead.week.due.by, "session");
+    assert.ok(ahead.week.due.at.getTime() > new Date(TUESDAY_BEFORE).getTime(), "the session is not still to come");
+    assert.doesNotMatch(ahead.head.sentLine, /met on/);
+    // That evening called off: the week's session is cancelled, and nothing says the group met.
+    reset();
+    world.db.poke(`courseGroups/${SPRING_GROUP}`, { sessionChanges: { w01: { kind: "cancelled", reason: "Room closed.", dateKey: "2027-02-09", byUid: "tess", at: new Date(TUESDAY_BEFORE) } } });
+    const off = deskOf(await groupDesk("fern", "mo"));
+    assert.equal(off.week.due.by, "cancelled");
+    assert.doesNotMatch(off.head.sentLine, /met on/);
+  });
+
+  test("the list's end is said only of one group, and only when nobody else in it is left to read", async () => {
+    reset();
+    const end = "That’s everybody in Spring Tuesdays for week 1.";
+    // Fern's list is Spring Tuesdays, Mo alone to read.
+    assert.equal(deskOf(await groupDesk("fern", "mo")).list.everybodyRead, end);
+    // Grace's is Spring Mondays, Dev alone (Rahul's own work is never Grace's to read).
+    assert.equal(deskOf(await groupDesk("grace", "dev", MONDAYS)).list.everybodyRead, "That’s everybody in Spring Mondays for week 1.");
+    // All groups: never said, whoever is drawn.
+    for (const uid of ["mo", "rahul", "dev"]) assert.equal(deskOf(await programmeDesk("zach", uid)).list.everybodyRead, null, `said on All groups, at ${uid}`);
+    // The menu the group is chosen by is named for what it chooses, as the grid's is, never by its first choice.
+    const menu = /<select\b[^>]*>/.exec((await programmeDesk("zach", "mo", { week: "1", group: MONDAYS })).html)?.[0] ?? "";
+    assert.match(menu, /aria-label="Group"/, `the group menu is named ${menu}`);
+    // One group chosen with somebody else still to read: Rahul and Dev are both to read in Spring Mondays.
+    assert.equal(deskOf(await programmeDesk("zach", "rahul", { week: "1", group: MONDAYS })).list.everybodyRead, null);
+    assert.equal(deskOf(await programmeDesk("zach", "mo", { week: "1", group: SPRING_GROUP })).list.everybodyRead, end);
+  });
+
+  test("a link handed in that is not a web address is drawn as nothing, and one that is, as its parsed host under the page's scheme", async () => {
+    /** Mo's link box holding `stored`, drawn for an admin: the desk's new-tab links, as [href, words]. */
+    const drawnWith = async (stored) => {
+      reset();
+      const week = springWeekOne();
+      week.blocks[week.blocks.length - 1].blocks.push({ id: "k1-lb", type: "linkBox", label: "Your map", hint: "", driveOnly: false, minutes: null });
+      world.db.poke(`courseRuns/${SPRING}/weeks/w01`, week);
+      world.db.seed(`courseExerciseResponses/${rowId("mo", "k1-lb")}`, {
+        runId: SPRING, uid: "mo", weekId: "w01", weekNumber: 1, exerciseId: "k1-lb", kind: "linkBox", linkUrl: stored, updatedAt: SUBMITTED, createdAt: SUBMITTED,
+      });
+      const drawn = await programmeDesk("zach", "mo");
+      assert.deepEqual(deskOf(drawn).linkBoxes.map((box) => box.url), [stored], "the box is not handed what was stored");
+      return { drawn, links: [...drawn.html.matchAll(/<a\b[^>]*href="([^"]*)"[^>]*target="_blank"[^>]*>([^<]*)<\/a>/g)].map((match) => [match[1], match[2]]) };
+    };
+    for (const stored of ["javascript:alert(1)", "data:text/html,made-up", "mailto:someone@example.org", "not an address at all"]) {
+      const { drawn, links } = await drawnWith(stored);
+      assert.deepEqual(links, [], `${stored} is drawn as a link`);
+      assert.ok(!drawn.html.includes(stored.split(":")[0] + ":") || stored === "not an address at all", `${stored} reaches the page`);
+    }
+    // Somebody's name before an @ is dropped: the host drawn and opened is the one after it.
+    const userinfo = await drawnWith("https://docs.google.com@made-up-host.example/notes");
+    assert.deepEqual(userinfo.links, [["https://made-up-host.example/notes", "Open"]]);
+    assert.ok(!userinfo.drawn.html.includes("docs.google.com@"), "the part before the @ is drawn");
+    // A host that only looks like Google's is opened as itself, never as Google Docs.
+    assert.deepEqual((await drawnWith("https://docs.google.com.made-up-host.example/d/1")).links, [["https://docs.google.com.made-up-host.example/d/1", "Open"]]);
+    // A host in another script is drawn in the parser's own ASCII form, so it never reads as the host it imitates.
+    const mixed = await drawnWith("https://d\u043Ecs.google.com/d/1");
+    assert.equal(mixed.links.length, 1);
+    assert.match(mixed.links[0][0], /^https:\/\/xn--/);
+    assert.equal(mixed.links[0][1], "Open");
+    assert.ok(!mixed.drawn.html.includes("\u043E"), "the host is drawn in the script it imitates");
+  });
+
+  test("a participant is sent away from another participant's week in their own group, before anything of it is read", async () => {
+    reset();
+    const before = everything();
+    // Dev holds a place in Spring Mondays, as Rahul does; Dev is no facilitator there.
+    const drawn = await groupDesk("dev", "rahul", MONDAYS);
+    assert.notEqual(drawn.to, null, "Dev reads Rahul's week");
+    assert.ok(!drawn.html.includes(RAHUL_ANSWER), "Dev is served Rahul's answer");
+    assert.equal(everything(), before, "the refusal wrote something");
+  });
+
+  test("the last press of the list draws the line it is handed, and nothing when it is handed none", async () => {
+    const pressLast = async (desk) => {
+      globalThis.fetch = async (url, init) => {
+        const body = JSON.parse(init.body);
+        const route = url.endsWith("/feedback") ? feedbackRoute : url.endsWith("/work-ratings") ? ratingsRoute : workRead;
+        const answer = await w.call("fern", route[init.method], { runId: SPRING }, { body });
+        return { ok: answer.status >= 200 && answer.status < 300, json: async () => answer.body };
+      };
+      const restore = withDocument();
+      try {
+        const r = makeHandRenderer(DESK_HAND);
+        await r.mount(createElement(HandDeskView, { desk }));
+        saveButton(r).props.onClick();
+        await r.settle();
+        return r.elements().filter((el) => el.props.role === "status").map((el) => el.children.join(""));
+      } finally {
+        restore();
+      }
+    };
+    reset();
+    const desk = deskOf(await groupDesk("fern", "mo"));
+    assert.equal(desk.nav.next, null, "Mo is not the last of Fern's list");
+    assert.ok((await pressLast(desk)).includes("That’s everybody in Spring Tuesdays for week 1."), "the last press says nothing of the list's end");
+    reset();
+    const silent = deskOf(await groupDesk("fern", "mo"));
+    const said = await pressLast({ ...silent, list: { ...silent.list, everybodyRead: null } });
+    assert.ok(!said.some((line) => line.startsWith("That’s everybody")), `the last press says ${JSON.stringify(said)}`);
+  });
+
+  test("Save and next on the last person still to read opens nobody and says the list's end, though a Read name follows in the list", async () => {
+    reset();
+    // Ines, placed in Spring Tuesdays and told, with week 1's answer sent and read: under Read, after Mo in Fern's list.
+    const INES_ANSWER = "The lamp oil should come from the harbour dues, paid by the ships it guides.";
+    world.db.seed("users/ines", account("ines", "Ines Marlow"));
+    world.db.seed(`courseEnrolments/${SPRING}__ines`, enrolment("ines", SPRING_GROUP, { runId: SPRING, allocatedEmailAt: TOLD_ON, createdAt: TOLD_ON, updatedAt: TOLD_ON }));
+    world.db.seed(`courseExerciseResponses/${rowId("ines", "k1-wa")}`, {
+      runId: SPRING, uid: "ines", weekId: "w01", weekNumber: 1, exerciseId: "k1-wa", responseType: "text",
+      text: INES_ANSWER, words: INES_ANSWER.split(/\s+/).length, submittedAt: SUBMITTED, firstSentAt: SUBMITTED,
+      reviewStatus: "unreviewed", firstWrittenAt: WRITTEN, updatedAt: SUBMITTED,
+    });
+    world.db.seed(`courseWeekWork/${SPRING}__ines__w01`, { runId: SPRING, uid: "ines", weekId: "w01", weekNumber: 1, submittedAt: SUBMITTED, firstSubmittedAt: SUBMITTED, submitCount: 1, updatedAt: SUBMITTED });
+    markRead("ines", "fern");
+    const desk = deskOf(await groupDesk("fern", "mo"));
+    assert.deepEqual(desk.list.sections.map((section) => [section.key, section.people.map((person) => person.uid)]), [["to-read", ["mo"]], ["read", ["ines"]]]);
+    const ines = desk.list.sections[1].people[0];
+    // J still moves on to Ines, and their name still opens their week; Save and next does not.
+    assert.equal(desk.nav.next, ines.href);
+    assert.equal(desk.nav.afterSave, null);
+    assert.equal(desk.list.everybodyRead, "That’s everybody in Spring Tuesdays for week 1.");
+
+    globalThis.fetch = async (url, init) => {
+      const body = JSON.parse(init.body);
+      const route = url.endsWith("/feedback") ? feedbackRoute : url.endsWith("/work-ratings") ? ratingsRoute : workRead;
+      const answer = await w.call("fern", route[init.method], { runId: SPRING }, { body });
+      return { ok: answer.status >= 200 && answer.status < 300, json: async () => answer.body };
+    };
+    globalThis.__cwiDeskRouter.pushed = [];
+    const restore = withDocument();
+    let said;
+    try {
+      const r = makeHandRenderer(DESK_HAND);
+      await r.mount(createElement(HandDeskView, { desk }));
+      saveButton(r).props.onClick();
+      await r.settle();
+      said = r.elements().filter((el) => el.props.role === "status").map((el) => el.children.join(""));
+    } finally {
+      restore();
+    }
+    assert.deepEqual(globalThis.__cwiDeskRouter.pushed, [], "Save and next opened somebody already read");
+    assert.ok(said.includes("That’s everybody in Spring Tuesdays for week 1."), `the press says ${JSON.stringify(said)}`);
+    assert.ok(world.db.read(`courseWeekWork/${SPRING}__mo__w01`).teamRead["k1-wa"], "Mo's answer is not marked read");
+
+    // All groups, for an admin: with somebody else still to read, Save and next opens the next in the list, as
+    // before; once everybody else is read, it opens nobody on the last, and with All groups nothing is said.
+    reset();
+    const all = deskOf(await programmeDesk("zach", "mo"));
+    const toRead = all.list.sections.find((section) => section.key === "to-read").people.map((person) => person.uid);
+    assert.ok(toRead.length > 1 && toRead.at(-1) !== "mo", `the admin's To read is ${toRead.join(", ")}`);
+    assert.notEqual(all.nav.next, null);
+    assert.equal(all.nav.afterSave, all.nav.next);
+    for (const uid of toRead.slice(0, -1)) markRead(uid);
+    const last = deskOf(await programmeDesk("zach", toRead.at(-1)));
+    assert.deepEqual(last.list.sections.find((section) => section.key === "to-read").people.map((person) => person.uid), [toRead.at(-1)]);
+    assert.notEqual(last.nav.next, null, "nobody is listed after the last to read");
+    assert.equal(last.nav.afterSave, null);
+    assert.equal(last.list.everybodyRead, null);
+
+  });
+
+  /**
+   * A made-up person placed in Spring Tuesdays and told, with week 1's answer
+   * sent: `read` marks it read (Fern's mark), `asked` asks for it again after
+   * that, and `again` sends a new version after the ask.
+   */
+  function placed(uid, name, { read = false, asked = null, again = null } = {}) {
+    const text = `${name.split(" ")[0]} would have the harbour pay for the lamp, made up for this suite.`;
+    world.db.seed(`users/${uid}`, account(uid, name));
+    world.db.seed(`courseEnrolments/${SPRING}__${uid}`, enrolment(uid, SPRING_GROUP, { runId: SPRING, allocatedEmailAt: TOLD_ON, createdAt: TOLD_ON, updatedAt: TOLD_ON }));
+    world.db.seed(`courseExerciseResponses/${rowId(uid, "k1-wa")}`, {
+      runId: SPRING, uid, weekId: "w01", weekNumber: 1, exerciseId: "k1-wa", responseType: "text",
+      text, words: text.split(/\s+/).length, submittedAt: SUBMITTED, firstSentAt: SUBMITTED,
+      reviewStatus: "unreviewed", firstWrittenAt: WRITTEN, updatedAt: SUBMITTED,
+      ...(again ? { text: `${text} And the ships' owners too.`, words: text.split(/\s+/).length + 5, sentAt: again, updatedAt: again } : {}),
+    });
+    world.db.seed(`courseWeekWork/${SPRING}__${uid}__w01`, { runId: SPRING, uid, weekId: "w01", weekNumber: 1, submittedAt: SUBMITTED, firstSubmittedAt: SUBMITTED, submitCount: 1, updatedAt: SUBMITTED });
+    if (read) markRead(uid, "fern");
+    if (asked) {
+      const ask = { id: `ask-${uid}`, at: asked, byUid: "fern", byRole: "facilitator", kind: "answer", why: "other", wanted: "A sentence on who gains most.", wantedBy: "2027-02-20" };
+      world.db.poke(`courseWeekWork/${SPRING}__${uid}__w01`, { askedAgain: { "k1-wa": [ask] } });
+    }
+  }
+
+  /** Save and next pressed on `desk` as Fern, the routes answering: who it opened, and what it said. */
+  async function saveAndNextAsFern(desk) {
+    globalThis.fetch = async (url, init) => {
+      const body = JSON.parse(init.body);
+      const route = url.endsWith("/feedback") ? feedbackRoute : url.endsWith("/work-ratings") ? ratingsRoute : workRead;
+      const answer = await w.call("fern", route[init.method], { runId: SPRING }, { body });
+      return { ok: answer.status >= 200 && answer.status < 300, json: async () => answer.body };
+    };
+    globalThis.__cwiDeskRouter.pushed = [];
+    const restore = withDocument();
+    try {
+      const r = makeHandRenderer(DESK_HAND);
+      await r.mount(createElement(HandDeskView, { desk }));
+      saveButton(r).props.onClick();
+      await r.settle();
+      return { pushed: [...globalThis.__cwiDeskRouter.pushed], said: r.elements().filter((el) => el.props.role === "status").map((el) => el.children.join("")) };
+    } finally {
+      restore();
+    }
+  }
+
+  const sectionsOf = (desk) => desk.list.sections.map((section) => [section.key, section.people.map((person) => person.uid)]);
+  const hrefOf = (desk, uid) => desk.list.sections.flatMap((section) => section.people).find((person) => person.uid === uid).href;
+  const END = "That’s everybody in Spring Tuesdays for week 1.";
+  // Made up for this suite, in the morning after the session: Fern's mark, then an ask, then a new version sent after the ask.
+  const ASKED = new Date("2027-02-10T09:30:00Z");
+  const SENT_AGAIN = new Date("2027-02-10T09:45:00Z");
+
+  test("Save and next on the last to read passes somebody asked again who has sent nothing new: it opens nobody and says the list's end", async () => {
+    reset();
+    placed("ottilie", "Ottilie Crane", { read: true, asked: ASKED });
+    const desk = deskOf(await groupDesk("fern", "mo"));
+    assert.deepEqual(sectionsOf(desk), [["to-read", ["mo"]], ["asked-again", ["ottilie"]]]);
+    // The list's own count says one is left to read, and the press agrees with it.
+    assert.equal(desk.list.left, 1);
+    assert.equal(desk.nav.next, hrefOf(desk, "ottilie"), "J no longer moves on to Ottilie");
+    assert.equal(desk.nav.afterSave, null);
+    assert.equal(desk.list.everybodyRead, END);
+    const pressed = await saveAndNextAsFern(desk);
+    assert.deepEqual(pressed.pushed, [], "Save and next opened somebody asked again with nothing new");
+    assert.ok(pressed.said.includes(END), `the press says ${JSON.stringify(pressed.said)}`);
+    assert.ok(world.db.read(`courseWeekWork/${SPRING}__mo__w01`).teamRead["k1-wa"], "Mo's answer is not marked read");
+  });
+
+  test("Save and next on the last to read opens somebody skipped above, never the Read name after it", async () => {
+    reset();
+    placed("aled", "Aled Pryce");
+    placed("osric", "Osric Pell", { read: true });
+    const desk = deskOf(await groupDesk("fern", "mo"));
+    assert.deepEqual(sectionsOf(desk), [["to-read", ["aled", "mo"]], ["read", ["osric"]]]);
+    assert.equal(desk.list.left, 2);
+    assert.equal(desk.nav.next, hrefOf(desk, "osric"));
+    assert.equal(desk.nav.afterSave, hrefOf(desk, "aled"), "Save and next does not go back up to Aled");
+    assert.equal(desk.list.everybodyRead, null);
+    const pressed = await saveAndNextAsFern(desk);
+    assert.deepEqual(pressed.pushed, [hrefOf(desk, "aled")]);
+    assert.ok(!pressed.said.includes(END), "the list's end is said with Aled still to read");
+  });
+
+  test("Save and next on the last to read opens somebody asked again who has since sent something new", async () => {
+    reset();
+    placed("ottilie", "Ottilie Crane", { read: true, asked: new Date("2027-02-10T09:15:00Z"), again: SENT_AGAIN });
+    const desk = deskOf(await groupDesk("fern", "mo"));
+    // A new version first, as To read is ordered; Mo, drawn here, is the last of it.
+    assert.deepEqual(sectionsOf(desk), [["to-read", ["ottilie", "mo"]]]);
+    assert.equal(desk.list.left, 2);
+    assert.equal(desk.nav.next, null);
+    assert.equal(desk.nav.afterSave, hrefOf(desk, "ottilie"));
+    assert.equal(desk.list.everybodyRead, null);
+    const pressed = await saveAndNextAsFern(desk);
+    assert.deepEqual(pressed.pushed, [hrefOf(desk, "ottilie")]);
+  });
+
+  test("Save and next with nobody else left to read opens nobody and says the list's end, whoever is listed after", async () => {
+    reset();
+    placed("osric", "Osric Pell", { read: true });
+    placed("ottilie", "Ottilie Crane", { read: true, asked: ASKED });
+    const desk = deskOf(await groupDesk("fern", "mo"));
+    assert.deepEqual(sectionsOf(desk), [["to-read", ["mo"]], ["asked-again", ["ottilie"]], ["read", ["osric"]]]);
+    assert.equal(desk.list.left, 1);
+    assert.equal(desk.nav.afterSave, null);
+    const pressed = await saveAndNextAsFern(desk);
+    assert.deepEqual(pressed.pushed, []);
+    assert.ok(pressed.said.includes(END), `the press says ${JSON.stringify(pressed.said)}`);
+  });
+
+  test("one rule says who has something to read: the list's count, its end line and Save and next all ask it", () => {
+    for (const word of ["sent", "late", "changed", "new-version"]) assert.equal(deskLib.hasSomethingToRead(word), true, word);
+    for (const word of ["read", "asked-again", "started", "not-started", null]) assert.equal(deskLib.hasSomethingToRead(word), false, String(word));
+    const source = readFileSync(join(process.cwd(), "src", "lib", "courses", "coursework", "deskLoad.ts"), "utf8");
+    assert.match(source, /const left = counts\.filter\(hasSomethingToRead\)\.length;/);
+    assert.match(source, /const othersLeft = listed\.filter\(\(person\) => person\.uid !== uid && hasSomethingToRead\(wordOf\(person\.uid\)\)\)\.length;/);
+    assert.match(source, /const waiting = \(person: DeskListLine\) => person\.uid !== uid && hasSomethingToRead\(wordOf\(person\.uid\)\);/);
+    // No second rule beside it.
+    assert.equal(source.match(/=== "to-read"/g)?.length, 1, "deskLoad.ts decides \"to read\" somewhere else too");
+    assert.doesNotMatch(source, /=== "asked-again"/);
   });
 });

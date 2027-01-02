@@ -550,6 +550,57 @@ describe("3. nothing typed, ticked, sent or finished in See it as leaves the pag
     assert.deepEqual(browser.pushed.slice(-1), [`/see-as/${RUN.agi}/participant/weeks/3?group=${B}`]);
     assert.deepEqual(fetched, []);
   });
+
+  /**
+   * The group is in the query, and the router keeps a page's components across
+   * a change of query alone: the page keys the week by the group, so what was
+   * typed for one group is gone for another, as the bar says. Drawn by hand in
+   * a holder the test hands the page's next element to, as the router does.
+   */
+  test("another group chosen from the bar draws the week afresh: nothing typed for one group is shown for the other", async () => {
+    const weekOf = async (query) => {
+      const opened = await open("zach", SeeAs.week, at("participant", 5), query);
+      let found = null;
+      const walk = (node) => {
+        if (found || !node || typeof node !== "object") return;
+        if (Array.isArray(node)) return node.forEach(walk);
+        if (typeof node.type === "function" && node.type.name === "SeeAsWeek") found = { key: node.key, props: node.props };
+        walk(node.props?.children);
+      };
+      walk(opened.element);
+      assert.ok(found, "the page did not draw the week");
+      return found;
+    };
+    const first = await weekOf({});
+    const other = await weekOf({ group: B });
+    assert.notEqual(first.props.groupId, B, "the page opened on the other group");
+    assert.equal(other.props.groupId, B);
+    const live = { set: null };
+    function Holder() {
+      const [now, setNow] = globalThis[HAND].useState(first);
+      live.set = setNow;
+      return createElement(Hand.SeeAsWeek, { key: now.key, ...now.props });
+    }
+    const page = makeHandRenderer(HAND);
+    await page.mount(createElement(Holder));
+    const handed = async (next) => {
+      live.set(next);
+      await page.settle();
+    };
+    const label = "What would change your mind?";
+    type(boxLabelled(page, label), "A made-up answer for the first group.");
+    await page.settle();
+    assert.equal(boxLabelled(page, label).props.value, "A made-up answer for the first group.");
+
+    // The same group drawn again: what was typed stays, so it is the group's key that lets it go below.
+    await handed({ key: first.key, props: { ...first.props } });
+    assert.equal(boxLabelled(page, label).props.value, "A made-up answer for the first group.");
+
+    await handed(other);
+    assert.equal(boxLabelled(page, label).props.value, "", "what was typed for one group is drawn for another");
+    assert.deepEqual(fetched, []);
+    assert.deepEqual(browser.writes, []);
+  });
 });
 
 // ---------------------------------------------------------------------------

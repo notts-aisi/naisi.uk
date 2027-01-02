@@ -4863,6 +4863,10 @@ describe("the course hub passage", () => {
         ["src/app/(app)/learn/[runId]/group/[groupId]/page.tsx", "the group's page, for its live facilitators and admins"],
         ["src/app/(app)/learn/[runId]/group/[groupId]/reflections/page.tsx", "the page to read lines out, for the group's live facilitators and admins"],
         ["src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/week/page.tsx", "the lead's view of a group's week, for the programme's lead and admins"],
+        [
+          "src/lib/courses/coursework/byQuestionLoad.ts",
+          "reading by question on an intake, after its door's gate (the programme's: its lead and admins; the group's: its live facilitators, the lead and admins), the words read only for the people the one gate on whose work lets the reader act on, so a facilitator never reads a facilitator's own",
+        ],
       ]),
       "reading a group's reflections and ticks",
       "The policy says a person's reflections and ticks are read by their group's facilitators, the programme's lead and admins. A new reader is a new sentence.",
@@ -6173,6 +6177,10 @@ describe("the course hub passage", () => {
         [
           "src/app/api/courses/runs/[runId]/work-read/route.ts",
           "the team's read marks: a box is marked read only where the gate answers for the caller, and nothing of the box read out",
+        ],
+        [
+          "src/lib/courses/coursework/byQuestionLoad.ts",
+          "reading by question on an intake: the gate asked person by person (the lead and admins by their own answer of it), and a person's box drawn and counted only when it answers",
         ],
       ]),
       "deciding who reads somebody's fill-in boxes",
@@ -11667,6 +11675,14 @@ describe("v15 lets the people running a programme rate written work for each oth
         [
           "src/lib/courses/personPage/load.ts",
           "a person's page on the programme, the number and the rater only, for an admin or the programme's lead alone (`mayRateWorkOf`, which never admits a facilitator or the person themselves); tests/course-work-ratings.test.mjs holds the call",
+        ],
+        [
+          "src/lib/courses/coursework/deskLoad.ts",
+          "the reading view of one person's week on an intake: the reader's own rating of each person already read, for its list, for an admin or the course's lead alone, person by person (`mayRateWorkOf`, which never admits a facilitator or the person themselves); tests/course-work-ratings.test.mjs holds the call",
+        ],
+        [
+          "src/lib/courses/coursework/byQuestionLoad.ts",
+          "reading by question on an intake, the reader's own rating and its note only, for an admin or the course's lead alone, person by person (`mayRateWorkOf`, which never admits a facilitator or the person themselves); tests/course-work-ratings.test.mjs holds the call",
         ],
       ]),
       "reading ratings for the team",

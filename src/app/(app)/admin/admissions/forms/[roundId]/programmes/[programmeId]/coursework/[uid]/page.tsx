@@ -4,8 +4,11 @@ import NotYours from "@/features/applications/groups/NotYours";
 import RunBlank from "@/features/applications/groups/RunBlank";
 import ApplicationsRoot from "@/features/applications/kit/ApplicationsRoot";
 import ReadingView, { NoWeekToRead } from "@/features/courses/coursework/ReadingView";
+import DeskView from "@/features/courses/coursework/desk/DeskView";
 import PersonBeside from "@/features/courses/courseworkClaude/PersonBeside";
 import { isAddressableId } from "@/lib/addressableId";
+import { loadDesk } from "@/lib/courses/coursework/deskLoad";
+import { NO_GROUP } from "@/lib/courses/coursework/grid";
 import { loadPersonCoursework } from "@/lib/courses/coursework/load";
 import {
   BACK_TO_COURSEWORK,
@@ -40,6 +43,14 @@ import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
  * review; Claude's draft grade and the sealed prediction's row for an admin
  * alone. Nothing here writes.
  *
+ * ON AN INTAKE OF A PER-COURSE TERM it is drawn as the desk
+ * (`src/features/courses/coursework/desk/`, read by `loadDesk` over the same
+ * view): who is left in the chosen group on the left (`?group=`, "All
+ * groups" by default), the person's week in large type, and the panel with
+ * one Save and next. It mounts no first-read beacon: work is read when
+ * somebody saves it. A programme of a combined form keeps `ReadingView`
+ * exactly as it was.
+ *
  * THIS PAGE STANDS ALONE, as a single application does: it is outside the
  * `(tabs)` route group beside it, so it is drawn with no programme head and
  * no tabs, and carries its own way back to the tab.
@@ -63,11 +74,11 @@ export default async function PersonCourseworkPage({
   searchParams,
 }: {
   params: Promise<{ roundId: string; programmeId: string; uid: string }>;
-  searchParams?: Promise<{ week?: string | string[] }>;
+  searchParams?: Promise<{ week?: string | string[]; group?: string | string[] }>;
 }) {
   const [{ roundId, programmeId, uid }, query, user] = await Promise.all([
     params,
-    searchParams ?? Promise.resolve({} as { week?: string | string[] }),
+    searchParams ?? Promise.resolve({} as { week?: string | string[]; group?: string | string[] }),
     requireAdmissionsPage(),
   ]);
   const db = getAdminDb();
@@ -116,6 +127,22 @@ export default async function PersonCourseworkPage({
           eyebrow={[outcome.view.programmeName, outcome.view.person.groupName ?? NOT_IN_A_GROUP_YET].filter(Boolean).join(" · ")}
           marks={[...(outcome.view.person.facilitating ? [FACILITATING] : []), ...(outcome.view.person.notToldYet ? [NOT_TOLD_YET] : [])]}
           crumb={outcome.view.crumb}
+          beside={beside}
+        />
+      ) : outcome.perCourse && outcome.door ? (
+        <DeskView
+          desk={await loadDesk(db, user, {
+            view: outcome.view,
+            run: outcome.door.run,
+            groups: outcome.door.groups,
+            seats: outcome.door.seats,
+            facts: outcome.door.facts,
+            people: outcome.door.people,
+            base: `${tabPath}`,
+            chosen:
+              typeof query.group === "string" && (query.group === NO_GROUP || outcome.door.groups.some((group) => group.id === query.group)) ? query.group : "all",
+            notAnsweredYet: 0,
+          })}
           beside={beside}
         />
       ) : (

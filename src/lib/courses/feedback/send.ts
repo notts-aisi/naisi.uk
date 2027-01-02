@@ -21,7 +21,7 @@ import { normalizeCourseGroup, type CourseGroupDoc } from "@/lib/firestore/cours
 import { normalizeCourseRun, type CourseRunDoc } from "@/lib/firestore/courses";
 import { accountNamesOf, nameForViewer } from "@/lib/names/staffName";
 import { londonDayLabel } from "../londonLabels";
-import { firstNameOfUser, fullNameOfUser } from "../programmeLead";
+import { firstNameOfUser, fullNameOfUser, readNamingProgramme } from "../programmeLead";
 import { emailAboutOf, type EmailPiece } from "./model";
 import {
   ADMINS_SEND,
@@ -221,7 +221,9 @@ async function readBatch(db: Firestore, user: SessionUser, runId: string, now: D
       anyEver: pieces.length > 0,
       lastSend,
       tested,
-      programme: programme?.shortName ?? "",
+      // A combined form's programme as ever (`runProgrammeOf` reads combined forms alone); a course an
+      // intake names, through the one reader of a term of either kind, so its subject names the course too.
+      programme: programme ? (programme.shortName ?? "") : ((await readNamingProgramme(db, runId).catch(() => null))?.shortName ?? ""),
       now,
     },
   };

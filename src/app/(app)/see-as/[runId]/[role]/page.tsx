@@ -18,6 +18,11 @@ import { cannotOpenWords } from "@/lib/courses/seeItAs/words";
  * function says; on a combined form it does not open (week 1 alone does,
  * through its door), and the page says so in one line. Answering the time question and Add to calendar work, held in the
  * page (`SeeAsHome`).
+ *
+ * The group is in the query (`?group=`), and the router keeps a page's
+ * components across a change of query alone, so `SeeAsHome` is keyed by the
+ * group: what was answered or pressed for one group is never drawn for
+ * another, as the bar says when the group is changed from it.
  */
 
 export const dynamic = "force-dynamic";
@@ -38,7 +43,7 @@ export default async function SeeAsHomePage({
   return (
     <>
       <SeeAsBar {...open.bar} />
-      {home ? <SeeAsHome role={role} groupId={group?.id ?? null} home={home} /> : <p className={styles.cannot}>{cannotOpenWords(role)}</p>}
+      {home ? <SeeAsHome key={`group ${group?.id ?? ""}`} role={role} groupId={group?.id ?? null} home={home} /> :<p className={styles.cannot}>{cannotOpenWords(role)}</p>}
     </>
   );
 }

@@ -78,6 +78,15 @@ function choiceQuery(choice: WhoChoice): string {
   return params.toString();
 }
 
+/**
+ * The key of one "See who" or "Whose is this?": what it opens and the filters
+ * on the screen. The switch for answers sent after the first session is a
+ * link to the same page, which the router draws again without a fresh start,
+ * so without this key the names opened for one count would stay beside the
+ * other, and a comment's writer beside another comment at the same place.
+ */
+const whoKey = (target: string, choice: WhoChoice) => `${target} ${choiceQuery(choice)}`;
+
 function Bars({ group, surveyId, question, admin }: { group: ChartGroup; surveyId: string; question: string; admin: ResultsAdmin | null }) {
   return (
     <ul className={bars.bars}>
@@ -91,6 +100,7 @@ function Bars({ group, surveyId, question, admin }: { group: ChartGroup; surveyI
           {admin &&
             (bar.count > 0 ? (
               <SeeWho
+                key={whoKey(`bar ${bar.key}`, admin.choice)}
                 surveyId={surveyId}
                 question={question}
                 target={{ bar: bar.key, count: bar.count }}
@@ -115,6 +125,7 @@ function CommentItem({ text, keyOf, surveyId, question, admin }: { text: string;
       <p className={charts.commentText}>{text}</p>
       {whose && (
         <SeeWho
+          key={whoKey(`comment ${keyOf}`, admin.choice)}
           surveyId={surveyId}
           question={question}
           target={{ comment: keyOf }}

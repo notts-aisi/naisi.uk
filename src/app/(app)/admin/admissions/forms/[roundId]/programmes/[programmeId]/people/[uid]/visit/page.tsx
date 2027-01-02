@@ -129,7 +129,10 @@ export default async function StaffVisitPage({
   };
   return (
     <ApplicationsRoot className={shared.page}>
-      <VisitPage view={page} />
+      {/* Keyed by the week and the group asked for: the router keeps the page mounted when only the query
+          changes, and the week's menu changes it, so the choice and its preview would otherwise stay the
+          week before's and the press would book that week. */}
+      <VisitPage key={`${week ?? ""} ${to ?? ""}`} view={page} />
     </ApplicationsRoot>
   );
 }

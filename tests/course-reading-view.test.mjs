@@ -855,7 +855,10 @@ describe("8. the tree", () => {
     const refusedVisitor = visitor.indexOf('if (!seat || weeks.length === 0) return { status: "refused" };');
     assert.ok(asked !== -1 && refusedVisitor > asked && refusedVisitor < visitor.indexOf("readPersonWeek("), "a visitor's week is read before the second answer");
     assert.match(visitor, /hostWeek,\n  \}\);/, "the visitor's week is read as the host's, that week alone");
-    assert.match(loader, /return \{ owners: reviewableIn\(actor, facts, group, owners, liveGroups\), seats, told, enrolments \};/);
+    // CHANGED ON PURPOSE: it also counts those asked to accept the group and not answered, for the reading view of an intake's course to say under its list.
+    assert.match(loader, /return \{ owners: reviewableIn\(actor, facts, group, owners, liveGroups\), seats, told, enrolments, notAnsweredYet \};/);
+    // Counted only where the naming rule leaves them out, and only for this group.
+    assert.match(loader, /if \(!placementIsNamedTo\(seat, \{ staff: facts\.isAdmin \|\| facts\.isLead \}\)\) \{\s*if \(seat\.groupId === group\.id\) notAnsweredYet \+= 1;\s*continue;\s*\}/);
     // The run's places are read once a request: the door hands what its gate read to the run-wide read.
     assert.match(loader, /readRunCoursework\(db, \{ run, liveGroups, now, enrolments: input\.enrolments \}, uid\)/);
     assert.equal((loader.match(/\.collection\("courseEnrolments"\)/g) ?? []).length, 1, "the reading view reads the run's places more than once");

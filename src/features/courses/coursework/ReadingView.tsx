@@ -247,6 +247,7 @@ function Changed({ view }: { view: PersonWeekView }) {
           ))}
           {cards.length > 0 && (
             <StaffFeedbackCards
+              key={`${view.person.uid} week ${view.weekNumber}`}
               cards={cards}
               runId={view.runId}
               firstName={view.person.firstName}
@@ -331,6 +332,10 @@ export default function ReadingView({ view, beside = null }: { view: PersonWeekV
   const sideCards = (feedback?.cards ?? []).filter((card) => !changedIds.has(card.id));
   const sentAt = answer ? (answer.lastSentAt ?? answer.sentAt) : null;
   const weekFeedback = week.feedback;
+  // ONE PERSON'S WEEK, as the key of everything here that keeps state: the router keeps this page
+  // mounted when only the query changes, so the previous or next week (`?week=`) would otherwise keep
+  // the week before's boxes and save their words, or a rating, onto this week's.
+  const record = `${person.uid} week ${view.weekNumber}`;
 
   const personNav = (
     <>
@@ -394,7 +399,7 @@ export default function ReadingView({ view, beside = null }: { view: PersonWeekV
           <p className={styles.line}>{notStartedWords(person.firstName, view.weekNumber, { ticked: view.empty.ticked, of: view.empty.of })}</p>
           {view.empty.remind !== null || view.empty.lastReminded !== null ? <p className={styles.meta}>{lastRemindedLine(view.empty.lastReminded)}</p> : null}
           {view.empty.remind && (
-            <RemindOne groupId={view.empty.remind.groupId} weekNumber={view.weekNumber} uid={person.uid} firstName={person.firstName} />
+            <RemindOne key={record} groupId={view.empty.remind.groupId} weekNumber={view.weekNumber} uid={person.uid} firstName={person.firstName} />
           )}
         </section>
       ) : (
@@ -534,6 +539,7 @@ export default function ReadingView({ view, beside = null }: { view: PersonWeekV
                   <div className={styles.side}>
                     {feedback && (feedback.open || feedback.own) && (
                       <FeedbackWriter
+                        key={`answer writer ${record}`}
                         runId={view.runId}
                         uid={person.uid}
                         firstName={person.firstName}
@@ -547,6 +553,7 @@ export default function ReadingView({ view, beside = null }: { view: PersonWeekV
                       />
                     )}
                     <StaffFeedbackCards
+                      key={`answer cards ${record}`}
                       cards={sideCards}
                       runId={view.runId}
                       firstName={person.firstName}
@@ -556,7 +563,7 @@ export default function ReadingView({ view, beside = null }: { view: PersonWeekV
                     />
                     {view.reportLines && <SessionReportLines view={view.reportLines} firstName={person.firstName} />}
                     {view.team && (
-                      <RatingForTheTeam runId={view.runId} uid={person.uid} firstName={person.firstName} weekNumber={view.weekNumber} team={view.team} />
+                      <RatingForTheTeam key={`rating ${record}`} runId={view.runId} uid={person.uid} firstName={person.firstName} weekNumber={view.weekNumber} team={view.team} />
                     )}
                     {view.draftGrade && (
                       <div className={styles.draft}>
@@ -582,9 +589,10 @@ export default function ReadingView({ view, beside = null }: { view: PersonWeekV
           <h2 id="reading-week-feedback" className={styles.cardTitle}>
             {FEEDBACK_ON_THE_WEEK}
           </h2>
-          <StaffFeedbackCards cards={weekFeedback.cards} runId={view.runId} firstName={person.firstName} weekNumber={view.weekNumber} programme={view.programmeName} />
+          <StaffFeedbackCards key={`week cards ${record}`} cards={weekFeedback.cards} runId={view.runId} firstName={person.firstName} weekNumber={view.weekNumber} programme={view.programmeName} />
           {(weekFeedback.open || weekFeedback.own) && (
             <FeedbackWriter
+              key={`week writer ${record}`}
               runId={view.runId}
               uid={person.uid}
               firstName={person.firstName}

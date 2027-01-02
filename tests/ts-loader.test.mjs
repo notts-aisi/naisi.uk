@@ -1623,6 +1623,12 @@ const USERS = new Map([
       "the bar's stylesheet are stubbed",
   ],
   [
+    "surveys-see-who.test.mjs",
+    "besides the survey world's loader, it loads a survey's Results tab (.tsx, with the See who client part) on a loader " +
+      "of its own with React's hooks drawn by hand (tests/lib/handRenderer.mjs), so the tab can be handed what the page " +
+      "draws for another query while it stays mounted, as the router does; `next/link` and every stylesheet are stubbed",
+  ],
+  [
     "policy-acceptance.test.mjs",
     "it executes `needsPolicyAcceptance` (src/lib/legal/acceptance.ts) on a table of stored agreements, because " +
       "who the member area and a collaborator's space send to accept the policies is decided by comparing a stored " +
@@ -1974,6 +1980,20 @@ const USERS = new Map([
       "because which counters go with the account, and in which batch, is decided by the cascade's step over the places. " +
       "`firebase-admin/firestore` is stubbed with the cascade store's sentinels, and `server-only`, `next/server` and the " +
       "Firebase handles the cascade's graph imports are stubbed so that nothing reaches a project",
+  ],
+  [
+    "course-hub-coursework-intake.test.mjs",
+    "besides the facilitator pages world's loader, it loads the reading view's desk and its panel (.tsx) on their own with " +
+      "React's hooks drawn by hand (tests/lib/handRenderer.mjs), Next's link and navigation, the phone's sheet and every " +
+      "stylesheet stood in, so the week is changed under a drawn panel and Save and next is pressed through the real " +
+      "feedback and rating routes, because which week's feedback a press writes is decided by the components as they run",
+  ],
+  [
+    "course-by-question.test.mjs",
+    "besides the facilitator week world's loader, it loads reading by question's frame and column (.tsx) on their own with " +
+      "React's hooks drawn by hand (tests/lib/handRenderer.mjs), Next's link and navigation, the progress bar, the dialog and " +
+      "every stylesheet stood in, so the question is changed under a drawn column and its presses go through the real " +
+      "ratings and read marks routes, because which piece a press writes is decided by the components as they run",
   ],
 ]);
 

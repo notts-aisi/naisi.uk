@@ -540,6 +540,8 @@ describe("4. never to the person or a facilitator, and never to Kairos", () => {
     const callers = filesMatching(new RegExp(`\\b(?:${exported.join("|")})\\(`));
     assert.deepEqual(callers, [
       "src/lib/applications/nextTerm/load.ts",
+      "src/lib/courses/coursework/byQuestionLoad.ts",
+      "src/lib/courses/coursework/deskLoad.ts",
       "src/lib/courses/coursework/questionLoad.ts",
       "src/lib/courses/coursework/readingLoad.ts",
       "src/lib/courses/personPage/load.ts",
@@ -570,6 +572,16 @@ describe("4. never to the person or a facilitator, and never to Kairos", () => {
     assert.match(question, /answerReadable && mayRateWorkOf\(actor, facts, owner, liveGroups\)\s*\?\s*await loadTeamRatings\(db, \{/);
     assert.equal((question.match(/loadTeamRatings\(/g) ?? []).length, 1, "one question's loader reads the ratings in more than one place");
     assert.doesNotMatch(question, /readAnswerRatings\(|readRatingsAbout\(|readPersonRatings\(|readWeekRatings\(/);
+    // The reading view of one person's week on an intake: the reader's own rating of each person read, by the same gate, person by person.
+    const desk = codeOf("src/lib/courses/coursework/deskLoad.ts");
+    assert.match(desk, /if \(!owner \|\| !answer \|\| !mayRateWorkOf\(actor, facts, owner, groups\)\) return;\s*const team = await loadTeamRatings\(db, \{/);
+    assert.equal((desk.match(/loadTeamRatings\(/g) ?? []).length, 1, "the desk reads the ratings in more than one place");
+    assert.doesNotMatch(desk, /readAnswerRatings\(|readRatingsAbout\(|readPersonRatings\(|readWeekRatings\(/);
+    // Reading by question on an intake: the same gate, person by person, on the written answer its readers may read, never a facilitator's.
+    const byQuestion = codeOf("src/lib/courses/coursework/byQuestionLoad.ts");
+    assert.match(byQuestion, /rates && said\.answerReadable && mayRateWorkOf\(actor, facts, owner, liveGroups\)\) \{\s*const team = await loadTeamRatings\(db, \{/);
+    assert.equal((byQuestion.match(/loadTeamRatings\(/g) ?? []).length, 1, "reading by question reads the ratings in more than one place");
+    assert.doesNotMatch(byQuestion, /readAnswerRatings\(|readRatingsAbout\(|readPersonRatings\(|readWeekRatings\(/);
     // Next term is an admin's alone, asked before anything is read, and its reader asks for nobody else's page.
     const nextTerm = codeOf("src/lib/applications/nextTerm/load.ts");
     const body = nextTerm.slice(nextTerm.indexOf("export async function loadNextTerm("));
@@ -585,6 +597,10 @@ describe("4. never to the person or a facilitator, and never to Kairos", () => {
           "src/lib/courses/coursework/readingLoad.ts",
           // One question across a group: the same, person by person, by the gate held above.
           "src/lib/courses/coursework/questionLoad.ts",
+          // The reading view of one person's week on an intake: the reader's own rating of each person read, by the gate held above.
+          "src/lib/courses/coursework/deskLoad.ts",
+          // Reading by question on an intake: the same, person by person, by the gate held above.
+          "src/lib/courses/coursework/byQuestionLoad.ts",
           // A person's page on the programme: the number and the rater for an admin or the lead, by the gate held above.
           "src/lib/courses/personPage/load.ts",
           "src/features/courses/written/RatingForTheTeam.tsx",

@@ -932,6 +932,10 @@ const ADDRESSES_BUILT_AT_RUN_TIME = new Map([
     "src/features/aiSurvey/projectSurvey.ts :: `https://${def.values.newsletterLink}`",
     "The survey's closing link to the site's own mailing list page, whose host is written in the survey's definition under src/content.",
   ],
+  [
+    "src/features/courses/coursework/desk/DeskView.tsx :: \"https://\"+url.host",
+    "A link a person handed in for a task or a link box, built again from its parsed parts to be drawn on the reading view of their week: an address a reader follows, never one the site calls.",
+  ],
   ["src/features/courses/weekEditor/kinds/goFurther.tsx :: \"https://\"+url.host", "A reading's link a course's staff typed, built again from its parsed parts to be drawn: an address a reader follows."],
   ["src/features/courses/weekEditor/panels/goFurther.tsx :: \"https://\"+url.host", "A reading's link a course's staff typed, built again from its parsed parts to be drawn: an address a reader follows."],
   ["src/features/tasks/components/CommentToolbar.tsx :: `https://${trimmed}`", "A link a person typed into a task comment, given a scheme when it has none: an address a reader follows."],
@@ -939,6 +943,10 @@ const ADDRESSES_BUILT_AT_RUN_TIME = new Map([
   [
     "src/lib/firebase/client.ts :: `http://${emulators.host}:${emulators.authPort}`",
     "The local sign-in emulator a test run points the browser at, only when the emulator settings are on: nothing outside the machine.",
+  ],
+  [
+    "src/features/courses/coursework/byQuestion/ByQuestionColumn.tsx :: \"https://\"+url.host",
+    "A link a person handed in for a task or a link box, built again from its parsed parts to be drawn for the staff reading it: an address a reader follows, never one the site calls.",
   ],
 ]);
 
@@ -1101,7 +1109,7 @@ const PINNED = {
     entered: [
       "PL-001", "PL-002", "PL-003", "PL-004", "PL-005", "PL-006", "PL-007", "PL-008", "PL-009", "PL-010",
       "PL-011", "PL-012", "PL-013", "PL-014", "PL-015", "PL-016", "PL-017", "PL-018", "PL-019", "PL-020",
-      "PL-021", "PL-022", "PL-023", "PL-024", "PL-025", "PL-026", "PL-027", "PL-028", "PL-034", "PL-042", "PL-041", "PL-032", "PL-043", "PL-036", "PL-060",
+      "PL-021", "PL-022", "PL-023", "PL-024", "PL-025", "PL-026", "PL-027", "PL-028", "PL-034", "PL-042", "PL-041", "PL-032", "PL-043", "PL-036", "PL-060", "PL-044", "PL-045",
     ],
     resolves: [],
   },

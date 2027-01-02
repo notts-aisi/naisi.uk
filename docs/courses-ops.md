@@ -6015,9 +6015,10 @@ a per-course term is drawn the grid instead**, described next.
 
 ### The Coursework tab of an intake: the grid
 
-The page asks the tab's one gate once (`openCoursework`, so the same people
-reach it and everybody else is answered as before), then chooses by the
-term's kind: a combined form's programme keeps the table above, its flags,
+The page reads the term's kind (one read of the term, which says nothing to
+anybody), then asks the tab's one gate in either branch (`openCoursework`, so
+the same people reach it and everybody else is answered as before): a
+combined form's programme keeps the table above, its flags,
 its filters and "Waiting for feedback" exactly; an intake is drawn the grid
 (`loadCourseworkGrid` in `src/lib/courses/coursework/gridLoad.ts`, its rules
 pure in `grid.ts`, its words in `gridWords.ts`, the components in
@@ -6046,8 +6047,14 @@ week: "{n} to read" for the reading list's week or an earlier one with
 something to read; "{n} of {m} sent, all read" once all of it is read;
 "{n} of {m} sent" otherwise, and always for a week still being written.
 
-**The head reads the reading list's week**: the newest week whose last
-session, across every live group's own calendar, has ended. "Week {n}: {r} of
+**The head reads the reading list's week**: the newest week that asks for
+something to be handed in (a written answer, a task or a link box) and whose
+last session, across every live group's own calendar, has ended. A week of
+reflections or readings alone is never on the list, so the head and Home
+never say "0 of 0 read". A group with no weekday or time set has no dated
+session and holds no week back; while no live group has one, nothing joins
+the list: the head says "Nothing to read yet.", Home draws no card, and every
+cell still opens its week. "Week {n}: {r} of
 {m} read", then what is to read ("{t} to read: {a} sent in time, {b} sent late
 and {c} changed after feedback.", a part with nothing in it left out, new
 versions in a part of their own) and "{d} asked again." Read is Read and
@@ -6230,6 +6237,151 @@ yet, no feedback yet (on the written answer) and late, any of them together.
 The switch "One person, one week" and "One question, whole group" is drawn on
 both pages, landing on the same week and the same person or question. It is
 not drawn for somebody in no group this reader may see.
+
+### One person's week on an intake
+
+On a run an intake of a per-course term names, both pages of one person's
+week (`.../programmes/[programmeId]/coursework/[uid]?week=N` and
+`/learn/[runId]/group/[groupId]/coursework/[uid]?week=N`) are drawn as the
+desk (`src/features/courses/coursework/desk/`, read by `loadDesk` in
+`src/lib/courses/coursework/deskLoad.ts`, its words in `deskWords.ts`). A
+course of a combined form keeps the reading view above exactly as it is
+(`deskRunOf`, which is `runNamedByIntake`). Each door asks its own gate first,
+as above, then hands the loader the view `readPersonWeek` read and the people
+it read for that gate; nothing about who may see what is decided again.
+
+**Who is left**, on the left: the people of the chosen group that week whose
+work the reader acts on (`writtenReviewRole`), under To read (a new version
+first, then whoever has waited longest: `toReadOrder` in `grid.ts`, the
+grid's own order), Asked again and Read. Beside each name its group and one
+word (Late, Changed, New version in, Asked again), and under Read, for the
+lead and admins, their OWN rating ("Rated {n}", "Not rated"). Somebody with
+nothing handed in that week is not listed. On the programme's side a menu
+chooses the group (`?group=`, "All groups" by default); on the group's side
+the list is that group's, and somebody asked to accept it who has not
+answered is counted under it ("1 more has been asked and hasn’t answered
+yet."), never named. Everybody's weeks are read by the grid's own reader
+(`readWorkWorld` in `gridLoad.ts`), so a word on the list is the word in the
+grid's cell.
+
+**The middle**, in large type: the written answer first (with "What changed"
+when it changed since feedback), then each task (its short answer and link
+once it is finished) and link box (its link while it holds one), then the
+reflections and boxes, then the readings ticked and the private notes on
+them where the reader reads them; who asked for a piece again and when; and
+the person's other weeks, each with its word. A link somebody handed in is
+drawn as its host and path, its address built in `DeskView.tsx` under the
+scheme that file writes, with "Open in Google Docs", "Open in Google Drive"
+or "Open".
+
+**The panel**, for a reader who acts on the person's work and is not the
+person: feedback to them; "Point out to the team" (the written answer, or the
+first piece handed in when there is none); "Ask for it again" for a reader
+the asking route's gate admits, on a piece handed in with no ask open and
+fewer than three made, with what the person will read built by the ask
+email's own words; Save and next. The lead and admins also get the rating
+(1 to 10, optional), the team's note with "Write this as if the person may
+read it." under it, and the facilitator's report fold with the facilitators'
+notes about the person that week (`forLeadOrAdmin`); an admin alone gets
+"Checks (admins only)" (Pangram's reading and Claude's draft grade, as
+today). A facilitator is handed none of those (`deskFieldsFor`, held per
+reader both ways in `tests/course-hub-coursework-intake.test.mjs`, section
+12). A view-as session is closed on the programme's side; on the group's
+side it draws as the person viewed would see it, and every press is refused
+by its route.
+
+**Save and next** calls `saveAndNext` (feedback if it changed, the rating if
+the reader rates and it changed, then the read marks for every piece drawn in
+full at the version drawn, and the point-out) and opens the next person in the
+list who still has something to read (`hasSomethingToRead`, the rule the list's
+count of who is left asks too), looking on from this person and then from the
+top, so somebody skipped above is reached. Somebody asked again who has sent
+nothing new has nothing to read, and neither has somebody already read: their
+names still open their weeks, and Save and next passes them. With nobody left
+it opens nobody and says the list's end where that is said. A
+refusal stays on the person with its sentence, and the next press is that
+press less what it saved (`leftToSave`); a piece changed while it was read
+stays too, with its own sentence, and the page is drawn again. The ask saves
+the rest of the panel the same way first, then asks, then moves on. Nothing
+is marked read by opening the page: the desk mounts no first-read beacon.
+
+**The keys**, only while the focus is not in a box (`deskKeyOf`): J the next
+person, K the one before, 1 to 0 the rating for a reader who rates (the
+rating scale's own keys); Ctrl or Cmd with Enter, anywhere, Save and next.
+
+**On a phone** one person fills the page: the arrows move, the name with
+"{group} · {n} left to read" opens the list as a sheet, the panel follows
+the week with "For the team" grouping the note and the point-out, and a bar
+at the foot keeps the rating (a menu) and Save and next.
+
+### One question on an intake
+
+On a run an intake of a per-course term names (`runNamedByIntake`), both
+addresses above draw reading by question instead: one loader
+(`loadByQuestion` in `src/lib/courses/coursework/byQuestionLoad.ts`), a frame
+drawn on the server (`src/features/courses/coursework/byQuestion/ByQuestionView.tsx`)
+and the column in the browser (`ByQuestionColumn.tsx`, its presses in
+`presses.ts`). A course of a combined form keeps the page above exactly as it
+was. Nothing new is stored, no route is added and no rule changes.
+
+- **The doors** are the page's own, unchanged: the programme's side for the
+  lead and admins reads every live group of the run, and `?group=` narrows it
+  to one (a link per group and "All groups", the one shown marked); the
+  group's side reads the one group. Whose work: `readableInGroup` and
+  `reviewableIn` over the same places for each further group, so
+  `writtenReviewRole` person by person, and never the reader's own. Somebody
+  asked to accept their group and not yet is read by the lead and admins
+  alone. A fill-in box only for the people `boxesReaderFor` admits.
+- **The week's questions**, on the left, from the copy of the week the page
+  reads (a group's own copy behind the group's door or with a group chosen,
+  else the run's own week): the written answer first, then each task, each
+  link box, each reflection and each fill-in box (`weekPiecesOf`), each with
+  "{r} of {m} read" over the people whose piece is in. Each person's piece is
+  read on the copy they worked in that week (`copyGroupIdFor`); somebody
+  whose copy does not ask the piece is not in the column for it. The head
+  says how much of the week is read, people counted once each
+  (`weekCellOf`, `weekCountsOf`). `week=`, `question=` and `first=` choose
+  as above.
+- **A card a person**, for everybody whose piece is in (handed in, or for a
+  reflection or a box, written): the state is `readingStateOf` over facts
+  from `pieceFactsOf` built as the read marks' route builds them (the marks
+  and the asks handed in together), so a version sent back is the one the
+  route stores. Filters: To read (the default), Everybody, Late and Changed;
+  To read first, a new version first and then whoever has waited longest,
+  the rest by name. A written answer never sent before the session has no
+  card, as today. A task's link and a link box's are drawn as an address
+  built where they are drawn, https only.
+- **Reading**: for a reader who rates (the lead and admins), on the written
+  answer, pressing a number saves the rating for the team (its note kept as
+  it is while the answer is the one the note was written about, else none)
+  and then marks the answer read: each press is an input of the one Save and
+  next (`saveAndNext.ts`, which both reading views call; `presses.ts` builds
+  the inputs), so no mark for a rating refused, each press waited for, and a
+  piece with no time on record is marked too. Every other piece, and every
+  piece for a facilitator, has "Mark as read". "Read. Saved just now." shows
+  only once the read marks' route has marked that piece, never on a card
+  drawn read (it stays "Read" as drawn); a piece it did not mark says the
+  route's own sentence. Undo is offered only for a press that made the mark,
+  on a card drawn with none (sent, late, or typed and not read yet), so no
+  press here takes away a mark somebody else made; it takes the reader's own
+  mark off, draws the card as the page drew it, and leaves the rating. The
+  column is keyed by the week and the question, so another question starts
+  it afresh; a card acted on stays in the column until the page is left,
+  whatever the filter. The To read order is the one both reading views take
+  (`toReadOrder`), by how long this piece has waited. The switch at the top
+  is the one an intake's two reading views draw (`desk/ReadingSwitch.tsx`). Standout and Needs a hand are the reader's own point-out on the
+  piece, each pressed again to take it off. "Add feedback" opens the site's
+  feedback writer in the card, on the written answer alone. A changed answer
+  says who gave the feedback, the reader's own earlier rating (to a reader
+  who rates), and "See what changed", the two versions word by word.
+- **The keys**: J and K move the outlined card and mark nothing; 1 to 0 rate
+  the outlined card (0 is 10); neither in a box nor with Ctrl, Cmd or Alt.
+- **A facilitator** is handed no rating at all (`CARD_FIELDS`;
+  `tests/course-by-question.test.mjs` holds every card's keys both ways), no
+  numbers and no line about them.
+- **Not here**: asking for a piece again (a card asked for again says so and
+  leads to that person's week), and the first-read beacon: work here is read
+  when somebody says so.
 
 ### When an answer was first read
 

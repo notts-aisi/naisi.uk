@@ -951,6 +951,8 @@ describe("4b. the drag surface's own half, the package stood in by its name", ()
       ["features/courses/weekEditor/DragSurface.tsx", "the surface's own stop, added only while it hands the package the made-up Escape"],
       ["features/search/PeopleSearch.tsx", "acts on the search's own key alone, never Escape, and never on a key already handled"],
       ["components/ui/RatingScale.tsx", "the rating scale, only where a page turns its keys on: the number keys 1 to 0 alone, never Escape, never in a box, never with Ctrl, Cmd or Alt, and never on a key already handled"],
+      ["features/courses/coursework/desk/DeskPanel.tsx", "the reading view of a person's week on an intake: J and K only while the focus is not in a box, Ctrl or Cmd with Enter anywhere, never Escape, and never on a key already handled (deskKeyOf)"],
+      ["features/courses/coursework/byQuestion/ByQuestionColumn.tsx", "reading by question: J and K alone move the outlined card, never Escape, never in a box, never with Ctrl, Cmd or Alt, and never on a key already handled"],
     ]);
     const folders = ["components", "layout", "hooks", join("features", "courses"), join("features", "applications", "weeks"), join("features", "search")];
     const found = folders

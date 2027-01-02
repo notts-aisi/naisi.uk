@@ -1,4 +1,4 @@
-import { readingOf, weekCountsOf, type WeekCounts, type WeekWord } from "./pieceState";
+import { isHandedInKind, readingOf, readingStateOf, weekCountsOf, type AskFacts, type PieceKind, type ReadingFacts, type WeekCounts, type WeekWord } from "./pieceState";
 import { groupSentWords, groupToReadWords } from "./gridWords";
 
 /**
@@ -89,14 +89,36 @@ export function groupCellWords(words: readonly (WeekWord | null)[], input: { onT
 /** One person to read on the reading list's week, for "Start reading". */
 export type ToReadPerson = { uid: string; name: string; newVersion: boolean; since: Date | null };
 
-/** WHO "START READING" OPENS AT: a new version first, then whoever has waited longest; null with nobody to read. */
-export function firstToRead(people: readonly ToReadPerson[]): string | null {
-  const sorted = [...people].sort(
+/**
+ * EVERYBODY TO READ, IN ORDER: a new version first, then whoever has waited
+ * longest, then by name. The one order the grid's "Start reading" and the
+ * reading view's list of who is left both take, so the two never disagree.
+ */
+export function toReadOrder<T extends ToReadPerson>(people: readonly T[]): T[] {
+  return [...people].sort(
     (a, b) =>
       Number(b.newVersion) - Number(a.newVersion) ||
       (a.since?.getTime() ?? Number.POSITIVE_INFINITY) - (b.since?.getTime() ?? Number.POSITIVE_INFINITY) ||
       a.name.localeCompare(b.name, "en-GB", { sensitivity: "base" }) ||
       a.uid.localeCompare(b.uid),
   );
-  return sorted[0]?.uid ?? null;
+}
+
+/** WHO "START READING" OPENS AT: the first of `toReadOrder`; null with nobody to read. */
+export function firstToRead(people: readonly ToReadPerson[]): string | null {
+  return toReadOrder(people)[0]?.uid ?? null;
+}
+
+/** One piece of a week, as `pieceFactsOf` builds it, as far as waiting goes. */
+export type WaitingPiece = { kind: PieceKind; version: string | null; piece: ReadingFacts; ask: AskFacts };
+
+/**
+ * HOW LONG A PERSON'S WEEK HAS WAITED: the oldest version of the pieces
+ * handed in that are still to read; null with none.
+ */
+export function waitingSince(pieces: readonly WaitingPiece[]): Date | null {
+  const waiting = pieces
+    .filter((piece) => piece.version !== null && isHandedInKind(piece.kind) && readingOf(readingStateOf(piece.piece, piece.ask)) === "to-read")
+    .map((piece) => Date.parse(piece.version as string));
+  return waiting.length > 0 ? new Date(Math.min(...waiting)) : null;
 }

@@ -21,7 +21,10 @@ import { weekDocId } from "@/lib/firestore/courses";
  * (`resolveWeekDoc`: the group's own copy when it has one), with the sealed
  * predictions card the reader meets on this week having sealed nothing
  * (`seeAsPredictions`). Typing and ticking work, held in the page
- * (`SeeAsWeek`).
+ * (`SeeAsWeek`). The group is in the query (`?group=`), and the router keeps
+ * a page's components across a change of query alone, so `SeeAsWeek` is
+ * keyed by the group: what was typed or ticked for one group is never drawn
+ * for another, as the bar says when the group is changed from it.
  *
  * Whether the reader opens this week at all is the member's pages' own answer
  * (`seeAsDoor`, `opensWeek`); where they cannot, the page says so in one line.
@@ -75,6 +78,7 @@ export default async function SeeAsWeekPage({
     <>
       {!opensToReader && <p className={styles.staffNote}>{NOT_OPEN_YET_LINE}</p>}
       <SeeAsWeek
+      key={`group ${group?.id ?? ""}`}
       runId={seeAs.run.id}
       weekNumber={weekNumber}
       role={role}

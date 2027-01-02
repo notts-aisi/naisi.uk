@@ -418,6 +418,55 @@ describe("3. nothing answered or pressed on the course home in See it as leaves 
     assert.deepEqual(browser.synced, []);
     assert.equal(everything(), before);
   });
+
+  /**
+   * The group is in the query, and the router keeps a page's components across
+   * a change of query alone: the page keys the home by the group, so what was
+   * answered for one group is gone for another, as the bar says. Drawn by hand
+   * in a holder the test hands the page's next element to, as the router does.
+   */
+  test("another group chosen from the bar draws the home afresh: an answer given for one group is not shown for the other", async () => {
+    const homeOf = async (query) => {
+      const opened = await open("zach", SeeAs.home, at("participant"), query);
+      let found = null;
+      const walk = (node) => {
+        if (found || !node || typeof node !== "object") return;
+        if (Array.isArray(node)) return node.forEach(walk);
+        if (typeof node.type === "function" && node.type.name === "SeeAsHome") found = { key: node.key, props: node.props };
+        walk(node.props?.children);
+      };
+      walk(opened.element);
+      assert.ok(found, "the page did not draw the home");
+      return found;
+    };
+    const chosen = await homeOf({ group: B });
+    const other = await homeOf({});
+    assert.notEqual(other.props.groupId, B, "the page opened on the same group");
+    const live = { set: null };
+    function Holder() {
+      const [now, setNow] = globalThis[HAND].useState(chosen);
+      live.set = setNow;
+      return createElement(Hand.SeeAsHome, { key: now.key, ...now.props });
+    }
+    const page = makeHandRenderer(HAND);
+    await page.mount(createElement(Holder));
+    const handed = async (next) => {
+      live.set(next);
+      await page.settle();
+    };
+    buttonSaying(page, "Yes").props.onClick();
+    await page.settle();
+    assert.ok(page.text().includes(timeWords.savedWords("yes")), "the answer is not shown");
+
+    // The same group drawn again: the answer stays, so it is the group's key that lets it go below.
+    await handed({ key: chosen.key, props: { ...chosen.props } });
+    assert.ok(page.text().includes(timeWords.savedWords("yes")), "a drawing for the same group lost the answer");
+
+    await handed(other);
+    assert.ok(!page.text().includes(timeWords.savedWords("yes")), "the answer given for one group is drawn for another");
+    assert.deepEqual(fetched, []);
+    assert.deepEqual(browser.writes, []);
+  });
 });
 
 // ---------------------------------------------------------------------------
