@@ -1199,6 +1199,12 @@ const USERS = new Map([
       "JSX and the resolver they call",
   ],
   [
+    "course-public-page-older-drawing.test.mjs",
+    "it renders the public course page (.tsx) on the server for a course no intake of a term of its own names, " +
+      "every part of its page typed and its kept reads handed in, and compares what the older drawing draws with a " +
+      "frozen render, because a change to the other drawing must never reach it",
+  ],
+  [
     "profile-study-changes.test.mjs",
     "it executes the function that builds the profile's save of a member's degree and graduation " +
       "(src/features/profile/studyChange.ts), the users normaliser and the words the admin's page " +
