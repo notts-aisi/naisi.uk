@@ -48,6 +48,10 @@
  *     has ended, the co-lead reads and rates as the lead does, the lines
  *     that say who reads name every lead who stands, and the one whose
  *     standing ended is sent away, refused a rating and named nowhere.
+ * 10. The keys follow the person: the outlined card is held by the person,
+ *     so after the column is drawn again the number keys rate the same
+ *     person's card wherever it now stands, and nobody's once it has left
+ *     the column (held by pressing the keys on the mounted column).
  */
 import { beforeEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
@@ -974,5 +978,99 @@ describe("9. every lead who stands reads and rates as the lead does; a co-lead w
     const line = viewOf(await groupPage("sofia", { week: "3", question: "k3-rp1" })).readOut.line;
     assert.match(line, /^Group B’s facilitators, Claudia, Tess and admins read reflections with names\./);
     assert.doesNotMatch(line, /Yusuf/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 10. The keys follow the person, never the place
+// ---------------------------------------------------------------------------
+
+/** The document the keys listen on, its listeners kept, so a test presses a key as a person would with the focus on a button. */
+function withKeys() {
+  const was = Object.getOwnPropertyDescriptor(globalThis, "document");
+  const listeners = new Set();
+  globalThis.document = {
+    addEventListener: (type, listener) => void (type === "keydown" && listeners.add(listener)),
+    removeEventListener: (type, listener) => void listeners.delete(listener),
+  };
+  return {
+    press(key) {
+      const event = {
+        key,
+        target: { tagName: "BUTTON" },
+        defaultPrevented: false,
+        preventDefault() {
+          event.defaultPrevented = true;
+        },
+      };
+      for (const listener of [...listeners]) listener(event);
+    },
+    restore() {
+      if (was) Object.defineProperty(globalThis, "document", was);
+      else delete globalThis.document;
+    },
+  };
+}
+
+/** The people whose cards are drawn, in the order drawn, and whose card is outlined. */
+function drawnCards(r) {
+  const cards = r.elements().filter((el) => el.type === "li" && /^bq-.+-name$/.test(el.props["aria-labelledby"] ?? ""));
+  const uidOf = (el) => el.props["aria-labelledby"].replace(/^bq-/, "").replace(/-name$/, "");
+  return { order: cards.map(uidOf), outlined: cards.filter((el) => el.props["aria-current"] === "true").map(uidOf) };
+}
+
+describe("10. the keys follow the person, never the place", () => {
+  test("after the column is drawn again, the keys rate the same person's card wherever it stands, and nobody's once it has left", async () => {
+    const first = viewOf(await leadPage("claudia"));
+    const everyone = first.cards.map((card) => card.uid);
+    assert.ok(everyone.length > 2 && everyone[0] === "chloe", `the lead's To read is ${everyone.join(", ")}`);
+    const { live, Holder } = holder((view) => createElement(HandView, { view }));
+    live.first = first;
+    const fetched = fetchAs("claudia");
+    const keys = withKeys();
+    try {
+      const r = makeHandRenderer(HAND);
+      await r.mount(createElement(Holder));
+      assert.deepEqual(drawnCards(r).outlined, ["chloe"]);
+      keys.press("8");
+      await r.settle();
+      // The column drawn again (the same filter, as a saved feedback's refresh draws it): Chloe is read now, kept, and last.
+      live.set(viewOf(await leadPage("claudia")));
+      await r.settle();
+      const { order, outlined } = drawnCards(r);
+      assert.notEqual(order[0], "chloe", "the drawing cannot see the fault: Chloe still stands first");
+      assert.equal(order.at(-1), "chloe");
+      assert.deepEqual(outlined, ["chloe"], `the outline moved to ${outlined.join(", ")}, who now stands in Chloe's place`);
+      keys.press("9");
+      await r.settle();
+      // K outlines the card before Chloe's, somebody nobody pressed on; Late leaves that card out, and the keys then rate nobody.
+      keys.press("k");
+      await r.settle();
+      const before = order.at(-2);
+      assert.deepEqual(drawnCards(r).outlined, [before]);
+      live.set(viewOf(await leadPage("claudia", { week: "3", question: "k3-wa", show: "late" })));
+      await r.settle();
+      assert.ok(!drawnCards(r).order.includes(before), `${before} is still drawn under Late`);
+      assert.deepEqual(drawnCards(r).outlined, [], "a card is outlined that the outline was never on");
+      keys.press("5");
+      await r.settle();
+    } finally {
+      keys.restore();
+      fetched.restore();
+    }
+    assert.deepEqual(
+      fetched.sent.map((each) => [each.method, each.body.uid, each.body.rating ?? null]),
+      [
+        ["PUT", "chloe", 8],
+        ["POST", "chloe", null],
+        ["PUT", "chloe", 9],
+        ["POST", "chloe", null],
+      ],
+    );
+    assert.equal(w.world.db.read(`courseWorkRatings/${RUN.agi}__chloe__w03__claudia`).rating, 9);
+    for (const uid of everyone.filter((each) => each !== "chloe")) {
+      assert.equal(w.world.db.read(`courseWorkRatings/${RUN.agi}__${uid}__w03__claudia`), undefined, `${uid} was rated`);
+      assert.equal(w.world.db.read(recordPath(uid))?.teamRead?.["k3-wa"], undefined, `${uid}'s answer was marked read`);
+    }
   });
 });

@@ -62,7 +62,9 @@ import {
  *  - ADD FEEDBACK (a written answer) opens the site's feedback writer inside
  *    the card, with its own save.
  *  - THE KEYS: J and K move the outlined card (marking nothing); 1 to 0 rate
- *    the outlined card (0 is 10), only while the focus is not in a box.
+ *    the outlined card (0 is 10), only while the focus is not in a box. The
+ *    outline is held by the person, so after the column is drawn again the
+ *    keys act on the same person's card, or on nobody's once it has left.
  *
  * Who may press what is the routes' to decide: a card is handed a rating
  * only for a reader the ratings' gate admits, and nothing here widens it.
@@ -199,26 +201,31 @@ export default function ByQuestionColumn({ runId, weekId, weekNumber, viewerFirs
   const [local, setLocal] = useState<Record<string, Local>>({});
   /** Cards acted on this visit: they stay whatever the filter. */
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
-  const [outlined, setOutlined] = useState(0);
+  /**
+   * The outlined card, held by the person (the column is already the
+   * question's): the first card drawn to begin with; after the column is
+   * drawn again, the same person's card wherever it now stands, or nobody's
+   * once it has left the column, never whoever now stands in its place.
+   */
+  const [outlined, setOutlined] = useState<string | null>(() => cards.find((card) => card.shows.includes(show))?.uid ?? null);
   const refs = useRef(new Map<string, HTMLElement>());
 
   const place: PressPlace = { runId, weekId, pieceId: piece.id };
   const shown = cards.filter((card) => card.shows.includes(show) || kept.has(card.uid));
-  const at = Math.min(outlined, Math.max(0, shown.length - 1));
 
   const patch = useCallback((uid: string, change: Partial<Local>) => {
     setLocal((all) => ({ ...all, [uid]: { ...IDLE, ...all[uid], ...change } }));
   }, []);
   const keep = useCallback((uid: string) => setKept((all) => new Set([...all, uid])), []);
 
-  // J and K move the outlined card, marking nothing; never in a box, never with a modifier.
+  // J and K move the outlined card, marking nothing; never in a box, never with a modifier. From nobody's, the first.
   const order = useRef<string[]>([]);
-  const outlinedNow = useRef(0);
+  const outlinedNow = useRef<string | null>(null);
   const shownKey = shown.map((card) => card.uid).join(" ");
   useEffect(() => {
     order.current = shownKey ? shownKey.split(" ") : [];
-    outlinedNow.current = at;
-  }, [shownKey, at]);
+    outlinedNow.current = outlined;
+  }, [shownKey, outlined]);
   useEffect(() => {
     if (!hydrated) return;
     const onKey = (event: KeyboardEvent) => {
@@ -226,10 +233,11 @@ export default function ByQuestionColumn({ runId, weekId, weekNumber, viewerFirs
       const step = keyStep(event);
       if (step === 0 || order.current.length === 0) return;
       event.preventDefault();
-      const next = Math.min(order.current.length - 1, Math.max(0, outlinedNow.current + step));
-      outlinedNow.current = next;
-      setOutlined(next);
-      const element = refs.current.get(order.current[next]);
+      const from = outlinedNow.current === null ? -1 : order.current.indexOf(outlinedNow.current);
+      const uid = order.current[Math.min(order.current.length - 1, Math.max(0, from + step))];
+      outlinedNow.current = uid;
+      setOutlined(uid);
+      const element = refs.current.get(uid);
       if (element) {
         element.focus({ preventScroll: true });
         element.scrollIntoView({ block: "nearest" });
@@ -305,10 +313,10 @@ export default function ByQuestionColumn({ runId, weekId, weekNumber, viewerFirs
 
   return (
     <ol className={styles.cards} role="list">
-      {shown.map((card, index) => {
+      {shown.map((card) => {
         const mine = local[card.uid] ?? IDLE;
         const busy = !hydrated || mine.busy;
-        const isOutlined = index === at;
+        const isOutlined = card.uid === outlined;
         const rating = mine.rating !== undefined ? mine.rating : (card.rating?.value ?? null);
         const pointed = mine.pointedOut !== undefined ? mine.pointedOut : card.pointedOut;
         const reading = readingDrawn(card, undoneOf(card, mine));
@@ -328,7 +336,7 @@ export default function ByQuestionColumn({ runId, weekId, weekNumber, viewerFirs
             aria-labelledby={nameId}
             aria-current={isOutlined ? "true" : undefined}
             className={isOutlined ? `${styles.card} ${styles.outlined}` : styles.card}
-            onFocus={() => setOutlined(index)}
+            onFocus={() => setOutlined(card.uid)}
           >
             <div className={styles.cardHead}>
               <div>
