@@ -87,6 +87,10 @@ import NextSessionCard from "./NextSessionCard";
  * course's last session, or when they could not be read) nothing is offered:
  * never the older request, whose routes refuse them there. A combined form's
  * card is exactly as above.
+ *
+ * WHEN THE COURSE'S KIND COULD NOT BE KNOWN (`courseNotChecked`), every
+ * answer is nothing and the card draws that one sentence where its choices
+ * would be, with nothing to press: each of those presses is refused then.
  */
 
 export type CardAnswers = {
@@ -106,6 +110,8 @@ export type CardAnswers = {
   acceptGroupFirst?: string | null;
   /** Whether the course is an intake's (`nextSessionAnswersFor`): every choice between the four choices and the older requests keys on it. */
   onIntake?: boolean;
+  /** Only when the course's kind could not be known: the one sentence drawn in place of the choices (`nextSessionAnswersFor`). */
+  courseNotChecked?: string | null;
 };
 
 /** The session the next session's card is about: the first visit when it comes first, else their own group's next. */
@@ -152,6 +158,9 @@ export default function NextSessionCards({
   const intake = answers?.onIntake === true;
   const choices = intake ? (answers?.fourChoices ?? null) : null;
   const acceptFirst = intake && !choices ? (answers?.acceptGroupFirst ?? null) : null;
+  // The course's kind could not be known: this sentence where the choices would be, and nothing to press.
+  const notChecked = answers?.courseNotChecked ?? null;
+  const notCheckedLine = notChecked ? <p className={excuse.line}>{notChecked}</p> : null;
   // What a certificate needs, as the run home says it, for the four choices' sheet and cards.
   const ruleSentence = data.certificateNeeds ?? null;
   // What they said about joining a session online, as each press saved it.
@@ -314,7 +323,9 @@ export default function NextSessionCards({
               locked={locked}
               facilitatorFirstNames={visit.hostFacilitatorFirstNames}
             />
-          ) : null
+          ) : (
+            notCheckedLine
+          )
         }
       />
     );
@@ -364,9 +375,9 @@ export default function NextSessionCards({
         <VisitRequestWithdrawn key={another.withdrawn.requestId} line={another.withdrawn.line} />
       ) : null}
       {change?.waiting && <MoveRequestWaiting key={change.waiting.requestId} waiting={change.waiting} locked={locked} />}
-      {ownAnswers}
-      {offersAnother && !intake && <GoToAnotherSession runId={runId} locked={locked} />}
-      {change?.offer && !intake && <ChangeGroupButton runId={runId} locked={locked} />}
+      {notCheckedLine ?? ownAnswers}
+      {offersAnother && !intake && !notChecked && <GoToAnotherSession runId={runId} locked={locked} />}
+      {change?.offer && !intake && !notChecked && <ChangeGroupButton runId={runId} locked={locked} />}
     </>
   );
   const declined = (

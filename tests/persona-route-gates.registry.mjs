@@ -4249,7 +4249,13 @@ export const ROUTES = {
       // the card chooses its buttons by; false on a combined form's course
       // and for a place in no group. It says only what kind of course their
       // own is. Nobody else's.
-      fields: ["cantMakeIt", "joiningOnline", "excused", "anotherSession", "viewAs", "fourChoices", "acceptGroupFirst", "onIntake"],
+      // `courseNotChecked` is present only when the caller's own course's
+      // kind could not be read at that moment, and is then one fixed
+      // sentence ("We couldn’t check your course just now. Try again in a
+      // moment."), every other answer being nothing; absent whenever the kind
+      // is known, as it always is in the battery's world. It says nothing of
+      // anybody. Nobody else's.
+      fields: ["cantMakeIt", "joiningOnline", "excused", "anotherSession", "viewAs", "fourChoices", "acceptGroupFirst", "onIntake", "courseNotChecked"],
       why:
         "Session required, then the programme page's own gate reads the run. The battery's id " +
         "addresses nothing, so every signed-in persona is told the run is missing. It writes nothing.",

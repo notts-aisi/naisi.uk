@@ -10,7 +10,7 @@ import type { ExcusedOwnView } from "../excused/own";
 import { excusedFor } from "../excused/own";
 import { KIND_UNKNOWN, hasTheChoices, readCourse, type CourseKind, type CourseRead, type RunIntake } from "../fourChoices/intake";
 import { fourChoicesFor } from "../fourChoices/load";
-import { ACCEPT_GROUP_FIRST } from "../fourChoices/words";
+import { ACCEPT_GROUP_FIRST, COURSE_NOT_CHECKED } from "../fourChoices/words";
 import type { FourChoicesView } from "../fourChoices/model";
 import type { JoiningOnlineView } from "../joiningOnline/model";
 import { joiningOnlineFor } from "../joiningOnline/seat";
@@ -49,6 +49,12 @@ import { anotherSessionFor, type AnotherSessionView } from "../visitRequest/own"
  *    four choices could not be read, a participant there is offered nothing
  *    rather than a request those routes refuse. False for a place in no
  *    group (nothing is read) and on a combined form's course.
+ *  - `courseNotChecked`: present only when the course's kind could not be
+ *    known, and then the one sentence every press about their sessions
+ *    answers then ("We couldn’t check your course just now. Try again in a
+ *    moment."), drawn in place of the choices; every other answer is
+ *    nothing. Absent whenever the kind is known, so every other answer is
+ *    exactly what it always was.
  *
  * Only for somebody taking part (`takesPart`: a live learner's place, the
  * page gate's `isEnrolled`); nobody else is answered anything. Each read that
@@ -56,14 +62,11 @@ import { anotherSessionFor, type AnotherSessionView } from "../visitRequest/own"
  * cannot be read, the combined forms are read alone: a run one of them names
  * is answered exactly what a combined form's course is answered, every other
  * answer read as it always was, and the one read is handed to the answers
- * that ask it, so none of them reads a term again. When the combined forms
- * were read and none names the run, the kind cannot be known and every
- * answer is nothing (`NO_ANSWERS`), so neither the four choices nor a
- * request is offered on a guess. When the combined forms could not be read
- * either, the card is answered what a combined form's card is answered
- * (joining online, another session, being excused, "Can't make it") and
- * nothing of an intake's own: each of those presses is taken then, and
- * emails nobody.
+ * that ask it, so none of them reads a term again. When the kind cannot be
+ * known (no combined form names the run, or the combined forms could not be
+ * read either) every answer is nothing and the card is handed the one
+ * sentence (`courseNotChecked`): nothing is offered that its route would
+ * refuse then, neither the four choices nor a request.
  */
 export type NextSessionAnswers = {
   cantMakeIt: CantMakeItView | null;
@@ -73,6 +76,8 @@ export type NextSessionAnswers = {
   fourChoices: FourChoicesView | null;
   acceptGroupFirst: string | null;
   onIntake: boolean;
+  /** Only when the course's kind could not be known: the one sentence the card draws in place of the choices (`COURSE_NOT_CHECKED`). */
+  courseNotChecked?: string;
 };
 
 export const NO_ANSWERS: NextSessionAnswers = { cantMakeIt: null, joiningOnline: null, excused: null, anotherSession: null, fourChoices: null, acceptGroupFirst: null, onIntake: false };
@@ -138,9 +143,7 @@ export async function nextSessionAnswersFor(
     acceptFirstFor(asked, intake).catch(() => null),
   ]);
   const read = await kind;
-  if (read === KIND_UNKNOWN) {
-    // Not known with the combined forms unread too: what a combined form's card offers, nothing of an intake's own.
-    return (await course)?.unread === true ? { cantMakeIt, joiningOnline, excused, anotherSession, fourChoices: null, acceptGroupFirst: null, onIntake: false } : NO_ANSWERS;
-  }
+  // Not known: nothing is offered that its route would refuse, and the card says why in one sentence.
+  if (read === KIND_UNKNOWN) return { ...NO_ANSWERS, courseNotChecked: COURSE_NOT_CHECKED };
   return { cantMakeIt, joiningOnline, excused, anotherSession, fourChoices, acceptGroupFirst, onIntake: read !== null };
 }

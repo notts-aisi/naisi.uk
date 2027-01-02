@@ -9,6 +9,7 @@ import AnotherSessionForm from "@/features/courses/visitRequest/AnotherSessionFo
 import { KIND_UNREAD, intakePageData, weekAsked } from "@/features/courses/fourChoices/pageData";
 import SwapList from "@/features/courses/fourChoices/SwapList";
 import { GO_TO_ANOTHER_SESSION } from "@/lib/courses/fourChoices/pageWords";
+import { COURSE_NOT_CHECKED } from "@/lib/courses/fourChoices/words";
 import { VisitRequestWaiting, VisitRequestWithdrawn } from "@/features/courses/visitRequest/CardParts";
 import { runProgrammeOf } from "@/lib/applications/handover/runProgramme";
 import { nextSessionAnswersFor } from "@/lib/courses/nextSession/answers";
@@ -50,9 +51,10 @@ import { getImpersonator, markerIsLive } from "@/lib/firebase/impersonation";
  * choices say nothing to for that week goes back to the course's home. A
  * combined form's page is everything above, unchanged, also when the terms
  * cannot be read and the combined forms say one names the course. When the
- * course's kind cannot be known, the page offers nothing to press, as its
- * own read that fails draws nothing under the title: never the request,
- * which on an intake's course nobody would decide.
+ * course's kind cannot be known, the page says so in one sentence under its
+ * title ("We couldn’t check your course just now. Try again in a moment.",
+ * the ask's own refusal then) and offers nothing to press: never the
+ * request, which on an intake's course nobody would decide.
  */
 
 export const dynamic = "force-dynamic";
@@ -81,6 +83,7 @@ export default async function AnotherSessionPage({
         <div className={styles.body}>
           <section className={styles.section}>
             <h1 className={styles.pageTitle}>{ANOTHER_SESSION_TITLE}</h1>
+            <p className={`${styles.text} ${styles.lede}`}>{COURSE_NOT_CHECKED}</p>
           </section>
         </div>
       </div>

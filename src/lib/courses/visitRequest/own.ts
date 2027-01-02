@@ -1,7 +1,7 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { whyOfferedFor, type WhySession } from "@/lib/applications/handover/whyOffered";
-import { readCourse, type CourseRead } from "@/lib/courses/fourChoices/intake";
+import { KIND_UNKNOWN, readCourse, type CourseRead } from "@/lib/courses/fourChoices/intake";
 import { londonDayLabel } from "@/lib/courses/londonLabels";
 import { firstNameOfUser } from "@/lib/courses/programmeLead";
 import { isAddressableId } from "@/lib/courses/registerAccess";
@@ -250,7 +250,8 @@ export async function anotherSessionOf(db: Firestore, facts: VisitFacts, now: Da
  * (`readVisitFacts` as the member). The course's kind is the card's own read
  * when it hands one (`kindRead`), else read here (`readCourse`, which never
  * throws): a combined form's course is answered as it always was with the
- * per-course terms unread too.
+ * per-course terms unread too. A kind not known offers nothing: the ask
+ * would be refused then.
  */
 export async function anotherSessionFor(
   db: Firestore,
@@ -258,6 +259,7 @@ export async function anotherSessionFor(
 ): Promise<AnotherSessionView | null> {
   if (!input.enrolment?.groupId || input.enrolment.uid !== input.user.uid) return null;
   const course = input.kindRead ?? (await readCourse(db, input.run.id));
+  if (course.kind === KIND_UNKNOWN) return null;
   const read = await readVisitFacts(dbReader(db), db, input.run.id, input.user.uid, "ahead", input.now, "member", course);
   if (!read.ok) return null;
   return anotherSessionOf(db, read.facts, input.now);
