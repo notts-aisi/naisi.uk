@@ -415,11 +415,13 @@ describe("8. the occasion's dates, and what is typed", () => {
     assert.deepEqual(read({ first: { ...DAY, dateKey: "9999-06-01" }, second: null }).symposium.first.dateKey, "9999-06-01", "a far date that is still an instant is kept");
   });
 
-  test("the cleaner: a tab becomes a space; control characters, line and paragraph separators and bidirectional controls go; one space at a time; the ends trimmed", () => {
+  test("the cleaner: a tab and a line break become a space; other control characters and bidirectional controls go; one space at a time; the ends trimmed", () => {
     const clean = model.cleanTypedLine;
     assert.equal(clean("the\told\thall"), "the old hall");
-    for (const unseen of ["\u0000", "\u0007", "\u001b", "\u007f", "\u0085", "\u009f", "\n", "\r", "\r\n", "\v", "\f"]) assert.equal(clean(`the old${unseen}hall`), "the oldhall", JSON.stringify(unseen));
-    for (const separator of [" ", " "]) assert.equal(clean(`the old${separator}hall`), "the oldhall", JSON.stringify(separator));
+    for (const unseen of ["\u0000", "\u0007", "\u001b", "\u007f", "\u009f"]) assert.equal(clean(`the old${unseen}hall`), "the oldhall", JSON.stringify(unseen));
+    for (const lineBreak of ["\n", "\r", "\r\n", "\v", "\f", "\u0085", "\u2028", "\u2029"]) assert.equal(clean(`the old${lineBreak}hall`), "the old hall", JSON.stringify(lineBreak));
+    assert.equal(clean("that\nafternoon"), "that afternoon", "the words either side of a line break stay apart");
+    assert.equal(clean("the old \n hall\n"), "the old hall", "then one space at a time, and the ends trimmed");
     for (const bidi of ["؜", "‎", "‏", "‪", "‫", "‬", "‭", "‮", "⁦", "⁧", "⁨", "⁩"]) assert.equal(clean(`the old ${bidi}hall`), "the old hall", JSON.stringify(bidi));
     assert.equal(clean("the   old  \t hall"), "the old hall");
     assert.equal(clean("  \t the old hall \u0007 "), "the old hall");

@@ -464,8 +464,8 @@ describe("9. the line of why is cleaned, at the write and at the read", () => {
   const rule = { gives: true, presenting: true, symposium: { first: FIRST, second: SECOND } };
   const parseWhy = (why) => presenting.parsePresentingChoice({ way: "live-call", why }, rule);
 
-  test("a tab becomes a space; control characters, line breaks and bidirectional controls go; one space at a time; the ends trimmed", () => {
-    assert.deepEqual(parseWhy("My\ttrain\u202e home \u0007leaves  that\nafternoon.\u2029 ").value, { way: "live-call", why: "My train home leaves thatafternoon." });
+  test("a tab and a line break become a space; other control characters and bidirectional controls go; one space at a time; the ends trimmed", () => {
+    assert.deepEqual(parseWhy("My\ttrain\u202e home \u0007leaves  that\nafternoon.\u2029 ").value, { way: "live-call", why: "My train home leaves that afternoon." });
     assert.deepEqual(parseWhy(LINE).value.why, LINE, "a clean line is kept as it was");
   });
 
@@ -480,6 +480,6 @@ describe("9. the line of why is cleaned, at the write and at the read", () => {
     assert.equal(world.db.read(recordPath("amara")).why, "My train home leaves that afternoon.");
     const id = presenting.presentingId(RUN.agi, "bea");
     const stored = { kind: "intake-presenting", runId: RUN.agi, uid: "bea", chose: "live-call", why: " Another\u2066 line\nof mine\t ", whyHeld: true };
-    assert.equal(presenting.normalizePresenting(id, stored).why, "Another lineof mine");
+    assert.equal(presenting.normalizePresenting(id, stored).why, "Another line of mine");
   });
 });

@@ -194,23 +194,30 @@ function sessionsIn(value: unknown): RuleSessions | null {
 // ---------------------------------------------------------------------------
 
 /**
+ * A line break of any kind: a carriage return, a line feed, a vertical tab, a
+ * form feed, the next-line character, and the line and paragraph separators.
+ */
+const LINE_BREAK = /[\r\n\v\f\u0085\u2028\u2029]/gu;
+
+/**
  * Characters nobody means to type into one line: control characters (a tab
- * is turned into a space first), the line and paragraph separators, and the
- * bidirectional controls.
+ * and a line break are turned into a space first), the line and paragraph
+ * separators, and the bidirectional controls.
  */
 const UNSEEN = /[\p{Cc}\u2028\u2029\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu;
 
 /**
- * ONE LINE AS TYPED, CLEANED: a tab becomes a space; control characters,
- * line and paragraph separators and bidirectional controls are removed; a run
- * of spaces becomes one; the ends are trimmed. The one cleaner of the
- * occasion's name (through `cleanOccasionName`), a date's place and a
- * person's line of why (`./presenting.ts`), at the save and again at every
- * read, so a value stored before reads the same way. The caps are applied to
- * what it answers. A value with none of those in it comes back as it was.
+ * ONE LINE AS TYPED, CLEANED: a tab and a line break (typed or pasted) each
+ * become a space, so the words either side stay apart; other control
+ * characters and the bidirectional controls are removed; a run of spaces
+ * becomes one; the ends are trimmed. The one cleaner of the occasion's name
+ * (through `cleanOccasionName`), a date's place and a person's line of why
+ * (`./presenting.ts`), at the save and again at every read, so a value stored
+ * before reads the same way. The caps are applied to what it answers. A value
+ * with none of those in it comes back as it was.
  */
 export function cleanTypedLine(value: string): string {
-  return value.replace(/\t/g, " ").replace(UNSEEN, "").replace(/ {2,}/g, " ").trim();
+  return value.replace(/\t/g, " ").replace(LINE_BREAK, " ").replace(UNSEEN, "").replace(/ {2,}/g, " ").trim();
 }
 
 /**

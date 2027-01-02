@@ -8648,9 +8648,10 @@ of its own). A stored second date not after the first reads as no second
 date, and a stored date that cannot be turned into an instant reads as not
 set, so no reader of a date throws. The name, a place and a person's line of
 why are cleaned at the save and again at every read, by one cleaner
-(`cleanTypedLine`, and `cleanOccasionName` for the name): a tab becomes a
-space, control characters, line and paragraph separators and bidirectional
-controls are removed, a run of spaces becomes one and the ends are trimmed;
+(`cleanTypedLine`, and `cleanOccasionName` for the name): a tab or a line
+break (the line and paragraph separators among them) becomes a space, other
+control characters and bidirectional controls are removed, a run of spaces
+becomes one and the ends are trimmed;
 the name also loses any full stops at its end, and a name of nothing but
 full stops is the default. The limits apply to what is left. One function
 answers the name (`occasionOf` in `words.ts`, `occasionAtLineStartOf` at the

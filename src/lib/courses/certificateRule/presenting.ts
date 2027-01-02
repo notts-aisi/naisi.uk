@@ -171,9 +171,9 @@ export type PresentingChoice = { way: PresentingWay; why: string };
 /**
  * `{ way, why }` from the person, checked against the course's rule. The
  * first way needs no line and keeps none, whatever was sent; the others need
- * one line, cleaned (`cleanTypedLine`: no control character, line break or
- * bidirectional control, one space at a time, trimmed) and then at most 200
- * characters. The second date only where the rule holds one.
+ * one line, cleaned (`cleanTypedLine`: a tab or a line break becomes a
+ * space, no other control character or bidirectional control, one space at a
+ * time, trimmed) and then at most 200 characters. The second date only where the rule holds one.
  */
 export function parsePresentingChoice(raw: unknown, rule: PresentingRule | null): Parsed<PresentingChoice> {
   if (!rule || !presentingCounts(rule)) return { ok: false, error: PRESENTING_REFUSALS.notCounted };
