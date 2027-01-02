@@ -26,8 +26,8 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -254,6 +254,93 @@ test("both map keys go, and the rest of the register stays", async () => {
   assert.equal("gone" in doc.participantNotes, false, "and so is the note about them");
   assert.equal(doc.records.stays, "absent", "everyone else's session is untouched");
   assert.deepEqual(db.deletedDocs, [], "the register document itself is never deleted");
+});
+
+// ---------------------------------------------------------------------------
+// The scan's end. A run's registers are read a page at a time, and the scan
+// throws when it stops without having drained, so that its caller keeps the
+// person's places (the only index back to the runs) for a second try. An
+// empty page is an end like any other.
+
+/** The page size the scan reads by, from the source: a fixture that ends exactly on a page has to follow it. */
+const PAGE_SIZE = Number(
+  /const COURSE_PAGE_SIZE = (\d+);/.exec(readFileSync(join(SRC, "lib", "firestore", "accountDeletion.ts"), "utf8"))?.[1],
+);
+
+test("a run with no register yet has drained: nothing to clear, and nothing thrown", async () => {
+  const db = makeDb({});
+  assert.equal(await clearCourseAttendanceMarks(db, ["run1"], "gone"), 0);
+});
+
+test("a run with no register does not stop the runs after it", async () => {
+  const db = makeDb({ run2__grp1__w01: register({ runId: "run2" }) });
+  assert.equal(await clearCourseAttendanceMarks(db, ["run1", "run2", "run3"], "gone"), 1);
+  assert.deepEqual(db.raw.get("run2__grp1__w01").records, { stays: "absent" });
+});
+
+test("registers that end exactly on a page have drained, and every one is cleared", async () => {
+  assert.ok(Number.isInteger(PAGE_SIZE) && PAGE_SIZE > 1, "the scan's page size could not be read from the source");
+  const exact = Object.fromEntries(
+    Array.from({ length: PAGE_SIZE }, (_, i) => [`run1__grp1__s${String(i).padStart(4, "0")}`, register()]),
+  );
+  const db = makeDb(exact);
+  assert.equal(await clearCourseAttendanceMarks(db, ["run1"], "gone"), PAGE_SIZE);
+  assert.ok([...db.raw.values()].every((doc) => !("gone" in doc.records) && doc.records.stays === "absent"));
+});
+
+/**
+ * The walk for the class: a paged scan under `src` that carries a `drained`
+ * flag and throws when it is not set. Every way out of such a loop has to set
+ * the flag first: a `break` that does not is a scan that ended and then says
+ * it did not. What it reads is the loop from `let drained = false` to the
+ * `if (!drained)` that follows it; a scan that tracks its end some other way
+ * is not seen.
+ */
+function scanBreaksThatDoNotDrain(source) {
+  const lines = source.split("\n");
+  const findings = [];
+  for (let at = 0; at < lines.length; at += 1) {
+    if (!/\blet drained = false;/.test(lines[at])) continue;
+    let end = at + 1;
+    while (end < lines.length && !/\bif \(!drained\)/.test(lines[end])) end += 1;
+    for (let i = at + 1; i < end; i += 1) {
+      if (!/\bbreak;/.test(lines[i])) continue;
+      let before = i - 1;
+      while (before > at && lines[before].trim() === "") before -= 1;
+      if (!/\bdrained = true;/.test(lines[before])) findings.push(i + 1);
+    }
+  }
+  return findings;
+}
+
+function sourceFilesUnder(dir, out = []) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) sourceFilesUnder(full, out);
+    else if (/\.tsx?$/.test(entry.name)) out.push(full);
+  }
+  return out;
+}
+
+test("every paged scan in src that throws when it has not drained says it has before every break", () => {
+  const findings = [];
+  let scans = 0;
+  for (const file of sourceFilesUnder(SRC)) {
+    const source = readFileSync(file, "utf8");
+    scans += (source.match(/\blet drained = false;/g) ?? []).length;
+    for (const line of scanBreaksThatDoNotDrain(source)) findings.push(`${relative(REPO_ROOT, file).split(sep).join("/")}:${line}`);
+  }
+  assert.ok(scans >= 2, "the walk found fewer scans than the tree has, so it is reading it wrongly");
+  assert.deepEqual(findings, [], "a break that leaves a scan without setting drained makes its check throw for a scan that ended. Set drained = true first.");
+});
+
+test("the walk can fail: a bare break on an empty page, and it is not fooled by one that sets the flag", () => {
+  const bare = "let drained = false;\nfor (;;) {\n  const snap = await q.get();\n  if (snap.empty) break;\n  if (snap.size < N) {\n    drained = true;\n    break;\n  }\n}\nif (!drained) throw new Error();";
+  assert.deepEqual(scanBreaksThatDoNotDrain(bare), [4]);
+  const held = bare.replace("  if (snap.empty) break;", "  if (snap.empty) {\n    drained = true;\n    break;\n  }");
+  assert.deepEqual(scanBreaksThatDoNotDrain(held), []);
+  // A break in a loop that carries no such flag is nothing to this walk.
+  assert.deepEqual(scanBreaksThatDoNotDrain("for (const a of b) {\n  if (a) break;\n}"), []);
 });
 
 test("a note with no mark is still cleared", async () => {
