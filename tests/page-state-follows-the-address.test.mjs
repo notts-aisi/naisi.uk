@@ -36,11 +36,15 @@
  *
  * Or the element is on `RIGHTLY_KEPT` below, with the query values its state
  * may outlive and why. A key "names" a value when it is worked out from it,
- * read the same way; a key worked out from a loader's answer passes for
- * every value that answer was worked out from, because which part of an
- * answer changes with which value is not something a reader of the code can
- * settle. A key handed the whole query ("*") names every value; an element
- * handed the whole query needs a key worked out from some of it.
+ * read the same way, by names, props and plain coercions (`Number`, a
+ * string's own `trim`). A key worked out from what a CALL answers (a
+ * loader's view, a helper's answer) names nothing by itself: which part of
+ * an answer changes with which value is not something the walk can settle,
+ * so `view.person.uid` and `view.weekNumber` look alike to it. Such a key is
+ * reported until it is rewritten from the query value itself, or listed in
+ * `KEYS_NOT_FOLLOWED` with, for each value, why it changes exactly when the
+ * value does. A key handed the whole query ("*") names every value; an
+ * element handed the whole query needs a key worked out from some of it.
  *
  * ## What it cannot see
  *
@@ -239,6 +243,22 @@ function callsAHook(node, more) {
 // What is worked out from the query, by name and by query value
 // ---------------------------------------------------------------------------
 
+/** A label carried through a call's answer: "~week". */
+const throughACall = (label) => (label.startsWith("~") ? label : `~${label}`);
+/** The query value a label is of, marked or not. */
+const bare = (label) => (label.startsWith("~") ? label.slice(1) : label);
+
+/** Calls whose answer is the value they are handed, turned: followed as the value itself. */
+const FOLLOWED_FUNCTIONS = new Set(["Number", "String", "Boolean", "parseInt", "parseFloat", "encodeURIComponent", "decodeURIComponent"]);
+const FOLLOWED_METHODS = new Set(["trim", "toLowerCase", "toUpperCase", "toString", "slice", "split", "join", "replace", "replaceAll", "padStart", "padEnd", "at"]);
+
+function followedCall(node) {
+  const callee = node.expression;
+  if (ts.isIdentifier(callee)) return FOLLOWED_FUNCTIONS.has(callee.text);
+  if (ts.isPropertyAccessExpression(callee)) return FOLLOWED_METHODS.has(callee.name.text);
+  return false;
+}
+
 const union = (...sets) => {
   const out = new Set();
   for (const set of sets) for (const each of set ?? []) out.add(each);
@@ -306,6 +326,16 @@ function makeTaint(sf, { seeds = [] } = {}) {
     if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && isQuery(node.expression.expression)) {
       const [first] = node.arguments;
       return ["get", "getAll", "has"].includes(node.expression.name.text) && first && ts.isStringLiteralLike(first) ? new Set([first.text]) : new Set(["*"]);
+    }
+    // What a call answers (a loader, a helper) is worked out from what it is handed, but which part of the answer
+    // changes with which value is not something the walk can follow: its labels are marked, and a key carrying only
+    // marked labels does not name the value (see `KEYS_NOT_FOLLOWED`). A plain coercion or a string's own method is followed.
+    if (ts.isCallExpression(node) && !followedCall(node)) {
+      const out = new Set();
+      ts.forEachChild(node, (child) => {
+        for (const each of labelsOf(child)) out.add(throughACall(each));
+      });
+      return out;
     }
     if (ts.isIdentifier(node)) return new Set(labels.get(node.text) ?? []);
     if (ts.isPropertyAssignment(node)) return labelsOf(node.initializer);
@@ -566,10 +596,21 @@ function dedupe(items) {
   return [...out.values()];
 }
 
-/** The query values an item is handed and its key does not name. */
+/**
+ * The query values an item is handed and its key does not name. A key names a
+ * value only when it is worked out from it by a way the walk follows; a key
+ * from a call's answer does not (`keyFollowsOnlyThroughACall`).
+ */
 export function missingFromKey(item) {
   if (item.key.has("*")) return [];
-  return [...item.labels].filter((label) => (label === "*" ? item.key.size === 0 : !item.key.has(label))).sort();
+  const handed = new Set([...item.labels].map(bare));
+  const direct = [...item.key].filter((label) => !label.startsWith("~"));
+  return [...handed].filter((label) => (label === "*" ? direct.length === 0 : !item.key.has(label))).sort();
+}
+
+/** Of the values the key does not name, those it is worked out from through a call's answer: the key may follow them, and the walk cannot tell. */
+export function keyFollowsOnlyThroughACall(item) {
+  return missingFromKey(item).filter((label) => item.key.has(`~${label}`) || item.key.has("~*") || (label === "*" && item.key.size > 0));
 }
 
 // ---------------------------------------------------------------------------
@@ -731,6 +772,17 @@ const RIGHTLY_KEPT = new Map([
     ]),
   ],
 ]);
+
+/**
+ * KEYS WORKED OUT FROM A CALL'S ANSWER (a loader's view, a helper's answer),
+ * by page, by path and by query value: the walk follows a value through
+ * names, props and plain coercions, never into what a call answers, so it
+ * cannot tell `view.weekNumber` (which changes with `?week=`) from
+ * `view.person.uid` (which does not). Each entry says why the key changes
+ * exactly when that value does, read in the loader. Held both ways: an entry
+ * for a value the key names, or does not take from a call, fails.
+ */
+const KEYS_NOT_FOLLOWED = new Map([]);
 
 /**
  * PAGES THE WALK REPORTS THAT NOBODY HAS READ YET: each is to be read and
@@ -967,6 +1019,51 @@ function staleEntries(name, list, found) {
   return stale;
 }
 
+/** The entries of `KEYS_NOT_FOLLOWED` the walk does not bear out: a value its key names, or one it is not worked out from through a call's answer. */
+function staleFollowed(list, found) {
+  const stale = [];
+  for (const [page, entries] of list) {
+    for (const [path, values] of entries) {
+      const item = found.get(page)?.items.find((each) => each.path === path);
+      const through = item ? keyFollowsOnlyThroughACall(item) : [];
+      for (const [value, why] of Object.entries(values)) {
+        if (typeof why !== "string" || why.length <= 20) stale.push(`KEYS_NOT_FOLLOWED: ${page} <${path}> ?${value} has no reason`);
+        if (!through.includes(value)) stale.push(`KEYS_NOT_FOLLOWED: ${page} <${path}> ?${value} is not a value its key follows only through a call's answer`);
+      }
+    }
+  }
+  return stale;
+}
+
+/**
+ * Every element handed a value of the query that its key does not name and
+ * that no list accounts for: a value listed for the element in one of `kept`
+ * (its state may outlive the value), or one its key is worked out from
+ * through a call's answer and `followed` says why it changes exactly when
+ * the value does.
+ */
+export function unaccounted(found, { kept, followed }) {
+  const wrong = [];
+  for (const [page, each] of found) {
+    for (const item of each.items) {
+      const rightly = kept.map((list) => list.get(page)?.get(item.path)).filter(Boolean);
+      const reasons = followed.get(page)?.get(item.path) ?? {};
+      const through = keyFollowsOnlyThroughACall(item);
+      const left = missingFromKey(item).filter(
+        (value) => !rightly.some((entry) => entry.outlives === "*" || entry.outlives.includes(value)) && !(through.includes(value) && typeof reasons[value] === "string"),
+      );
+      if (left.length === 0) continue;
+      const named = left.map((value) => (value === "*" ? "the whole query" : `?${value}`)).join(", ");
+      const call = left.filter((value) => through.includes(value));
+      wrong.push(
+        `${page}: <${item.path}> keeps state and is handed ${named}, which its key does not name` +
+          (call.length > 0 ? ` (its key is worked out from a call's answer for ${call.map((value) => `?${value}`).join(", ")}, which the walk cannot follow)` : ""),
+      );
+    }
+  }
+  return wrong;
+}
+
 const io = treeIo();
 const APP = join(SRC, "app");
 const pages = pagesUnder(APP).sort();
@@ -992,28 +1089,23 @@ describe("the walk", () => {
 });
 
 describe("every component that keeps state about what the query names is keyed by it", () => {
-  test("each element handed a value of the query carries a key naming it, or is listed with why its state may outlive it", () => {
-    const wrong = [];
-    for (const [page, found] of findings) {
-      for (const item of found.items) {
-        const missing = missingFromKey(item);
-        if (missing.length === 0) continue;
-        const kept = RIGHTLY_KEPT.get(page)?.get(item.path);
-        const pending = NOT_YET_READ.get(page)?.get(item.path);
-        const allowed = kept ?? pending;
-        if (allowed && (allowed.outlives === "*" || missing.every((value) => allowed.outlives.includes(value)))) continue;
-        wrong.push(`${page}: <${item.path}> keeps state and is handed ${missing.map((value) => (value === "*" ? "the whole query" : `?${value}`)).join(", ")}, which its key does not name`);
-      }
-    }
+  test("each element handed a value of the query carries a key naming it, or is listed with why its state may outlive it, or why its key follows it", () => {
     assert.deepEqual(
-      wrong,
+      unaccounted(findings, { kept: [RIGHTLY_KEPT, NOT_YET_READ], followed: KEYS_NOT_FOLLOWED }),
       [],
-      "Key the element by the query values it is handed (or by data that changes exactly when they do), or list it in RIGHTLY_KEPT with why its state may outlive them.",
+      "Key the element by the query values it is handed, worked out from them in a way the walk follows; or list it in RIGHTLY_KEPT with why its state may outlive them; or, for a key worked out from a call's answer, in KEYS_NOT_FOLLOWED with why that key changes exactly when the value does.",
     );
   });
 
-  test("both lists are held both ways: every entry is reported by the walk, and names only values its key does not", () => {
-    assert.deepEqual([...staleEntries("RIGHTLY_KEPT", RIGHTLY_KEPT, findings), ...staleEntries("NOT_YET_READ", NOT_YET_READ, findings)], []);
+  test("the lists are held both ways: every entry is reported by the walk, and names only values its key does not", () => {
+    assert.deepEqual(
+      [
+        ...staleEntries("RIGHTLY_KEPT", RIGHTLY_KEPT, findings),
+        ...staleEntries("NOT_YET_READ", NOT_YET_READ, findings),
+        ...staleFollowed(KEYS_NOT_FOLLOWED, findings),
+      ],
+      [],
+    );
   });
 });
 
@@ -1130,8 +1222,51 @@ describe("red", () => {
     const panel = 'import Panel from "@/parts/Panel";\n';
     assert.deepEqual(tree(`${panel}export default async function P({ searchParams }: { searchParams: Promise<{ week?: string }> }) { const { week } = await searchParams; return <Panel week={week} />; }`), [["Panel", ["week"]]]);
     assert.deepEqual(tree(`${panel}export default async function P({ searchParams }: { searchParams: Promise<{ week?: string }> }) { const w = (await (searchParams ?? Promise.resolve({}))).week; return <Panel week={w} />; }`), [["Panel", ["week"]]]);
-    assert.deepEqual(tree(`${panel}export default async function P({ searchParams }: { searchParams: Promise<{ week?: string }> }) { const q = await searchParams; return <Panel week={load(q)} />; }`), [["Panel", ["*"]]]);
+    assert.deepEqual(tree(`${panel}export default async function P({ searchParams }: { searchParams: Promise<{ week?: string }> }) { const q = await searchParams; return <Panel week={load(q)} />; }`), [["Panel", ["~*"]]]);
+    // A call's answer is marked as such ("~"); a plain coercion and a string's own method are followed as the value.
+    assert.deepEqual(tree(`${panel}export default async function P({ searchParams }: { searchParams: Promise<{ week?: string }> }) { const { week } = await searchParams; return <Panel week={Number(String(week).trim())} />; }`), [["Panel", ["week"]]]);
     assert.deepEqual(tree(`"use client";\n${panel}export default function P() { const sp = useSearchParams(); const open = sp.get("task"); return <Panel week={open} />; }`), [["Panel", ["task"]]]);
     assert.deepEqual(tree(`${panel}export default async function P({ searchParams }: { searchParams: Promise<{ week?: string }> }) { const q = await searchParams; return <Body q={q} />; }\nfunction Body({ q }: { q: { week?: string } }) { return <Panel week={q.week} />; }`), [["Panel", ["week"]]]);
+  });
+
+  test("a key worked out from a call's answer names nothing until it is listed with why it follows the value; a key from the query itself needs no list", () => {
+    const LOADED = `"use client";
+import { useState } from "react";
+export default function Panel({ view }: { view: { week: number; person: string } }) { const [text] = useState(""); return <p>{text}{view.week}</p>; }`;
+    const found = (body) => {
+      const made = memoryIo({ "parts/Panel.tsx": LOADED, "app/x/page.tsx": `import Panel from "@/parts/Panel";
+export default async function P({ searchParams }: { searchParams: Promise<{ week?: string }> }) { const query = await searchParams; const week = Number(query.week ?? 1); const view = await load(week); ${body} }` });
+      return new Map([["app/x/page.tsx", pageStateFindings(made, join(made.root, "app/x/page.tsx"))]]);
+    };
+    const none = { kept: [], followed: new Map() };
+    const why = "a reason long enough to be read";
+    // A key from the wrong field of the answer (it does not change with the week) and one from the right field are alike to the walk: both reported.
+    for (const key of ["view.person", "view.week"]) {
+      assert.deepEqual(unaccounted(found(`return <Panel key={${key}} view={view} />;`), none), [
+        "app/x/page.tsx: <Panel> keeps state and is handed ?week, which its key does not name (its key is worked out from a call's answer for ?week, which the walk cannot follow)",
+      ]);
+    }
+    // Listed with why it follows the week, it passes; listed, a key that no longer takes it from a call is reported as stale.
+    const followed = new Map([["app/x/page.tsx", new Map([["Panel", { week: why }]])]]);
+    assert.deepEqual(unaccounted(found("return <Panel key={view.week} view={view} />;"), { kept: [], followed }), []);
+    assert.deepEqual(staleFollowed(followed, found("return <Panel key={view.week} view={view} />;")), []);
+    assert.deepEqual(staleFollowed(followed, found("return <Panel key={week} view={view} />;")), [
+      "KEYS_NOT_FOLLOWED: app/x/page.tsx <Panel> ?week is not a value its key follows only through a call's answer",
+    ]);
+    // A key worked out from the query value itself names it, with no list; so does one the walk follows through a coercion.
+    assert.deepEqual(unaccounted(found("return <Panel key={week} view={view} />;"), none), []);
+    assert.deepEqual(unaccounted(found("return <Panel key={String(week)} view={view} />;"), none), []);
+    // No key at all: reported as before, without the note about a call.
+    assert.deepEqual(unaccounted(found("return <Panel view={view} />;"), none), ["app/x/page.tsx: <Panel> keeps state and is handed ?week, which its key does not name"]);
+  });
+
+  test("a new page drawing an element that keeps state, handed a query value and keyed by none, is reported until it is keyed or listed", () => {
+    const page = `import Panel from "@/parts/Panel";
+export default async function P({ searchParams }: { searchParams: Promise<{ week?: string }> }) { const { week } = await searchParams; return <Panel week={week} />; }`;
+    const made = memoryIo({ "parts/Panel.tsx": PANEL, "app/new/page.tsx": page });
+    const found = new Map([["app/new/page.tsx", pageStateFindings(made, join(made.root, "app/new/page.tsx"))]]);
+    assert.deepEqual(unaccounted(found, { kept: [], followed: new Map() }), ["app/new/page.tsx: <Panel> keeps state and is handed ?week, which its key does not name"]);
+    const kept = new Map([["app/new/page.tsx", new Map([["Panel", { outlives: ["week"], why: "a reason long enough to be read" }]])]]);
+    assert.deepEqual(unaccounted(found, { kept: [kept], followed: new Map() }), []);
   });
 });
