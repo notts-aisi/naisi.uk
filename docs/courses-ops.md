@@ -6292,10 +6292,13 @@ by its route.
 
 **Save and next** calls `saveAndNext` (feedback if it changed, the rating if
 the reader rates and it changed, then the read marks for every piece drawn in
-full at the version drawn, and the point-out) and opens the next person while
-somebody else in the list is still to read or asked again and waiting; after
-the last of them it opens nobody (never somebody already read, whose name still
-opens their week) and says the list's end where that is said. A
+full at the version drawn, and the point-out) and opens the next person in the
+list who still has something to read (`hasSomethingToRead`, the rule the list's
+count of who is left asks too), looking on from this person and then from the
+top, so somebody skipped above is reached. Somebody asked again who has sent
+nothing new has nothing to read, and neither has somebody already read: their
+names still open their weeks, and Save and next passes them. With nobody left
+it opens nobody and says the list's end where that is said. A
 refusal stays on the person with its sentence, and the next press is that
 press less what it saved (`leftToSave`); a piece changed while it was read
 stays too, with its own sentence, and the page is drawn again. The ask saves

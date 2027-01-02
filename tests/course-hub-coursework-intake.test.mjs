@@ -2609,4 +2609,125 @@ describe("18. the sent line and the list's end say only what is so", () => {
     assert.equal(last.list.everybodyRead, null);
 
   });
+
+  /**
+   * A made-up person placed in Spring Tuesdays and told, with week 1's answer
+   * sent: `read` marks it read (Fern's mark), `asked` asks for it again after
+   * that, and `again` sends a new version after the ask.
+   */
+  function placed(uid, name, { read = false, asked = null, again = null } = {}) {
+    const text = `${name.split(" ")[0]} would have the harbour pay for the lamp, made up for this suite.`;
+    world.db.seed(`users/${uid}`, account(uid, name));
+    world.db.seed(`courseEnrolments/${SPRING}__${uid}`, enrolment(uid, SPRING_GROUP, { runId: SPRING, allocatedEmailAt: TOLD_ON, createdAt: TOLD_ON, updatedAt: TOLD_ON }));
+    world.db.seed(`courseExerciseResponses/${rowId(uid, "k1-wa")}`, {
+      runId: SPRING, uid, weekId: "w01", weekNumber: 1, exerciseId: "k1-wa", responseType: "text",
+      text, words: text.split(/\s+/).length, submittedAt: SUBMITTED, firstSentAt: SUBMITTED,
+      reviewStatus: "unreviewed", firstWrittenAt: WRITTEN, updatedAt: SUBMITTED,
+      ...(again ? { text: `${text} And the ships' owners too.`, words: text.split(/\s+/).length + 5, sentAt: again, updatedAt: again } : {}),
+    });
+    world.db.seed(`courseWeekWork/${SPRING}__${uid}__w01`, { runId: SPRING, uid, weekId: "w01", weekNumber: 1, submittedAt: SUBMITTED, firstSubmittedAt: SUBMITTED, submitCount: 1, updatedAt: SUBMITTED });
+    if (read) markRead(uid, "fern");
+    if (asked) {
+      const ask = { id: `ask-${uid}`, at: asked, byUid: "fern", byRole: "facilitator", kind: "answer", why: "other", wanted: "A sentence on who gains most.", wantedBy: "2027-02-20" };
+      world.db.poke(`courseWeekWork/${SPRING}__${uid}__w01`, { askedAgain: { "k1-wa": [ask] } });
+    }
+  }
+
+  /** Save and next pressed on `desk` as Fern, the routes answering: who it opened, and what it said. */
+  async function saveAndNextAsFern(desk) {
+    globalThis.fetch = async (url, init) => {
+      const body = JSON.parse(init.body);
+      const route = url.endsWith("/feedback") ? feedbackRoute : url.endsWith("/work-ratings") ? ratingsRoute : workRead;
+      const answer = await w.call("fern", route[init.method], { runId: SPRING }, { body });
+      return { ok: answer.status >= 200 && answer.status < 300, json: async () => answer.body };
+    };
+    globalThis.__cwiDeskRouter.pushed = [];
+    const restore = withDocument();
+    try {
+      const r = makeHandRenderer(DESK_HAND);
+      await r.mount(createElement(HandDeskView, { desk }));
+      saveButton(r).props.onClick();
+      await r.settle();
+      return { pushed: [...globalThis.__cwiDeskRouter.pushed], said: r.elements().filter((el) => el.props.role === "status").map((el) => el.children.join("")) };
+    } finally {
+      restore();
+    }
+  }
+
+  const sectionsOf = (desk) => desk.list.sections.map((section) => [section.key, section.people.map((person) => person.uid)]);
+  const hrefOf = (desk, uid) => desk.list.sections.flatMap((section) => section.people).find((person) => person.uid === uid).href;
+  const END = "That’s everybody in Spring Tuesdays for week 1.";
+  // Made up for this suite: after Fern's mark (9am), an ask at half past; a new version sent at quarter to ten.
+  const ASKED = new Date("2027-02-10T09:30:00Z");
+  const SENT_AGAIN = new Date("2027-02-10T09:45:00Z");
+
+  test("Save and next on the last to read passes somebody asked again who has sent nothing new: it opens nobody and says the list's end", async () => {
+    reset();
+    placed("ottilie", "Ottilie Crane", { read: true, asked: ASKED });
+    const desk = deskOf(await groupDesk("fern", "mo"));
+    assert.deepEqual(sectionsOf(desk), [["to-read", ["mo"]], ["asked-again", ["ottilie"]]]);
+    // The list's own count says one is left to read, and the press agrees with it.
+    assert.equal(desk.list.left, 1);
+    assert.equal(desk.nav.next, hrefOf(desk, "ottilie"), "J no longer moves on to Ottilie");
+    assert.equal(desk.nav.afterSave, null);
+    assert.equal(desk.list.everybodyRead, END);
+    const pressed = await saveAndNextAsFern(desk);
+    assert.deepEqual(pressed.pushed, [], "Save and next opened somebody asked again with nothing new");
+    assert.ok(pressed.said.includes(END), `the press says ${JSON.stringify(pressed.said)}`);
+    assert.ok(world.db.read(`courseWeekWork/${SPRING}__mo__w01`).teamRead["k1-wa"], "Mo's answer is not marked read");
+  });
+
+  test("Save and next on the last to read opens somebody skipped above, never the Read name after it", async () => {
+    reset();
+    placed("aled", "Aled Pryce");
+    placed("wren", "Wren Tallis", { read: true });
+    const desk = deskOf(await groupDesk("fern", "mo"));
+    assert.deepEqual(sectionsOf(desk), [["to-read", ["aled", "mo"]], ["read", ["wren"]]]);
+    assert.equal(desk.list.left, 2);
+    assert.equal(desk.nav.next, hrefOf(desk, "wren"));
+    assert.equal(desk.nav.afterSave, hrefOf(desk, "aled"), "Save and next does not go back up to Aled");
+    assert.equal(desk.list.everybodyRead, null);
+    const pressed = await saveAndNextAsFern(desk);
+    assert.deepEqual(pressed.pushed, [hrefOf(desk, "aled")]);
+    assert.ok(!pressed.said.includes(END), "the list's end is said with Aled still to read");
+  });
+
+  test("Save and next on the last to read opens somebody asked again who has since sent something new", async () => {
+    reset();
+    placed("ottilie", "Ottilie Crane", { read: true, asked: new Date("2027-02-10T09:15:00Z"), again: SENT_AGAIN });
+    const desk = deskOf(await groupDesk("fern", "mo"));
+    // A new version first, as To read is ordered; Mo, drawn here, is the last of it.
+    assert.deepEqual(sectionsOf(desk), [["to-read", ["ottilie", "mo"]]]);
+    assert.equal(desk.list.left, 2);
+    assert.equal(desk.nav.next, null);
+    assert.equal(desk.nav.afterSave, hrefOf(desk, "ottilie"));
+    assert.equal(desk.list.everybodyRead, null);
+    const pressed = await saveAndNextAsFern(desk);
+    assert.deepEqual(pressed.pushed, [hrefOf(desk, "ottilie")]);
+  });
+
+  test("Save and next with nobody else left to read opens nobody and says the list's end, whoever is listed after", async () => {
+    reset();
+    placed("wren", "Wren Tallis", { read: true });
+    placed("ottilie", "Ottilie Crane", { read: true, asked: ASKED });
+    const desk = deskOf(await groupDesk("fern", "mo"));
+    assert.deepEqual(sectionsOf(desk), [["to-read", ["mo"]], ["asked-again", ["ottilie"]], ["read", ["wren"]]]);
+    assert.equal(desk.list.left, 1);
+    assert.equal(desk.nav.afterSave, null);
+    const pressed = await saveAndNextAsFern(desk);
+    assert.deepEqual(pressed.pushed, []);
+    assert.ok(pressed.said.includes(END), `the press says ${JSON.stringify(pressed.said)}`);
+  });
+
+  test("one rule says who has something to read: the list's count, its end line and Save and next all ask it", () => {
+    for (const word of ["sent", "late", "changed", "new-version"]) assert.equal(deskLib.hasSomethingToRead(word), true, word);
+    for (const word of ["read", "asked-again", "started", "not-started", null]) assert.equal(deskLib.hasSomethingToRead(word), false, String(word));
+    const source = readFileSync(join(process.cwd(), "src", "lib", "courses", "coursework", "deskLoad.ts"), "utf8");
+    assert.match(source, /const left = counts\.filter\(hasSomethingToRead\)\.length;/);
+    assert.match(source, /const othersLeft = listed\.filter\(\(person\) => person\.uid !== uid && hasSomethingToRead\(wordOf\(person\.uid\)\)\)\.length;/);
+    assert.match(source, /const waiting = \(person: DeskListLine\) => person\.uid !== uid && hasSomethingToRead\(wordOf\(person\.uid\)\);/);
+    // No second rule beside it.
+    assert.equal(source.match(/=== "to-read"/g)?.length, 1, "deskLoad.ts decides \"to read\" somewhere else too");
+    assert.doesNotMatch(source, /=== "asked-again"/);
+  });
 });

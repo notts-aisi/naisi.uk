@@ -188,9 +188,10 @@ export type DeskView = {
   otherWeeks: Array<{ label: string; href: string }>;
   panel: DeskPanel | null;
   /**
-   * The people before and after this one in the list (J and K), and the one Save and next opens: the next in
-   * the list while somebody else is still to read or asked again and waiting, else nobody, and the press then
-   * says the list's end where it is said (`list.everybodyRead`).
+   * The people before and after this one in the list (J and K), and the one Save and next opens: the next
+   * person in the list who still has something to read (`hasSomethingToRead`), looking on from this one and
+   * then from the top; with nobody left, nobody, and the press then says the list's end where it is said
+   * (`list.everybodyRead`).
    */
   nav: { previous: string | null; next: string | null; afterSave: string | null };
 };
@@ -227,6 +228,17 @@ const SECTION_OF: Partial<Record<WeekWord, DeskListSection["key"]>> = {
 /** The word beside a name in To read and Asked again: never Sent, which is what To read already says. */
 function listWord(word: WeekWord): string | null {
   return word === "sent" || word === "read" ? null : weekWordLabel(word);
+}
+
+/**
+ * WHETHER A PERSON'S WEEK HAS SOMETHING TO READ, by its one word: the one
+ * rule the list's count of who is left, its end line and where Save and next
+ * goes all ask. Somebody asked for a piece again who has sent nothing new
+ * since (Asked again) has nothing to read; once they send something new
+ * (New version in) they have.
+ */
+export function hasSomethingToRead(word: WeekWord | null): boolean {
+  return word !== null && readingOf(word) === "to-read";
 }
 
 export type DeskInput = {
@@ -337,23 +349,19 @@ export async function loadDesk(db: Firestore, actor: SessionUser, input: DeskInp
   };
   const counts = listed.map((person) => wordOf(person.uid));
   const read = counts.filter((word) => word !== null && readingOf(word) === "read").length;
-  const left = counts.filter((word) => word !== null && readingOf(word) === "to-read").length;
+  const left = counts.filter(hasSomethingToRead).length;
   const groupLabel = chosen === null ? (groupName(drawn?.groupId ?? null) ?? view.person.groupName ?? ALL_GROUPS) : chosen === "all" ? ALL_GROUPS : chosen === NO_GROUP ? NOT_IN_A_GROUP_YET : (groupName(chosen) ?? ALL_GROUPS);
   // The list's end is said only when the press on this person leaves nobody in it to read, and only of one group:
   // never "All groups" or those in no group, and never while somebody above is still to read.
   const oneGroup = chosen === null ? (groupName(drawn?.groupId ?? null) ?? view.person.groupName) : chosen === "all" || chosen === NO_GROUP ? null : groupName(chosen);
-  const othersLeft = listed.filter((person) => {
-    const word = person.uid === uid ? null : wordOf(person.uid);
-    return word !== null && readingOf(word) === "to-read";
-  }).length;
+  const othersLeft = listed.filter((person) => person.uid !== uid && hasSomethingToRead(wordOf(person.uid))).length;
   const everybodyRead = othersLeft === 0 && oneGroup ? everybodyReadWords(oneGroup, n) : null;
-  // After the last person still to read (or asked again and waiting), Save and next opens nobody: never
-  // somebody already read, who stays in the list to open by pressing their name.
-  const othersWaiting = listed.some((person) => {
-    const word = person.uid === uid ? null : wordOf(person.uid);
-    return word !== null && (readingOf(word) === "to-read" || word === "asked-again");
-  });
-  const afterSave = othersWaiting ? nav.next : null;
+  // Save and next opens the next person in the list who still has something to read, looking on from this
+  // person and then from the top, so somebody skipped above is reached; never somebody already read or asked
+  // again with nothing new, who stay in the list to open by their name. With nobody left, nobody: the press
+  // then says the list's end where it is said (the same rule as `othersLeft`, so the two always agree).
+  const waiting = (person: DeskListLine) => person.uid !== uid && hasSomethingToRead(wordOf(person.uid));
+  const afterSave = [...flat.slice(at + 1), ...flat.slice(0, Math.max(at, 0))].find(waiting)?.href ?? null;
 
   // ---- The menu of groups: the programme's side alone -----------------------
   const menu =

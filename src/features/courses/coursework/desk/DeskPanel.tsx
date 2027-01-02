@@ -23,9 +23,9 @@ import styles from "./desk.module.css";
  * (`loadDesk`), and nothing more, so a facilitator is never drawn a rating
  * or the team's note because none was handed. One press, Save and next,
  * saves the feedback, the rating and the read marks and the point-out in that
- * order (`saveAndNext`), then opens the next person while somebody else is
- * still to read or asked again and waiting (after the last of them, nobody:
- * the list's end is said where it is said); a refusal stays on the
+ * order (`saveAndNext`), then opens the next person in the list who still
+ * has something to read, looking on and then from the top (with nobody left,
+ * nobody: the list's end is said where it is said); a refusal stays on the
  * person with its own sentence, and the next press sends only what was not
  * saved (`leftToSave`, of the press it follows). "Ask for it again" saves the
  * rest of the panel the same way first, then asks (the asking route), then
@@ -51,7 +51,7 @@ type Props = {
   read: DeskPanelModel["read"];
   next: string | null;
   previous: string | null;
-  /** Who Save and next opens: null after the last person still to read (`DeskView["nav"]["afterSave"]`). */
+  /** Who Save and next opens: null when nobody else in the list has something to read (`DeskView["nav"]["afterSave"]`). */
   afterSave: string | null;
   /** What the last press of the list says, or null to say nothing (`DeskView["list"]["everybodyRead"]`). */
   everybodyRead: string | null;
