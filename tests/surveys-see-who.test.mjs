@@ -746,3 +746,107 @@ describe("12. the files that open names on a survey's own pages", () => {
     assert.deepEqual(naming(/\bkeys: true\b/), ["app/(app)/admin/(admin-only)/surveys/[surveyId]/results/page.tsx"]);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 12. The names opened are for the filters on the screen
+// ---------------------------------------------------------------------------
+
+/**
+ * THE ROUTER KEEPS A PAGE'S COMPONENTS WHEN ONLY THE QUERY CHANGES, and the
+ * switch that leaves out answers sent after the first session is a link to
+ * the same page with another query. So each "See who" and "Whose is this?"
+ * is keyed by what it opens and the filters on the screen (`whoKey` in
+ * `ResultsTab.tsx`): names opened under one count are never left beside
+ * another, and a comment's writer never beside another comment drawn at the
+ * same place. Held by drawing the Results tab by hand
+ * (`tests/lib/handRenderer.mjs`: state kept by place and key, as React keeps
+ * it), opening names through the real route, then handing it what the page
+ * draws for the other query. `tests/page-state-follows-the-address.test.mjs`
+ * holds the class across every page.
+ */
+const { makeHandRenderer, stubSource } = await import("./lib/handRenderer.mjs");
+const { createLoader } = await import("./lib/tsLoader.mjs");
+const { createElement } = await import("react");
+
+const RESULTS_HAND = "__surveysSeeWhoHand";
+const resultsSheets = new Set();
+for (const file of walkSource(SRC)) for (const [, specifier] of readFileSync(file, "utf8").matchAll(/from\s+"([^"]+\.module\.css)"/g)) resultsSheets.add(specifier);
+const resultsHand = createLoader({
+  stubs: new Map([
+    ["react", stubSource(RESULTS_HAND)],
+    ["next/link", "export default function Link({ href, children }) { return { $$typeof: Symbol.for('react.transitional.element'), type: 'a', key: null, ref: null, props: { href, children } }; }"],
+    ...[...resultsSheets].map((specifier) => [specifier, "export default new Proxy({}, { get: (_, name) => String(name) });"]),
+  ]),
+});
+const HandResultsTab = (await resultsHand.loadTs(join("features", "surveys", "admin", "ResultsTab.tsx"))).default;
+
+/** The props the Results page hands its tab, for the query `searchParams`, as an admin. */
+async function resultsTabProps(id, searchParams) {
+  w.world.user = w.sessionOf("zach");
+  const element = await w.pages.results({ params: Promise.resolve({ surveyId: id }), searchParams: Promise.resolve(searchParams) });
+  let found = null;
+  const walk = (node) => {
+    if (found || !node || typeof node !== "object") return;
+    if (Array.isArray(node)) return node.forEach(walk);
+    if (typeof node.type === "function" && node.type.name === "ResultsTab") found = node.props;
+    walk(node.props?.children);
+  };
+  walk(element);
+  assert.ok(found, "the Results page drew no tab");
+  return found;
+}
+
+/** The Results tab drawn by hand, in a holder the test hands new props to, as the router does on a change of query. */
+async function handResults(props) {
+  const live = { set: null };
+  function Holder() {
+    const [now, setNow] = globalThis[RESULTS_HAND].useState(props);
+    live.set = setNow;
+    return createElement(HandResultsTab, now);
+  }
+  const renderer = makeHandRenderer(RESULTS_HAND);
+  await renderer.mount(createElement(Holder));
+  return {
+    renderer,
+    async handed(next) {
+      live.set(next);
+      await renderer.settle();
+    },
+  };
+}
+
+const buttonNamed = (renderer, pattern) => renderer.elements().find((el) => el.type === "button" && pattern.test([el.props["aria-label"], ...el.children].filter((each) => typeof each === "string" && each !== "").join(" ")));
+
+describe("12. the names opened are for the filters on the screen, and go when the switch changes them", () => {
+  test("names opened behind a bar and beside a comment are gone once the switch draws the tab for the other query; drawn again for the same query, they stay", async (t) => {
+    const id = await answered(t);
+    const everybody = await resultsTabProps(id, {});
+    const beforeFirst = await resultsTabProps(id, { "before-first-session": "1" });
+    assert.equal(beforeFirst.admin.choice.beforeFirstSession, true, "the page did not read the switch from the address");
+    t.mock.method(globalThis, "fetch", async (url, init) => {
+      assert.equal(String(url), `/api/surveys/${id}/who`);
+      const answer = await seeWho("zach", id, JSON.parse(init.body));
+      return { ok: answer.status === 200, status: answer.status, json: async () => answer.body };
+    });
+
+    const drawn = await handResults(everybody);
+    buttonNamed(drawn.renderer, /See who \(2\)/).props.onClick();
+    await drawn.renderer.settle();
+    buttonNamed(drawn.renderer, /Whose is this\?/).props.onClick();
+    await drawn.renderer.settle();
+    assert.match(drawn.renderer.text(), /Amara Okafor/, "the bar's names did not open");
+    assert.ok(buttonNamed(drawn.renderer, new RegExp(`^${CHART_WORDS.hide}$`)), "nothing is open to hide");
+
+    // The same query drawn again (a refresh): what was opened stays, so it is the key that lets it go below.
+    await drawn.handed({ ...everybody });
+    assert.match(drawn.renderer.text(), /Amara Okafor/, "a drawing for the same query closed the names");
+
+    // The switch: the same page for the other query, the tab kept in place.
+    await drawn.handed(beforeFirst);
+    const text = drawn.renderer.text();
+    assert.doesNotMatch(text, /Amara Okafor|Bea Lindqvist|Dev Patel/, "names opened for one query are drawn for another");
+    assert.doesNotMatch(text, /Opened by/, "the line of an opening made for one query stays under another");
+    assert.ok(!buttonNamed(drawn.renderer, new RegExp(`^${CHART_WORDS.hide}$`)), "something opened for one query is still open");
+    assert.ok(buttonNamed(drawn.renderer, /See who \(2\)/), "the bar's own See who is not drawn afresh");
+  });
+});
