@@ -275,6 +275,36 @@ describe("4. on an intake's course, an answer saved before, and words with no le
     assert.equal((await send("chloe")).status, 200);
   });
 
+  // ADDED: the draft's line in This week ("Draft · N words") drew the count stored at the last save, so a row saved
+  // under the older count said more words than the answer's own counter beside it. On an intake's course it now
+  // counts the words themselves by the rule, as the counter and Send do; on a course of the combined form it draws
+  // the stored count exactly as before.
+  test("the week page's draft line counts the words by the rule on an intake's course, and draws the stored count on any other", async () => {
+    const text = "- one two\n- three four";
+    const draftLines = (page) => [...page.matchAll(/Draft · \d+ words?/g)].map((m) => m[0]);
+    w.reset();
+    later();
+    seedWeek({ range: null });
+    assert.equal((await save("chloe", text)).status, 200);
+    assert.equal(stored("chloe").words, 6);
+    world.db.poke(answerPath("chloe"), { words: 9 });
+    const combined = draftLines((await w.weekPage("chloe", 3)).text);
+    assert.ok(combined.length > 0, "the week page drew no draft line");
+    assert.deepEqual([...new Set(combined)], ["Draft · 9 words"], "a course of the combined form no longer draws the stored count");
+
+    w.reset();
+    intakesRun();
+    later();
+    seedWeek({ range: { min: 5, max: null } });
+    assert.equal((await save("chloe", text)).status, 200);
+    assert.equal(stored("chloe").words, 4);
+    // As the row stood before the count changed: six words.
+    world.db.poke(answerPath("chloe"), { words: 6 });
+    const { text: page } = await w.weekPage("chloe", 3);
+    assert.deepEqual([...new Set(draftLines(page))], ["Draft · 4 words"], "the draft line drew the stored count on an intake's course");
+    assert.ok(page.includes("4 of at least 5 words"), "the answer's own counter");
+  });
+
   test("an answer sent before and not changed since keeps the rule it was sent against: Send and Submit refuse nothing", async () => {
     w.reset();
     intakesRun();
@@ -351,6 +381,7 @@ describe("6. THE WALK: every word counter, and every file that imports one, is l
     ["app/api/courses/runs/[runId]/written-answers/[answerId]/send/route.ts", "a written answer's Send: the words where it asks now, by the course's rule, held to its fewest or most"],
     ["app/api/courses/runs/[runId]/weeks/[weekId]/submit/route.ts", "the week's old Submit: each answer's words where it asks now, by the course's rule, held to its fewest or most"],
     ["features/courses/weekBlocks/WrittenAnswerCard.tsx", "the written answer's counter on the page, by the course's rule from the payload: the count the routes hold"],
+    ["features/courses/weekBlocks/BlockWeek.tsx", "This week's draft line on the week page: on an intake's course the words where the answer asks now, by the course's rule from the payload; the stored count on any other"],
     ["features/courses/memberWrites.tsx", "See it as: a written answer held in the page counted by the course's rule, as its route would"],
     ["features/courses/weekBlocks/TaskCard.tsx", "a task's short answer's counter: the one function, on every course, as it always was"],
     ["lib/courses/handIns/model.ts", "a task's Finish (page and route): the one function, on every course, as it always was"],
