@@ -1673,6 +1673,13 @@ const USERS = new Map([
       "Firebase handles the cascade's graph imports are stubbed so that nothing reaches a project",
   ],
   [
+    "course-ask-again.test.mjs",
+    "besides the facilitator week world's loader for the routes and pages, it loads a task's own card on the week page " +
+      "(TaskCard.tsx), the member writes and the card's own requests on their own with React's hooks drawn by hand " +
+      "(tests/lib/handRenderer.mjs) and every stylesheet stood in, so the card asked for again is pressed and its request " +
+      "reaches the real finish route",
+  ],
+  [
     "course-ask-access-needs.test.mjs",
     "it runs the account deletion cascade over an access-needs ask and the records of its openings, beside the " +
       "leaving world's routes, because which documents go with the account and which records of an opening stay is " +
