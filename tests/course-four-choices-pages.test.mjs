@@ -315,11 +315,17 @@ describe("4. the guards", () => {
     assert.equal(words.haveRoomWords, undefined);
     assert.equal(words.tellMissWords, undefined);
     assert.equal(words.insteadWords, undefined);
-    assert.equal(words.GOING_COUNTS_IN_PERSON, "Going to one of these counts as coming in person and uses none of your allowance. It’s done at once, and both facilitators are told.");
+    // CHANGED ON PURPOSE (the owner, 2 Jan 2027): going to another session counts as coming in person unless it says
+    // it is online, and no allowance is named, on the page or on the card after an absence: the page does not read
+    // whether the course gives a certificate.
+    assert.equal(words.GOING_COUNTS_IN_PERSON, "Going to one of these counts as coming in person, unless it says it’s online. It’s done at once, and both facilitators are told.");
     assert.equal(words.HELD_ONLINE_COUNTS_ONLINE, "Held online this week, so it counts as coming online.");
     assert.equal(words.NO_OTHER_SESSION_HAS_ROOM, "No other session this week has room.");
     assert.equal(words.JOIN_ONLINE_LINE, "For when you’re ill or can’t travel. It counts as coming, but not in person.");
-    assert.equal(words.STILL_COME, "You can still come this week. Going to one of these counts as coming in person.");
+    assert.equal(words.STILL_COME, "You can still come this week. Going to one of these counts as coming in person, unless it says it’s online.");
+    for (const [name, value] of Object.entries(words)) {
+      if (typeof value === "string") assert.doesNotMatch(value, /allowance/i, `${name} names an allowance`);
+    }
     assert.equal(words.haveBeenToldWords(["Bryn", "Odo"]), "Bryn and Odo have been told.");
     assert.equal(words.missedHeadingWords("You missed Tuesday’s session."), "You missed Tuesday’s session");
     assert.equal(words.hoursOf("2027-02-09T18:00:00.000Z", "2027-02-09T20:00:00.000Z"), "6pm to 8pm");
@@ -503,6 +509,8 @@ describe("8. the card after an absence, in the course's last week too", () => {
     for (const drawn of [card, await courseHome("mo")]) {
       assert.match(drawn.text, /You missed Tuesday’s session/);
       assert.match(drawn.text, /You can still come this week/);
+      assert.ok(drawn.text.includes(words.STILL_COME), drawn.text);
+      assert.doesNotMatch(drawn.text, /allowance/i, "the card after an absence names no allowance");
       assert.match(drawn.text, /Spring Thursdays/);
       assert.doesNotMatch(drawn.text, /Next week/, "no card of their own is under it");
     }
@@ -1594,6 +1602,9 @@ describe("20. the one page Can’t make it opens, in the owner's order, and noth
     ];
     assert.deepEqual(order, [...order].sort((a, b) => a - b), text);
     assert.equal(text.split(words.HELD_ONLINE_COUNTS_ONLINE).length - 1, 1, "said of the session held online alone");
+    // The line over the sessions says what counts, the session held online saying so on itself; no allowance is named.
+    assert.ok(text.includes("Going to one of these counts as coming in person, unless it says it’s online. It’s done at once, and both facilitators are told."), text);
+    assert.doesNotMatch(text, /allowance/i, "the page names no allowance");
     const drawn = buttons(page.html);
     const primary = drawn.filter((each) => /\bprimary\b/.test(classOf(each)));
     assert.deepEqual(primary.map((each) => each.text), ["Go to this one", "Go to this one"], "Go to this one on each session with room, and nothing else primary");

@@ -3537,7 +3537,8 @@ page works out a time, a name, who is told or whether something is full.
   card, with its "Arranged by" line and its cancel question.
 - `/learn/[runId]/miss` is the one page "Can't make it" opens, top to bottom:
   the week's other sessions, with the line above them that going to one
-  counts as coming in person and uses none of their allowance, "Go to this
+  counts as coming in person unless it says it is online (no allowance is
+  named: the page does not read the course's certificate rule), "Go to this
   one" on each the swap would write now (the only primary button), and on a
   session held online for everybody its own line that it counts as coming
   online; with none that has room (all full, all over, or none), "No other
