@@ -1447,7 +1447,7 @@ const BUILT = new Map([
     "src/features/applications/surveys/SurveysViews.tsx",
     {
       built: ["surveysViewPath(roundId, programmeId, view)"],
-      from: "the Surveys tab's own views (Overview, Before, Check-ins, Facilitators' reports, End, Follow-ups), from `surveysViewPath` and the form's and the programme's ids, encoded",
+      from: "the Surveys tab's own views (Overview, Before, Check-ins, Facilitators' reports, End, Follow-ups; on an intake, The whole course and Facilitators' reports), from `surveysViewPath` (The whole course's through the Feedback tab's `feedbackViewPath`) and the form's and the programme's ids, encoded",
     },
   ],
   [

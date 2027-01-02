@@ -417,19 +417,23 @@ describe("1. the Surveys tab's views, for an intake", () => {
     assert.ok(!autumn.text.includes("There is no programme here"), autumn.text);
   });
 
-  test("on every view that opens to an intake, the row of views draws the four that open, for its lead and an admin; a combined form's draws all six", async () => {
-    assert.deepEqual(surveysViewsFor(true), ["before", "reports", "end", "follow-ups"]);
+  test("on every view that opens to an intake, the row of views draws The whole course once, in the place of the three that forward to it, then Facilitators' reports, for its lead and an admin; a combined form's draws all six", async () => {
+    assert.deepEqual(surveysViewsFor(true), ["course", "reports"]);
     assert.deepEqual(surveysViewsFor(false), ["overview", "before", "check-ins", "reports", "end", "follow-ups"]);
-    const intakeRow = rowFor(INTAKE_PATH, ["/before", "/reports", "/end", "/follow-ups"]);
+    const intakeRow = [`${INTAKE_PATH}/feedback/course`, `${INTAKE_PATH}/surveys/reports`];
     for (const who of ["tess", "zach"]) {
       // Before, End and Follow-ups forward to The whole course, so draw no row for an intake.
-      for (const [label, Page, params] of [
-        ["one survey's results", PAGES.results, at({ surveyId: AFTER })],
-        ["a survey that is not the intake's", PAGES.results, at({ surveyId: AUTUMN_AFTER })],
-        ["the facilitators' reports", PAGES.reports, at()],
+      for (const [label, Page, params, current] of [
+        ["one survey's results", PAGES.results, at({ surveyId: AFTER }), "The whole course"],
+        ["a survey that is not the intake's", PAGES.results, at({ surveyId: AUTUMN_AFTER }), null],
+        ["the facilitators' reports", PAGES.reports, at(), "Facilitators’ reports"],
       ]) {
         const page = await draw(who, Page, params);
         assert.deepEqual(rowOf(page.html), intakeRow, `${who}, ${label}`);
+        // In the Feedback tab's own word for the view, and the view the page belongs to marked current.
+        const nav = /<nav[^>]*aria-label="Surveys views"[^>]*>(.*?)<\/nav>/s.exec(page.html)[1];
+        assert.deepEqual([...nav.matchAll(/<a [^>]*>([^<]*)<\/a>/g)].map((match) => match[1]), ["The whole course", "Facilitators’ reports"], `${who}, ${label}`);
+        assert.deepEqual([...nav.matchAll(/<a [^>]*aria-current="page"[^>]*>([^<]*)<\/a>/g)].map((match) => match[1]), current ? [current] : [], `${who}, ${label}`);
         // Nothing on the page leads to the Overview or Check-ins, which are shut to an intake.
         assert.ok(!page.html.includes(`href="${INTAKE_PATH}/surveys"`) && !page.html.includes(`href="${INTAKE_PATH}/surveys/check-ins"`), `${who}, ${label}`);
       }

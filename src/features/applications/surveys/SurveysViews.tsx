@@ -1,5 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { feedbackViewPath } from "@/lib/surveys/feedbackTab/paths";
+import { FEEDBACK_WORDS } from "@/lib/surveys/feedbackTab/words";
 import styles from "./SurveysViews.module.css";
 
 /**
@@ -24,30 +26,41 @@ import styles from "./SurveysViews.module.css";
  * this tab's place on its bar: the tab's own address forwards an intake
  * there, and its Before, End and Follow-ups forward to Feedback's The whole
  * course. Its Facilitators' reports (whole, with part one's notes about
- * people) and one survey's results still open here, and their row draws
- * Before, Facilitators' reports, End and Follow-ups (`perCourse`); a
- * combined form's row is all six.
+ * people) and one survey's results still open here, and their row draws two
+ * (`perCourse`): The whole course, once, in the place of the three that
+ * forward to it, named as the Feedback tab's switch names it and leading
+ * where that switch leads (`feedbackViewPath`), current on the results of a
+ * survey of any of those three stages; then Facilitators' reports. A
+ * combined form's row is its six, unchanged.
  */
 
-export type SurveysView = "overview" | "before" | "check-ins" | "reports" | "end" | "follow-ups";
+export type SurveysView = "overview" | "before" | "check-ins" | "reports" | "end" | "follow-ups" | "course";
 
-const VIEWS: readonly { view: SurveysView; label: string; segment: string; perCourse: boolean }[] = [
-  { view: "overview", label: "Overview", segment: "", perCourse: false },
-  { view: "before", label: "Before", segment: "/before", perCourse: true },
-  { view: "check-ins", label: "Check-ins", segment: "/check-ins", perCourse: false },
-  { view: "reports", label: "Facilitators’ reports", segment: "/reports", perCourse: true },
-  { view: "end", label: "End", segment: "/end", perCourse: true },
-  { view: "follow-ups", label: "Follow-ups", segment: "/follow-ups", perCourse: true },
+/** Each view, with which row draws it: a combined form's (`combined`), an intake's (`perCourse`), or both. */
+const VIEWS: readonly { view: SurveysView; label: string; segment: string; combined: boolean; perCourse: boolean }[] = [
+  { view: "overview", label: "Overview", segment: "", combined: true, perCourse: false },
+  // An intake's one way to the view its Before, End and Follow-ups forward to, in the Feedback tab's own word for it.
+  { view: "course", label: FEEDBACK_WORDS.views.course.full, segment: "", combined: false, perCourse: true },
+  { view: "before", label: "Before", segment: "/before", combined: true, perCourse: false },
+  { view: "check-ins", label: "Check-ins", segment: "/check-ins", combined: true, perCourse: false },
+  { view: "reports", label: "Facilitators’ reports", segment: "/reports", combined: true, perCourse: true },
+  { view: "end", label: "End", segment: "/end", combined: true, perCourse: false },
+  { view: "follow-ups", label: "Follow-ups", segment: "/follow-ups", combined: true, perCourse: false },
 ];
 
-/** The views the row draws: all six for a combined form, the four that open for an intake (`perCourse`). */
+/** The views the row draws: the six of a combined form, or an intake's two (`perCourse`). */
 export function surveysViewsFor(perCourse: boolean): SurveysView[] {
-  return VIEWS.filter((entry) => !perCourse || entry.perCourse).map((entry) => entry.view);
+  return VIEWS.filter((entry) => (perCourse ? entry.perCourse : entry.combined)).map((entry) => entry.view);
 }
 
-/** The first view a row draws: the Overview, or for an intake Before. */
+/** The first view a row draws: the Overview, or for an intake The whole course. */
 export function surveysLandingFor(perCourse: boolean): SurveysView {
   return surveysViewsFor(perCourse)[0];
+}
+
+/** The view an intake's row marks current: a stage that forwards to The whole course marks it. */
+function currentOf(current: SurveysView | null, perCourse: boolean): SurveysView | null {
+  return perCourse && (current === "before" || current === "end" || current === "follow-ups") ? "course" : current;
 }
 
 /** The Surveys tab's own address, with no trailing slash. */
@@ -55,8 +68,9 @@ export function surveysPath(roundId: string, programmeId: string): string {
   return `/admin/admissions/forms/${encodeURIComponent(roundId)}/programmes/${encodeURIComponent(programmeId)}/surveys`;
 }
 
-/** The address of one view. */
+/** The address of one view: The whole course's is the Feedback tab's. */
 export function surveysViewPath(roundId: string, programmeId: string, view: SurveysView): string {
+  if (view === "course") return feedbackViewPath(roundId, programmeId, "course");
   const found = VIEWS.find((entry) => entry.view === view);
   return `${surveysPath(roundId, programmeId)}${found?.segment ?? ""}`;
 }
@@ -75,10 +89,11 @@ export default function SurveysViews({
   perCourse?: boolean;
 }) {
   const shown = surveysViewsFor(perCourse);
+  const marked = currentOf(current, perCourse);
   return (
     <nav className={styles.views} aria-label="Surveys views">
       {VIEWS.filter((entry) => shown.includes(entry.view)).map(({ view, label }) => {
-        const here = view === current;
+        const here = view === marked;
         return (
           <Link
             key={view}

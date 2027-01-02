@@ -7095,6 +7095,10 @@ describe("the course hub passage", () => {
           "draws The whole course it is handed: totals, counts and words, never a name; an admin's leaving answer has Whose is this?, which names its writer only through the survey's own recorded route",
         ],
         [
+          "src/features/applications/surveys/SurveysViews.tsx",
+          "draws the Surveys tab's row of views; on an intake its one way to The whole course, named in the Feedback tab's words and led to by its path helper; reads no survey, answer or row",
+        ],
+        [
           "src/features/applications/feedback/FeedbackRefusal.tsx",
           "draws the Feedback tab's refusals; reads no survey, answer or row",
         ],
@@ -7617,6 +7621,13 @@ describe("the course hub passage", () => {
         [
           "draws the totals and words it is handed, never a name, deciding nothing",
           ["@/features/surveys/charts/SeeWho", "@/lib/surveys/feedbackTab/course", "@/lib/surveys/feedbackTab/courseWords", "@/lib/surveys/words"],
+        ],
+      ],
+      [
+        "src/features/applications/surveys/SurveysViews.tsx",
+        [
+          "draws the row of views, an intake's way to The whole course in the Feedback tab's word and path, deciding nothing",
+          ["@/lib/surveys/feedbackTab/paths", "@/lib/surveys/feedbackTab/words"],
         ],
       ],
       [

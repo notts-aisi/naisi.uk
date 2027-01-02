@@ -1290,9 +1290,10 @@ tab, which is in the Surveys tab's place on its bar (below, "The Feedback tab
 on an intake"). The tab's own address forwards an intake's lead and admins
 there, and Before, End and Follow-ups forward them to its The whole course;
 Facilitators' reports (whole, with part one's notes about people) and one
-survey's results still open here, their row of views drawing Before,
-Facilitators' reports, End and Follow-ups for one (`surveysViewsFor`), and
-Check-ins says there is no programme here. The admin area is closed during a view-as session,
+survey's results still open here, their row of views drawing two for one
+(`surveysViewsFor`): The whole course, once, in the place of the three that
+forward to it (named and led to as the Feedback tab's switch does), then
+Facilitators' reports; and Check-ins says there is no programme here. The admin area is closed during a view-as session,
 and no page writes.
 
 **Its views**, each an address under the tab, in a row each page draws once
