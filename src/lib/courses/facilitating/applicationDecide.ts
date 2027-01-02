@@ -71,7 +71,9 @@ import { NO_SITE_ADDRESS, alreadyAFacilitator, askNotApproved, noAddress } from 
  * somebody who holds a place there, or who has no record there at all, may be
  * offered it; anybody else is refused in that answer's sentence. For somebody
  * with no place (their answer will give one): a second place in the term is
- * an admin's alone, as giving one by hand is; then the email checks; then,
+ * an admin's alone, as giving one by hand is, and an admin's offer that is
+ * one says so on the record (`offeredAsSecondPlace`), the one mark the
+ * answer lets a second place through by; then the email checks; then,
  * past the places set on the course, the house's question ("That’s N offers
  * for M places. Send anyway?"), answered with an explicit yes (`anyway`),
  * never a refusal; and LAST, whether an admin decides about this person
@@ -186,8 +188,11 @@ async function mayBeEmailed(
   return { ok: true, to, firstName, first };
 }
 
-/** Where the person stands on the intake for an offer to co-facilitate, as the decision's transaction reads it. */
-type OfferCheck = { ok: true; place: Exclude<PlaceOnIntake["kind"], "refused">; question: string | null };
+/**
+ * Where the person stands on the intake for an offer to co-facilitate, as the decision's transaction reads it, and
+ * whether the place its answer gives would be a second place in the term (an admin's offer alone reaches here then).
+ */
+type OfferCheck = { ok: true; place: Exclude<PlaceOnIntake["kind"], "refused">; question: string | null; secondPlace: boolean };
 type SecondPlace = { ok: false; status: 403; error: string };
 
 /**
@@ -205,7 +210,7 @@ async function offerCheckIn(tx: Transaction, db: Firestore, gate: FacilitatorGat
   const seat = seatSnap.exists ? normalizeCourseEnrolment(seatSnap.id, seatSnap.data() ?? {}) : null;
   const place = placeOnIntake(recordSnap.exists ? { id: recordSnap.id, raw: (recordSnap.data() ?? {}) as Record<string, unknown> } : null, seat);
   if (place.kind === "refused") return refuse(409, REFUSAL_WORDS[place.why](name));
-  if (place.kind === "holds") return { ok: true, place: "holds", question: null };
+  if (place.kind === "holds") return { ok: true, place: "holds", question: null, secondPlace: false };
   const [settingsSnap, mine, holders] = await Promise.all([
     tx.get(db.collection(INTAKE_SETTINGS_COLLECTION).doc(intakeSettingsId(termId, intakeId))),
     tx.get(db.collection(INTAKE_APPLICATIONS_COLLECTION).where("termId", "==", termId).where("uid", "==", uid)),
@@ -218,7 +223,7 @@ async function offerCheckIn(tx: Transaction, db: Firestore, gate: FacilitatorGat
   });
   if (secondPlace && gate.role !== "admin") return { ok: false, status: 403, error: C.SECOND_PLACE_OFFER };
   const over = overPlaces(countPlaces(gate.entry.places, holders, { termId, intakeId }), 1);
-  return { ok: true, place: "none", question: over ? overPlacesQuestion(over) : null };
+  return { ok: true, place: "none", question: over ? overPlacesQuestion(over) : null, secondPlace };
 }
 
 /** What the decider is told of the email after the decision. */
@@ -350,8 +355,9 @@ export async function decideFacilitatorApplication(
     }
     // The decision, and the claim on its email in the same write: nobody is offered a second send while this one is out.
     tx.update(ref, { decision: input.decision, byUid: actor.uid, decidedAt: now, toldAt: null, message: input.note, sending: claim });
-    // An offer also writes its day to answer by, and no answer yet, in the same transaction; nothing else until they answer.
-    if (offer) tx.update(ref, { answerBy: input.answerBy, answer: null, answeredAt: null });
+    // An offer also writes its day to answer by, no answer yet, and whether it is an admin's second place in the term, in
+    // the same transaction; nothing else until they answer.
+    if (offer) tx.update(ref, { answerBy: input.answerBy, answer: null, answeredAt: null, offeredAsSecondPlace: offer.secondPlace });
     return person;
   });
   if (planned === WAITS_FOR_AN_ADMIN) return refuseForAnAdmin(db, actor, uid);

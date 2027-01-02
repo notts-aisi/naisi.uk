@@ -41,6 +41,13 @@ import { CO_FACILITATOR_ANSWERS, type CoFacilitatorAnswer } from "./coFacilitato
  *    are written once, by the person's own answer
  *    (`./coFacilitatorAnswer.ts`), and never changed after. Absent on every
  *    other decision. Nothing lapses: an answer after the day is taken.
+ *  - `offeredAsSecondPlace`: written with the offer, `true` only when the
+ *    offer's own transaction found that the place its answer gives would be
+ *    a second place in the term, which only an admin may offer (anybody else
+ *    is refused there), and `false` otherwise. The answer reads it: a place
+ *    that has become a second place since the offer was made is refused, so
+ *    no second place in a term is ever given that no admin gave. Nothing
+ *    else reads it, and it is never shown.
  *  - `sending`: `{ byUid, since }` while the decision's email is being sent
  *    (who is sending it and since when), else null or absent. The claim
  *    that makes that one email go once: taken in the decision's own
@@ -105,6 +112,8 @@ export type FacilitatorApplication = {
   /** Their answer to that offer, once given, or null. */
   answer: CoFacilitatorAnswer | null;
   answeredAt: Date | null;
+  /** That offer was an admin's, made as a second place in the term: strictly `true` as stored, else false. */
+  offeredAsSecondPlace: boolean;
 };
 
 /** How long a claim on a decision's email is a send still at work: one older was left by a send that never finished. */
@@ -234,6 +243,7 @@ export function normaliseFacilitatorApplication(raw: unknown): FacilitatorApplic
     answerBy: typeof data.answerBy === "string" && isValidDateKey(data.answerBy) ? data.answerBy : null,
     answer: CO_FACILITATOR_ANSWERS.find((each) => each === data.answer) ?? null,
     answeredAt: asDate(data.answeredAt),
+    offeredAsSecondPlace: data.offeredAsSecondPlace === true,
   };
 }
 

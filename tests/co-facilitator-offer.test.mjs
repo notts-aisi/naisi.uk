@@ -25,6 +25,8 @@
  *  2. The answer: yes and participant, with a place and without, the place
  *     written as a place given by hand, the standing, one email; a second
  *     answer; somebody else; a view-as session; after the day; their page.
+ * 2b. A second place in the term at the answer: refused with the invitation's
+ *     sentence, writing nothing, unless an admin made the offer as one.
  *  3. Put back: an admin and a lead, once, emailing once, the seat and the
  *     register untouched; everybody else Not found; a facilitator's standing
  *     refused; twice told it is done; the list; the Facilitators view.
@@ -91,6 +93,7 @@ const putBackLib = await loadTs(join("lib", "courses", "facilitating", "coFacili
 const testLib = await loadTs(join("lib", "applications", "intakes", "decide", "facilitatorDecisionTest.ts"));
 const deletion = await loadTs(join("lib", "firestore", "accountDeletion.ts"));
 const decideModel = await loadTs(join("lib", "applications", "intakes", "decide", "model.ts"));
+const replyRules = await loadTs(join("lib", "applications", "intakes", "apply", "replyRules.ts"));
 
 // ---------------------------------------------------------------------------
 // The world
@@ -444,6 +447,65 @@ describe("2. the person's own answer", () => {
     const res = await answer("rowan", "yes");
     assert.deepEqual([res.status, res.body.error], [409, C.PLACE_CHANGED]);
     assert.equal(everything(), before);
+  });
+});
+
+describe("2b. an answer never gives a second place in the term that no admin gave", () => {
+  const otherCourse = () => read(`admissionRounds/${TERM}`).programmes[INTAKE_TWO].name;
+  const placeElsewhere = (uid) => world.db.seed(placePath(uid, INTAKE_TWO), { ...handPlace(uid), intakeId: INTAKE_TWO });
+
+  for (const [maker, what] of [
+    ["tess", "the intake's lead"],
+    ["zach", "an admin, while they held nothing"],
+  ]) {
+    test(`${what} offers it, they take a place on another course of the term, then answer: refused in the invitation's sentence, nothing written, nobody emailed`, async () => {
+      for (const value of ["yes", "participant"]) {
+        fresh();
+        assert.equal((await offer(maker, "rowan")).status, 200);
+        assert.equal(read(facPath("rowan")).offeredAsSecondPlace, false, "made while they held nothing");
+        placeElsewhere("rowan");
+        world.mail.length = 0;
+        const before = everything();
+        const res = await answer("rowan", value);
+        assert.deepEqual([res.status, res.body.error], [409, replyRules.alreadyHoldsAPlace(otherCourse())], value);
+        assert.ok(res.body.error.includes(otherCourse()), "names the other course");
+        assert.equal(everything(), before, `${value}: the whole of what was written is nothing`);
+        assert.equal(world.mail.length, 0, `${value}: nobody emailed`);
+      }
+    });
+  }
+
+  test("an admin's offer made beside a place already held: the answer writes the second place with the admin's account, as before", async () => {
+    fresh();
+    placeElsewhere("rowan");
+    assert.equal((await offer("zach", "rowan")).status, 200);
+    assert.equal(read(facPath("rowan")).offeredAsSecondPlace, true);
+    world.mail.length = 0;
+    const res = await answer("rowan", "yes");
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    const place = read(placePath("rowan"));
+    assert.deepEqual([place.via, place.addedByUid, place.secondPlaceByUid], ["hand", "zach", "zach"]);
+    assert.equal(read(standingPath("rowan")).role, "co-facilitator");
+    assert.deepEqual(world.mail.map((each) => each.kind), ["course-co-facilitator-answer"]);
+  });
+
+  test("no place elsewhere: the answer gives the place as before, marked as no second place", async () => {
+    for (const maker of ["tess", "zach"]) {
+      fresh();
+      assert.equal((await offer(maker, "rowan")).status, 200);
+      assert.equal((await answer("rowan", "participant")).status, 200, maker);
+      const place = read(placePath("rowan"));
+      assert.deepEqual([place.via, place.addedByUid, "secondPlaceByUid" in place], ["hand", maker, false], maker);
+    }
+  });
+
+  test("an answer that writes no place is not asked: somebody holding a place on the intake says yes beside another course's place", async () => {
+    fresh();
+    world.db.seed(placePath("rowan"), handPlace("rowan"));
+    assert.equal((await offer("tess", "rowan")).status, 200);
+    placeElsewhere("rowan");
+    assert.equal((await answer("rowan", "yes")).status, 200);
+    assert.equal(read(standingPath("rowan")).role, "co-facilitator");
   });
 });
 

@@ -2,7 +2,7 @@ import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
 import { normaliseIntakeApplication } from "@/lib/applications/intakes/apply/normalise";
 import { promisedGroupsDay } from "@/lib/applications/intakes/apply/offerDays";
-import { holdsAPlace } from "@/lib/applications/intakes/apply/replyRules";
+import { alreadyHoldsAPlace, holdsAPlace } from "@/lib/applications/intakes/apply/replyRules";
 import { writeHandPlaceIn } from "@/lib/applications/intakes/byHand/place";
 import {
   INTAKE_APPLICATIONS_COLLECTION,
@@ -59,8 +59,9 @@ import { standingRef, writeStandingIn } from "./standingStore";
  *    (`src/lib/applications/intakes/byHand/place.ts`): `via: "hand"`,
  *    `addedByUid` the admin or lead who made the offer, no group, the day
  *    their group was promised by as the add writes it, a second place in the
- *    term marked as one by the offer's maker, their row on the run, its count
- *    and the log's line. No email of the add's;
+ *    term marked as one by the offer's maker (only ever an admin: below),
+ *    their row on the run, its count and the log's line. No email of the
+ *    add's;
  *  - for yes, their standing as a co-facilitator of the run
  *    (`writeStandingIn`, `role: "co-facilitator"`, `how: "application"`,
  *    `byUid` the offer's maker), unless a standing of theirs already holds,
@@ -85,6 +86,17 @@ import { standingRef, writeStandingIn } from "./standingStore";
  * ended): "Your place on this course has changed since this offer was made,
  * so it can’t be answered here." An answer after the day to answer by is
  * taken: nothing lapses.
+ *
+ * A SECOND PLACE IN A TERM IS AN ADMIN'S ALONE, here as at the offer and as
+ * at an invitation's yes (`replyStore.ts`): an answer that would write a
+ * place on this intake while they hold a place on another course of the
+ * term (not one held alongside) is refused with the invitation's sentence
+ * (`alreadyHoldsAPlace`, naming that other course), writing nothing and
+ * emailing nobody, unless the offer was an admin's made as a second place
+ * (`offeredAsSecondPlace`, set by the offer's own transaction, which refuses
+ * anybody else such an offer). An offer made while they held nothing, by an
+ * admin or a lead, is not an admin's say on a second place. An answer that
+ * writes no place is not asked.
  */
 
 export type AnswerOutcome =
@@ -161,10 +173,20 @@ export async function answerCoFacilitatorOffer(
           tx.get(db.collection(INTAKE_APPLICATIONS_COLLECTION).where("termId", "==", termId).where("uid", "==", uid)),
         ]);
         const settings = settingsSnap.exists ? normaliseIntakeSettings(settingsSnap.id, settingsSnap.data()) : null;
-        const secondPlace = mine.docs.some((doc) => {
-          const other = normaliseIntakeApplication(doc.id, doc.data());
-          return other !== null && other.uid === uid && holdsAPlace(other) && isSecondPlaceBeside({ termId, intakeId }, other, alongsideOf(settings));
-        });
+        const heldElsewhere =
+          mine.docs
+            .map((doc) => normaliseIntakeApplication(doc.id, doc.data()))
+            .find((other) => other !== null && other.uid === uid && holdsAPlace(other) && isSecondPlaceBeside({ termId, intakeId }, other, alongsideOf(settings))) ??
+          null;
+        // A SECOND PLACE IN A TERM IS AN ADMIN'S ALONE, wherever the place is taken: the place this answer would write is
+        // one beside a place they hold on another course of the term, and only an admin's offer made as a second place
+        // (marked so at the offer, when they already held that other place) lets it through. Whoever made the offer,
+        // anything else is refused with the invitation's sentence, writing nothing.
+        if (heldElsewhere !== null && !record.offeredAsSecondPlace) {
+          const there = own(term.programmes, heldElsewhere.intakeId);
+          return refuse(409, alreadyHoldsAPlace(there ? there.name : ""));
+        }
+        const secondPlace = heldElsewhere !== null;
         const groupsOut = (runSnap.data() ?? {}).allocationPublishedAt != null;
         const promised = groupsOut ? null : promisedGroupsDay(plan.read.run.groupsGoOutOn, londonDateKey(now));
         const maker = makerSnap?.exists ? normalizeUser(record.byUid, makerSnap.data() ?? {}) : null;
