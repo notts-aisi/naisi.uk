@@ -43,20 +43,30 @@ export default function KindAndColourCard({
 }) {
   const [pickedKind, setPickedKind] = useState<string>(kind ?? "");
   const [pickedColour, setPickedColour] = useState<string>(colour ?? "");
+  /**
+   * What the card loaded, then what it last saved: the picks are compared with
+   * this, never with the live props. The card keeps its place when the page
+   * reads the course again (its key is the course's), so after a reload that
+   * brings a colour somebody else saved, a pick its reader never touched still
+   * equals this and is not sent.
+   */
+  const [base, setBase] = useState<{ kind: string; colour: string }>(() => ({ kind: kind ?? "", colour: colour ?? "" }));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
-  const dirty = pickedKind !== (kind ?? "") || pickedColour !== (colour ?? "");
+  const dirty = pickedKind !== base.kind || pickedColour !== base.colour;
 
   async function save() {
+    const sending = { kind: pickedKind, colour: pickedColour };
     setSaving(true);
     setError(null);
     setSaved(false);
     try {
       await saveKindAndColour(courseId, {
-        ...(pickedKind !== (kind ?? "") ? { kind: COURSE_KINDS.find((each) => each === pickedKind) ?? null } : {}),
-        ...(pickedColour !== (colour ?? "") ? { colour: isProgrammeColour(pickedColour) ? pickedColour : null } : {}),
+        ...(sending.kind !== base.kind ? { kind: COURSE_KINDS.find((each) => each === sending.kind) ?? null } : {}),
+        ...(sending.colour !== base.colour ? { colour: isProgrammeColour(sending.colour) ? sending.colour : null } : {}),
       });
+      setBase(sending);
       setSaved(true);
       onSaved();
     } catch (err) {

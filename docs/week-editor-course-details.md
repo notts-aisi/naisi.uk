@@ -57,7 +57,10 @@ sets the crest and the colour, which before were an admin's alone. The older
 page's save sends only the fields its reader changed from what the page
 loaded (`changedOnly` in `src/features/courses/courseMeta.ts`; nothing
 changed, nothing written), and its kind and colour card sends only the one
-its reader changed (the route takes either alone, or both), so a save there
+its reader changed from what the card loaded or last saved, never from the
+course as the page reads it again (the card keeps its place through a reload,
+so a colour saved here since is not sent back from an untouched pick; the
+route takes either alone, or both), so a save there
 from a tab opened before a Save here keeps what was saved here, unless the
 reader changed that same field. Held by `tests/course-older-page-saves-changes.test.mjs`.
 

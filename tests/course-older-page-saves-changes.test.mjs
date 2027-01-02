@@ -19,7 +19,11 @@
  *     each field changed alone sends exactly itself. The page hands its Save
  *     to `changedOnly` and to nothing else, after its checks as before.
  *  2. The kind and colour card sends only the one its reader changed, and
- *     both when both changed: drawn and pressed by hand. The route taking
+ *     both when both changed: drawn and pressed by hand. It compares its
+ *     picks with what it loaded or last saved, never with the course as the
+ *     page reads it again: drawn again with a colour saved elsewhere (the
+ *     card keeps its place through a reload), an untouched colour does not
+ *     read changed and is not sent beside the kind. The route taking
  *     either alone, both, or neither (refused) is held in
  *     `tests/intakes-per-course-terms.test.mjs`.
  */
@@ -205,16 +209,27 @@ describe("2. the kind and colour card sends only the one its reader changed", ()
   async function drawCard(kind, colour) {
     const { default: KindAndColourCard } = await hand.loadTs(join("features", "courses", "KindAndColourCard.tsx"));
     const r = makeHandRenderer(HAND);
-    await r.mount(createElement(KindAndColourCard, { courseId: COURSE_ID, kind, colour, onSaved: () => {} }));
+    // The course as the page last read it. The card is drawn inside a host, as the page draws it, so drawing it again
+    // with the course read again keeps its place and its state, as a reload of the page's one-shot list does.
+    const course = { kind, colour };
+    const Host = () => createElement(KindAndColourCard, { courseId: COURSE_ID, kind: course.kind, colour: course.colour, onSaved: () => {} });
+    await r.mount(createElement(Host));
     const pick = async (id, value) => {
       r.elements().find((el) => el.type === "select" && el.props.id === id).props["data-pick"](value);
       await r.settle();
     };
+    const button = () => r.elements().find((el) => el.type === "button");
     const save = async () => {
-      await r.elements().find((el) => el.type === "button").props.onClick();
+      await button().props.onClick();
       await r.settle();
     };
-    return { pick, save };
+    /** The page reads the course again (after its own save, or any other), and draws the card with it. */
+    const reload = async (stored) => {
+      Object.assign(course, stored);
+      await r.settle();
+    };
+    const shown = (id) => r.elements().find((el) => el.type === "select" && el.props.id === id).props.value;
+    return { pick, save, reload, button, shown, text: () => r.text() };
   }
 
   test("a colour changed alone is sent alone, so a kind saved elsewhere is not put back", async () => {
@@ -240,5 +255,30 @@ describe("2. the kind and colour card sends only the one its reader changed", ()
     await card.pick("course-colour", "alignment");
     await card.save();
     assert.deepEqual(sent, [[COURSE_ID, { kind: "incubator", colour: "alignment" }]]);
+  });
+
+  test("after a reload brings a colour saved elsewhere, an untouched colour is not changed and is not sent: only the kind changed is", async () => {
+    sent.length = 0;
+    const card = await drawCard("fellowship", "alignment");
+    // The intake's lead saves another colour from Course details, and the page reads the course again.
+    await card.reload({ colour: "agi-strategy" });
+    assert.equal(card.button().props.disabled, true, "a colour nobody here touched reads as changed");
+    await card.pick("course-kind", "incubator");
+    await card.save();
+    assert.deepEqual(sent, [[COURSE_ID, { kind: "incubator" }]], "the colour the card loaded went with the kind");
+    // The save's own reload: nothing reads changed, Saved shows, and nothing more can be sent.
+    await card.reload({ kind: "incubator" });
+    assert.equal(card.button().props.disabled, true);
+    assert.match(card.text(), /\bSaved\b/);
+    // A colour the reader does pick after all that is sent, alone, and the card compares with it from then on.
+    await card.pick("course-colour", "governance-macrostrategy");
+    assert.equal(card.shown("course-colour"), "governance-macrostrategy");
+    await card.save();
+    await card.reload({ colour: "governance-macrostrategy" });
+    assert.equal(card.button().props.disabled, true);
+    assert.deepEqual(sent, [
+      [COURSE_ID, { kind: "incubator" }],
+      [COURSE_ID, { colour: "governance-macrostrategy" }],
+    ]);
   });
 });
