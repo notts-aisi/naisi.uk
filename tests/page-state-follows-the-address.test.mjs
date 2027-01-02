@@ -654,6 +654,39 @@ const GROUP_PAGE =
 /** A modal opened from a week's card, as read. */
 const MODAL_PANELS =
   "a modal's open state, a count that draws its panel afresh each time it opens, and the line saying what the last press did; the panel is drawn only while open, from the props as they are, so no press reads the week before's state";
+/** A survey's chart, as read. */
+const CHART_FORM =
+  "its one piece of state is a ref to its own form, whose choices are sent as a plain GET, a whole new page; the form inside is keyed by every choice it draws";
+/** A picture made in the browser, as read. */
+const PICTURE =
+  "whether its last press failed to make the picture; the picture is drawn at the press from the props as they are";
+/** The intake's placing board, as read. */
+const PLACING_BOARD =
+  "the view the board is handed holds every campus and is the same whatever `?campus=` says, which only names the campus it starts on (the board then chooses in place); each part is about the run, a group or a person by their own ids, or is drawn only while open from the props as they are";
+/** The bar across a "See it as" page, as read. */
+const SEE_AS_BAR =
+  "its one piece of state is a ref to its first line, focused when the reader or the group is changed from the bar; the group it shows is its prop";
+/** A page of one question, as read. */
+const QUESTION_FILTERS =
+  "the rest of the query (the filters to unread, no feedback and late, and on the programme's side the group) only chooses which people are listed; each card is the same person's answer to the same question wherever it is listed";
+/** A week's coursework panels, as read. */
+const WEEK_PANELS =
+  "the rest of the query (the filter and the group) changes nothing the panel reads: it is handed the round, the programme and the week alone";
+/** A week's notes, as read. */
+const NOTES_FILTER =
+  "`?only=` only filters which cards are drawn: each draft card is held by its own key, the person and the draft's version, so a card still drawn is the same draft with what is typed in it, and the press drafts for the people the page hands it, worked out with no part of the query";
+/** Keys of a person's week, as read. */
+const DESK_WEEK =
+  "the key is the person and `view.weekNumber`, the week the loader read for `?week=` (the path names the person): it changes exactly when the week shown does";
+/** Keys of a page of one question, as read. */
+const QUESTION_KEY =
+  "each person's card is keyed by the person, `view.weekNumber` and the question's kind and id, as the loader resolved them from `?week=`, `?question=` and `?first=` (the first question of a kind): it changes exactly when the week or question shown does";
+/** Keys of a "See it as" page, as read. */
+const SEE_AS_GROUP =
+  "the key is the group the page is seen as, the one `?group=` names when it is one of the run's live groups, else the first to start (`openSeeAsPage`): it changes exactly when the group shown does";
+/** A person's week on the programme's side, as read. */
+const DESK_GROUP =
+  "a change of `?group=` on the programme's side shows the same person's same week (the path names the person, the key the week): the same record; the list's links and menu are props";
 /** An entry of NOT_YET_READ. */
 const UNREAD = "reported by the walk and not yet read: to be read, then keyed, or moved to RIGHTLY_KEPT with its reason";
 
@@ -701,6 +734,8 @@ const RIGHTLY_KEPT = new Map([
       ["CourseworkGrid > FeedbackEmails", { outlives: ["*"], why: "whether the feedback emails' list is open, and has been opened; the list is the run's whole batch, read with no part of the query, and stays mounted on purpose so that what a send answered is what is shown again" }],
       ["CourseworkGrid > GridTable", { outlives: ["*"], why: "which group rows are open, each by the group's own key; it writes nothing, and a filter, a group or a week keeps the rows the reader opened or closed" }],
       ["CourseworkGrid > ProgressBar", { outlives: ["*"], why: "its one piece of state is whether its first drawing has animated; the value and its line are props" }],
+      ["CourseworkWeekPanels > BestAnswersPanel", { outlives: ["*"], why: WEEK_PANELS }],
+      ["CourseworkWeekPanels > PangramWeek", { outlives: ["*"], why: WEEK_PANELS }],
     ]),
   ],
   [
@@ -711,6 +746,10 @@ const RIGHTLY_KEPT = new Map([
       ["DeskView > ProgressBar", { outlives: ["group", "week"], why: "its one piece of state is whether its first drawing has animated; the value and its line are props" }],
       ["ReadingView > SealedPredictionRow", { outlives: ["week"], why: "the person's sealed prediction, once an admin opens it: about the person and the run, named by the path, never the week" }],
       ["DeskView > SealedPredictionRow", { outlives: ["group", "week"], why: "the person's sealed prediction, once an admin opens it: about the person and the run, named by the path, never the week" }],
+      ["DeskView > StaffFeedbackCards", { outlives: ["group"], why: DESK_GROUP }],
+      ["DeskView > DeskPeople", { outlives: ["group"], why: DESK_GROUP }],
+      ["DeskView > DeskPanel", { outlives: ["group"], why: DESK_GROUP }],
+      ["DeskView > RemindOne", { outlives: ["group"], why: DESK_GROUP }],
     ]),
   ],
   [
@@ -771,6 +810,232 @@ const RIGHTLY_KEPT = new Map([
       ["ReviewQueue", { outlives: ["week"], why: "the queue chooses its week itself (the week's menu inside it) and fetches that week's answers; what it draws and what each press reviews come from the same state, each answer by its own id" }],
     ]),
   ],
+  [
+    "src/app/(app)/admin/(admin-only)/surveys/[surveyId]/chart/page.tsx",
+    new Map([
+      ["MakeAChart > ChartControls", { outlives: ["*"], why: CHART_FORM }],
+      ["MakeAChart > DownloadPicture", { outlives: ["*"], why: PICTURE }],
+    ]),
+  ],
+  [
+    "src/app/(app)/admin/(admin-only)/surveys/[surveyId]/results/page.tsx",
+    new Map([
+      ["ResultsFilters", { outlives: ["*"], why: "its one piece of state is a ref to its own form; its menus are sent as a plain GET, a whole new page; the switch for answers after the first session, a link in place, keeps who and as, and the form's hidden field for it is drawn from the prop" }],
+      ["ResultsTab > DownloadChart", { outlives: ["*"], why: PICTURE }],
+    ]),
+  ],
+  [
+    "src/app/(app)/admin/(admin-only)/surveys/check-ins/[roundId]/[programmeId]/chart/page.tsx",
+    new Map([
+      ["MakeAChart > ChartControls", { outlives: ["*"], why: CHART_FORM }],
+      ["MakeAChart > DownloadPicture", { outlives: ["*"], why: PICTURE }],
+    ]),
+  ],
+  [
+    "src/app/(app)/admin/(admin-only)/surveys/new/page.tsx",
+    new Map([
+      ["EventSurveyForm", { outlives: ["event"], why: "`?event=` only names the event its menu starts on, and is reached only from an event's own page (another path); the menu is the form's own, and the press makes a new survey for the event it shows" }],
+    ]),
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/form/page.tsx",
+    new Map([
+      ["FormEditor", { outlives: ["set"], why: "`?set=` only names the question set it opens first, reached only from a programme's set-up (another path); the editor holds the round's whole form, which the path names, each set saved by its own id, and which set is open is chosen in place" }],
+    ]),
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/page.tsx",
+    new Map([
+      ["PlacingBoard", { outlives: ["campus", "show"], why: "the board chooses its campus and Board or Week itself (its own state, then written into the address in place); the view it is handed holds every campus, the same whatever `?campus=` says, which only names where it starts; each press writes by the ids of the person and the group drawn" }],
+      ["PlacingBoard > RemoveGroup", { outlives: ["campus"], why: PLACING_BOARD }],
+      ["PlacingBoard > PlacingWeek", { outlives: ["campus"], why: PLACING_BOARD }],
+      ["PlacingBoard > Modal", { outlives: ["campus"], why: PLACING_BOARD }],
+      ["PlacingBoard > SuggestGroups", { outlives: ["campus"], why: PLACING_BOARD }],
+      ["PlacingBoard > SendGroups", { outlives: ["campus"], why: PLACING_BOARD }],
+      ["PlacingBoard > StartGroupDialog", { outlives: ["campus"], why: PLACING_BOARD }],
+      ["PlacingBoard > AskElsewhere", { outlives: ["campus"], why: "inside the person's panel, keyed by the person: asking somebody about a place elsewhere is about that person, whatever campus the board shows" }],
+      ["PeopleInGroups", { outlives: ["show"], why: "`?show=` only chooses Columns or Rings for the same board of the same run; the state is about that board (what is moving, ticked or open), and the arranging, opened on one way of showing, is closed and read again on a change of it by the board's own check" }],
+      ["PeopleInGroups > BoardPersonPanel", { outlives: ["show"], why: "the panel of the person open, drawn from the props as they are; Columns or Rings changes neither the person nor the run" }],
+      ["PeopleInGroups > Circles", { outlives: ["show"], why: "the arranging, drawn only while open on the way of showing it was opened on; a change of `?show=` closes it by the board's own check" }],
+    ]),
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/sessions/page.tsx",
+    new Map([
+      ["AllGroups", { outlives: ["archived", "show"], why: "`?archived=` is the one line said after an archive, reached from a group's page (another path) and taken out of the address once drawn; `?show=` is only carried on to the ways back; the state is whether the archived groups are open, which restore question is open and the last line, each restore by the group's own id" }],
+      ["AllGroups > RestorePanel", { outlives: ["archived", "show"], why: "drawn only while its question is open, afresh each opening (`key={opened}`), for the group whose Restore was pressed" }],
+      ["AllGroups > TimesActionsProvider", { outlives: ["show"], why: "what the last add came to; `?show=` is only carried on to the ways back" }],
+    ]),
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/times/page.tsx",
+    new Map([
+      ["TimesPicture > TimesActionsProvider", { outlives: ["length"], why: "what the last press came to; each dialog is drawn only while open, from the setup as it is for the length counted" }],
+      ["TimesPicture > AddGroupButton", { outlives: ["add", "length"], why: "whether its dialog is open, started from `?add=1` on arrival and taken out of the address; the dialog is drawn only while open, from the props as they are" }],
+    ]),
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/review/page.tsx",
+    new Map([
+      ["IntakeReviewScreen", { outlives: ["view"], why: "built for a change of view in place: the copy the server read is used only for the view it was read for, and the filters are kept across All applications and Reviewers and batches on purpose" }],
+      ["IntakeReviewScreen > AllApplications", { outlives: ["view"], why: "each view is its own element, drawn only while the address names it, so a change of view draws it afresh; what it reads and writes is the intake's, which the path names" }],
+      ["IntakeReviewScreen > MyQueue", { outlives: ["view"], why: "each view is its own element, drawn only while the address names it, so a change of view draws it afresh; it reads the reader's own queue and writes nothing" }],
+      ["IntakeReviewScreen > ReviewersAndBatches", { outlives: ["view"], why: "each view is its own element, drawn only while the address names it, so a change of view draws it afresh; each press changes the intake's own review setup, which the path names" }],
+    ]),
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/sessions/page.tsx",
+    new Map([
+      ["SessionsTab > ByPerson", { outlives: ["group"], why: "the group, the search and whether every row is shown are a filter of the rows, chosen in place; `?group=` only names the group it starts on; it writes nothing" }],
+    ]),
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/settings/page.tsx",
+    new Map([
+      ["IntakeSettings", { outlives: ["edit"], why: "`?edit=dates` only says whether the Dates card's fields start open, and nothing on the site links to it in place; every card holds the intake the path names" }],
+      ["IntakeSettings > DatesFields", { outlives: ["edit"], why: "`?edit=dates` only says whether the Dates card's fields start open, and nothing on the site links to it in place; the fields hold the dates of the intake the path names" }],
+    ]),
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/[weekId]/notes/page.tsx",
+    new Map([
+      ["WeekNotesScreen > DraftAll", { outlives: ["only"], why: NOTES_FILTER }],
+      ["WeekNotesScreen > NoteDraftCard", { outlives: ["only"], why: NOTES_FILTER }],
+    ]),
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/[weekId]/review/explainer/page.tsx",
+    new Map([
+      ["ExplainerForm", { outlives: ["theme"], why: "`?theme=` is reached only from the week's review (another path), and the form links to no other theme, so each theme draws a fresh form; the press makes a new explainer from what the form shows" }],
+    ]),
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/set-up/page.tsx",
+    new Map([
+      ["NewIntake", { outlives: ["step"], why: "`?step=` only names the step it opens on, and nothing on the site links to it in place; steps are chosen in place, and each step's fields hold the intake the path names" }],
+      ["NewIntake > DatesFields", { outlives: ["step"], why: "`?step=` only names the step it opens on; the fields hold the dates of the intake the path names" }],
+    ]),
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/week/page.tsx",
+    new Map([
+      ["ThisWeeksWork > Disclosure", { outlives: ["group"], why: "reached only from the Attendance and Sessions tabs (other paths), and it links to no other group's week, so a change of `?group=` draws a fresh page; a fold's words are its children, drawn from the props as they are, and a person's fold sits under the person's own list key" }],
+    ]),
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/question/page.tsx",
+    new Map([
+      ["QuestionView > StaffFeedbackCards", { outlives: ["*", "group"], why: QUESTION_FILTERS }],
+      ["QuestionView > FeedbackWriter", { outlives: ["*", "group"], why: QUESTION_FILTERS }],
+      ["QuestionView > RatingForTheTeam", { outlives: ["*", "group"], why: QUESTION_FILTERS }],
+    ]),
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/rooms/term/page.tsx",
+    new Map([
+      ["TermRoomsGrid", { outlives: ["programme"], why: "what is typed and each outcome are held by the cell's own key, the group and the week, and Save sends only the cells drawn, so nothing typed under one course goes with another's press; a course chosen from the chips keeps the rooms typed and not yet saved, and the line under the grid says what the last press did" }],
+      ["TermRoomsGrid > GridPaste", { outlives: ["programme"], why: "the paste box matches what is pasted against the rows drawn, as props, and puts what it matches into those cells' own fields in the grid, where the reader sees it, before anything is saved; Save is the grid's own press" }],
+      ["TermRoomsEmail", { outlives: ["programme"], why: "the groups to email are set by the press that opens the dialog, named in it and sent as named; the dialog is drawn only while open" }],
+    ]),
+  ],
+  [
+    "src/app/(app)/admin/admissions/requests/page.tsx",
+    new Map([
+      ["RequestsList", { outlives: ["*"], why: "which tab is shown, the programme chosen in its menu and the reader's own email switches; `?run=` narrows the rows on the server, and its way back to All requests keeps the tab; each row opens its own request by its id" }],
+    ]),
+  ],
+  [
+    "src/app/(app)/admin/courses/[courseId]/page.tsx",
+    new Map([
+      ["IntakeTab", { outlives: ["unsaved"], why: "`?unsaved=1` only draws the notice that the intake's details did not save, from the prop as it is; it does not change which intake is shown" }],
+      ["TestimonialsTab", { outlives: ["tab"], why: "keyed by the course, and drawn only while its tab is the one showing" }],
+      ["CourseEditor", { outlives: ["tab"], why: "its state is about the course the path names; `?tab=` only chooses which panel shows, and the intake's panel is keyed by its intake" }],
+      ["CourseEditor > CourseSectionStrip", { outlives: ["tab"], why: "which section of the course's page is in view, as the reader scrolls" }],
+    ]),
+  ],
+  [
+    "src/app/(app)/learn/[runId]/group/[groupId]/question/page.tsx",
+    new Map([
+      ["QuestionView > StaffFeedbackCards", { outlives: ["*"], why: QUESTION_FILTERS }],
+      ["QuestionView > FeedbackWriter", { outlives: ["*"], why: QUESTION_FILTERS }],
+      ["QuestionView > RatingForTheTeam", { outlives: ["*"], why: QUESTION_FILTERS }],
+    ]),
+  ],
+  [
+    "src/app/(app)/learn/[runId]/group/[groupId]/reflections/page.tsx",
+    new Map([
+      ["ReadOutView", { outlives: ["week"], why: "reached only from the group's page and the page of one question (other paths), and it links to no other week; which prompt is shown and which lines are picked are matched against the prompts handed each drawing; it writes nothing (it copies to the clipboard)" }],
+    ]),
+  ],
+  [
+    "src/app/(app)/learn/[runId]/pitching/page.tsx",
+    new Map([
+      ["PitchingWeek", { outlives: ["edit"], why: "`?edit=1` only opens the person's own pitch in its form; a fresh read from the server (that address coming or going) replaces the view and the editing state by the page's own check; the pitch is the person's own on the run the path names" }],
+    ]),
+  ],
+  [
+    "src/app/(app)/learn/[runId]/team/page.tsx",
+    new Map([
+      ["TeamPage > TeamLinks", { outlives: ["link"], why: "`?link=add` only opens the form that adds a link, and is taken out of the address once a link is added; the state is the press in flight and the line of the last press; each removal is by the link's own id" }],
+    ]),
+  ],
+  [
+    "src/app/(app)/messages/page.tsx",
+    new Map([
+      ["MessageComposer", { outlives: ["for"], why: "`?for=` only names the tag the composer starts with; after that who it is for is the writer's own choice in the picker, shown there and used by the send; the one link in place, Write, drops `?for=` and keeps what is typed" }],
+      ["MessageComposer > WhoIsThisFor", { outlives: ["for"], why: "the picker starts from the tag `?for=` names and is then the writer's own choice, which the composer sends" }],
+    ]),
+  ],
+  [
+    "src/app/(app)/see-as/[runId]/[role]/glossary/page.tsx",
+    new Map([
+      ["SeeAsBar", { outlives: ["group"], why: SEE_AS_BAR }],
+      ["Glossary > GlossaryFind", { outlives: ["group"], why: "the words typed to find a term in the run's glossary, which is the same whatever group the page is seen as" }],
+    ]),
+  ],
+  [
+    "src/app/(app)/see-as/[runId]/[role]/page.tsx",
+    new Map([
+      ["SeeAsBar", { outlives: ["group"], why: SEE_AS_BAR }],
+    ]),
+  ],
+  [
+    "src/app/(app)/see-as/[runId]/[role]/start-here/page.tsx",
+    new Map([
+      ["SeeAsBar", { outlives: ["group"], why: SEE_AS_BAR }],
+    ]),
+  ],
+  [
+    "src/app/(app)/see-as/[runId]/[role]/weeks/[n]/page.tsx",
+    new Map([
+      ["SeeAsBar", { outlives: ["group"], why: SEE_AS_BAR }],
+    ]),
+  ],
+  [
+    "src/app/(public)/events/[id]/rsvp/[rsvpId]/cancel/page.tsx",
+    new Map([
+      ["SelfCancelForm", { outlives: ["t"], why: "`?t=` is the signed token that lets the RSVP the path names be cancelled: it never changes which RSVP; the page is opened from an emailed link, a whole new page, and the press sends the token as the props hold it" }],
+    ]),
+  ],
+  [
+    "src/app/(public)/events/[id]/rsvp/[rsvpId]/change/page.tsx",
+    new Map([
+      ["ChangeRequestForm", { outlives: ["t"], why: "`?t=` is the signed token that lets the RSVP the path names ask for a change: it never changes which RSVP; the page is opened from an emailed link, a whole new page, and the press sends the token as the props hold it" }],
+    ]),
+  ],
+  [
+    "src/app/events/[id]/check-in/page.tsx",
+    new Map([
+      ["SignOutLink", { outlives: ["*"], why: "whether its press is in flight; it signs out and loads the page again as a whole new page" }],
+      ["ImHere", { outlives: ["*"], why: "what its press came to; the page is opened from a printed code or an emailed link, a whole new page, links to no other query of itself, and the press sends the event the path names and the way in as the props hold it" }],
+    ]),
+  ],
+  [
+    "src/app/verify-email/[tokenId]/page.tsx",
+    new Map([
+      ["LoginEmailVerified", { outlives: ["t"], why: "opened from an emailed link, a whole new page, with no link to another token; its state is the sign-in it carries out with what the server confirmed" }],
+    ]),
+  ],
 ]);
 
 /**
@@ -782,7 +1047,106 @@ const RIGHTLY_KEPT = new Map([
  * exactly when that value does, read in the loader. Held both ways: an entry
  * for a value the key names, or does not take from a call, fails.
  */
-const KEYS_NOT_FOLLOWED = new Map([]);
+const KEYS_NOT_FOLLOWED = new Map([
+  [
+    "src/app/(app)/admin/(admin-only)/surveys/[surveyId]/results/page.tsx",
+    new Map([
+      ["ResultsTab > SeeWho", { "*": "each is keyed by what it opens and by `admin.choice`, the filters (who, came as, before the first session) the page reads from the query and hands back in the choice `chosenAnswers` made: it changes exactly when the filters do" }],
+    ]),
+  ],
+  [
+    "src/app/(app)/admin/(admin-only)/surveys/public-numbers/page.tsx",
+    new Map([
+      ["PublicNumbersEditor", { programme: "the key is the programme `?programme=` picks (its form's id and its own), or the first when it names none: it changes exactly when the programme shown does" }],
+    ]),
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/coursework/page.tsx",
+    new Map([
+      ["CourseworkWeekPanels > BestAnswersPanel", { week: "\"the key is the id of the week `chosenWeek` reads from the query, among the weeks drawn: it changes exactly when the week shown does\"" }],
+      ["CourseworkWeekPanels > PangramWeek", { week: "\"the key is the id of the week `chosenWeek` reads from the query, among the weeks drawn: it changes exactly when the week shown does\"" }],
+    ]),
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/coursework/[uid]/page.tsx",
+    new Map([
+      ["DeskView > StaffFeedbackCards", { week: DESK_WEEK }],
+      ["DeskView > DeskPeople", { week: DESK_WEEK }],
+      ["DeskView > DeskPanel", { week: DESK_WEEK }],
+      ["DeskView > RemindOne", { week: DESK_WEEK }],
+      ["ReadingView > RemindOne", { week: DESK_WEEK }],
+      ["ReadingView > FeedbackWriter", { week: DESK_WEEK }],
+      ["ReadingView > StaffFeedbackCards", { week: DESK_WEEK }],
+      ["ReadingView > RatingForTheTeam", { week: DESK_WEEK }],
+    ]),
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/people/[uid]/visit/page.tsx",
+    new Map([
+      ["VisitPage", { week: "`week` is the week `asWeek` reads from `?week=` when the person can visit it, else none, beside `?to=` as read: the key changes exactly when the week chosen does" }],
+    ]),
+  ],
+  [
+    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/question/page.tsx",
+    new Map([
+      ["QuestionView > StaffFeedbackCards", { week: QUESTION_KEY, question: QUESTION_KEY, first: QUESTION_KEY }],
+      ["QuestionView > FeedbackWriter", { week: QUESTION_KEY, question: QUESTION_KEY, first: QUESTION_KEY }],
+      ["QuestionView > RatingForTheTeam", { week: QUESTION_KEY, question: QUESTION_KEY, first: QUESTION_KEY }],
+    ]),
+  ],
+  [
+    "src/app/(app)/admin/courses/[courseId]/page.tsx",
+    new Map([
+      ["IntakeTab", { tab: "the key is the intake of the tab `?tab=` chooses (its term and its id), as `activeCourseTab` reads it: it changes exactly when the intake shown does, and on any other tab the panel is not drawn" }],
+      ["IntakeTab > TimelineEditor", { tab: "under the intake's panel, keyed by the intake of the tab `?tab=` chooses: it changes exactly when the intake shown does" }],
+    ]),
+  ],
+  [
+    "src/app/(app)/learn/[runId]/group/[groupId]/coursework/[uid]/page.tsx",
+    new Map([
+      ["DeskView > StaffFeedbackCards", { week: DESK_WEEK }],
+      ["DeskView > DeskPeople", { week: DESK_WEEK }],
+      ["DeskView > DeskPanel", { week: DESK_WEEK }],
+      ["DeskView > RemindOne", { week: DESK_WEEK }],
+      ["ReadingView > RemindOne", { week: DESK_WEEK }],
+      ["ReadingView > FeedbackWriter", { week: DESK_WEEK }],
+      ["ReadingView > StaffFeedbackCards", { week: DESK_WEEK }],
+      ["ReadingView > RatingForTheTeam", { week: DESK_WEEK }],
+    ]),
+  ],
+  [
+    "src/app/(app)/learn/[runId]/group/[groupId]/question/page.tsx",
+    new Map([
+      ["QuestionView > StaffFeedbackCards", { week: QUESTION_KEY, question: QUESTION_KEY, first: QUESTION_KEY }],
+      ["QuestionView > FeedbackWriter", { week: QUESTION_KEY, question: QUESTION_KEY, first: QUESTION_KEY }],
+      ["QuestionView > RatingForTheTeam", { week: QUESTION_KEY, question: QUESTION_KEY, first: QUESTION_KEY }],
+    ]),
+  ],
+  [
+    "src/app/(app)/learn/draw/[groupId]/page.tsx",
+    new Map([
+      ["DrawEditor", { week: "the key is the id of the week `?week=` chooses (or the course's own week when it names none), as the page reads it from the course's weeks: it changes exactly when the week shown does" }],
+    ]),
+  ],
+  [
+    "src/app/(app)/learn/pairs/[groupId]/page.tsx",
+    new Map([
+      ["PairsEditor", { week: "the key is `pairs.weekId`, the week `readGroupPairs` read for the week `?week=` chose: it changes exactly when the week shown does" }],
+    ]),
+  ],
+  [
+    "src/app/(app)/see-as/[runId]/[role]/page.tsx",
+    new Map([
+      ["SeeAsHome > RunHomeView", { group: SEE_AS_GROUP }],
+    ]),
+  ],
+  [
+    "src/app/(app)/see-as/[runId]/[role]/weeks/[n]/page.tsx",
+    new Map([
+      ["SeeAsWeek > BlockWeek", { group: SEE_AS_GROUP }],
+    ]),
+  ],
+]);
 
 /**
  * PAGES THE WALK REPORTS THAT NOBODY HAS READ YET: each is to be read and
@@ -790,218 +1154,6 @@ const KEYS_NOT_FOLLOWED = new Map([]);
  * the list above, so an entry is taken off as soon as its page is settled.
  */
 const NOT_YET_READ = new Map([
-  [
-    "src/app/(app)/admin/(admin-only)/surveys/[surveyId]/chart/page.tsx",
-    new Map([
-      ["MakeAChart > ChartControls", { outlives: ["*"], why: UNREAD }],
-      ["MakeAChart > DownloadPicture", { outlives: ["*"], why: UNREAD }],
-    ]),
-  ],
-  [
-    "src/app/(app)/admin/(admin-only)/surveys/[surveyId]/results/page.tsx",
-    new Map([
-      ["ResultsFilters", { outlives: ["*"], why: UNREAD }],
-      ["ResultsTab > DownloadChart", { outlives: ["*"], why: UNREAD }],
-      ["ResultsTab > SeeWho", { outlives: ["*"], why: UNREAD }],
-    ]),
-  ],
-  [
-    "src/app/(app)/admin/(admin-only)/surveys/check-ins/[roundId]/[programmeId]/chart/page.tsx",
-    new Map([
-      ["MakeAChart > ChartControls", { outlives: ["*"], why: UNREAD }],
-      ["MakeAChart > DownloadPicture", { outlives: ["*"], why: UNREAD }],
-    ]),
-  ],
-  [
-    "src/app/(app)/admin/(admin-only)/surveys/new/page.tsx",
-    new Map([
-      ["EventSurveyForm", { outlives: ["event"], why: UNREAD }],
-    ]),
-  ],
-  [
-    "src/app/(app)/admin/admissions/forms/[roundId]/form/page.tsx",
-    new Map([
-      ["FormEditor", { outlives: ["set"], why: UNREAD }],
-    ]),
-  ],
-  [
-    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/page.tsx",
-    new Map([
-      ["PlacingBoard", { outlives: ["campus","show"], why: UNREAD }],
-      ["PlacingBoard > RemoveGroup", { outlives: ["campus"], why: UNREAD }],
-      ["PlacingBoard > PlacingWeek", { outlives: ["campus"], why: UNREAD }],
-      ["PlacingBoard > Modal", { outlives: ["campus"], why: UNREAD }],
-      ["PlacingBoard > SuggestGroups", { outlives: ["campus"], why: UNREAD }],
-      ["PlacingBoard > SendGroups", { outlives: ["campus"], why: UNREAD }],
-      ["PlacingBoard > StartGroupDialog", { outlives: ["campus"], why: UNREAD }],
-      ["PeopleInGroups", { outlives: ["show"], why: UNREAD }],
-      ["PeopleInGroups > BoardPersonPanel", { outlives: ["show"], why: UNREAD }],
-      ["PeopleInGroups > Circles", { outlives: ["show"], why: UNREAD }],
-    ]),
-  ],
-  [
-    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/sessions/page.tsx",
-    new Map([
-      ["AllGroups", { outlives: ["archived","show"], why: UNREAD }],
-      ["AllGroups > RestorePanel", { outlives: ["archived","show"], why: UNREAD }],
-      ["AllGroups > TimesActionsProvider", { outlives: ["show"], why: UNREAD }],
-    ]),
-  ],
-  [
-    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/groups/times/page.tsx",
-    new Map([
-      ["TimesPicture > TimesActionsProvider", { outlives: ["length"], why: UNREAD }],
-      ["TimesPicture > AddGroupButton", { outlives: ["add","length"], why: UNREAD }],
-    ]),
-  ],
-  [
-    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/review/page.tsx",
-    new Map([
-      ["IntakeReviewScreen", { outlives: ["view"], why: UNREAD }],
-      ["IntakeReviewScreen > AllApplications", { outlives: ["view"], why: UNREAD }],
-      ["IntakeReviewScreen > MyQueue", { outlives: ["view"], why: UNREAD }],
-      ["IntakeReviewScreen > ReviewersAndBatches", { outlives: ["view"], why: UNREAD }],
-    ]),
-  ],
-  [
-    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/sessions/page.tsx",
-    new Map([
-      ["SessionsTab > ByPerson", { outlives: ["group"], why: UNREAD }],
-    ]),
-  ],
-  [
-    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/settings/page.tsx",
-    new Map([
-      ["IntakeSettings", { outlives: ["edit"], why: UNREAD }],
-      ["IntakeSettings > DatesFields", { outlives: ["edit"], why: UNREAD }],
-    ]),
-  ],
-  [
-    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/[weekId]/notes/page.tsx",
-    new Map([
-      ["WeekNotesScreen > DraftAll", { outlives: ["only"], why: UNREAD }],
-      ["WeekNotesScreen > NoteDraftCard", { outlives: ["only"], why: UNREAD }],
-    ]),
-  ],
-  [
-    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/weeks/[weekId]/review/explainer/page.tsx",
-    new Map([
-      ["ExplainerForm", { outlives: ["theme"], why: UNREAD }],
-    ]),
-  ],
-  [
-    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/set-up/page.tsx",
-    new Map([
-      ["NewIntake", { outlives: ["step"], why: UNREAD }],
-      ["NewIntake > DatesFields", { outlives: ["step"], why: UNREAD }],
-    ]),
-  ],
-  [
-    "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/week/page.tsx",
-    new Map([
-      ["ThisWeeksWork > Disclosure", { outlives: ["group"], why: UNREAD }],
-    ]),
-  ],
-  [
-    "src/app/(app)/admin/admissions/forms/[roundId]/rooms/term/page.tsx",
-    new Map([
-      ["TermRoomsGrid", { outlives: ["programme"], why: UNREAD }],
-      ["TermRoomsGrid > GridPaste", { outlives: ["programme"], why: UNREAD }],
-      ["TermRoomsEmail", { outlives: ["programme"], why: UNREAD }],
-    ]),
-  ],
-  [
-    "src/app/(app)/admin/admissions/requests/page.tsx",
-    new Map([
-      ["RequestsList", { outlives: ["*"], why: UNREAD }],
-    ]),
-  ],
-  [
-    "src/app/(app)/admin/courses/[courseId]/page.tsx",
-    new Map([
-      ["IntakeTab", { outlives: ["unsaved"], why: UNREAD }],
-      ["TestimonialsTab", { outlives: ["tab"], why: UNREAD }],
-      ["CourseEditor", { outlives: ["tab"], why: UNREAD }],
-      ["CourseEditor > CourseSectionStrip", { outlives: ["tab"], why: UNREAD }],
-    ]),
-  ],
-  [
-    "src/app/(app)/learn/[runId]/group/[groupId]/reflections/page.tsx",
-    new Map([
-      ["ReadOutView", { outlives: ["week"], why: UNREAD }],
-    ]),
-  ],
-  [
-    "src/app/(app)/learn/[runId]/pitching/page.tsx",
-    new Map([
-      ["PitchingWeek", { outlives: ["edit"], why: UNREAD }],
-    ]),
-  ],
-  [
-    "src/app/(app)/learn/[runId]/team/page.tsx",
-    new Map([
-      ["TeamPage > TeamLinks", { outlives: ["link"], why: UNREAD }],
-    ]),
-  ],
-  [
-    "src/app/(app)/messages/page.tsx",
-    new Map([
-      ["MessageComposer", { outlives: ["for"], why: UNREAD }],
-      ["MessageComposer > WhoIsThisFor", { outlives: ["for"], why: UNREAD }],
-    ]),
-  ],
-  [
-    "src/app/(app)/see-as/[runId]/[role]/glossary/page.tsx",
-    new Map([
-      ["SeeAsBar", { outlives: ["group"], why: UNREAD }],
-      ["Glossary > GlossaryFind", { outlives: ["group"], why: UNREAD }],
-    ]),
-  ],
-  [
-    "src/app/(app)/see-as/[runId]/[role]/page.tsx",
-    new Map([
-      ["SeeAsBar", { outlives: ["group"], why: UNREAD }],
-      ["SeeAsHome > RunHomeView", { outlives: ["group"], why: UNREAD }],
-    ]),
-  ],
-  [
-    "src/app/(app)/see-as/[runId]/[role]/start-here/page.tsx",
-    new Map([
-      ["SeeAsBar", { outlives: ["group"], why: UNREAD }],
-    ]),
-  ],
-  [
-    "src/app/(app)/see-as/[runId]/[role]/weeks/[n]/page.tsx",
-    new Map([
-      ["SeeAsBar", { outlives: ["group"], why: UNREAD }],
-      ["SeeAsWeek > BlockWeek", { outlives: ["group"], why: UNREAD }],
-    ]),
-  ],
-  [
-    "src/app/(public)/events/[id]/rsvp/[rsvpId]/cancel/page.tsx",
-    new Map([
-      ["SelfCancelForm", { outlives: ["t"], why: UNREAD }],
-    ]),
-  ],
-  [
-    "src/app/(public)/events/[id]/rsvp/[rsvpId]/change/page.tsx",
-    new Map([
-      ["ChangeRequestForm", { outlives: ["t"], why: UNREAD }],
-    ]),
-  ],
-  [
-    "src/app/events/[id]/check-in/page.tsx",
-    new Map([
-      ["SignOutLink", { outlives: ["*"], why: UNREAD }],
-      ["ImHere", { outlives: ["*"], why: UNREAD }],
-    ]),
-  ],
-  [
-    "src/app/verify-email/[tokenId]/page.tsx",
-    new Map([
-      ["LoginEmailVerified", { outlives: ["t"], why: UNREAD }],
-    ]),
-  ],
 ]);
 
 /** The entries of a list the walk does not bear out: not reported, naming a value the key names, or with no reason. */
