@@ -9,9 +9,15 @@
  *
  *  - the beacon is unmounted: a move to another page of the site, or to the
  *    tab's other view;
- *  - the page goes away (`pagehide`: a closed tab, a full page load, a link to
- *    another site);
- *  - the browser tab goes hidden (`visibilitychange`).
+ *  - the page goes away (`pagehide`: a closed tab, a reload, a link to
+ *    another site).
+ *
+ * The browser tab merely going hidden is NOT leaving: a reader who switches
+ * to another tab or app and comes back is still on the view, and a press of
+ * a week afterwards still draws what is new. `visibilitychange` is heard only
+ * to learn that the view has been in front of its reader. A phone that is
+ * locked and never comes back to the page posts nothing, and what was new is
+ * new again next time.
  *
  * At most ONE post for each mount, and none for a view that was never in
  * front of its reader: a link preview or a prefetch runs no script, and a tab
@@ -59,9 +65,9 @@ export function lookedAtWatch(env: LeaveEnv): (post: () => void) => () => void {
       sent = true;
       post();
     };
+    // Hidden is not leaving: only whether the view has been in front of its reader.
     const onVisibility = () => {
       if (env.visible()) shown = true;
-      else leave();
     };
     env.on("visibilitychange", onVisibility);
     env.on("pagehide", leave);

@@ -1502,19 +1502,30 @@ to" on a card: Messages does not open with one person chosen.
 **New since you last looked** is kept per reader per run in
 `courseLookedAt/{runId}__{uid}` (`src/lib/firestore/courseLookedAt.ts`):
 `{ runId, uid, feedback: { participants, facilitators, course }, updatedAt }`,
-when that reader last looked at each view, and nothing else. Each view's page
-draws a beacon (`LookedAtBeacon`, its timing in `lookedAtWatch.ts`) that,
-when the reader LEAVES the view, sends
-`POST /api/courses/runs/[runId]/looked-at` with `{ view }`: on a move to
-another page or to the tab's other view, on the page going away, or on the
-browser tab going hidden; once for each mount, and only after the view was in
-front of its reader, so a link preview, a prefetch or a tab never shown marks
-nothing. A press of a week changes only `?week=`, and the beacon stays mounted
-through it, so what is new stays new for the whole visit, whichever week is
-opened. If the post never arrives, what was new is new again next time. The
-route refuses view-as first, then checks the session, then the body, then the
-tab's gate (every refusal the same 404), and keeps the server's own time on
-the caller's own record. No GET writes it. What is new, ONE RULE FOR EVERY READER, an admin
+when each view was last drawn for that reader before they left it, and
+nothing else. Each view's page draws a beacon (`LookedAtBeacon`, its timing
+in `lookedAtWatch.ts`), handing it `drawnAt`: the server's own moment of that
+draw, in milliseconds, taken before the page reads anything. When the reader
+LEAVES the view the beacon sends `POST /api/courses/runs/[runId]/looked-at`
+with `{ view, drawnAt }`: on a move to another page or to the tab's other
+view, or on the page going away (closed, reloaded, or left for another site);
+never when the browser tab merely goes hidden, so a reader who switches to
+another tab or app and comes back keeps every week's New. Once for each
+mount, and only after the view was in front of its reader, so a link
+preview, a prefetch or a tab never shown marks nothing. A press of a week
+changes only `?week=`, and the beacon stays mounted through it, handed the
+newer draw's moment, so what is new stays new for the whole visit, whichever
+week is opened. The look is the moment of the LAST DRAW, never of the
+leaving, so a report sent or a week fixed while the view stood open is still
+new next time. If the post never arrives (a phone locked on the page and
+never woken), what was new is new again next time. The route refuses view-as
+first, then checks the session, then the body (a `drawnAt` that is not a
+whole number of milliseconds, or is later than the route's clock, is the
+same 400 as a missing view), then the tab's gate (every refusal the same
+404); it stores the earlier of `drawnAt` and its own clock on the caller's
+own record, and never moves a stored look back (an older moment writes
+nothing). A value from a browser can therefore only keep the reader's own
+marks new for longer. No GET writes it. What is new, ONE RULE FOR EVERY READER, an admin
 or a lead: on From participants, a week fixed after the reader's last look
 there, with all of its comments or none (its tile says how many comments, or
 "New" where none are drawn). Nothing on the tab is worked out from when one

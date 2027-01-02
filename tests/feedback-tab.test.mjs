@@ -579,6 +579,21 @@ describe("3. From facilitators: a card a report, part two alone, then the groups
 const lookedAt = await w.courseRoute("runs", "[runId]", "looked-at");
 const store = await loadTs(join("lib", "firestore", "courseLookedAt.ts"));
 const look = (who, body, { viewAs = false, runId = SPRING } = {}) => w.call(who, lookedAt.POST, { runId }, { body, course: true, viewAs });
+/** The body a beacon sends: the view, and the moment of the draw it was handed (by default, now). */
+const left = (view, drawnAt = Date.now()) => ({ view, drawnAt });
+/** The one beacon a drawn page holds: its props. */
+function beaconOf(element) {
+  const found = [];
+  const visit = (node) => {
+    if (!node || typeof node !== "object") return;
+    if (Array.isArray(node)) return node.forEach(visit);
+    if (node.type?.name === "LookedAtBeacon") found.push(node.props);
+    visit(node.props?.children);
+  };
+  visit(element);
+  assert.equal(found.length, 1, `beacons: ${JSON.stringify(found)}`);
+  return found[0];
+}
 const { lookedAtWatch: watchOf } = await loadTs(join("features", "applications", "feedback", "lookedAtWatch.ts"));
 
 /** A page the beacon's watch can be driven on: its visibility, its two events and a turn of the timer. */
@@ -635,10 +650,10 @@ function beaconPlaces(element) {
 }
 
 describe("4. the record of when a reader last looked, and its beacon", () => {
-  test("the beacon writes the caller's own record of the view they looked at, by the server's clock, for the intake's lead and an admin alone; everybody else is refused and nothing is written", async () => {
+  test("the beacon writes the caller's own record of the view they looked at, as of the draw it carries, for the intake's lead and an admin alone; everybody else is refused and nothing is written", async () => {
     for (const [who, what] of PERSONAS) {
       const before = everything();
-      const answer = await look(who, { view: "participants" });
+      const answer = await look(who, left("participants", NOW.getTime()));
       if (who === "zach" || who === "tess") {
         assert.equal(answer.status, 200, `${what}: ${JSON.stringify(answer.body)}`);
         assert.deepEqual(answer.body, { ok: true });
@@ -654,7 +669,7 @@ describe("4. the record of when a reader last looked, and its beacon", () => {
     }
     // A second view is kept beside the first; nobody else's record moves.
     mock.timers.setTime(NOW.getTime() + 60 * 60 * 1000);
-    assert.equal((await look("tess", { view: "facilitators" })).status, 200);
+    assert.equal((await look("tess", left("facilitators"))).status, 200);
     const tess = world.db.read(`courseLookedAt/${SPRING}__tess`);
     assert.equal(new Date(tess.feedback.participants).getTime(), NOW.getTime());
     assert.equal(new Date(tess.feedback.facilitators).getTime(), NOW.getTime() + 60 * 60 * 1000);
@@ -664,14 +679,14 @@ describe("4. the record of when a reader last looked, and its beacon", () => {
   test("a view-as session is refused first, whoever it views as, and writes nothing", async () => {
     for (const who of ["tess", "zach"]) {
       const before = everything();
-      const answer = await look(who, { view: "participants" }, { viewAs: true });
+      const answer = await look(who, left("participants"), { viewAs: true });
       assert.equal(answer.status, 403, who);
       assert.equal(everything(), before, who);
     }
   });
 
   test("the body is read before anything else: no view, or a view that is not one of the three, is a 400", async () => {
-    for (const body of [{}, { view: "everything" }, { view: 3 }, []]) {
+    for (const body of [{}, { view: "everything" }, { view: 3 }, [], left("everything"), { drawnAt: NOW.getTime() }]) {
       const before = everything();
       assert.equal((await look("tess", body)).status, 400, JSON.stringify(body));
       assert.equal(everything(), before);
@@ -681,24 +696,21 @@ describe("4. the record of when a reader last looked, and its beacon", () => {
   test("a run no intake names, a combined form's run, and the lead of another course: the same 404, nothing written", async () => {
     const before = everything();
     for (const [who, runId] of [["claudia", RUN.agi], ["zach", RUN.agi], ["nadia", SPRING], ["tess", "nothing-here__run00099"], ["tess", "a/b"]]) {
-      assert.equal((await look(who, { view: "participants" }, { runId })).status, 404, `${who}, ${runId}`);
+      assert.equal((await look(who, left("participants"), { runId })).status, 404, `${who}, ${runId}`);
     }
     assert.equal(everything(), before);
   });
 
-  test("the route has no GET, and the beacon is drawn on both views once the gate has answered; a refusal draws none", async () => {
+  test("the route has no GET, and the beacon is drawn on both views once the gate has answered, handed the moment of that draw; a refusal draws none", async () => {
     assert.equal(typeof lookedAt.GET, "undefined");
     for (const [Page, view] of [[PAGES.participants, "participants"], [PAGES.facilitators, "facilitators"]]) {
       const page = await draw("tess", Page, at());
-      const beacons = [];
-      const find = (element) => {
-        if (!element || typeof element !== "object") return;
-        if (Array.isArray(element)) return element.forEach(find);
-        if (element.type?.name === "LookedAtBeacon") beacons.push(element.props);
-        find(element.props?.children);
-      };
-      find(page.element);
-      assert.deepEqual(beacons, [{ runId: SPRING, view }], view);
+      assert.deepEqual(beaconOf(page.element), { runId: SPRING, view, drawnAt: NOW.getTime() }, view);
+      // Each draw makes its own moment: a press of a week an hour on hands the newer one.
+      mock.timers.setTime(NOW.getTime() + 60 * 60 * 1000);
+      const pressed = await draw("tess", Page, at(), { searchParams: { week: "2" } });
+      assert.equal(beaconOf(pressed.element).drawnAt, NOW.getTime() + 60 * 60 * 1000, view);
+      mock.timers.setTime(NOW.getTime());
       const refused = await draw("lloyd", Page, at());
       assert.ok(!JSON.stringify(refused.element ?? {}).includes("LookedAtBeacon"), view);
     }
@@ -722,8 +734,12 @@ describe("4. the record of when a reader last looked, and its beacon", () => {
     // A move to another page or to the tab's other view: posted on the turn after the clean-up, and nothing left listening.
     assert.deepEqual(run(true, ["mount", "unmount"]), { posts: 0, listening: 0 });
     assert.deepEqual(run(true, ["mount", "unmount", "turn"]), { posts: 1, listening: 0 });
-    // The browser tab goes hidden: posted at once, and once for the mount whatever follows.
-    assert.deepEqual(run(true, ["mount", "hide"]), { posts: 1, listening: 2 });
+    // The browser tab going hidden is not leaving: nothing is posted, however often it is hidden and shown again.
+    assert.deepEqual(run(true, ["mount", "hide"]), { posts: 0, listening: 2 });
+    assert.deepEqual(run(true, ["mount", "hide", "show", "hide", "show", "turn"]), { posts: 0, listening: 2 });
+    // Hidden, shown again, then left: the one post is the leaving's.
+    assert.deepEqual(run(true, ["mount", "hide", "show", "unmount", "turn"]), { posts: 1, listening: 0 });
+    // Hidden, then the page goes away: posted then, and once for the mount whatever follows.
     assert.deepEqual(run(true, ["mount", "hide", "show", "hide", "pagehide", "unmount", "turn"]), { posts: 1, listening: 0 });
     // The page goes away.
     assert.deepEqual(run(true, ["mount", "pagehide", "unmount", "turn"]), { posts: 1, listening: 0 });
@@ -739,6 +755,11 @@ describe("4. the record of when a reader last looked, and its beacon", () => {
     const beacon = readFileSync(join(REPO_ROOT, "src", "features", "applications", "feedback", "LookedAtBeacon.tsx"), "utf8");
     assert.equal((beacon.match(/\bfetch\(/g) ?? []).length, 1);
     assert.ok(beacon.indexOf("return watch.current(() => {") !== -1 && beacon.indexOf("return watch.current(() => {") < beacon.indexOf("fetch("));
+    // It posts the newest draw it was handed, never the moment of leaving, and a new draw's moment never remounts the watch.
+    assert.ok(beacon.includes("body: JSON.stringify({ view, drawnAt: newest.current })"), "the body");
+    assert.ok(beacon.includes("if (drawnAt > newest.current) newest.current = drawnAt;"), "the newest draw stands");
+    assert.ok(beacon.includes("}, [runId, view]);") && !/\}, \[[^\]]*drawnAt[^\]]*\]\);\s*return null;/.test(beacon), "the watch's effect hangs on the run and the view alone");
+    assert.ok(!/Date\.now\(|new Date\(/.test(beacon), "the beacon makes no moment of its own");
   });
 
   test("the beacon stays mounted across a change of week: the same element in the same place on every week, with no key on it or above it, and the week is never a part of the address's path", async () => {
@@ -769,7 +790,7 @@ describe("4. the record of when a reader last looked, and its beacon", () => {
         assert.match(linksIn(navOf(page.html, "Weeks"))[0].text, /Week 1 9 new/, `${who}, ?week=${week}`);
       }
       assert.ok((await draw(who, PAGES.participants, at(), { searchParams: { week: "1" } })).text.includes("New since you last looked 9"), who);
-      assert.equal((await look(who, { view: "participants" })).status, 200);
+      assert.equal((await look(who, left("participants"))).status, 200);
       const after = await draw(who, PAGES.participants, at(), { searchParams: { week: "1" } });
       assert.ok(!/\bnew\b/i.test(navOf(after.html, "Weeks")) && !after.text.includes("New since you last looked"), `${who}: ${after.text}`);
     }
@@ -790,15 +811,139 @@ describe("4. the record of when a reader last looked, and its beacon", () => {
       const second = await draw(who, PAGES.facilitators, at(), { searchParams: { week: "2" } });
       assert.ok(second.text.includes("Spring Tuesdays · Sent Tue 16 Feb, 9pm New"), `${who}: ${second.text}`);
       assert.match(linksIn(navOf(second.html, "Weeks"))[1].text, /Week 2 .*1 new/, who);
-      assert.equal((await look(who, { view: "facilitators" })).status, 200);
+      assert.equal((await look(who, left("facilitators"))).status, 200);
       const after = await draw(who, PAGES.facilitators, at(), { searchParams: { week: "2" } });
       assert.ok(after.text.includes("Spring Tuesdays · Sent Tue 16 Feb, 9pm") && !after.text.includes("Sent Tue 16 Feb, 9pm New"), `${who}: ${after.text}`);
       assert.ok(!/\bnew\b/i.test(navOf(after.html, "Weeks")), `${who}: ${navOf(after.html, "Weeks")}`);
     }
   });
 
+  test("the browser tab hidden and shown again is not leaving: a press of a week afterwards still draws that week's New, on both views; the leaving posts, and after it nothing is new", async () => {
+    world.db.seed(`courseSessionReports/${SPRING}__${TUESDAYS}__w02__fern`, twoPartReport({
+      groupId: TUESDAYS,
+      writerUid: "fern",
+      week: 2,
+      sentAt: new Date("2027-02-16T21:00:00Z"),
+      howWord: "mixed",
+      forLead: SAID.forLead,
+      wantsHand: false,
+      handNote: "",
+    }));
+    const isNew = {
+      participants: (page) => /Week 1 9 new/.test(linksIn(navOf(page.html, "Weeks"))[0].text) && page.text.includes("New since you last looked 9"),
+      facilitators: (page) => page.text.includes("Spring Tuesdays · Sent Tue 16 Feb, 9pm New") && /Week 2 .*1 new/.test(linksIn(navOf(page.html, "Weeks"))[1].text),
+    };
+    for (const who of ["tess", "zach"]) {
+      for (const [view, week, other] of [["participants", "1", "2"], ["facilitators", "2", "1"]]) {
+        const page = fakePage(true);
+        const posts = [];
+        // Opened on another week; the beacon posts the moment of the newest draw it was handed.
+        let drawnAt = beaconOf((await draw(who, PAGES[view], at(), { searchParams: { week: other } })).element).drawnAt;
+        const cleanUp = watchOf(page.env)(() => posts.push(look(who, left(view, drawnAt))));
+        page.hide();
+        page.turn();
+        page.show();
+        assert.equal(posts.length, 0, `${who}, ${view}: hidden and shown again posted`);
+        const pressed = await draw(who, PAGES[view], at(), { searchParams: { week } });
+        drawnAt = beaconOf(pressed.element).drawnAt;
+        assert.ok(isNew[view](pressed), `${who}, ${view}: ${pressed.text}`);
+        cleanUp();
+        page.turn();
+        assert.equal(posts.length, 1, `${who}, ${view}: the leaving posts once`);
+        assert.equal((await posts[0]).status, 200);
+        const next = await draw(who, PAGES[view], at(), { searchParams: { week } });
+        assert.ok(!isNew[view](next) && !/\bnew\b/i.test(navOf(next.html, "Weeks")), `${who}, ${view}: ${next.text}`);
+      }
+    }
+  });
+
+  test("the look is the moment of the view's last draw, not of the leaving: a report sent after the draw and before the leaving is new at the next visit", async () => {
+    const minutes = (n) => NOW.getTime() + n * 60 * 1000;
+    for (const who of ["tess", "zach"]) {
+      await remove(`courseSessionReports/${SPRING}__${TUESDAYS}__w02__fern`);
+      // Drawn at noon: week 2 has no report yet.
+      const opened = await draw(who, PAGES.facilitators, at(), { searchParams: { week: "2" } });
+      const { drawnAt } = beaconOf(opened.element);
+      assert.equal(drawnAt, NOW.getTime());
+      assert.ok(!opened.text.includes("Sent Wed 17 Feb"), opened.text);
+      // Ten minutes on, a report arrives while the view stands open; ten more, the reader leaves.
+      mock.timers.setTime(minutes(10));
+      world.db.seed(`courseSessionReports/${SPRING}__${TUESDAYS}__w02__fern`, twoPartReport({
+        groupId: TUESDAYS,
+        writerUid: "fern",
+        week: 2,
+        sentAt: new Date(minutes(10)),
+        howWord: "well",
+        forLead: SAID.forLead,
+        wantsHand: false,
+        handNote: "",
+      }));
+      mock.timers.setTime(minutes(20));
+      assert.equal((await look(who, left("facilitators", drawnAt))).status, 200);
+      assert.equal(new Date(world.db.read(`courseLookedAt/${SPRING}__${who}`).feedback.facilitators).getTime(), drawnAt, `${who}: the draw's moment, not the leaving's`);
+      // The next visit: the report was never drawn, so it is new.
+      mock.timers.setTime(minutes(60));
+      const next = await draw(who, PAGES.facilitators, at(), { searchParams: { week: "2" } });
+      assert.ok(next.text.includes("Spring Tuesdays · Sent Wed 17 Feb, 12:10pm New"), `${who}: ${next.text}`);
+      // The red case: a look as of the leaving (the route's own clock then) would have marked it seen.
+      assert.equal((await look(who, left("facilitators", minutes(20)))).status, 200);
+      const seen = await draw(who, PAGES.facilitators, at(), { searchParams: { week: "2" } });
+      assert.ok(seen.text.includes("Spring Tuesdays · Sent Wed 17 Feb, 12:10pm") && !seen.text.includes("12:10pm New"), `${who}: ${seen.text}`);
+      mock.timers.setTime(NOW.getTime());
+    }
+  });
+
+  test("a look never moves back: a post with an older moment than the one stored changes nothing, and a newer one moves it", async () => {
+    const dayBefore = WEEK_ONE_FIXED.getTime() - 24 * 60 * 60 * 1000;
+    for (const who of ["tess", "zach"]) {
+      assert.equal((await look(who, left("participants", NOW.getTime()))).status, 200);
+      assert.ok(!/\bnew\b/i.test(navOf((await draw(who, PAGES.participants, at())).html, "Weeks")), who);
+      // An older draw's post (a second tab, a copy the router kept): the same answer, nothing written, week 1 still seen.
+      const before = everything();
+      const older = await look(who, left("participants", dayBefore));
+      assert.equal(older.status, 200, who);
+      assert.deepEqual(older.body, { ok: true });
+      assert.equal(everything(), before, `${who}: an older moment moved the look`);
+      assert.equal((await look(who, left("participants", NOW.getTime()))).status, 200);
+      assert.equal(everything(), before, `${who}: the same moment again wrote something`);
+      assert.ok(!/\bnew\b/i.test(navOf((await draw(who, PAGES.participants, at())).html, "Weeks")), `${who}: week 1 came back new`);
+    }
+    // The red case: the look moves forward, and on a record that held an older one the week is new until it does.
+    world.db.seed(`courseLookedAt/${SPRING}__tess`, { runId: SPRING, uid: "tess", feedback: { participants: new Date(dayBefore), facilitators: NOW }, updatedAt: new Date(dayBefore) });
+    assert.match(linksIn(navOf((await draw("tess", PAGES.participants, at())).html, "Weeks"))[0].text, /Week 1 9 new/);
+    mock.timers.setTime(NOW.getTime() + 60 * 1000);
+    assert.equal((await look("tess", left("participants", NOW.getTime() + 60 * 1000))).status, 200);
+    const record = world.db.read(`courseLookedAt/${SPRING}__tess`);
+    assert.equal(new Date(record.feedback.participants).getTime(), NOW.getTime() + 60 * 1000);
+    assert.equal(new Date(record.feedback.facilitators).getTime(), NOW.getTime(), "the other view is left as it was");
+    assert.equal(await store.markLookedAt(world.db, SPRING, "tess", "participants", new Date(dayBefore)), false);
+    assert.equal(await store.markLookedAt(world.db, SPRING, "tess", "participants", new Date(NOW.getTime() + 2 * 60 * 1000)), true);
+  });
+
+  test("a time in the future, no time, or what is not a time is refused as a bad body and nothing is written; the moment of the clock itself is stored", async () => {
+    for (const drawnAt of [NOW.getTime() + 1, NOW.getTime() + 24 * 60 * 60 * 1000]) {
+      for (const who of ["tess", "zach"]) {
+        const before = everything();
+        const answer = await look(who, left("participants", drawnAt));
+        assert.equal(answer.status, 400, `${who}, ${drawnAt}`);
+        assert.deepEqual(answer.body, { error: "Say which view of Feedback was looked at." });
+        assert.equal(everything(), before, `${who}: a time in the future was stored`);
+      }
+    }
+    for (const body of [{ view: "participants" }, { view: "participants", drawnAt: null }, { view: "participants", drawnAt: NOW.toISOString() }, { view: "participants", drawnAt: String(NOW.getTime()) }, left("participants", NOW.getTime() + 0.5), left("participants", -1), left("participants", Number.MAX_SAFE_INTEGER + 2)]) {
+      const before = everything();
+      assert.equal((await look("tess", body)).status, 400, JSON.stringify(body));
+      assert.equal(everything(), before, JSON.stringify(body));
+    }
+    // The red case: the clock's own moment, and one a little before it, are times no later than now.
+    assert.equal((await look("tess", left("participants", NOW.getTime()))).status, 200);
+    assert.equal(new Date(world.db.read(`courseLookedAt/${SPRING}__tess`).feedback.participants).getTime(), NOW.getTime());
+    assert.equal(store.lookMomentOf(NOW.getTime() - 1, NOW).getTime(), NOW.getTime() - 1);
+    assert.equal(store.lookMomentOf(NOW.getTime() + 1, NOW), null);
+  });
+
   test("the record goes with its reader's account, and with the run's destroy; the rules shut it to every browser", async () => {
-    for (const uid of ["tess", "zach"]) assert.equal((await look(uid, { view: "participants" })).status, 200);
+    for (const uid of ["tess", "zach"]) assert.equal((await look(uid, left("participants"))).status, 200);
     world.db.seed(`courseLookedAt/other-run__tess`, { runId: "other-run", uid: "tess", feedback: { participants: NOW }, updatedAt: NOW });
     assert.equal(await store.deleteCourseLookedAtOf(world.db, "tess"), 2);
     assert.equal(world.db.read(`courseLookedAt/${SPRING}__tess`), undefined);
@@ -883,7 +1028,7 @@ describe("6. every standing lead of the intake", () => {
     const leadHome = homeCard(await draw("tess", HomePage, at()));
     assert.ok(leadHome.includes("Open feedback"), "the lead's card");
     assert.equal(homeCard(await draw("yusuf", HomePage, at())), leadHome, "the co-lead's card is the lead's");
-    assert.equal((await look("yusuf", { view: "participants" })).status, 200);
+    assert.equal((await look("yusuf", left("participants"))).status, 200);
     assert.equal(world.db.read(`courseLookedAt/${SPRING}__yusuf`)?.uid, "yusuf");
 
     // Their recognition gone, the co-lead stands no more: no view, no card, and the beacon is refused as anybody's.
@@ -896,7 +1041,7 @@ describe("6. every standing lead of the intake", () => {
       }
       const home = await draw(who, HomePage, at());
       assert.ok(!homeCard(home).includes("Open feedback") && !home.text.includes("Open feedback"), `${who}: Home's card`);
-      assert.equal((await look(who, { view: "facilitators" })).status, 404, who);
+      assert.equal((await look(who, left("facilitators"))).status, 404, who);
       assert.equal(everything(), before, `${who} wrote something`);
     }
   });

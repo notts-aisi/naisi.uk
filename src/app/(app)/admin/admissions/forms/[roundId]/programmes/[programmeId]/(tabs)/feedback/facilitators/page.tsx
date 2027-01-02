@@ -22,9 +22,11 @@ export const dynamic = "force-dynamic";
  * Never a group's facilitators, who each read only their own report on their
  * own page. The admin area is closed during a view-as session
  * (`(app)/admin/layout.tsx`). The page writes nothing: when the reader
- * leaves the view, its beacon records the look (`LookedAtBeacon`). The
- * beacon is the frame's first child on every week, so a press of a week
- * (only `?week=` changes) keeps it mounted.
+ * leaves the view, its beacon records the look (`LookedAtBeacon`), as the
+ * moment this draw was made (`opening.now`, taken before anything is read,
+ * handed to the beacon as `drawnAt`). The beacon is the frame's first child
+ * on every week, so a press of a week (only `?week=` changes) keeps it
+ * mounted and hands it the newer draw's time.
  */
 export default async function IntakeFeedbackFacilitatorsPage({
   params,
@@ -45,7 +47,7 @@ export default async function IntakeFeedbackFacilitatorsPage({
   const { frame, week } = await facilitatorsPage(db, opening, user, weekAskedOf(query.week));
   return (
     <FeedbackFrame frame={frame}>
-      <LookedAtBeacon runId={frame.runId} view="facilitators" />
+      <LookedAtBeacon runId={frame.runId} view="facilitators" drawnAt={opening.now.getTime()} />
       {week && <FacilitatorsWeek heading={frame.heading} week={week} />}
     </FeedbackFrame>
   );
