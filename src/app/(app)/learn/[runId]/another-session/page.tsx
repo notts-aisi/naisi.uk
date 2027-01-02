@@ -72,7 +72,8 @@ export default async function AnotherSessionPage({
   const db = getAdminDb();
   if (!db) redirect(home);
 
-  const intake = await intakePageData(db, access, weekAsked((await searchParams)?.week));
+  const week = weekAsked((await searchParams)?.week);
+  const intake = await intakePageData(db, access, week);
   if (intake === KIND_UNREAD) {
     return (
       <div className={styles.page}>
@@ -95,7 +96,7 @@ export default async function AnotherSessionPage({
           <div className={styles.body}>
             <section className={styles.section}>
               <h1 className={styles.pageTitle}>{GO_TO_ANOTHER_SESSION}</h1>
-              {choices ? <SwapList runId={access.run.id} view={choices} locked={intake.locked} /> : <p className={`${styles.text} ${styles.lede}`}>{acceptGroupFirst}</p>}
+              {choices ? <SwapList key={`${week ?? ""}`} runId={access.run.id} view={choices} locked={intake.locked} /> : <p className={`${styles.text} ${styles.lede}`}>{acceptGroupFirst}</p>}
             </section>
           </div>
         </div>

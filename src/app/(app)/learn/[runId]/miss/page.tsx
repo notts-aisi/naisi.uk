@@ -33,7 +33,8 @@ export default async function MissPage({ params, searchParams }: { params: Promi
   if (!access.isEnrolled) redirect(home);
   const db = getAdminDb();
   if (!db) redirect(home);
-  const page = await intakePageData(db, access, weekAsked((await searchParams)?.week));
+  const week = weekAsked((await searchParams)?.week);
+  const page = await intakePageData(db, access, week);
   // A combined form's course, or one whose kind could not be read: the course's home.
   if (!page || page === KIND_UNREAD) redirect(home);
   const { fourChoices: view, acceptGroupFirst } = page.answers;
@@ -46,7 +47,7 @@ export default async function MissPage({ params, searchParams }: { params: Promi
         <div className={styles.body}>
           <section className={styles.section}>
             <h1 className={styles.pageTitle}>{MISS_THIS_WEEK}</h1>
-            {view ? <MissForm runId={access.run.id} view={view} locked={page.locked} /> : <p className={`${styles.text} ${styles.lede}`}>{acceptGroupFirst}</p>}
+            {view ? <MissForm key={`${week ?? ""}`} runId={access.run.id} view={view} locked={page.locked} /> : <p className={`${styles.text} ${styles.lede}`}>{acceptGroupFirst}</p>}
           </section>
         </div>
       </div>

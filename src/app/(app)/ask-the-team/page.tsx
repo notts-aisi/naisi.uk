@@ -68,6 +68,7 @@ export default async function AskTheTeamPage({ searchParams }: { searchParams?: 
       : [null, [], null];
   return (
     <AskTheTeam
+      key={asked ?? ""}
       places={places.map((place) => ({ runId: place.runId, name: place.programmeName }))}
       own={own}
       about={about ? { runId: about.runId, goesTo: about.goesTo, namesLead: about.namesLead } : null}
