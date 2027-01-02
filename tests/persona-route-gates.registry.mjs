@@ -3864,6 +3864,21 @@ export const ROUTES = {
         "first.",
     },
   },
+  "/api/courses/runs/[runId]/applications/mine": {
+    GET: {
+      expect: signedIn(200),
+      // `application`: the caller's own application to the run, built by
+      // `projectCourseApplicationForOwner` (its status, answers, the times
+      // they can make and the row's two dates), or null when they have none.
+      // Only ever the caller's own, read at the id built from their uid:
+      // nobody else's (tests/course-own-application.test.mjs).
+      fields: ["application"],
+      why:
+        "Any signed-in account, pending and rejected included, is answered about its own application to the run; " +
+        "the battery's id addresses nothing, so the answer is no application for every signed-in persona. Only " +
+        "the caller's own row is ever read. It writes nothing.",
+    },
+  },
   "/api/courses/runs/[runId]/applications/[uid]/decide": {
     POST: {
       expect: signedIn(400),
@@ -9549,6 +9564,19 @@ export const REAL_ROUTES = {
   },
   "/api/courses/runs/[runId]/applications": {
     GET: runStaff("The run's applications queue", c(200, "Admitted: the rows served to the caller.")),
+  },
+  "/api/courses/runs/[runId]/applications/mine": {
+    GET: {
+      another: {
+        anonymous: c(401, NO_SESSION),
+        "*": c(200, "Their own application to this run, read at the id built from their uid: they hold none here, so none."),
+      },
+      theirs: {
+        lead: c(200, "The lead's own application to the run: they hold none, so none."),
+        facilitator: c(200, "Their own row on the run's list, handed over accepted: its status and dates, and nothing staff wrote."),
+        participant: c(200, "Their own row on the run's list, handed over accepted: its status and dates, and nothing staff wrote."),
+      },
+    },
   },
   "/api/courses/runs/[runId]/applications/[uid]/decide": {
     POST: bodyFirst("Then admins and the run's own admissions reviewers decide."),

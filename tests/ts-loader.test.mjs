@@ -330,6 +330,11 @@ const USERS = new Map([
       "hub's whole reach, which the shared loader compiles to one file a module",
   ],
   [
+    "course-own-application.test.mjs",
+    "loads the route that sends a person their own application to a run and the collection's module, .ts modules, " +
+      "with the session, the Admin SDK handle and Next's response stood in, to hold the answer to the projection's keys",
+  ],
+  [
     "certificate-needs-one-function.test.mjs",
     "runs the words of a certificate's rule and the course page's Apply view, .ts modules, renders the Apply block, a .tsx " +
       "component, with its stylesheets and Next's link stubbed, and runs the one function that says what a certificate needs",

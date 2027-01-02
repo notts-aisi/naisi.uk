@@ -215,6 +215,54 @@ export function normalizeCourseApplication(id: string, data: Raw): CourseApplica
   return doc;
 }
 
+// ---------------------------------------------------------------------------
+// What a person is sent about their own application
+// ---------------------------------------------------------------------------
+
+/**
+ * A person's own application to a run, as their own route sends it
+ * (`GET /api/courses/runs/[runId]/applications/mine`) for the apply form to
+ * draw: what they wrote (their answers and the times they can make), where
+ * the application stands, and when it was made and last written, as ISO
+ * instants.
+ *
+ * THESE FIVE KEYS ARE THE WHOLE ANSWER. The row holds more: what staff write
+ * about the person (`reviewerNotes`, `reviewerPreferredGroupId`,
+ * `reviewerPreferredFacilitatorUid`, `decidedByUid`, `decidedAt`,
+ * `decidedReason`) and what the review queue keeps (the stored `email`, the
+ * `displayName`, the `paidMembershipAtApply` snapshot, the
+ * `facilitatorPreferenceUids`, a form's `fromForm` pointer, the ids). None of
+ * it is named below, so none of it is sent, and a field added to the row
+ * later is not sent either until somebody names it here.
+ */
+export type OwnCourseApplication = {
+  status: CourseApplicationStatus;
+  answers: Record<string, RsvpAnswer>;
+  availability: string;
+  /** ISO instant, or null when the row carries none. */
+  createdAt: string | null;
+  /** ISO instant, or null when the row carries none. */
+  updatedAt: string | null;
+};
+
+/**
+ * The one function that builds {@link OwnCourseApplication}: a fresh object
+ * of exactly its keys, whatever the row it is handed carries.
+ * `tests/course-own-application.test.mjs` seeds every field the normaliser
+ * reads, and one it does not, and holds the answer to these keys.
+ */
+export function projectCourseApplicationForOwner(
+  row: CourseApplicationDoc,
+): OwnCourseApplication {
+  return {
+    status: row.status,
+    answers: row.answers,
+    availability: row.availability,
+    createdAt: row.createdAt ? row.createdAt.toISOString() : null,
+    updatedAt: row.updatedAt ? row.updatedAt.toISOString() : null,
+  };
+}
+
 /** The applicant-editable shape submitted from the apply form. */
 export type CourseApplicationInput = {
   availability: string;

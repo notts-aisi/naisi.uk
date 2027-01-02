@@ -154,6 +154,14 @@ const READERS = {
     proof: ["courseApplicationId(runId, user.uid)"],
     why: "the caller's own application to a run, at the one id that is theirs",
   },
+  "app/api/courses/runs/[runId]/applications/mine/route.ts": {
+    kind: "own",
+    proof: ["courseApplicationId(runId, user.uid)", "row.uid === user.uid", "projectCourseApplicationForOwner(row)"],
+    why:
+      "the caller's own application to a run, for the run's own apply form, at the one id that is theirs and only when " +
+      "the stored uid is theirs too; what it sends is the projection's five keys. The apply page draws no form for a " +
+      "run the application form places people on (tests/applications-handover-older-way-in.test.mjs)",
+  },
   "lib/courses/leaving.ts": {
     kind: "own",
     proof: ["courseApplicationId(run.id, uid)", "row.uid !== uid"],
