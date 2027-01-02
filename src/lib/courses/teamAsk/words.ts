@@ -214,7 +214,12 @@ export const MESSAGES_WHO_SEES =
 export const ACCESS_SECTION = "Access needs";
 export const ADMINS_ONLY = "Admins only";
 
-/** The second switch: an admin's off unless switched on, a lead's on until switched off. The line under it is an admin's; a lead reads their own. */
+/**
+ * The second switch: an admin's off unless switched on, a lead's on until
+ * switched off. The line under it is the admins', or the lead's wherever the
+ * reading of the switch says so (`requestEmailReading`): for a lead, and for
+ * an admin who leads while their switch is untouched.
+ */
 export const EMAIL_ME_ABOUT_MESSAGES = "Email me about messages to the team";
 export const EMAIL_ME_ABOUT_MESSAGES_LINE = "When somebody sends the team a message: who, what it’s about and when, never what they wrote.";
 /**

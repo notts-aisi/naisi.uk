@@ -18,7 +18,8 @@
  *     group's facilitators, a member of the same group, a member of another
  *     group, the sender); a view-as session is refused first. Who is emailed
  *     about it: the admins who switched it on and, since 2 Jan 2027 (the
- *     owner), the course's standing leads who switched on the same switch.
+ *     owner), the course's standing leads who have not switched off the
+ *     same switch (on for a lead until they do).
  *     With a co-lead beside the lead, the form names both ("who lead"), and
  *     each admin, the lead and the co-lead read it, and nobody else: a
  *     co-lead named below the bar is refused at every door.
@@ -42,11 +43,13 @@
  *  6. The words, exactly, and 7. guards on the tree.
  *  8. THE LEADS' EMAIL: every standing lead of the course is sent the
  *     admins' own email about a message from the card, under the same
- *     switch (off unless they switch it on, which the Requests page and its
- *     route now offer a lead, the second switch alone); a lead who is also
- *     an admin is sent one, the sender none, a co-lead below the bar none;
- *     an access ask and a message from anywhere else reach no lead; a failed
- *     send to a lead fails nothing; the daily cap holds for the leads too.
+ *     switch (on for a lead until they switch it off, which the Requests
+ *     page and its route offer a lead, the second switch alone); a lead who
+ *     is also an admin is sent one, and reads the lead's line under the
+ *     switch until they store a value; the sender none, a co-lead below the
+ *     bar none, a lead the Requests page turns away none; an access ask and
+ *     a message from anywhere else reach no lead; a failed send to a lead
+ *     fails nothing; the daily cap holds for the leads too.
  *
  * The world is week 3 of AGI Strategy's run written as blocks
  * (`tests/lib/facilitatorWeekWorld.mjs`), named by an intake of a per-course
@@ -70,8 +73,10 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AGI, NOW, ROUND, RUN, facilitatorWeekSeed, makeFacilitatorWeekWorld } from "./lib/facilitatorWeekWorld.mjs";
 import { textOf } from "./lib/facilitatorPagesWorld.mjs";
+import { makeHandRenderer, stubSource } from "./lib/handRenderer.mjs";
 import { COURSE, INTAKE, TERM, intakeEntry, termDoc } from "./lib/perCourseTermWorld.mjs";
 import { stripSource } from "./lib/stripSource.mjs";
+import { createLoader } from "./lib/tsLoader.mjs";
 import { weekOneBlocks } from "./lib/weekBlocksPageWorld.mjs";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -1223,6 +1228,196 @@ describe("8. every standing lead of the course is sent the admins' email about a
     assert.deepEqual([mailTo("ada").length, mailTo("claudia").length], [0, 0], "a message from anywhere else");
   });
 
+  /**
+   * THE REQUESTS LIST DRAWN BY HAND, with no browser: React's hooks drawn by `tests/lib/handRenderer.mjs`,
+   * `next/link` and every stylesheet stood in, and the list's own request when its switch is pressed reaching the
+   * real switch route as `who`, so a press is the press a person makes and what the list draws after it is what they
+   * read. Handed the props the page drew it with.
+   */
+  const LIST_HAND = "__askTheTeamFromTheCardListHand";
+  let HandList = null;
+  async function handList(who, props) {
+    if (HandList === null) {
+      const sheets = new Set();
+      for (const file of sourceFiles()) for (const [, specifier] of readFileSync(file, "utf8").matchAll(/from\s+"([^"]+\.module\.css)"/g)) sheets.add(specifier);
+      const loader = createLoader({
+        stubs: new Map([
+          ["react", stubSource(LIST_HAND)],
+          ["next/link", "export default function Link({ href, children }) { return { $$typeof: Symbol.for('react.transitional.element'), type: 'a', key: null, ref: null, props: { href, children } }; }"],
+          ...[...sheets].map((specifier) => [specifier, "export default new Proxy({}, { get: (_, name) => String(name) });"]),
+        ]),
+      });
+      HandList = (await loader.loadTs(join("features", "courses", "requests", "RequestsList.tsx"))).default;
+    }
+    const r = makeHandRenderer(LIST_HAND);
+    await r.mount(createElement(HandList, props));
+    const within = (node, found = []) => {
+      for (const child of node.children ?? []) {
+        if (typeof child === "string") continue;
+        found.push(child);
+        within(child, found);
+      }
+      return found;
+    };
+    /** Presses the second switch, as `who`, and lets the list take what the route answered. */
+    const pressTeamSwitch = async () => {
+      const section = r.elements().find((el) => el.type === "section" && el.props["aria-label"] === words.EMAIL_ME_ABOUT_MESSAGES);
+      assert.ok(section, `the list draws no second switch: ${r.text()}`);
+      const input = within(section).find((el) => el.type === "input" && el.props.type === "checkbox");
+      assert.equal(input.props.disabled, false, "the switch cannot be pressed");
+      const kept = Object.getOwnPropertyDescriptor(globalThis, "fetch");
+      const asked = [];
+      const answers = [];
+      globalThis.fetch = (url, init = {}) => {
+        asked.push([String(url), init.method]);
+        const answered = switchTo(who, JSON.parse(init.body)).then((answer) => ({ status: answer.status, ok: answer.status >= 200 && answer.status < 300, json: async () => answer.body }));
+        answers.push(answered);
+        return answered;
+      };
+      try {
+        input.props.onChange({ target: { checked: !input.props.checked } });
+        await Promise.all(answers);
+        await r.settle();
+      } finally {
+        if (kept) Object.defineProperty(globalThis, "fetch", kept);
+        else delete globalThis.fetch;
+      }
+      assert.deepEqual(asked, [["/api/courses/requests/emails", "POST"]]);
+    };
+    return { r, pressTeamSwitch };
+  }
+
+  // The owner's answer of 2 Jan 2027, carried to the line under the switch: an admin who leads reads what they get.
+  test("an admin who also leads, with nothing stored, reads the lead's line and is emailed as a lead alone; switched on, the admins' line and every message", async () => {
+    const LEAD_LINE = words.EMAIL_ME_ABOUT_MESSAGES_LEAD_LINE;
+    const ADMIN_LINE = words.EMAIL_ME_ABOUT_MESSAGES_LINE;
+    // Ada is named the intake's co-lead: an admin who stands as the course's lead, with nothing stored.
+    const term = structuredClone(read(`admissionRounds/${TERM}`));
+    term.programmes[INTAKE].coLeadUids = ["ada"];
+    world.db.seed(`admissionRounds/${TERM}`, term);
+    world.db.poke("users/ada", { admissionsReviewer: true });
+    assert.equal(read("users/ada").requestEmails, undefined);
+
+    const untouched = await w.draw(requestsPage, "ada", {}, {});
+    assert.equal(untouched.element.props.emailMeTeam, true, "the admin who leads is drawn it off");
+    assert.deepEqual(untouched.element.props.emailMeTeamLeadsLine, { now: true, onceSwitched: false });
+    assert.ok(untouched.text.includes(LEAD_LINE), untouched.text);
+    assert.ok(!untouched.text.includes(ADMIN_LINE), "an admin who is emailed as a lead alone reads the admins' line");
+    assert.equal(untouched.wrote, false);
+    // What the line says is what they get: a card's message about the course they lead, and no other.
+    await sent();
+    assert.equal(mailTo("ada").length, 1, "a card's message about the course they lead");
+    world.mail.length = 0;
+    await sent("chloe", { topic: "site", words: "The week page took a long time to open." });
+    assert.equal(mailTo("ada").length, 0, "a message with no card");
+    assert.equal(read("users/ada").requestEmails, undefined, "the send wrote the admin's switch");
+
+    // Pressed on the page itself: off, then on again. From the first press a value is stored, and the admins' line is drawn.
+    const list = await handList("ada", untouched.element.props);
+    assert.ok(list.r.text().includes(LEAD_LINE), list.r.text());
+    await list.pressTeamSwitch();
+    assert.deepEqual(read("users/ada").requestEmails, { team: false });
+    assert.ok(list.r.text().includes(ADMIN_LINE), list.r.text());
+    assert.ok(!list.r.text().includes(LEAD_LINE), "switched off, the admin still reads the lead's line");
+    await list.pressTeamSwitch();
+    assert.deepEqual(read("users/ada").requestEmails, { team: true });
+    assert.ok(list.r.text().includes(ADMIN_LINE), list.r.text());
+    assert.ok(!list.r.text().includes(LEAD_LINE), "switched on, the admin reads the lead's line");
+    // And the page drawn again from what is stored says the same.
+    const switchedOn = await w.draw(requestsPage, "ada", {}, {});
+    assert.equal(switchedOn.element.props.emailMeTeam, true);
+    assert.deepEqual(switchedOn.element.props.emailMeTeamLeadsLine, { now: false, onceSwitched: false });
+    assert.ok(switchedOn.text.includes(ADMIN_LINE) && !switchedOn.text.includes(LEAD_LINE), switchedOn.text);
+    // Switched on, they get both kinds, once each.
+    mock.timers.setTime(new Date("2026-11-18T09:00:00Z").getTime());
+    world.mail.length = 0;
+    await sent();
+    assert.equal(mailTo("ada").length, 1, "switched on: a card's message");
+    world.mail.length = 0;
+    await sent("chloe", { topic: "site", words: "The week page took a long time to open." });
+    assert.equal(mailTo("ada").length, 1, "switched on: a message with no card");
+
+    // A plain admin and a plain lead, as before.
+    const plainAdmin = await w.draw(requestsPage, "zach", {}, {});
+    assert.equal(plainAdmin.element.props.emailMeTeam, false);
+    assert.deepEqual(plainAdmin.element.props.emailMeTeamLeadsLine, { now: false, onceSwitched: false });
+    assert.ok(plainAdmin.text.includes(ADMIN_LINE) && !plainAdmin.text.includes(LEAD_LINE), plainAdmin.text);
+    const plainLead = await w.draw(requestsPage, "claudia", {}, {});
+    assert.equal(plainLead.element.props.emailMeTeam, true);
+    assert.deepEqual(plainLead.element.props.emailMeTeamLeadsLine, { now: true, onceSwitched: true });
+    assert.ok(plainLead.text.includes(LEAD_LINE) && !plainLead.text.includes(ADMIN_LINE), plainLead.text);
+    // A lead who presses keeps the lead's line, pressed off and on.
+    const leadList = await handList("claudia", plainLead.element.props);
+    await leadList.pressTeamSwitch();
+    assert.deepEqual(read("users/claudia").requestEmails, { team: false });
+    assert.ok(leadList.r.text().includes(LEAD_LINE) && !leadList.r.text().includes(ADMIN_LINE), leadList.r.text());
+    // A list handed no reading draws the viewer's own line, as it did before the page handed one.
+    const bare = await handList("zach", { view: plainAdmin.element.props.view, emailMe: true, emailMeTeam: false });
+    assert.ok(bare.r.text().includes(ADMIN_LINE), bare.r.text());
+  });
+
+  test("the reading, in the one place: which line is true of a switch, for an admin and a lead, untouched and stored", () => {
+    const reading = (data, asLead) => alert.requestEmailReading(data, "team", asLead === undefined ? {} : { asLead });
+    // An admin: untouched and leading, the lead's default and line until a value is stored; then the admins' line.
+    assert.deepEqual(reading({ role: "admin" }, true), { on: true, leadsLine: true, leadsLineOnceSwitched: false });
+    assert.deepEqual(reading({ role: "admin" }, false), { on: false, leadsLine: false, leadsLineOnceSwitched: false });
+    assert.deepEqual(reading({ role: "admin" }), { on: false, leadsLine: false, leadsLineOnceSwitched: false });
+    assert.deepEqual(reading({ role: "admin", requestEmails: { team: true } }, true), { on: true, leadsLine: false, leadsLineOnceSwitched: false });
+    assert.deepEqual(reading({ role: "admin", requestEmails: { team: false } }, true), { on: false, leadsLine: false, leadsLineOnceSwitched: false });
+    // Somebody who is not an admin is only ever sent it as a lead: always the lead's line.
+    assert.deepEqual(reading({ role: "committee" }, true), { on: true, leadsLine: true, leadsLineOnceSwitched: true });
+    assert.deepEqual(reading({ role: "committee", requestEmails: { team: false } }, true), { on: false, leadsLine: true, leadsLineOnceSwitched: true });
+    assert.deepEqual(reading({ role: "committee", requestEmails: { team: true } }, true), { on: true, leadsLine: true, leadsLineOnceSwitched: true });
+    // What the send asks is the reading's `on`, for every shape.
+    for (const data of [{ role: "admin" }, { role: "committee" }, { role: "admin", requestEmails: { team: true } }, { role: "committee", requestEmails: { team: false } }]) {
+      for (const asLead of [true, false]) assert.equal(alert.wantsRequestEmails(data, "team", { asLead }), reading(data, asLead).on, JSON.stringify([data, asLead]));
+    }
+    // The list takes the line from the reading the page hands it, and no rule of its own but for a list handed none.
+    const list = stripSource(readFileSync(join(SRC, "features", "courses", "requests", "RequestsList.tsx"), "utf8"), { keepStrings: true });
+    assert.match(list, /const teamLeadsLine = emailMeTeamLeadsLine \? \(teamSwitched \? emailMeTeamLeadsLine\.onceSwitched : emailMeTeamLeadsLine\.now\) : view\.viewer !== "admin";/);
+    assert.match(list, /description=\{teamLeadsLine \? T\.EMAIL_ME_ABOUT_MESSAGES_LEAD_LINE : T\.EMAIL_ME_ABOUT_MESSAGES_LINE\}/);
+    assert.equal((list.match(/EMAIL_ME_ABOUT_MESSAGES_LEAD_LINE/g) ?? []).length, 1, "the lead's line is chosen somewhere else too");
+  });
+
+  test("whoever is emailed can reach the switch: a standing lead the Requests page turns away is sent nothing until it opens for them", async () => {
+    // Claudia stands as the course's lead, but the console flag the roles writer keeps was never written for her.
+    world.db.poke("users/claudia", { admissionsReviewer: false });
+    const turnedAway = await w.draw(requestsPage, "claudia", {}, {});
+    assert.equal(turnedAway.to, "/dashboard", "the Requests page opened for a lead with no flag");
+    const id = await sent();
+    assert.equal(read(`courseRequests/${id}`).aboutRunId, CARD, "the message lost its course");
+    assert.equal(mailTo("claudia").length, 0, "a lead who cannot reach the switch was emailed");
+    // Switched on by hand before the flag went, the same: the page that would switch it off does not open.
+    world.db.poke("users/claudia", { requestEmails: { team: true } });
+    world.mail.length = 0;
+    await sent();
+    assert.equal(mailTo("claudia").length, 0, "a lead who stored true and cannot reach the switch was emailed");
+    // A co-lead who stands with the flag is sent it beside them, as before.
+    const term = structuredClone(read(`admissionRounds/${TERM}`));
+    term.programmes[INTAKE].coLeadUids = ["nadia"];
+    world.db.seed(`admissionRounds/${TERM}`, term);
+    world.db.poke("users/nadia", { admissionsReviewer: true });
+    world.mail.length = 0;
+    await sent();
+    assert.deepEqual([mailTo("claudia").length, mailTo("nadia").length], [0, 1]);
+    // The flag written, as the next save that names her writes it (`ensureReviewerFlags`): the page opens, and the email comes.
+    world.db.poke("users/claudia", { admissionsReviewer: true, requestEmails: {} });
+    const opened = await w.draw(requestsPage, "claudia", {}, {});
+    assert.equal(opened.to, null);
+    assert.equal(opened.element.props.emailMeTeam, true);
+    mock.timers.setTime(new Date("2026-11-18T09:00:00Z").getTime());
+    world.mail.length = 0;
+    await sent();
+    assert.equal(mailTo("claudia").length, 1, "a lead the page opens for");
+    // The send asks the tree's gate in its words, as Home's Requests line and search do.
+    const gate = stripSource(readFileSync(join(SRC, "lib", "firebase", "pageGates.ts"), "utf8"), { keepStrings: true });
+    assert.match(gate, /user\?\.admissionsReviewer === true &&\s+holdsStanding\(user, "admissionRounds\.reviewerUids"\)/, "the tree's gate changed: the send's predicate must follow it");
+    assert.match(gate, /canAuthorAdmissionRound\(user\) \|\| namedReviewer/, "the tree's gate changed: the send's predicate must follow it");
+    const send = stripSource(readFileSync(join(SRC, "lib", "courses", "excused", "alert.ts"), "utf8"), { keepStrings: true });
+    assert.match(send, /const user = \{ \.\.\.standingUserOf\(uid, data\), admissionsReviewer: data\.admissionsReviewer === true \};\s+return canAuthorAdmissionRound\(user\) \|\| \(user\.admissionsReviewer === true && holdsStanding\(user, "admissionRounds\.reviewerUids"\)\);/);
+    assert.match(send, /if \(data === null \|\| !opensTheRequestsPage\(snap\.id, data\)\) \{/, "the leads' loop sends to a lead without asking");
+  });
+
   test("the one place the switch is read: the page and the send both ask wantsRequestEmails, a lead's default on, an admin's off", () => {
     assert.deepEqual(alert.REQUEST_EMAIL_SWITCHES.team, { on: false, onForALead: true });
     assert.deepEqual(alert.REQUEST_EMAIL_SWITCHES.excused, { on: true }, "the first switch changed");
@@ -1232,8 +1427,13 @@ describe("8. every standing lead of the course is sent the admins' email about a
     assert.equal(alert.wantsRequestEmails({ requestEmails: { team: true } }, "team"), true);
     assert.equal(alert.wantsRequestEmails({}, "excused", { asLead: true }), true, "the first switch's default");
     assert.equal(alert.wantsRequestEmails({ requestEmails: { excused: false } }, "excused", { asLead: true }), false);
+    // CHANGED ON PURPOSE: the page asks the same function for the reading whole (what it draws, and the line under
+    // it), `requestEmailReading`, whose `on` is what `wantsRequestEmails` answers the send.
     const page = stripSource(readFileSync(join(SRC, "app", "(app)", "admin", "admissions", "requests", "page.tsx"), "utf8"), { keepStrings: true });
-    assert.match(page, /wantsRequestEmails\(own, "team", \{ asLead \}\)/, "the page reads the switch some other way");
+    assert.match(page, /requestEmailReading\(own, "team", \{ asLead \}\)/, "the page reads the switch some other way");
+    assert.match(page, /emailMeTeam=\{team \? team\.on : null\}/);
+    assert.match(page, /emailMeTeamLeadsLine=\{team \? \{ now: team\.leadsLine, onceSwitched: team\.leadsLineOnceSwitched \} : null\}/);
+    assert.doesNotMatch(page, /wantsRequestEmails\(own, "team"/, "the page reads the second switch beside the reading");
     assert.match(page, /const asLead = db \? await leadsACourseACardCarries\(db, user\) : false;/);
     const send = stripSource(readFileSync(join(SRC, "lib", "courses", "excused", "alert.ts"), "utf8"), { keepStrings: true });
     assert.match(send, /wantsRequestEmails\(data, which, \{ asLead: leadSet\.has\(uid\) \}\)/, "the send reads the switch some other way");
@@ -1277,6 +1477,9 @@ describe("8. every standing lead of the course is sent the admins' email about a
   test("the send: never the person asking, never twice to an admin, nobody it was not handed, and its counts hold the leads", async () => {
     world.db.poke("users/ada", { requestEmails: { team: true } });
     for (const uid of ["claudia", "nadia"]) world.db.poke(`users/${uid}`, { requestEmails: { team: true } });
+    // CHANGED ON PURPOSE: a lead is sent it only while the Requests page opens for them, so Nadia, handed in as one,
+    // carries the console flag naming her on a form gives her (`ensureReviewerFlags`).
+    world.db.poke("users/nadia", { admissionsReviewer: true });
     const words = { subject: "A made-up alert", before: ["Somebody sent the team a message."], quote: null, after: [], button: "Open the request", footnote: null };
     const done = await alert.emailAdminsWords(world.courseDb, { runId: "", askerUid: "claudia", words, link: "", which: "team", leadUids: ["claudia", "nadia", "ada", "nobody-here"] });
     assert.deepEqual(world.mail.map((each) => each.to.split("@")[0]).sort(), ["ada", "nadia"]);

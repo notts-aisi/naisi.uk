@@ -1682,6 +1682,13 @@ const USERS = new Map([
       "reaches the task's card through the page's own tree while the page's reads go to the real routes",
   ],
   [
+    "course-ask-the-team-from-the-card.test.mjs",
+    "besides the facilitator week world's loader for the routes and pages, it loads the Requests list (RequestsList.tsx) " +
+      "on its own with React's hooks drawn by hand (tests/lib/handRenderer.mjs), `next/link` and every stylesheet stood " +
+      "in, so the switch about messages to the team is pressed as the person presses it, its request reaches the real " +
+      "switch route, and the line the list draws under the switch after the press is the one that is read",
+  ],
+  [
     "course-ask-access-needs.test.mjs",
     "it runs the account deletion cascade over an access-needs ask and the records of its openings, beside the " +
       "leaving world's routes, because which documents go with the account and which records of an opening stay is " +

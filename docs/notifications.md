@@ -363,8 +363,8 @@ switched on.** When a member sends the team a message from Ask the team
 about messages to the team" on the Requests page is emailed
 (`users/{uid}.requestEmails.team`, OFF unless a stored `true`; the switch
 above and its default are unchanged), and, for a message from an "asked
-again" card, the course's standing leads who switched on the same switch
-(below), through the same send
+again" card, the course's standing leads who have not switched off the same
+switch (on for a lead until they do; below), through the same send
 (`emailAdminsWords`, `which: "team"`), never the sender: who, what it is about
 and when, and the way to its page. NEVER what they wrote. Its rows carry
 `kind: "course-request"` with an empty `referenceId`, because a message
@@ -381,15 +381,22 @@ nobody. A message sent from an "asked again" card that carries its course,
 which that course's leads read too (docs/courses-ops.md, "Ask the team"),
 also emails every standing lead of that course (read after the commit
 through `readRunLeads`, passed to the same send as `leadUids`): the same
-email, the same kind, under the same switch on the lead's own account, OFF
-unless a stored `true`, so no lead is emailed until they switch it on. The
+email, the same kind, under the same switch on the lead's own account, ON
+unless a stored `false`, so a lead who never touched it is emailed until they
+switch it off (`requestEmailReading` in `src/lib/courses/excused/alert.ts`,
+which the page and the send both ask; nothing is written for it). A lead the
+Requests page would turn away (whose console flag, `admissionsReviewer`, was
+never written) is sent none, so whoever is sent it can reach the switch. The
 Requests page draws that switch, under a line of the lead's own, and the
 switch route writes it (`which: "team"` alone), only for somebody who stands
 as the lead of a course such a message can carry (the card's own test:
 there, not being destroyed, named by an intake of a per-course term;
 `leadsACourseACardCarries`); a lead of a combined form's course alone, or of
 a run being destroyed alone, has neither, as before. A lead who is also an
-admin is sent one; the sender none; an access-needs ask never reaches a
+admin is sent one; while their switch is untouched it reads the lead's
+default (on) and is drawn under the lead's line, because such a message is
+then all it sends them, and once they store a value it is read for every
+message and drawn under the admins' line. The sender is sent none; an access-needs ask never reaches a
 lead, and a message from anywhere else reaches the admins alone. A failed
 send to a lead never fails the message. The lead's reply is
 the same reply email, signed with the lead's first name. A lead whose

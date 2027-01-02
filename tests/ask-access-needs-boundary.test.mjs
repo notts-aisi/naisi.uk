@@ -218,6 +218,11 @@ const HANDED_TO = new Map([
   ["firstNameOfUser", "an account, from users, for a first name"],
   ["displayNameOf", "an account, from users, for a name"],
   ["wantsRequestEmails", "an admin's or a standing lead's account, from users, for their email switches"],
+  ["requestEmailReading", "excused/alert.ts hands it an admin's or a standing lead's account, from users, for their email switch and their role"],
+  [
+    "opensTheRequestsPage",
+    "excused/alert.ts hands it a standing lead's account, from users, which it reads for the role, the SU flag, the permission keys and the console flag alone, to ask whether the Requests page opens for them",
+  ],
   [
     // A name only the alert's inner send is called, so no other local function is let through by it.
     "alertOneAccount",

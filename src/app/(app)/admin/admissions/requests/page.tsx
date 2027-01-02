@@ -2,7 +2,7 @@ import { Refusal } from "@/features/applications/editor/Refusals";
 import RequestsList from "@/features/courses/requests/RequestsList";
 import { NO_REQUESTS_HERE, NO_REQUESTS_HERE_LINE } from "@/lib/courses/registerCorrection/pageWords";
 import { leadsACourseACardCarries, loadRequestsPage } from "@/lib/courses/requests/load";
-import { wantsRequestEmails } from "@/lib/courses/excused/alert";
+import { requestEmailReading, wantsRequestEmails } from "@/lib/courses/excused/alert";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { requireAdmissionsPage } from "@/lib/firebase/pageGates";
 
@@ -61,15 +61,25 @@ export default async function RequestsPage({
   // And the second, about messages to the team: drawn for a lead too, but
   // only one who stands as the lead of a course a message from an "asked
   // again" card can carry, which emails them under it as it emails an admin.
-  // Never touched, it draws as the send reads it (`wantsRequestEmails`): on
-  // for such a lead, an admin who is one too; off for any other admin. Any
-  // other lead is drawn exactly what they were before, with neither switch,
-  // and their account is not read.
+  // Never touched, it draws as the send reads it (`requestEmailReading`): on
+  // for such a lead, an admin who is one too; off for any other admin. The
+  // line under it is the one the same reading says is true: a lead's for a
+  // lead, and for an admin who leads while they read a lead's default; the
+  // admins' once an admin's own press has stored a value. Any other lead is
+  // drawn exactly what they were before, with neither switch, and their
+  // account is not read.
   const admin = loaded.view.viewer === "admin";
   const asLead = db ? await leadsACourseACardCarries(db, user) : false;
   const teamSwitch = admin || asLead;
   const own = db && teamSwitch ? ((await db.collection("users").doc(user.uid).get()).data() ?? {}) : null;
   const emailMe = own && admin ? wantsRequestEmails(own) : null;
-  const emailMeTeam = own ? wantsRequestEmails(own, "team", { asLead }) : null;
-  return <RequestsList view={loaded.view} emailMe={emailMe} emailMeTeam={emailMeTeam} />;
+  const team = own ? requestEmailReading(own, "team", { asLead }) : null;
+  return (
+    <RequestsList
+      view={loaded.view}
+      emailMe={emailMe}
+      emailMeTeam={team ? team.on : null}
+      emailMeTeamLeadsLine={team ? { now: team.leadsLine, onceSwitched: team.leadsLineOnceSwitched } : null}
+    />
+  );
 }
