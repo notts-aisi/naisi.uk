@@ -24,21 +24,19 @@ import {
 } from "@/lib/firestore/courseEnrolments";
 import {
   GROUP_FIELD_LIMITS,
-  campusForWeek,
   normalizeCourseGroup,
-  sessionModeForWeek,
   type CourseGroupDoc,
 } from "@/lib/firestore/courseGroups";
 import { normalizeCourseRun, validateSubmissionUrl, type CourseRunDoc } from "@/lib/firestore/courses";
 import {
   EMPTY_ONLINE_LINE,
-  heldOnline,
   joiningOnlineState,
   type JoiningOnlineRequest,
   type JoiningOnlineState,
   type JoiningOnlineView,
   type OnlineLine,
 } from "./model";
+import { sessionHeldOnline } from "./heldOnline";
 import { tellFacilitatorsJoiningOnline, type JoiningOnlineTell } from "./tell";
 import { JOINING_ONLINE_REFUSAL } from "./words";
 import { KIND_UNKNOWN, hasTheChoices, intakeOf, joiningOnlineOffered, readCourseKind, readCourseKindOfGroup, readSessionsMode, type CourseKind } from "@/lib/courses/fourChoices/intake";
@@ -129,19 +127,6 @@ function lineOf(data: Record<string, unknown> | undefined, id: string, uid: stri
     toldAt: register.excusedInAdvance[uid] ?? null,
     saidAt: register.onlineSaid[uid] ?? null,
   };
-}
-
-/**
- * Whether one session of the group is held online for everybody, from its own
- * week: the one reading, asked here, by the four choices' list of the week's
- * other sessions and by who is handed a session's link.
- */
-export function sessionHeldOnline(group: CourseGroupDoc, session: ResolvedSession): boolean {
-  // The week's mode is kept for the week's first session only (the override
-  // maps have no occurrence dimension; `src/lib/courses/sessions.ts`).
-  const mode = session.occurrence === 1 ? sessionModeForWeek(group, session.weekId) : null;
-  const campus = session.occurrence === 1 ? campusForWeek(group, session.weekId) : group.campus;
-  return heldOnline({ mode, campus, room: session.session.location });
 }
 
 /** Where one person stands on one session of their group, from its register. */

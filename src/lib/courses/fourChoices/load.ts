@@ -4,7 +4,7 @@ import { readSessionLinesNow, takesPartIn } from "@/lib/courses/cantMakeIt/seat"
 import { dueSessionOf, ownGroupOf } from "@/lib/courses/dueAt/rule";
 import { facilitatorsToTell } from "@/lib/courses/excused/decide";
 import type { JoiningOnlineView } from "@/lib/courses/joiningOnline/model";
-import { sessionHeldOnline } from "@/lib/courses/joiningOnline/seat";
+import { sessionHeldOnline } from "@/lib/courses/joiningOnline/heldOnline";
 import { leadFirstNamesOf, readRunLeads, standingUserOf } from "@/lib/courses/programmeLead";
 import { sessionInstants, type ResolvedSession } from "@/lib/courses/sessions";
 import { clockWords, dayWords } from "@/lib/courses/sessionChange/words";

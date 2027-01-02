@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { isNamedWithStanding } from "@/lib/firebase/eligibility";
 import { facilitatesOnRun } from "@/lib/courses/writtenAnswers/access";
-import { seesSessionLink } from "@/lib/courses/meetingLink/audience";
+import { intakeLinkAudience, seesSessionLink } from "@/lib/courses/meetingLink/audience";
 import { getCurrentUser } from "@/lib/firebase/session";
 import { londonDateKey, runTaughtWeeks, type CurrentWeek, type WeekPlanEntry } from "@/lib/courses/weekPlan";
 import { ownCurrentWeek } from "@/lib/courses/ownWeek";
@@ -67,8 +67,7 @@ import {
   sessionsFromJoinWeek,
   type OwnAttendanceSession,
 } from "@/lib/courses/ownAttendance";
-import { attendanceDocId, normalizeCourseAttendance } from "@/lib/firestore/courseAttendance";
-import { sessionHeldOnline } from "@/lib/courses/joiningOnline/seat";
+import { attendanceDocId } from "@/lib/firestore/courseAttendance";
 import {
   courseEnrolmentId,
   normalizeCourseEnrolment,
@@ -1806,18 +1805,9 @@ export async function GET(
    * is answered as an intake's (`namedByIntake`). A combined form's course, and
    * staff everywhere, exactly as before (`canSeeMeetingUrlFor` alone).
    */
-  const linkOnlyWhenOnline = readsAsParticipant && namedByIntake;
-  const ownRegisterById = new Map<string, Record<string, unknown>>();
-  for (const snap of ownRegisterDocs) if (snap.exists) ownRegisterById.set(snap.id, snap.data() ?? {});
-  const linkShownFor = (group: CourseGroupDoc, session: ResolvedSession | null): boolean => {
-    if (!linkOnlyWhenOnline) return true;
-    if (isNamedWithStanding(actor, "courseGroups.facilitatorUids", group.facilitatorUids)) return true;
-    if (!session) return false;
-    if (sessionHeldOnline(group, session)) return true;
-    const id = attendanceDocId(runId, group.id, session.weekNumber, session.occurrence);
-    const register = ownRegisterById.get(id);
-    return register !== undefined && normalizeCourseAttendance(id, register).onlineSaid[actor.uid] !== undefined;
-  };
+  const intakeLink = readsAsParticipant && namedByIntake ? intakeLinkAudience({ uid: actor.uid, runId, registers: ownRegisterDocs }) : null;
+  const linkShownFor = (group: CourseGroupDoc, session: ResolvedSession | null): boolean =>
+    intakeLink === null || isNamedWithStanding(actor, "courseGroups.facilitatorUids", group.facilitatorUids) || intakeLink(group, session);
 
   // One card a group, each on its own group's clock (`groupCardsFor`).
   const toCard = groupCardsFor({
@@ -2299,7 +2289,7 @@ export function groupCardsFor(ctx: {
     const changes = cardChangeFacts(resolved, source, range.next, londonDateKey(now));
     // The slot's own session (its week's first), for who is handed the slot's link on an intake's course.
     const slotSession = resolved.find((each) => each.weekId === slotWeekId && each.occurrence === 1) ?? null;
-    return {
+    const card: OverviewGroup = {
       id: source.id,
       name: source.name,
       calendar: {
@@ -2320,8 +2310,8 @@ export function groupCardsFor(ctx: {
               weekNumbers: changes.next?.weekNumbers ?? [range.next.weekNumber],
               location: changes.next?.location ?? "",
               campus: range.next.occurrence === 1 ? campusForWeek(source, range.next.weekId) : source.campus,
-              // The same gate as the group's own link, below, and on an intake's course this session's own answer.
-              meetingUrl: canSeeMeetingUrlFor(source) && linkShownFor(source, range.next) ? (changes.next?.meetingUrl ?? null) : null,
+              // The same gate as the group's own link, below.
+              meetingUrl: canSeeMeetingUrlFor(source) ? (changes.next?.meetingUrl ?? null) : null,
               explainer: memberExplainerOn(explainers, source.id, range.next.sessionKey),
               moved: changes.next?.moved ?? null,
             }
@@ -2332,7 +2322,7 @@ export function groupCardsFor(ctx: {
       startTimeLocal: session.startTimeLocal,
       durationMinutes: session.durationMinutes,
       location: session.location,
-      meetingUrl: canSeeMeetingUrlFor(source) && linkShownFor(source, slotSession) ? session.meetingUrl : null,
+      meetingUrl: canSeeMeetingUrlFor(source) ? session.meetingUrl : null,
       sessionModes: sessionModesOf(source),
       facilitatorNames: source.facilitatorUids
         .filter((uid) => uid !== actor.uid)
@@ -2346,6 +2336,15 @@ export function groupCardsFor(ctx: {
       campus: source.campus,
       sessionNotice: changes.notice,
       cancelledSessions: changes.cancelled,
+    };
+    // On an intake's course each link above also waits on that session's own answer (`linkShownFor`).
+    const nextShown = linkShownFor(source, range.next);
+    const slotShown = linkShownFor(source, slotSession);
+    if (nextShown && slotShown) return card;
+    return {
+      ...card,
+      calendar: card.calendar.nextSession && !nextShown ? { ...card.calendar, nextSession: { ...card.calendar.nextSession, meetingUrl: null } } : card.calendar,
+      meetingUrl: slotShown ? card.meetingUrl : null,
     };
   };
 

@@ -4,6 +4,9 @@ import type { SessionUser } from "@/lib/firebase/session";
 import { groupForWeek, type CourseEnrolmentDoc } from "@/lib/firestore/courseEnrolments";
 import { sessionKeyParts } from "@/lib/courses/excused/model";
 import type { CourseGroupDoc } from "@/lib/firestore/courseGroups";
+import { sessionHeldOnline } from "@/lib/courses/joiningOnline/heldOnline";
+import type { ResolvedSession } from "@/lib/courses/sessions";
+import { attendanceDocId, normalizeCourseAttendance } from "@/lib/firestore/courseAttendance";
 
 /**
  * WHO SEES A SESSION'S MEETING LINK: one answer, asked by every page and
@@ -47,4 +50,29 @@ export function seesSessionLink(input: {
   const week = sessionKey !== null ? sessionKeyParts(sessionKey) : null;
   if (week && seat?.status === "active" && seat.groupId && seat.groupId !== group.id && groupForWeek(seat, week.weekNumber) === group.id) return true;
   return isNamedWithStanding(viewer, "courseGroups.facilitatorUids", group.facilitatorUids);
+}
+
+/**
+ * ON A COURSE THAT TAKES ITS OWN APPLICATIONS, WHICH SESSIONS' LINKS SOMEBODY
+ * TAKING PART IS HANDED, on top of `seesSessionLink`: a session held online
+ * for everybody (`sessionHeldOnline`), or one whose register carries their own
+ * word that they are joining it online (`onlineSaid`, from the registers of
+ * their own sessions the caller already read). Nobody else's answer carries a
+ * link, so no card offers joining online before the page that shows the
+ * week's other sessions first. A register not among those read says nothing
+ * was said (failing closed). Only their own word is looked at: nothing else
+ * of any register is kept. Staff, a group's facilitators and a course of the
+ * older combined form are never asked this.
+ */
+export function intakeLinkAudience(input: {
+  uid: string;
+  runId: string;
+  registers: ReadonlyArray<{ id: string; exists: boolean; data(): Record<string, unknown> | undefined }>;
+}): (group: CourseGroupDoc, session: ResolvedSession | null) => boolean {
+  const said = new Set<string>();
+  for (const snap of input.registers) {
+    if (snap.exists && normalizeCourseAttendance(snap.id, snap.data() ?? {}).onlineSaid[input.uid] !== undefined) said.add(snap.id);
+  }
+  return (group, session) =>
+    session !== null && (sessionHeldOnline(group, session) || said.has(attendanceDocId(input.runId, group.id, session.weekNumber, session.occurrence)));
 }

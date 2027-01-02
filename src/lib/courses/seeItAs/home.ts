@@ -14,7 +14,7 @@ import { hasStarted, roomOf, sessionTag, weekSessionOf, whenOf, type FourChoices
 import { MEETS_IN_PERSON, toldNobodyApprovesWords, youAskDecidesWords } from "@/lib/courses/fourChoices/words";
 import type { SessionsMode } from "@/lib/applications/intakes/model";
 import type { JoiningOnlineView } from "@/lib/courses/joiningOnline/model";
-import { sessionHeldOnline } from "@/lib/courses/joiningOnline/seat";
+import { sessionHeldOnline } from "@/lib/courses/joiningOnline/heldOnline";
 import { resolveWeekDoc } from "@/lib/courses/groupResolve";
 import { leaveClosedOf } from "@/lib/courses/leaving";
 import type { ChangeGroupView } from "@/lib/courses/moveRequest/own";
