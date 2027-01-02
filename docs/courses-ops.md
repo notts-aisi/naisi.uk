@@ -7155,8 +7155,8 @@ the person's week and on the page of one question
 (`src/lib/courses/workRatings/`, privacy v15's "Ratings for the team"). The
 person rated never sees a rating or its comment, and nor does a facilitator as
 such. Not the ratings at a programme's end (`src/lib/ratings/`, the Ratings
-tab), which facilitators give and which go to Kairos: nothing here reaches the
-Ratings tab or the Kairos file.
+tab), which facilitators give and which the Kairos report counts in totals:
+nothing here reaches the Ratings tab or the Kairos report.
 
 - **Who gives them, and who reads them**: admins, and the lead of the
   programme that names the run while they stand (`programmeLedBy`, through
@@ -7894,6 +7894,13 @@ a transaction for each write, and plans nothing on a second run. The plan is
 `scripts/lib/pinMetSessions.mjs`, held to the site's own resolver by
 `tests/pin-met-sessions.test.mjs`, across a clock change. Run it on dev, show
 a production dry run, and write to production only on the owner's yes.
+
+## Deleting the Kairos choices: `scripts/delete-kairos-choices.mjs`
+
+- When: once, at the promotion that takes the named Kairos file off the live site, after it is live.
+- Who: the owner, by hand, with application default credentials for the project.
+- The command: `node scripts/delete-kairos-choices.mjs --project naisi-uk` for a dry run, then the same with `--apply`.
+- What it prints: counts only, how many it found and, with `--apply`, how many it deleted and how many are left; never an id, a name or an address.
 
 ## Add to calendar
 
