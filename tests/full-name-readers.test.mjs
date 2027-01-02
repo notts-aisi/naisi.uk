@@ -144,7 +144,7 @@ const READERS = new Map([
   ["src/lib/applications/intakes/decide/adminFirst.ts", {
     who: "rule",
     proof: ['const name = nameForViewer(viewer, accountNamesOf(data), "");'],
-    why: "the admins a lead or a reviewer is told to ask, where an admin decides an application alone, named through `nameForViewer` for the session's own viewer: a lead and a reviewer are the committee or an admin, so they read the full name",
+    why: "the admins an intake's lead is told to ask, where an admin decides an application alone, named through `nameForViewer` for the session's own viewer: the lead is committee or an admin, so reads the full name",
   }],
   ["src/lib/applications/intakes/byHand/find.ts", {
     who: "rule",
