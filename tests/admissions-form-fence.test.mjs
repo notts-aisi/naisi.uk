@@ -7512,7 +7512,7 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/lib/courses/moveRequest/own.ts",
-    { doors: [], why: "a person's own page and card to change group for good: the course's kind and naming programme read once (readCourse) and handed to the facts; hands nothing of the term on" },
+    { doors: [], why: "a person's own page and card to change group for good: the course's kind and naming programme read once (readCourse) and handed to the facts; a kind not known offers nothing (the card) or one sentence (the page); hands nothing of the term on" },
   ],
   [
     "src/lib/courses/moveRequest/page.ts",
@@ -8505,11 +8505,11 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/lib/courses/nextSession/answers.ts",
-    { doors: [], why: "the session card's answers: whether the run is an intake's course, read once (readCourse) and handed to the answers that ask it, which the card chooses its buttons by and which says to accept a group first; hands nothing of the term on" },
+    { doors: [], why: "the session card's answers: whether the run is an intake's course, read once (readCourse) and handed to the answers that ask it, which the card chooses its buttons by and which says to accept a group first; a kind not known answers nothing but one sentence; hands nothing of the term on" },
   ],
   [
     "src/lib/courses/visitRequest/own.ts",
-    { doors: [], why: "the card's request to go to another session: the course's kind and naming programme as the card read them, else read once here (readCourse), handed to the visit's facts; hands nothing of the term on" },
+    { doors: [], why: "the card's request to go to another session and its page: the course's kind and naming programme as the card read them, else read once here (readCourse), handed to the visit's facts and, for the page, to its Why lines; a kind not known offers nothing; hands nothing of the term on" },
   ],
   [
     "src/features/courses/fourChoices/pageData.ts",

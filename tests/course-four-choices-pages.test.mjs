@@ -704,8 +704,30 @@ describe("13. the terms unread: a combined form's course is drawn today's, read 
     const page = await termsUnread(() => draw("chloe", pages.swap, { runId: RUN.agi }));
     assert.equal(page.to, null, page.to);
     assert.match(page.text, /Another session this week/);
+    assert.match(page.html, /<form/, "today's form to ask");
+    assert.match(page.text, /Send the request/);
     assert.match(page.text, /Your requests Excused for week 4/, "today's list of her requests");
     assert.doesNotMatch(page.html, /data-session=/, "no swap list of an intake's course");
+  });
+
+  test("Go to another session this week: with the per-course terms unread the page is drawn exactly as with every read working, its form and a request waiting with its Withdraw", async () => {
+    mock.timers.setTime(NOW.getTime());
+    const working = await draw("chloe", pages.swap, { runId: RUN.agi });
+    assert.match(working.html, /<form/, "the form to ask");
+    const unread = await termsUnread(() => draw("chloe", pages.swap, { runId: RUN.agi }));
+    assert.equal(unread.html, working.html);
+    // A request of hers waiting: the page says so, with its Withdraw, the same way.
+    const asked = await w.call("chloe", routes.visitAsk.POST, { runId: RUN.agi }, { body: { hostGroupId: C }, course: true });
+    assert.equal(asked.status, 200, JSON.stringify(asked.body));
+    const waiting = await draw("chloe", pages.swap, { runId: RUN.agi });
+    assert.match(waiting.text, /Withdraw/, waiting.text);
+    assert.doesNotMatch(waiting.html, /<form/);
+    const waitingUnread = await termsUnread(() => draw("chloe", pages.swap, { runId: RUN.agi }));
+    assert.equal(waitingUnread.html, waiting.html);
+    // The kind not known: the one sentence, and nothing to press.
+    const neither = await termsUnread(() => draw("chloe", pages.swap, { runId: RUN.agi }), { all: true });
+    assert.ok(neither.text.includes(COURSE_NOT_CHECKED), neither.text);
+    assert.doesNotMatch(neither.html, /<form|<button|<textarea|<input/);
   });
 
   test("Mo on an intake's course: no combined form names it, so nothing is offered on a guess", async () => {

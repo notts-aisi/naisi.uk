@@ -10,6 +10,7 @@ import { KIND_UNREAD, intakePageData, weekAsked } from "@/features/courses/fourC
 import SwapList from "@/features/courses/fourChoices/SwapList";
 import { GO_TO_ANOTHER_SESSION } from "@/lib/courses/fourChoices/pageWords";
 import { COURSE_NOT_CHECKED } from "@/lib/courses/fourChoices/words";
+import { KIND_UNKNOWN } from "@/lib/courses/fourChoices/intake";
 import { VisitRequestWaiting, VisitRequestWithdrawn } from "@/features/courses/visitRequest/CardParts";
 import { runProgrammeOf } from "@/lib/applications/handover/runProgramme";
 import { nextSessionAnswersFor } from "@/lib/courses/nextSession/answers";
@@ -124,7 +125,9 @@ export default async function AnotherSessionPage({
   ]);
   const name = programme?.shortName || access.run.courseTitle.trim() || "this programme";
   const failed = view === "failed";
-  const page = failed ? null : view;
+  // The course's kind could not be known a moment after the page's own read: the one sentence, and nothing to press.
+  const unchecked = view === KIND_UNKNOWN;
+  const page = failed || unchecked ? null : view;
   const waiting = page?.card.waiting ?? null;
   const excused = answers.excused;
   const excusedRows = excused?.asks ? excused.requests : [];
@@ -139,7 +142,9 @@ export default async function AnotherSessionPage({
           <section className={styles.section}>
             <h1 className={styles.pageTitle}>{ANOTHER_SESSION_TITLE}</h1>
             {page?.card.withdrawn && <VisitRequestWithdrawn line={page.card.withdrawn.line} />}
-            {failed ? null : page?.form ? (
+            {unchecked ? (
+              <p className={`${styles.text} ${styles.lede}`}>{COURSE_NOT_CHECKED}</p>
+            ) : failed ? null : page?.form ? (
               <>
                 <AnotherSessionForm runId={access.run.id} form={page.form} locked={locked} />
                 {change?.offer && (
