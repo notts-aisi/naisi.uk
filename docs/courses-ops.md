@@ -5487,8 +5487,11 @@ public footer already gives the society's address.
   has no lead who reads it (`coursesTheirLeadReads`, asked by the list and
   by every door): the destroy writes no term, so the intake may still name
   the run, and the message, which belongs to no run, outlives the destroy.
-  Admins read it as any message. Who is emailed is unchanged: the admins who
-  switched it on, never the lead. It goes with the account; a lead's reply
+  Admins read it as any message. Who is emailed: the admins who switched it
+  on, and every standing lead of that course who switched on the same
+  switch, "Email me about messages to the team", which the Requests page
+  draws, under a line of their own, only for a lead of a course such a
+  message can carry (docs/notifications.md). It goes with the account; a lead's reply
   stays when the lead's account goes, as an admin's does. The course's
   leads are named to the person through `src/lib/courses/askAgain/lead.ts`,
   whose one line reads them.

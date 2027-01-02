@@ -359,10 +359,12 @@ visits' own.
 
 **A message to the team, to the admins, has a second switch, off unless
 switched on.** When a member sends the team a message from Ask the team
-(`src/lib/courses/teamAsk/ask.ts`), only an admin who switched on "Email me
+(`src/lib/courses/teamAsk/ask.ts`), each admin who switched on "Email me
 about messages to the team" on the Requests page is emailed
 (`users/{uid}.requestEmails.team`, OFF unless a stored `true`; the switch
-above and its default are unchanged), through the same send
+above and its default are unchanged), and, for a message from an "asked
+again" card, the course's standing leads who switched on the same switch
+(below), through the same send
 (`emailAdminsWords`, `which: "team"`), never the sender: who, what it is about
 and when, and the way to its page. NEVER what they wrote. Its rows carry
 `kind: "course-request"` with an empty `referenceId`, because a message
@@ -375,10 +377,21 @@ reply is stored on the message, closes it, and is emailed to the person
 through its own door (`src/lib/email/teamAskEmail.ts`, `kind: "team-reply"`),
 whatever their settings, with the reply and never their own message. It is
 not sent through Messages and is not listed in Sent. Taking a message emails
-nobody. A message sent from an "asked again" card, which that course's lead
-reads too (docs/courses-ops.md, "Ask the team"), emails exactly as any other:
-the admins who switched it on, in the same words, and never the lead, who
-has no such switch and reads it on the Requests page. The lead's reply is
+nobody. A message sent from an "asked again" card that carries its course,
+which that course's leads read too (docs/courses-ops.md, "Ask the team"),
+also emails every standing lead of that course (read after the commit
+through `readRunLeads`, passed to the same send as `leadUids`): the same
+email, the same kind, under the same switch on the lead's own account, OFF
+unless a stored `true`, so no lead is emailed until they switch it on. The
+Requests page draws that switch, under a line of the lead's own, and the
+switch route writes it (`which: "team"` alone), only for somebody who stands
+as the lead of a course such a message can carry (the card's own test:
+there, not being destroyed, named by an intake of a per-course term;
+`leadsACourseACardCarries`); a lead of a combined form's course alone, or of
+a run being destroyed alone, has neither, as before. A lead who is also an
+admin is sent one; the sender none; an access-needs ask never reaches a
+lead, and a message from anywhere else reaches the admins alone. A failed
+send to a lead never fails the message. The lead's reply is
 the same reply email, signed with the lead's first name. A lead whose
 account holds no name is signed "The team", as the person's own list signs
 them, never "An admin"; an admin with no name is "An admin", as always.

@@ -968,6 +968,20 @@ const RECIPIENT_SOURCES = new Map([
     },
   ],
   [
+    "src/lib/courses/excused/alert.ts#input.leadUids",
+    {
+      reads: 1,
+      origin: "assembled",
+      sourceOutsideScan:
+        "Handed in by one caller, the send of a message to the team (`src/lib/courses/teamAsk/ask.ts`), which builds it " +
+        "on the server from `readRunLeads(db, aboutRunId)`: the accounts the forms name as the course's lead and co-leads, " +
+        "each held to the lead's bar. No body names anybody in it, and a message with no course, or an access ask, hands none.",
+      why:
+        "Every standing lead of the course a card's message is about, sent the admins' own email under their own switch: " +
+        "never the person asking, never somebody the admins' loop already read, never a uid that cannot be an id.",
+    },
+  ],
+  [
     "src/lib/scheduler/jobs/weekReminders.ts#group.facilitatorUids",
     {
       reads: 2,

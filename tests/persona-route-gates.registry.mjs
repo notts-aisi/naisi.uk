@@ -3216,8 +3216,11 @@ export const ROUTES = {
       expect: adminOnly(400),
       why:
         "An admin's own switch for the email about new requests to be excused: view-as first, then anybody but an " +
-        "admin is one 403 before anything is read, and an admin is told a body that is not on or off is not one. " +
-        "It writes the caller's own user document alone; `which: \"team\"` is the second switch, about messages to the team. Its answer is { ok, on }.",
+        "admin is one 403 before anything is read, first for anybody below the lead's bar and then for every body but a " +
+        "well-formed second switch (so the empty body sent here is 403 for them all), and an admin is told a body that is " +
+        "not on or off is not one. It writes the caller's own user document alone; `which: \"team\"` is the second switch, " +
+        "about messages to the team, which a standing lead of a course an intake names also has (asked after that body, " +
+        "one 403 for anybody who leads none, a lead of a combined form's course alone among them). Its answer is { ok, on }.",
     },
   },
   "/api/courses/requests/[requestId]/excused/reply": {

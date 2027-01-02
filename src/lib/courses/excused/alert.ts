@@ -1,5 +1,6 @@
 import "server-only";
 import type { Firestore, Transaction } from "firebase-admin/firestore";
+import { isAddressableId } from "@/lib/addressableId";
 import { addDaysToKey, londonDateKey } from "@/lib/courses/weekPlan";
 import { excusedRequestUrl, sendExcusedEmail, type ExcusedEmailOutcome } from "@/lib/email/excusedEmail";
 import { COURSE_REQUESTS_COLLECTION } from "@/lib/firestore/courseRequests";
@@ -12,7 +13,10 @@ import { newRequestEmailWords, soonWords, type ExcusedEmailWords, type NewReques
  * admin except the person asking and except an admin who has switched it
  * off on the Requests page ("Email me about new requests",
  * `users/{uid}.requestEmails.excused`, on unless a stored false). No
- * facilitator, no lead and never the person.
+ * facilitator and never the person; no lead, except for a message to the
+ * team sent from an "asked again" card that carries its course, whose every
+ * standing lead is sent the same email under the same switch (`leadUids`,
+ * below).
  *
  * TRANSACTIONAL in the notification classification: it is owed to the
  * admins who decide these, as the reminder to a group's facilitators is
@@ -74,8 +78,9 @@ const MAX_ADMINS = 50;
  * later kind adds its own key here, with its own default.
  *
  * Messages to the team (`src/lib/courses/teamAsk/ask.ts`) are on `team`, OFF
- * unless an admin stored true: "Email me about messages to the team", the
- * second switch on the Requests page.
+ * unless the person stored true: "Email me about messages to the team", the
+ * second switch on the Requests page, an admin's and, for a message from an
+ * "asked again" card, a standing lead's of that course.
  */
 export const REQUEST_EMAIL_SWITCHES = { excused: { on: true }, team: { on: false } } as const;
 
@@ -87,7 +92,7 @@ export function requestEmailSwitchOf(raw: unknown): RequestEmailSwitch | null {
   return typeof raw === "string" && Object.hasOwn(REQUEST_EMAIL_SWITCHES, raw) ? (raw as RequestEmailSwitch) : null;
 }
 
-/** Whether an admin's own switch lets this email through: its stored value, or the switch's default. */
+/** Whether a person's own switch (an admin's, or a lead's sent a card's message) lets this email through: its stored value, or the switch's default. */
 export function wantsRequestEmails(data: Record<string, unknown>, which: RequestEmailSwitch = "excused"): boolean {
   const stored = data.requestEmails;
   const value = stored && typeof stored === "object" ? (stored as Record<string, unknown>)[which] : undefined;
@@ -106,38 +111,82 @@ export type RequestAlertOutcome = { sent: number; failed: number; skipped: numbe
  * access needs): the person asking is still left out of the recipients, and
  * the send's row in the email log, which outlives the account, carries no
  * actor, so nothing kept after the email ties the alert to a person.
+ *
+ * `leadUids` is for a message to the team sent from an "asked again" card
+ * that carries its course (`src/lib/courses/teamAsk/ask.ts`, the one caller
+ * that passes it): every standing lead of that course, as the caller read
+ * them (`readRunLeads`). Each is sent THE SAME EMAIL, under the same switch
+ * (`which`) read off their own account with its own default, after the
+ * admins and by the same door, so its row in the log is the same kind; never
+ * the person asking, never an account with no address, and never somebody
+ * the admins' loop already considered, so a lead who is also an admin is
+ * sent one. Nobody else: the list only ever names leads the caller read.
  */
 export async function emailAdminsWords(
   db: Firestore,
-  input: { runId: string; askerUid: string; words: ExcusedEmailWords; link: string; which?: RequestEmailSwitch; namesNobody?: boolean },
+  input: {
+    runId: string;
+    askerUid: string;
+    words: ExcusedEmailWords;
+    link: string;
+    which?: RequestEmailSwitch;
+    namesNobody?: boolean;
+    leadUids?: readonly string[];
+  },
 ): Promise<RequestAlertOutcome> {
   const done: RequestAlertOutcome = { sent: 0, failed: 0, skipped: 0 };
   const which = input.which ?? "excused";
+  // Everybody the admins' loop read, sent or not: a lead among them is never sent a second.
+  const considered = new Set<string>();
+  /** One email of these words to one account, if its own switch lets it through. */
+  const alertOneAccount = async (uid: string, data: Record<string, unknown>): Promise<void> => {
+    const email = typeof data.email === "string" ? data.email.trim() : "";
+    // Never the person asking, never somebody who switched it off, never an account with no address.
+    if (uid === input.askerUid || !email || !wantsRequestEmails(data, which)) {
+      done.skipped += 1;
+      return;
+    }
+    const own = accountNamesOf(data);
+    const outcome: ExcusedEmailOutcome = await sendExcusedEmail({
+      to: email,
+      name: (own.goBy ?? "").split(/\s+/)[0] ?? "",
+      actorUid: input.namesNobody ? undefined : input.askerUid,
+      runId: input.runId,
+      audience: "admin",
+      link: input.link,
+      words: input.words,
+    });
+    if (outcome === "failed") done.failed += 1;
+    else done.sent += 1;
+  };
   try {
     const admins = await db.collection("users").where("role", "==", "admin").limit(MAX_ADMINS).get();
     for (const doc of admins.docs) {
       const data = doc.data() ?? {};
-      const email = typeof data.email === "string" ? data.email.trim() : "";
-      // Never the person asking, never an admin who switched it off, never an account with no address.
-      if (doc.id === input.askerUid || data.role !== "admin" || !email || !wantsRequestEmails(data, which)) {
+      considered.add(doc.id);
+      if (data.role !== "admin") {
         done.skipped += 1;
         continue;
       }
-      const own = accountNamesOf(data);
-      const outcome: ExcusedEmailOutcome = await sendExcusedEmail({
-        to: email,
-        name: (own.goBy ?? "").split(/\s+/)[0] ?? "",
-        actorUid: input.namesNobody ? undefined : input.askerUid,
-        runId: input.runId,
-        audience: "admin",
-        link: input.link,
-        words: input.words,
-      });
-      if (outcome === "failed") done.failed += 1;
-      else done.sent += 1;
+      await alertOneAccount(doc.id, data);
     }
   } catch (err) {
     console.error("[request email] could not tell the admins", input.runId, err instanceof Error ? err.message : "unknown");
+    done.failed += 1;
+  }
+  const leads = [...new Set(input.leadUids ?? [])].filter((uid) => isAddressableId(uid) && !considered.has(uid));
+  if (leads.length === 0) return done;
+  try {
+    const snaps = await db.getAll(...leads.map((uid) => db.collection("users").doc(uid)));
+    for (const snap of snaps) {
+      if (!snap.exists) {
+        done.skipped += 1;
+        continue;
+      }
+      await alertOneAccount(snap.id, snap.data() ?? {});
+    }
+  } catch (err) {
+    console.error("[request email] could not tell the course's leads", input.runId, err instanceof Error ? err.message : "unknown");
     done.failed += 1;
   }
   return done;

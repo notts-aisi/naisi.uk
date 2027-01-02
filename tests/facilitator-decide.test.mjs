@@ -61,6 +61,13 @@
  * 18. The presser's account going lets go a claim they held.
  * 19. A co-lead who stands reads, decides, sends again and tests as the lead
  *     does; one whose standing has ended is refused each.
+ * 20. Where and when they can be (the main campus, the usual week, the
+ *     groups they can make) is an admin's and every standing lead's alone:
+ *     a reviewer's route answer and drawn page hold none of it, and their
+ *     read makes neither the read of the week nor of the run's groups;
+ *     "Studying" and "Done this course" stay for every reader. Somebody who
+ *     reviews the intake and stands as its lead reads all three; the lead of
+ *     another course who reviews this one reads none.
  */
 import { describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
@@ -68,6 +75,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { render } from "@react-email/render";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { session, userDoc } from "./lib/applicationsSmallTerm.mjs";
 import { AGI, CAST, COURSE, GRID, ROUND, RUN, groupDoc, makeWorld, runDoc, week } from "./lib/handoverWorld.mjs";
 import { INTAKE, INTAKE_TWO, TERM, applySeed, q, settingsPath } from "./lib/intakeApplyWorld.mjs";
@@ -88,7 +97,27 @@ const FIRESTORE = FIELD_VALUE_STUB.replace(
     " export class FieldPath { static documentId() { return '__name__'; } }",
 );
 const FINISHED = (globalThis.__facilitatorDecideFinished = { set: new Set(), asked: [] });
+// The page itself is drawn too (section 20): Next's link and navigation, the stylesheets and the one browser hook stood in.
+globalThis.__facilitatorDecideUi = { h: createElement };
+const STYLESHEETS = [
+  ...new Set(
+    [...walkSource(join(ROOT, "src"))].flatMap((file) => [...readFileSync(file, "utf8").matchAll(/from\s+"([^"]+\.module\.css)"/g)].map(([, specifier]) => specifier)),
+  ),
+];
 const made = makeWorld("__facilitatorDecide", [
+  [
+    "next/navigation",
+    "export function redirect(to) { throw Object.assign(new Error('NEXT_REDIRECT'), { to }); }\n" +
+      "export function notFound() { throw new Error('NEXT_NOT_FOUND'); }\n" +
+      "export function useRouter() { return { replace() {}, push() {}, refresh() {}, back() {} }; }",
+  ],
+  [
+    "next/link",
+    "export default ({ href, className, children, scroll, prefetch, onClick, ...rest }) =>\n" +
+      "  globalThis.__facilitatorDecideUi.h('a', { href, className, ...rest }, children);",
+  ],
+  ["@/hooks/useHydrated", "export function useHydrated() { return false; }"],
+  ...STYLESHEETS.map((specifier) => [specifier, "export default new Proxy({}, { get: (_, name) => String(name) });"]),
   ["firebase-admin/firestore", FIRESTORE],
   [
     "@/lib/rateLimit",
@@ -102,7 +131,7 @@ const made = makeWorld("__facilitatorDecide", [
       "export async function finishedForMember(db, run, seat) { const f = globalThis.__facilitatorDecideFinished; f.asked.push(`${run.id}/${seat.uid}`); return f.set.has(`${run.id}/${seat.uid}`); }",
   ],
 ]);
-const { world, reset, loadTs, call, everything, formRoute } = made;
+const { world, reset, loadTs, call, everything, formRoute, sessionOf } = made;
 
 const R = {
   read: await formRoute("programmes", "[programmeId]", "facilitators", "applications", "[uid]"),
@@ -1255,5 +1284,139 @@ describe("19. a co-lead who stands reads, decides, sends again and tests as the 
     assert.equal(await readLib.listFacilitatorApplications(world.db, CAST.vera, TERM, INTAKE), null, "the list");
     assert.equal(everything(), before);
     assert.equal(world.mail.length, 0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 20. Where and when they can be: a decider's alone
+// ---------------------------------------------------------------------------
+
+describe("20. where and when they can be is an admin's and every standing lead's alone, never a reviewer's", () => {
+  const PAGE = join("app", "(app)", "admin", "admissions", "forms", "[roundId]", "programmes", "[programmeId]", "(tabs)", "people", "facilitate", "[uid]", "page.tsx");
+  /** Everything of the three a page or an answer could carry: their words, the labels over them and the keys holding them. */
+  const WHERE_AND_WHEN = ["Jubilee", "Tue, 5pm to 9pm", "Can make", "No group yet", "No availability given", D.MAIN_CAMPUS, D.WHEN_THEYRE_FREE];
+  const KEYS = ["mainCampus", "free", "canMake"];
+  const STUDYING = "BA Philosophy · Graduating July 2028";
+
+  /** The intake with a co-lead who stands (Idris) and one who no longer does (Vera), a Tuesday group at Jubilee, and everybody flagged as the page's gate asks. */
+  function world20() {
+    fresh();
+    CAST.idris ??= session("idris", "committee", true, "Idris Calloway");
+    CAST.vera ??= session("vera", "committee", false, "Vera Lund");
+    world.db.seed("users/idris", userDoc(CAST.idris));
+    world.db.seed("users/vera", userDoc(CAST.vera));
+    const term = read(`admissionRounds/${TERM}`);
+    world.db.poke(`admissionRounds/${TERM}`, { programmes: { ...term.programmes, [INTAKE]: { ...term.programmes[INTAKE], coLeadUids: ["idris", "vera"] } } });
+    for (const uid of ["tess", "lloyd", "idris", "vera"]) world.db.poke(`users/${uid}`, { admissionsReviewer: true });
+    world.db.seed(`courseGroups/${GROUP_TUE}`, groupDoc({
+      runId: SPRING, facilitatorUids: [], name: "Group Nine", campus: "jubilee",
+      session: { weekday: 2, startTimeLocal: "18:00", durationMinutes: 90, location: "", meetingUrl: null, notes: "" },
+    }));
+  }
+
+  /** The page drawn as `who`: its HTML and its words. */
+  async function drawPage(who, uid) {
+    const Page = (await loadTs(PAGE)).default;
+    world.user = sessionOf(who);
+    const html = renderToStaticMarkup(await Page({ params: Promise.resolve({ roundId: TERM, programmeId: INTAKE, uid }) }));
+    return { html, text: html.replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ") };
+  }
+
+  /** The collections a read as `who` asked for, in order. */
+  async function collectionsAskedBy(who, uid) {
+    const asked = [];
+    const real = world.db.collection;
+    world.db.collection = (name) => {
+      asked.push(name);
+      return real(name);
+    };
+    try {
+      assert.equal((await look(who, uid)).status, 200, who);
+    } finally {
+      world.db.collection = real;
+    }
+    return asked;
+  }
+
+  test("the route answers a reviewer what they study and Done this course, and nothing of where or when; an admin, the lead and a co-lead who stands all three, as before", async () => {
+    world20();
+    const asReviewer = await look("lloyd", "pia");
+    assert.equal(asReviewer.status, 200);
+    assert.deepEqual(asReviewer.body.application.about, { studying: STUDYING, done: false });
+    const whole = JSON.stringify(asReviewer.body);
+    for (const words of WHERE_AND_WHEN) assert.ok(!whole.includes(words), `a reviewer's answer carries "${words}"`);
+    for (const key of KEYS) assert.ok(!whole.includes(`"${key}"`), `a reviewer's answer has the key ${key}`);
+    assert.equal(asReviewer.body.application.answers.length, 2, "their answers are read");
+    // Quinn saved no week: a reviewer is not told even that.
+    assert.deepEqual((await look("lloyd", "quinn")).body.application.about, { studying: STUDYING, done: false });
+
+    const full = { studying: STUDYING, done: false, mainCampus: "Jubilee", free: ["Tue, 5pm to 9pm"], canMake: "Can make Group Nine" };
+    for (const who of ["zach", "tess", "idris"]) {
+      const res = await look(who, "pia");
+      assert.equal(res.status, 200, who);
+      assert.deepEqual(res.body.application.about, full, who);
+      assert.deepEqual(Object.keys(res.body.application.about), ["studying", "done", ...KEYS], `${who}: the keys in the order they were`);
+    }
+    const none = (await look("tess", "quinn")).body.application.about;
+    assert.deepEqual([none.mainCampus, none.free, none.canMake], ["No availability given", ["No availability given"], "Can make 0 of 1 group"]);
+    assert.equal((await look("vera", "pia")).status, 404, "a co-lead whose standing has ended reads nothing, as the gate has it");
+  });
+
+  test("a reviewer's read makes neither the read of the person's week nor of the run's groups; a decider's makes both", async () => {
+    world20();
+    const reviewer = await collectionsAskedBy("lloyd", "pia");
+    assert.ok(!reviewer.includes("availability"), "a reviewer's read reads the person's week");
+    assert.ok(!reviewer.includes("courseGroups"), "a reviewer's read reads the run's groups");
+    for (const who of ["tess", "zach", "idris"]) {
+      const decider = await collectionsAskedBy(who, "pia");
+      assert.ok(decider.includes("availability") && decider.includes("courseGroups"), `${who}: ${decider.join(", ")}`);
+    }
+  });
+
+  test("the drawn page: a reviewer reads Studying, Done this course and the answers, and no row of where or when; an admin and both leads read every row", async () => {
+    world20();
+    const reviewer = await drawPage("lloyd", "pia");
+    for (const words of [D.ABOUT_THEM, D.STUDYING, STUDYING, D.DONE_THIS_COURSE, D.THEIR_ANSWERS, "Answer from pia."]) {
+      assert.ok(reviewer.text.includes(words), `a reviewer's page lacks "${words}"`);
+    }
+    for (const words of WHERE_AND_WHEN) assert.ok(!reviewer.html.includes(words), `a reviewer's page draws "${words}"`);
+    for (const who of ["zach", "tess", "idris"]) {
+      const page = await drawPage(who, "pia");
+      for (const words of [D.STUDYING, STUDYING, D.DONE_THIS_COURSE, D.MAIN_CAMPUS, "Jubilee", D.WHEN_THEYRE_FREE, "Tue, 5pm to 9pm", "Can make Group Nine"]) {
+        assert.ok(page.text.includes(words), `${who}'s page lacks "${words}"`);
+      }
+    }
+  });
+
+  test("somebody who reviews this intake and stands as its lead reads all three; the lead of another course who reviews this one reads none", async () => {
+    world20();
+    const term = read(`admissionRounds/${TERM}`);
+    const entry = term.programmes[INTAKE];
+    // Idris, a co-lead who stands, also reviews it; Nadia, who leads the term's other intake, reviews this one.
+    world.db.poke(`admissionRounds/${TERM}`, { programmes: { ...term.programmes, [INTAKE]: { ...entry, reviewerUids: [...(entry.reviewerUids ?? []), "idris", "nadia"] } } });
+    world.db.poke("users/nadia", { admissionsReviewer: true });
+    assert.equal(read(`admissionRounds/${TERM}`).programmes[INTAKE_TWO].leadUid, "nadia", "the world's other intake is not Nadia's");
+
+    // The lead's role is asked of this intake before the reviewer's, so both at once is a lead's read.
+    const both = await look("idris", "pia");
+    assert.equal(both.status, 200);
+    assert.deepEqual(both.body.application.about, { studying: STUDYING, done: false, mainCampus: "Jubilee", free: ["Tue, 5pm to 9pm"], canMake: "Can make Group Nine" });
+    const bothReads = await collectionsAskedBy("idris", "pia");
+    assert.ok(bothReads.includes("availability") && bothReads.includes("courseGroups"), bothReads.join(", "));
+    const bothPage = await drawPage("idris", "pia");
+    for (const words of [D.MAIN_CAMPUS, "Jubilee", D.WHEN_THEYRE_FREE, "Tue, 5pm to 9pm", "Can make Group Nine"]) assert.ok(bothPage.text.includes(words), `"${words}"`);
+
+    // Leading another course is asked of that course's entry alone: here Nadia is a reviewer, and reads none of the three.
+    const other = await look("nadia", "pia");
+    assert.equal(other.status, 200);
+    assert.deepEqual(other.body.application.about, { studying: STUDYING, done: false });
+    const whole = JSON.stringify(other.body);
+    for (const words of WHERE_AND_WHEN) assert.ok(!whole.includes(words), `the other course's lead's answer carries "${words}"`);
+    for (const key of KEYS) assert.ok(!whole.includes(`"${key}"`), `the other course's lead's answer has the key ${key}`);
+    const otherReads = await collectionsAskedBy("nadia", "pia");
+    assert.ok(!otherReads.includes("availability") && !otherReads.includes("courseGroups"), otherReads.join(", "));
+    const otherPage = await drawPage("nadia", "pia");
+    assert.ok(otherPage.text.includes(STUDYING), otherPage.text);
+    for (const words of WHERE_AND_WHEN) assert.ok(!otherPage.html.includes(words), `the other course's lead's page draws "${words}"`);
   });
 });
