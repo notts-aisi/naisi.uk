@@ -15,7 +15,7 @@
  *     from the plan, a share rounded up into the words, the fingerprint, the
  *     first save's time kept, who saved it; a course with no certificate
  *     stores no words; each refusal writes nothing; the combined form's rule
- *     is never written over.
+ *     is never written over; a run no intake names keeps no intake's rule.
  *  5. Presenting in the words: the clause last in every variant, with the
  *     default name of the occasion and with another, the pieces' clause
  *     without its "and"; with presenting off every variant byte for byte
@@ -40,11 +40,21 @@ import { createHash } from "node:crypto";
 import { describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { END, RUN, makeFinishWorld } from "./lib/finishWorld.mjs";
+import { intakeEntry, termDoc } from "./lib/perCourseTermWorld.mjs";
 
 mock.timers.enable({ apis: ["Date"], now: END });
 
 const made = await makeFinishWorld("__certificateRuleWords");
-const { world, reset, loadTs } = made;
+const { world, loadTs } = made;
+
+/** The run the writer's sections save on: one an intake of a per-course term names (a term of this suite's own). */
+const INTAKE_RUN = "tide-studies-spring-2031__run00031";
+const INTAKE_ID = "tide-studies-sp31";
+const TERM_PATH = "admissionRounds/tide-term-2031__t3rm0031";
+function reset() {
+  made.reset();
+  world.db.seed(TERM_PATH, termDoc({ label: "Spring 2031", programmeIds: [INTAKE_ID], programmes: { [INTAKE_ID]: intakeEntry({ name: "Tide Studies", shortName: "Tide Studies", runId: INTAKE_RUN }) }, questionSetIds: [] }));
+}
 const words = await loadTs("lib/courses/certificateRule/words.ts");
 const write = await loadTs("lib/courses/certificateRule/write.ts");
 const { normalizeCourseRun } = await loadTs("lib/firestore/courses.ts");
@@ -172,14 +182,14 @@ describe("3. what is short, in words", () => {
 // 4. The one writer
 // ---------------------------------------------------------------------------
 
-const RULE_PATH = `courseFinishing/${RUN.agi}`;
+const RULE_PATH = `courseFinishing/${INTAKE_RUN}`;
 const p = (text) => ({ type: "p", runs: [{ text }] });
 // Closed with a link: a task closed by a tick alone never counts (section 8).
 const task = (id, title, counts, closes = "link") => ({ id, type: "task", title, what: [p("Do it.")], closes, linkLabel: closes === "tick" ? "" : "Link to it", question: "", answerWords: null, driveOnly: false, minutes: null, ...(counts ? { countsForCertificate: true } : {}) });
 const weekOf = (weekNumber, blocks) => ({ id: `w0${weekNumber}`, weekNumber, summary: "", materials: [], exercises: [], checklist: [], blocks: [{ id: `s${weekNumber}`, type: "part", title: "Part", time: "", framing: [], blocks }] });
 
 /** A run of six taught weeks out of seven, the fourth with no session. */
-function runOf(id = RUN.agi) {
+function runOf(id = INTAKE_RUN) {
   const weekPlan = [1, 2, 3, 4, 5, 6, 7].map((n) => ({ kind: "week", weekNumber: n, weekId: `w0${n}`, ...(n === 4 ? { sessions: "none" } : {}) }));
   return normalizeCourseRun(id, { courseId: "c", courseTitle: "A course", label: "A term", status: "running", enrolMode: "admissions", startDate: "2031-01-06", weekPlan });
 }
@@ -199,7 +209,7 @@ describe("4. the one writer", () => {
     const sentence = `To earn the certificate, come to at least 4 of the 6 sessions, 2 of them in person, and hand in Map the harbour from week 2 and Your sketch of the lock from week 6.${AFTER}`;
     assert.deepEqual(stored, {
       kind: "intake-rule",
-      runId: RUN.agi,
+      runId: INTAKE_RUN,
       gives: true,
       sessions: { as: "share", percent: 60 },
       inPerson: 2,
@@ -268,9 +278,18 @@ describe("4. the one writer", () => {
 
   test("the combined form's rule is never written over", async () => {
     reset();
-    world.db.seed(RULE_PATH, { kind: "rule", runId: RUN.agi, atLeast: 4, setAt: END });
+    world.db.seed(RULE_PATH, { kind: "rule", runId: INTAKE_RUN, atLeast: 4, setAt: END });
     const before = made.everything();
     await assert.rejects(save({ gives: true, sessions: { as: "count", atLeast: 4 }, inPerson: 0 }), /another kind/);
+    assert.equal(made.everything(), before);
+  });
+
+  test("a run no intake names keeps no intake's rule: a combined form's run, and a run nobody names, are written nothing", async () => {
+    reset();
+    const before = made.everything();
+    await assert.rejects(save({ gives: true, sessions: { as: "count", atLeast: 4 }, inPerson: 0 }, { run: runOf(RUN.agi) }), /No intake names this run/);
+    await assert.rejects(save({ gives: true, sessions: { as: "count", atLeast: 4 }, inPerson: 0 }, { run: runOf("nobody-names-this__run00099") }), /No intake names this run/);
+    await assert.rejects(save({ gives: false, sessions: null, inPerson: 0 }, { run: runOf(RUN.agi) }), /No intake names this run/, "not even no certificate");
     assert.equal(made.everything(), before);
   });
 
@@ -415,12 +434,12 @@ describe("6. presenting through the one writer", () => {
 
   test("a rule stored before reads unchanged, and saving the same settings again changes neither its words nor its fingerprint", async () => {
     reset();
-    const before = { kind: "intake-rule", runId: RUN.agi, gives: true, sessions: BASE.sessions, inPerson: 2, pieces: [{ weekId: "w02", blockId: "t2", kind: "task" }, { weekId: "w06", blockId: "t6", kind: "task" }], taught: 6, words: OFF_WORDS, fingerprint: print(OFF_WORDS), byUid: "tess", setAt: END, firstSetAt: END };
+    const before = { kind: "intake-rule", runId: INTAKE_RUN, gives: true, sessions: BASE.sessions, inPerson: 2, pieces: [{ weekId: "w02", blockId: "t2", kind: "task" }, { weekId: "w06", blockId: "t6", kind: "task" }], taught: 6, words: OFF_WORDS, fingerprint: print(OFF_WORDS), byUid: "tess", setAt: END, firstSetAt: END };
     world.db.seed(RULE_PATH, before);
     const model = await loadTs("lib/courses/certificateRule/model.ts");
     const { kind, ...fields } = before;
     assert.equal(kind, "intake-rule");
-    assert.deepEqual(model.normalizeIntakeRule(RUN.agi, world.db.read(RULE_PATH)), fields);
+    assert.deepEqual(model.normalizeIntakeRule(INTAKE_RUN, world.db.read(RULE_PATH)), fields);
     const again = await save(BASE);
     assert.deepEqual([again.first, again.wordsChanged, world.db.read(RULE_PATH).fingerprint], [false, false, print(OFF_WORDS)]);
     assert.deepEqual(world.db.read(RULE_PATH), { ...before, byUid: "claudia" });

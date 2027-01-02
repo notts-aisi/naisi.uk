@@ -8549,9 +8549,11 @@ stayed to the end, from the moment that session ends.
 
 ### Deploy
 
-One new rules block, `courseFinishing` shut to every browser (the two
-finishing routes are the only writers, and only the server reads it). No
-index: every query is one equality on one field.
+One new rules block, `courseFinishing` shut to every browser (only the
+server writes and reads it: the two finishing routes for the combined form's
+rule and decisions, and for an intake the rule's one writer and the
+presenting writers, below). No index: every query is one equality on one
+field.
 
 ## An intake's certificate rule, underneath
 
@@ -8560,8 +8562,10 @@ has a certificate rule of its own: whether it gives a certificate at all,
 the sessions needed (a number, or a share of the taught sessions), how many
 of them in person, and the coursework that counts. Nothing about one course
 is in code. The code is `src/lib/courses/certificateRule/` (the model, the
-words, the one writer, where somebody stands, the readers). Nothing draws it
-yet and nothing emails it: no page, route or email reads it on this branch.
+words, the one writer, where somebody stands, the readers). Only a run an
+intake of a per-course term names keeps one: the writer refuses any other
+run, and the readers answer no standing for one. When this section was
+written, no page, route or email read or wrote it yet.
 
 ### What is stored, and why
 
@@ -8584,7 +8588,11 @@ save. The one writer, `writeIntakeRuleIn`, builds everything nobody types at
 that save: the pieces switched on in the run's own weeks (a task, a link box
 or a written answer whose block carries `countsForCertificate: true`, read by
 `countingPiecesOf`; no key when off, so every week stored before it reads as
-it did), the taught sessions of the run's plan (a week with no session left
+it did). Only a piece with something handed in can count: a task closed by a
+tick alone is left out even with the key on it, and
+`canCountTowardsCertificate` in `weekBlocks/model.ts` is the one answer to
+whether a block can count, for the list and for the editor's switch. Then the
+taught sessions of the run's plan (a week with no session left
 out), the sentence (`certificateRuleSentence`) and its fingerprint. A share
 becomes a number once, in `sessionsNeededOf`: rounded up, never below one,
 never above the taught sessions. A course that gives no certificate stores
@@ -8600,8 +8608,13 @@ line a week (`linesOf`):
   or a register that says it was not held);
 - in person: in the room, and a session that did not happen;
 - still to come: a register not finished yet, or a session to come;
-- a session that passed while its group was archived, with no register, did
-  not happen, as the Sessions tab says it.
+- a session that passed while its group was archived (it started at or
+  after the group was last archived and before it was restored) with no
+  register document did not happen, as the Sessions tab says it; a register
+  opened for it and never finished counts for nobody;
+- a week spent in a group archived since counts from its finished registers
+  of sessions held, and from its sessions that did not happen, which count as
+  any session that did not happen does.
 
 During the course somebody is **Past the rule** when what they came to and
 what is still to come cannot reach the sessions needed (or the same in
@@ -8609,8 +8622,9 @@ person), **At the limit** while they still need something and need every
 session left for it, and **On track** otherwise. Coursework never puts
 anybody at the limit during the course. Once the run's last session is over
 they **Meet the rule**, or are short, with what is short in words ("1
-session short, no Map the harbour"; "Joined in week 3, …" for somebody who
-joined after a session they were due at). A piece counts once it is handed
+session short, no Map the harbour", "No written answer from week 2"; and
+"Joined in week 3" alone for somebody who joined after a session they were
+due at, the counts staying on the standing). A piece counts once it is handed
 in, read or not, late or not, and stops counting only while it is asked for
 again with nothing new in.
 

@@ -147,6 +147,18 @@ describe("2. what a stored rule reads as", () => {
     assert.equal(none({ fingerprint: "none" }), null, "a course that gives a certificate has a fingerprint of its words");
     assert.equal(none({ fingerprint: "0123456789ABCDEF" }), null);
   });
+
+  test("a document shaped like a rule but inconsistent reads as no rule, never as one that gives a certificate", () => {
+    const none = (over) => model.normalizeIntakeRule(RUN.agi, stored(over));
+    assert.equal(none({ sessions: { as: "count", atLeast: 7 } }), null, "more sessions needed than it says are taught");
+    assert.equal(none({ sessions: { as: "count", atLeast: 6 } }).sessions.atLeast, 6, "every taught session is a rule");
+    assert.equal(none({ inPerson: 4 }), null, "more in person than the sessions needed");
+    assert.equal(none({ inPerson: 3 }).inPerson, 3, "all of them in person is a rule");
+    assert.equal(none({ sessions: { as: "share", percent: 50 }, inPerson: 4 }), null, "more in person than a share's sessions needed (50% of 6 is 3)");
+    assert.equal(none({ sessions: { as: "share", percent: 50 }, inPerson: 3 }).inPerson, 3);
+    for (const weekId of ["week2", "w2", "w00", "w61", "w02/x"]) assert.equal(none({ pieces: [{ weekId, blockId: "k2-task", kind: "task" }] }), null, `a piece whose week id names no week: ${weekId}`);
+    assert.equal(none({ gives: false, sessions: { as: "count", atLeast: 9 }, inPerson: 9 }).gives, false, "no certificate still reads as none given");
+  });
 });
 
 describe("3. the sessions needed, as a number", () => {

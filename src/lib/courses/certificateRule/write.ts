@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { FieldValue, type Firestore, type Transaction } from "firebase-admin/firestore";
+import { runNamedByIntakeIfKnown } from "@/lib/applications/intakes/placing/intakeRun";
 import type { CourseRunDoc } from "@/lib/firestore/courses";
 import { FINISHING_COLLECTION } from "../finishing/model";
 import { countingPiecesOf, type CountingPiece, type ReadableWeek } from "../weekBlocks/reader";
@@ -41,7 +42,13 @@ import { certificateRuleSentence } from "./words";
  * (`IntakeRuleRefused`, in staff words) settings the run's taught sessions
  * cannot hold, more pieces than the rule keeps, and words too long to keep;
  * and it throws on a run whose document is the combined form's rule, which
- * no intake's save may overwrite.
+ * no intake's save may overwrite, and on a run no intake of a per-course term
+ * names (`runNamedByIntakeIfKnown`: a combined form's run, a run nobody
+ * names, or one it cannot tell about), so no such run ever keeps an intake's
+ * rule.
+ *
+ * NEVER: write the document any other way; call it from a page; call it
+ * without the caller's own gate (it checks no person).
  */
 
 /** A save refused, in staff words, before anything is written. */
@@ -123,6 +130,8 @@ export function intakeRuleToStore(input: Omit<IntakeRuleWriteInput, "byUid">): {
 
 /** THE ONE WRITE (see the module comment). */
 export async function writeIntakeRuleIn(tx: Transaction, db: Firestore, input: IntakeRuleWriteInput): Promise<IntakeRuleWritten> {
+  // Outside the transaction: which term names the run is read, never written, here.
+  if ((await runNamedByIntakeIfKnown(db, input.run.id)) !== true) throw new Error("No intake names this run: an intake's certificate rule is kept only on an intake's run.");
   const ref = db.collection(FINISHING_COLLECTION).doc(intakeRuleId(input.run.id));
   const snap = await tx.get(ref);
   const raw = snap.exists ? ((snap.data() ?? {}) as Record<string, unknown>) : null;

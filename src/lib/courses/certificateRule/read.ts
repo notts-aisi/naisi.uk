@@ -1,5 +1,6 @@
 import "server-only";
 import type { Firestore } from "firebase-admin/firestore";
+import { runNamedByIntake } from "@/lib/applications/intakes/placing/intakeRun";
 import { attendanceDocId, joinedOnline, normalizeCourseAttendance, type CourseAttendanceDoc } from "@/lib/firestore/courseAttendance";
 import { normalizeCourseEnrolment, type CourseEnrolmentDoc } from "@/lib/firestore/courseEnrolments";
 import { exerciseResponseId } from "@/lib/firestore/courseExercises";
@@ -251,11 +252,13 @@ function keepRows(docs: ReadonlyArray<{ id: string; data: () => Raw | undefined 
 /**
  * EVERYBODY TAKING PART IN A RUN, AND WHERE EACH STANDS, for staff; null
  * when no rule is saved or the course gives no certificate (nothing is said
- * anywhere). The clock is `now`: whether the run is over, what is late.
+ * anywhere), for a run no intake names (`runNamedByIntake`), and for a run
+ * gone or being destroyed. The clock is `now`: whether the run is over, what
+ * is late.
  */
 export async function readStandings(db: Firestore, run: CourseRunDoc, now: Date): Promise<RunStandings | null> {
-  const rule = await readIntakeRule(db, run.id);
-  if (!rule || !rule.gives) return null;
+  const [rule, named, runSnap] = await Promise.all([readIntakeRule(db, run.id), runNamedByIntake(db, run.id), db.collection("courseRuns").doc(run.id).get()]);
+  if (!rule || !rule.gives || !named || !runSnap.exists || runSnap.data()?.destroying === true) return null;
   const weekIds = new Set(rule.pieces.map((piece) => piece.weekId));
   const [groupSnap, placeSnap, registerSnap, rowSnap, recordSnap, names, presentingSnap] = await Promise.all([
     db.collection("courseGroups").where("runId", "==", run.id).get(),
@@ -291,19 +294,21 @@ export async function readStandings(db: Firestore, run: CourseRunDoc, now: Date)
 
 /**
  * ONE PERSON'S OWN STANDING, by their place on the run; null with no rule, a
- * course that gives no certificate, a run that is gone, or no place taking
- * part in a group. Reads the run, the rule, the run's groups and registers
+ * course that gives no certificate, a run that is gone or being destroyed, a
+ * run no intake names (`runNamedByIntake`), or no place taking part in a
+ * group. Reads the run, the rule, the run's groups and registers
  * (one equality on the run each, as everybody's standing reads them), and
  * their own rows and week records of the rule's pieces by address.
  */
 export async function readOwnStanding(db: Firestore, runId: string, uid: string, now: Date): Promise<Standing | null> {
   if (!runId || runId.includes("/") || !uid || uid.includes("/")) return null;
-  const [runSnap, rule, placeSnap] = await Promise.all([
+  const [runSnap, rule, placeSnap, named] = await Promise.all([
     db.collection("courseRuns").doc(runId).get(),
     readIntakeRule(db, runId),
     db.collection("courseEnrolments").doc(`${runId}__${uid}`).get(),
+    runNamedByIntake(db, runId),
   ]);
-  if (!rule || !rule.gives || !runSnap.exists || runSnap.data()?.destroying === true || !placeSnap.exists) return null;
+  if (!rule || !rule.gives || !named || !runSnap.exists || runSnap.data()?.destroying === true || !placeSnap.exists) return null;
   const run = normalizeCourseRun(runSnap.id, runSnap.data() ?? {});
   const place = normalizeCourseEnrolment(placeSnap.id, placeSnap.data() ?? {});
   if (place.uid !== uid || !takesPart(place, runId)) return null;

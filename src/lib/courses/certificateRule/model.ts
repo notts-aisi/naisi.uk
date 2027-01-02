@@ -1,3 +1,4 @@
+import { weekNumberOf } from "../askAgain/model";
 import { finishRuleId } from "../finishing/model";
 import { resolveSessions } from "../sessions";
 import { isValidDateKey } from "../weekPlan";
@@ -214,11 +215,11 @@ function symposiumIn(value: unknown): RuleSymposium | undefined {
   return { ...(name !== undefined ? { name } : {}), first, second };
 }
 
-/** A stored piece, or null for one not of the shape. */
+/** A stored piece, or null for one not of the shape: its week id must name a week ("w01" to "w60"). */
 function pieceIn(value: unknown): RulePiece | null {
   if (!isRecord(value)) return null;
   const { weekId, blockId, kind } = value;
-  if (typeof weekId !== "string" || !weekId || typeof blockId !== "string" || !blockId || !isCountingKind(kind)) return null;
+  if (typeof weekId !== "string" || weekNumberOf(weekId) === 0 || typeof blockId !== "string" || !blockId || !isCountingKind(kind)) return null;
   return { weekId, blockId, kind };
 }
 
@@ -265,7 +266,10 @@ export function taughtSessionsOf(run: CourseRunDoc): number {
 
 /**
  * A stored rule, or null for a document that is not one: another kind, a run
- * id that is not the document's own, or values no rule can hold. A course
+ * id that is not the document's own, or values no rule can hold. A document
+ * shaped like a rule but inconsistent is no rule either, never one that gives
+ * a certificate: more sessions needed than it says are taught, more in person
+ * than the sessions needed, or a piece whose week id names no week. A course
  * that gives no certificate reads with nothing else, whatever else is stored.
  * `presenting` reads off when absent; anything but `true` there, an occasion
  * stored without it, or an occasion not of its shape, is no rule (failing
@@ -287,6 +291,9 @@ export function normalizeIntakeRule(id: string, data: Raw | undefined): IntakeRu
   const taught = wholeIn(data.taught, 1, INTAKE_RULE_LIMITS.maxTaught);
   const inPerson = wholeIn(data.inPerson, 0, INTAKE_RULE_LIMITS.maxInPerson);
   if (!sessions || taught === null || inPerson === null) return null;
+  // Only the one writer writes the document, and it refuses both at the save: only a hand edit could leave either.
+  if (sessions.as === "count" && sessions.atLeast > taught) return null;
+  if (inPerson > sessionsNeededOf({ gives: true, sessions }, taught)) return null;
   if (!Array.isArray(data.pieces) || data.pieces.length > INTAKE_RULE_LIMITS.maxPieces) return null;
   const pieces = data.pieces.map(pieceIn);
   if (pieces.some((piece) => piece === null)) return null;

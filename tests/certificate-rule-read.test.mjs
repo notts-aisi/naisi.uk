@@ -9,7 +9,9 @@
  * Held:
  *
  *  1. The rule by its address; none for a run of a combined form, whatever
- *     it stores; none for a run with nothing saved.
+ *     it stores; none for a run with nothing saved. No standing for a run no
+ *     intake names, even with an intake's rule stored on it, nor for a run
+ *     being destroyed.
  *  2. Everybody taking part, during the course: each line from the register
  *     of the session they were due at, a session that did not happen counted
  *     as came and in person, a register not finished as still to come, a
@@ -170,6 +172,26 @@ describe("1. the rule by its address", () => {
     assert.equal(await read.readStandings(world.courseDb, normalizeCourseRun(RUN.agi, world.db.read(`courseRuns/${RUN.agi}`)), MID), null);
     assert.equal(await read.readOwnStanding(world.courseDb, RUN.agi, "amara", MID), null);
     assert.equal(await read.readIntakeRule(world.courseDb, "a/b"), null);
+  });
+
+  test("a run no intake names has no standing, even with an intake's rule stored on it", async () => {
+    seedMiddle();
+    await saveRule();
+    const stored = world.db.read(`courseFinishing/${SPRING}`);
+    world.db.seed(`courseFinishing/${RUN.agi}`, { ...stored, runId: RUN.agi });
+    const combined = normalizeCourseRun(RUN.agi, world.db.read(`courseRuns/${RUN.agi}`));
+    assert.equal((await read.readIntakeRule(world.courseDb, RUN.agi)).runId, RUN.agi, "by its address, the document reads as stored");
+    assert.equal(await read.readStandings(world.courseDb, combined, MID), null);
+    assert.equal(await read.readOwnStanding(world.courseDb, RUN.agi, "amara", MID), null);
+  });
+
+  test("a run being destroyed has no standing, for everybody or for one person", async () => {
+    seedMiddle();
+    await saveRule();
+    assert.notEqual(await read.readStandings(world.courseDb, spring(), MID), null);
+    world.db.poke(`courseRuns/${SPRING}`, { destroying: true });
+    assert.equal(await read.readStandings(world.courseDb, spring(), MID), null);
+    assert.equal(await read.readOwnStanding(world.courseDb, SPRING, "mo", MID), null);
   });
 });
 
