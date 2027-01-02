@@ -395,9 +395,9 @@ export const FIXTURE_COLLECTIONS = [
   // each with its survey's id as `surveyId`. Written by the survey routes a
   // spec drives, before they read a name, and by nothing a fixture seeds.
   "recordOpenings",
-  // A person's Kairos choice, one document keyed by their uid. A survey's
-  // answer route writes it only when the person changed the box on the form,
-  // so a fixture account's is counted, and removed, by that uid.
+  // A person's Kairos choice, one document keyed by their uid. Nothing the
+  // site does writes one now; one a run from before the survey's box came out
+  // left is counted, and removed, by a fixture account's uid.
   "kairosChoices",
   // The record of a message sent from Messages: who wrote it, the tags it was
   // for (their ids kept as `tagIds`, by which a fixture finds the sends to its

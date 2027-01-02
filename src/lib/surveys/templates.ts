@@ -299,10 +299,9 @@ const P6 = text("q_p6", "What do you most want to get out of this programme?", f
 
 /**
  * P7: the consent. Its statement is shown as text; the box for the follow-ups
- * starts unticked, and the follow-ups go only to people who ticked it. The
- * questionnaire's second opt-in, sharing with Kairos, is shared by default
- * instead: every programme survey's form ends with a way to say no, drawn by
- * the form itself (`asksKairos`), never an item an edit could take out.
+ * starts unticked, and the follow-ups go only to people who ticked it. No
+ * survey asks about sharing a person's details with Kairos: nothing with a
+ * name goes there.
  */
 const P7: SurveyConsentItem = {
   kind: "consent",

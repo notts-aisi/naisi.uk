@@ -44,10 +44,9 @@
  *     and each reader reads what the policy says.
  *  E. The weeks and after the end (to Fri 11 Dec). Every register typed and
  *     finished by its facilitator in its own week, Callum taken off after
- *     week 2, the survey at the end sent and answered (Kofi saying no to
- *     sharing with Kairos on its form), the rule for who finished set, each
- *     group's fellows rated. Who finished, the head, the Kairos report and
- *     its file, public numbers (published and taken down), This term in
+ *     week 2, the survey at the end sent and answered, the rule for who
+ *     finished set, each group's fellows rated. Who finished, the head, the
+ *     Kairos report of totals, public numbers (published and taken down), This term in
  *     numbers and certificates say the same numbers, each with the base it
  *     rests on.
  *
@@ -789,7 +788,7 @@ async function tellTheStory() {
       q_c9: { type: "choices", optionIds: ["o_none"] },
     }),
     dev: await answerAfter("dev", { q_q1: scale(6), q_q3: scale(5), q_c4: scale(5), q_a1: choice("o_sped") }),
-    kofi: await answerAfter("kofi", { q_c1: choice("o_stage4"), q_q1: scale(8), q_a5: words("I dropped a module for it.", true) }, { kairos: false }),
+    kofi: await answerAfter("kofi", { q_c1: choice("o_stage4"), q_q1: scale(8), q_a5: words("I dropped a module for it.", true) }),
   };
 
   // ---- After the end: Thu 10 Dec ---------------------------------------------------

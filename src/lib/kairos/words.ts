@@ -12,16 +12,6 @@
  * Pure: words only, so the form and the profile's panel can import them.
  */
 
-export const KAIROS_FORM_WORDS = {
-  heading: "Sharing with Kairos",
-  what:
-    "We share your name and your record on this programme with Kairos, our funder: how many sessions you came to, whether you finished, and how you were rated at the end.",
-  why: "Sharing helps us make our case to our funders and sponsors, so leaving it on helps NAISI.",
-  box: "Don’t share my details with Kairos",
-  after:
-    "Saying no stops only what goes to Kairos with your name. We still see your answers, and they still count in our totals. You can change this at any time on your profile.",
-} as const;
-
 export const KAIROS_SETTING_WORDS = {
   heading: "Sharing with Kairos",
   description: "What we share with Kairos, our funder, about the programmes you take part in.",

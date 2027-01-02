@@ -13,11 +13,12 @@ import { REFUSAL } from "@/lib/surveys/words";
  * secret in the person's link IS the credential: it opens their own row and
  * nobody else's, and the answers are kept against them, once.
  *
- * Body `{ token, answers, consents?, kairos? }`, `consents` being what the
- * survey's consent boxes say, kept on the person's row, and `kairos` the
- * Kairos choice when the person changed it on the form, kept on their own
- * record. A link that opens nothing is answered with one sentence whatever
- * the reason; a survey's test link keeps nothing.
+ * Body `{ token, answers, consents? }`, `consents` being what the survey's
+ * consent boxes say, kept on the person's row. A `kairos` in the body, sent
+ * by a form drawn while surveys still asked about sharing with Kairos, is
+ * handed on so the answer is refused whole. A link that opens nothing is
+ * answered with one sentence whatever the reason; a survey's test link keeps
+ * nothing.
  *
  * NO IP ADDRESS IS KEPT. The address is read for one thing only, a count in
  * this server's memory that slows down somebody trying secrets, and it is

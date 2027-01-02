@@ -5,8 +5,7 @@ import OptionRow from "@/components/ui/OptionRow";
 import Select from "@/components/ui/Select";
 import { Input, Textarea } from "@/components/ui/Input";
 import { useHydrated } from "@/hooks/useHydrated";
-import { KAIROS_FORM_WORDS } from "@/lib/kairos/words";
-import type { AnswerConsent, AnswerKairos, AnswerPage, AnswerQuestion, AnswerSubmit } from "@/lib/surveys/answerView";
+import type { AnswerConsent, AnswerPage, AnswerQuestion, AnswerSubmit } from "@/lib/surveys/answerView";
 import { missingOf, type RequiredNeed } from "@/lib/surveys/items";
 import { ANSWER_WORDS, missingWords, pageWords, pickUpToWords } from "@/lib/surveys/words";
 import styles from "./SurveyForm.module.css";
@@ -40,12 +39,6 @@ import { AnonymousFormCard } from "@/features/anonymousFeedback/AfterTheSurvey";
  * starts unticked and is never required, and so is "You can quote this,
  * without my name" under a long answer, whose tick is sent with the words it
  * is under.
- *
- * THE KAIROS CHOICE ends the last page of every programme survey: what goes
- * to Kairos, why sharing helps, and "Don't share my details with Kairos",
- * ticked before the person touches it only when their own record already says
- * no. It is sent only when the person changes it here, so a form left open
- * cannot put back a choice they changed elsewhere since it was drawn.
  */
 
 type Props = {
@@ -54,8 +47,6 @@ type Props = {
   submit: AnswerSubmit;
   /** Sentence shown in place of Send on a test link. */
   testWords: string;
-  /** The Kairos choice the last page ends with, or null for a survey that does not ask it. */
-  kairos: AnswerKairos | null;
   /**
    * The Send button's words where they are not "Send my answers" (a
    * check-in's "Send check-in"). A survey that gives its own words has one
@@ -72,21 +63,6 @@ const mostField = (questionId: string) => `${questionId}.most`;
 const consentField = (purpose: string) => `consent.${purpose}`;
 /** The field name of the box under a long answer: "You can quote this, without my name". */
 const quoteField = (questionId: string) => `${questionId}.quote`;
-/** The Kairos box, ticked to say no, and where it started. */
-const KAIROS_NO = "kairos.no";
-const KAIROS_WAS = "kairos.was";
-
-/**
- * The Kairos choice in the form, as the route reads it: `true` (shared) or
- * `false` (not shared) when the person changed the box from where it
- * started, and undefined when they left it as it was.
- */
-export function kairosIn(data: FormData): boolean | undefined {
-  const was = data.get(KAIROS_WAS);
-  if (was !== "shared" && was !== "no") return undefined;
-  const now = data.get(KAIROS_NO) === "yes" ? "no" : "shared";
-  return now === was ? undefined : now === "shared";
-}
 
 /** A whole number typed in a box, or null when the box is empty or not a number. */
 function typedNumber(value: string | null): number | null {
@@ -101,7 +77,7 @@ function typedNumber(value: string | null): number | null {
 export function answersIn(
   form: HTMLFormElement,
   pages: readonly AnswerPage[],
-): { answers: Record<string, unknown>; consents: Record<string, boolean> | null; kairos: boolean | undefined } {
+): { answers: Record<string, unknown>; consents: Record<string, boolean> | null } {
   const data = new FormData(form);
   const out: Record<string, unknown> = {};
   const one = (name: string) => {
@@ -164,7 +140,7 @@ export function answersIn(
       for (const box of consent.boxes) consents[box.purpose] = data.get(consentField(box.purpose)) === "yes";
     }
   }
-  return { answers: out, consents, kairos: kairosIn(data) };
+  return { answers: out, consents };
 }
 
 /** One point's words, as a screen reader says it: "4 out of 7: The gist, to a friend". */
@@ -508,28 +484,6 @@ function Consent({ consent }: { consent: AnswerConsent }) {
   );
 }
 
-/**
- * The Kairos choice: what is shared and why, then the one box that says no.
- * The hidden field carries where the box started, so only a change the
- * person made here is sent.
- */
-function KairosChoice({ kairos }: { kairos: AnswerKairos }) {
-  return (
-    <fieldset className={styles.consent}>
-      <legend className={styles.consentLegend}>{KAIROS_FORM_WORDS.heading}</legend>
-      <p className={styles.consentStatement}>{KAIROS_FORM_WORDS.what}</p>
-      <p className={styles.consentStatement}>{KAIROS_FORM_WORDS.why}</p>
-      <input type="hidden" name={KAIROS_WAS} value={kairos.said} />
-      <div className={styles.options}>
-        <OptionRow type="checkbox" name={KAIROS_NO} value="yes" defaultChecked={kairos.said === "no"}>
-          {KAIROS_FORM_WORDS.box}
-        </OptionRow>
-      </div>
-      <p className={styles.kairosAfter}>{KAIROS_FORM_WORDS.after}</p>
-    </fieldset>
-  );
-}
-
 /** What each required question on these pages needs, in order. */
 function needsOf(pages: readonly AnswerPage[]): RequiredNeed[] {
   return pages.flatMap((page) => page.questions.flatMap((question) => (question.need ? [question.need] : [])));
@@ -547,7 +501,7 @@ function focusQuestion(questionId: string) {
   (control ?? block)?.focus();
 }
 
-export default function SurveyForm({ pages, closing, submit, testWords, kairos, send }: Props) {
+export default function SurveyForm({ pages, closing, submit, testWords, send }: Props) {
   const hydrated = useHydrated();
   const [page, setPage] = useState(0);
   const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
@@ -608,8 +562,8 @@ export default function SurveyForm({ pages, closing, submit, testWords, kairos, 
     }
     setState("sending");
     setError("");
-    const { answers, consents, kairos: shared } = answersIn(formRef.current, pages);
-    const extra = { ...(consents ? { consents } : {}), ...(shared === undefined ? {} : { kairos: shared }) };
+    const { answers, consents } = answersIn(formRef.current, pages);
+    const extra = consents ? { consents } : {};
     // The questions somebody left blank go to the routes that keep them beside their first answers.
     const request =
       submit.kind === "link"
@@ -689,7 +643,6 @@ export default function SurveyForm({ pages, closing, submit, testWords, kairos, 
           {each.consents.map((consent) => (
             <Consent key={consent.id} consent={consent} />
           ))}
-          {index === last && kairos && <KairosChoice kairos={kairos} />}
           {hydrated && index < last && (
             <div className={styles.finish}>
               {blankLine(each) && (

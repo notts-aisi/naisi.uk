@@ -53,12 +53,11 @@ export async function eventAnswerScreen(
       eyebrow: [eventLine(survey.event.title, survey.event.startAt)],
       title: survey.title,
       intro: paragraphsOf(survey.intro),
-      rule: answerRuleWords(asksPermission(pages, null)),
+      rule: answerRuleWords(asksPermission(pages)),
       box: { heading: CONFIDENTIAL_HEADING, points: box.points, note: box.note },
       pages,
       closing: closingWords(survey.closesAt),
       submit: input.submit,
-      kairos: null,
     },
     consent: null,
   };

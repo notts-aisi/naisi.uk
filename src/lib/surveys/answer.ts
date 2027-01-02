@@ -12,10 +12,8 @@ import {
   type SurveyDoc,
   type SurveyPersonDoc,
 } from "@/lib/firestore/surveys";
-import { writeKairosChoice } from "@/lib/kairos/choice";
 import { KAIROS_REFUSAL } from "@/lib/kairos/words";
 import { consentsAskedOf } from "./consent";
-import { asksKairosHere } from "./courseTerm";
 import { blankRefusal } from "./blank";
 import { readSurveyAnswers, readSurveyConsents, withoutLines, type SurveyConsentPurpose } from "./items";
 import { groupHasMet, hiddenLinesFor, toldGroupOf } from "./personFacts";
@@ -47,13 +45,11 @@ import { REFUSAL } from "./words";
  * later, and where a follow-up survey reads who said yes; an answer can never
  * change once sent.
  *
- * THE KAIROS CHOICE, when the person changed it on the form (`kairos`, true
- * to share and false not to), is kept on their own record through its one
- * writer, in the same transaction: the answers and the choice are kept
- * together, or neither is. The form sends it only when the box was changed,
- * so leaving it as it was writes nothing. A survey whose form draws no box
- * (`asksKairosHere`: a survey after an event, or a course's own survey) refuses
- * an answer that sends one, so nothing it is sent can change the choice.
+ * NO SURVEY ASKS ABOUT SHARING WITH KAIROS, and nothing an answer carries is
+ * kept as a Kairos choice. An answer that carries one (`kairos`, from a form
+ * drawn while surveys still asked it, left open in a tab) is refused whole,
+ * as an answer to a survey that never asked it always was, so the person is
+ * told in a sentence and nothing is stored.
  */
 
 /**
@@ -102,9 +98,8 @@ export async function recordAnswer(
   if (blank) return blank;
   const kairos = input.kairos;
   if (kairos !== undefined && typeof kairos !== "boolean") return { ok: false, status: 400, error: REFUSAL.body };
-  // Only where the form drew the box: never on a course's own survey, whose
-  // answers never set or change the person's Kairos choice, whatever is sent.
-  if (kairos !== undefined && !(await asksKairosHere(db, survey))) return { ok: false, status: 400, error: KAIROS_REFUSAL.notOnSurvey };
+  // No survey asks it, so an answer that carries a choice is refused whole.
+  if (kairos !== undefined) return { ok: false, status: 400, error: KAIROS_REFUSAL.notOnSurvey };
 
   // Whether their group had met: worked out now, kept with the answers.
   const afterFirstSession = groupHasMet(await toldGroupOf(db, survey.runId, person.respondent.uid), now);
@@ -134,9 +129,6 @@ export async function recordAnswer(
       personRef,
       consented ? { answered: true, consents: said.consents, consentsAt: FieldValue.serverTimestamp() } : { answered: true },
     );
-    if (typeof kairos === "boolean") {
-      await writeKairosChoice(db, { uid: fresh.respondent.uid, shared: kairos, via: "survey" }, tx);
-    }
     return { ok: true };
   });
 }

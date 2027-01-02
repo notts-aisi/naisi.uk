@@ -8118,15 +8118,17 @@ describe("the course hub passage", () => {
     assert.equal(kairosModel.sharesWithKairos(null), true);
     assert.equal(kairosModel.sharesWithKairos(kairosModel.normalizeKairosChoice("amara", { uid: "amara", shared: false })), false);
     assert.match(withoutComments(read("src/lib/kairos/model.ts")), /return choice\?\.shared !== false;/);
-    // "Every programme survey ends with a box to say no": every programme
-    // survey, whatever its items, ends its last page with the choice, in
-    // words that say sharing helps.
-    assert.match(withoutComments(read("src/lib/firestore/surveys.ts")), /return survey\.audience\.kind === "programme" \|\| survey\.audience\.kind === "followUps";/);
+    // "Every programme survey ends with a box to say no": the site does less
+    // than this until the next version, which the registry of what waits
+    // names. No survey draws the box, since nothing with a name goes to
+    // Kairos, and an answer that carries a choice is refused whole, so no
+    // answer keeps one.
     const form = withoutComments(read("src/features/surveys/answer/SurveyForm.tsx"));
-    assert.match(form, /\{index === last && kairos && <KairosChoice kairos=\{kairos\} \/>\}/);
-    assert.match(form, /defaultChecked=\{kairos\.said === "no"\}/, "the box no longer starts where the person's record stands");
-    assert.equal(kairosWords.KAIROS_FORM_WORDS.why, "Sharing helps us make our case to our funders and sponsors, so leaving it on helps NAISI.");
-    assert.equal(kairosWords.KAIROS_FORM_WORDS.box, "Don’t share my details with Kairos");
+    assert.doesNotMatch(form, /kairos/i, "a survey's form draws the Kairos box again");
+    assert.ok(!("KAIROS_FORM_WORDS" in kairosWords), "the words of the survey's Kairos box are back");
+    const answering = withoutComments(read("src/lib/surveys/answer.ts"));
+    assert.match(answering, /if \(kairos !== undefined\) return \{ ok: false, status: 400, error: KAIROS_REFUSAL\.notOnSurvey \};/, "an answer that carries a Kairos choice is no longer refused whole");
+    assert.doesNotMatch(answering, /writeKairosChoice/, "an answer keeps a Kairos choice again");
     // "And the same choice is on your profile": the page draws it for the
     // person signed in, and its route changes their own record alone.
     assert.match(withoutComments(read("src/app/(app)/profile/page.tsx")), /<KairosSetting shared=\{shared\} \/>/);

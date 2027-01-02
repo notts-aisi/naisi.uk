@@ -40,7 +40,7 @@ import { BLANKS_REFUSAL, BLANKS_WORDS, blanksAnsweredWords, blanksPressedWords, 
  *    (`isQuestionRequired` and `missingRequired` in `./items`): a question
  *    marked optional and left blank is not counted and never sent.
  *  - A CONSENT BOX IS NEVER A BLANK. It is not a question (`kind: "consent"`),
- *    and the Kairos choice and the quote tick are not questions either.
+ *    and the quote tick is not a question either.
  *
  * Pure: no server import, so the routes, the pages and the tests ask the same
  * functions of the same shapes.

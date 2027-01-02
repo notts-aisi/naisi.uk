@@ -19,10 +19,10 @@ type Ctx = { params: Promise<{ surveyId: string }> };
  * not sent is refused in one sentence.
  *
  * Refused during a view-as session, so an admin looking at the site as a
- * member can never answer as them. Body `{ answers, consents?, kairos? }`:
+ * member can never answer as them. Body `{ answers, consents? }`:
  * `consents` is what the survey's consent boxes say, kept on the caller's own
- * row, and `kairos` the Kairos choice when they changed it on the form, kept
- * on their own record.
+ * row. A `kairos` in the body, sent by a form drawn while surveys still asked
+ * about sharing with Kairos, is handed on so the answer is refused whole.
  */
 export async function POST(req: Request, ctx: Ctx) {
   const blocked = await assertNotImpersonating();

@@ -40,9 +40,8 @@ const w = await makeSurveyWorld("__kairosChoice", PROFILE_NEIGHBOURS);
 const { routes, call } = w;
 const kairosRoute = await w.loadTs(join("app", "api", "account", "kairos", "route.ts"));
 const profilePage = (await w.loadTs(join("app", "(app)", "profile", "page.tsx"))).default;
-const { KAIROS_FORM_WORDS, KAIROS_SETTING_WORDS, KAIROS_REFUSAL } = await w.loadTs(join("lib", "kairos", "words.ts"));
+const { KAIROS_SETTING_WORDS, KAIROS_REFUSAL } = await w.loadTs(join("lib", "kairos", "words.ts"));
 const { normalizeKairosChoice, sharesWithKairos } = await w.loadTs(join("lib", "kairos", "model.ts"));
-const { kairosIn } = await w.loadTs(join("features", "surveys", "answer", "SurveyForm.tsx"));
 
 /** The clock, set to `at` for one test: Date only. */
 function clock(t, at = NOW) {
@@ -65,20 +64,6 @@ async function sentSurvey(stage = "before", emails = 4) {
 
 const linkPage = (id, uid) => w.page(w.pages.link, { params: Promise.resolve({ token: w.tokenOf(id, uid) }) });
 
-/** The Kairos block of a page's markup, from its legend to the end of its fieldset. */
-function kairosBlock(html) {
-  const start = html.indexOf(`>${KAIROS_FORM_WORDS.heading}</legend>`);
-  if (start === -1) return null;
-  return html.slice(start, html.indexOf("</fieldset>", start));
-}
-
-/** Whether the box that says no is ticked in the drawn form. */
-function boxTicked(block) {
-  const input = /<input[^>]*name="kairos\.no"[^>]*>/.exec(block);
-  assert.ok(input, "the block has no box that says no");
-  return /\schecked=""/.test(input[0]);
-}
-
 // ---------------------------------------------------------------------------
 // The record: shared until the person says no
 // ---------------------------------------------------------------------------
@@ -93,114 +78,136 @@ describe("the record is shared until the person says no", () => {
     assert.equal(sharesWithKairos(normalizeKairosChoice("amara", { uid: "amara", shared: false })), false);
   });
 
-  test("the form sends the choice only when the person changed the box from where it started", () => {
-    const form = (was, ticked) => {
-      const data = new FormData();
-      data.set("kairos.was", was);
-      if (ticked) data.set("kairos.no", "yes");
-      return data;
-    };
-    assert.equal(kairosIn(form("shared", false)), undefined, "left as it was: nothing sent");
-    assert.equal(kairosIn(form("shared", true)), false, "ticked: not shared");
-    assert.equal(kairosIn(form("no", true)), undefined, "a no left as it was: nothing sent");
-    assert.equal(kairosIn(form("no", false)), true, "unticked again: shared");
-    assert.equal(kairosIn(new FormData()), undefined, "a form with no Kairos block sends nothing");
-  });
 });
 
 // ---------------------------------------------------------------------------
-// On every programme survey's form
+// No survey asks it
 // ---------------------------------------------------------------------------
 
-describe("every programme survey's form ends with the choice, starting where the person's record stands", () => {
-  test("the before survey: unticked for a fellow who keeps the default, ticked for one who said no, with the sentence that sharing helps", async (t) => {
+/** What a whole answer to AGI Strategy's before survey stored before the survey's box came out, less the choice it kept. */
+const STORED_ANSWER = {
+  surveyId: "auto-1",
+  roundId: "autumn-2026__sm4llt3rm",
+  respondent: { kind: "account", uid: "amara" },
+  answers: {
+    q_p3_level: { type: "choice", optionId: "o_ug1" },
+    q_p3_subject: { type: "choice", optionId: "o_cs" },
+    q_p4: { type: "choices", optionIds: ["o_course"] },
+    q_p5: { type: "choices", optionIds: ["o_fair"] },
+    q_c1: { type: "choice", optionId: "o_stage0" },
+    q_c2: { type: "percent", value: 0 },
+    q_c3: { type: "choices", optionIds: ["o_research"] },
+    q_c4: { type: "scale", value: 1 },
+    q_c5: { type: "scale", value: 1 },
+    q_c6: { type: "number", value: 0 },
+    q_c7: { type: "lines", values: { l_next: 1, l_contribute: 1 } },
+    q_c8: { type: "choices", optionIds: ["o_risk"] },
+    q_c9: { type: "choices", optionIds: ["o_applied"] },
+    q_p6: { type: "text", text: "Nothing to add." },
+  },
+  sentAt: "2026-10-29T09:00:00.000Z",
+  via: "link",
+  afterFirstSession: false,
+};
+/** The person's row after that answer, less its secret and the press that sent it. */
+const STORED_ROW = {
+  surveyId: "auto-1",
+  roundId: "autumn-2026__sm4llt3rm",
+  respondent: { kind: "account", uid: "amara" },
+  sentAt: "2026-10-29T09:00:00.000Z",
+  delivery: "sent",
+  remindedAt: null,
+  reminders: 0,
+  answered: true,
+  consents: { followUps: true },
+  consentsAt: "2026-10-29T09:00:00.000Z",
+};
+
+/** Every record a call changed, by path, as plain data. */
+async function changedBy(run) {
+  const before = new Map(w.world.db.paths().map((path) => [path, JSON.stringify(w.world.db.read(path))]));
+  const result = await run();
+  const changed = {};
+  for (const path of w.world.db.paths()) {
+    const now = JSON.stringify(w.world.db.read(path));
+    if (before.get(path) !== now) changed[path.startsWith("surveyAnswers/") ? "surveyAnswers/(new)" : path] = JSON.parse(now);
+  }
+  for (const path of before.keys()) if (!w.world.db.paths().includes(path)) changed[path] = "(deleted)";
+  return { result, changed };
+}
+
+describe("no survey draws the Kairos box, and no answer keeps a Kairos choice", () => {
+  test("a combined form's before survey, at the end and six months on: no box, by a personal link, signed in and on a test link, for somebody whose record says no as for anybody", async (t) => {
     clock(t);
     w.reset(surveySeed({ "kairosChoices/bea": said("bea", false) }));
-    const id = await sentSurvey();
-    const before = w.everything();
-    const amara = await linkPage(id, "amara");
-    const bea = await linkPage(id, "bea");
-    assert.equal(w.everything(), before, "opening the page wrote something");
-    for (const [page, who] of [[amara, "amara"], [bea, "bea"]]) {
-      for (const words of [KAIROS_FORM_WORDS.what, KAIROS_FORM_WORDS.why, KAIROS_FORM_WORDS.box, KAIROS_FORM_WORDS.after]) {
-        assert.ok(page.text.includes(words), `${who}'s form lacks: ${words}`);
-      }
-    }
-    assert.equal(boxTicked(kairosBlock(amara.html)), false, "the default is to share: the box that says no starts unticked");
-    assert.match(kairosBlock(amara.html), /name="kairos\.was" value="shared"/);
-    assert.equal(boxTicked(kairosBlock(bea.html)), true, "Bea said no: Bea's box starts ticked");
-    assert.match(kairosBlock(bea.html), /name="kairos\.was" value="no"/);
-    // The block is the last thing before Send, on the last page.
-    const block = amara.html.indexOf(`>${KAIROS_FORM_WORDS.heading}</legend>`);
-    const send = amara.html.indexOf("Send my answers");
-    assert.ok(block !== -1 && send !== -1 && block < send, "the choice is not drawn before Send");
-    assert.equal(amara.html.indexOf(`>${KAIROS_FORM_WORDS.heading}</legend>`, block + 1), -1, "the choice is drawn twice");
-  });
-
-  test("the survey at the end and the follow-ups carry it too, and a test link draws it unticked and reads nobody's record", async (t) => {
-    clock(t);
-    w.reset(surveySeed({ "kairosChoices/amara": said("amara", false) }));
     const before = await sentSurvey();
-    assert.equal((await call(null, routes.answerByLink.POST, {}, { body: { token: w.tokenOf(before, "amara"), answers: w.everyRequired(before), consents: { followUps: true } } })).status, 200);
+    const answered = await call(null, routes.answerByLink.POST, {}, { body: { token: w.tokenOf(before, "amara"), answers: w.everyRequired(before), consents: { followUps: true } } });
+    assert.equal(answered.status, 200, JSON.stringify(answered.body));
     const after = await sentSurvey("after", 4);
     const six = await sentSurvey("followUp6", 1);
-    for (const id of [after, six]) {
-      const page = await linkPage(id, "amara");
-      assert.equal(boxTicked(kairosBlock(page.html)), true, `${w.survey(id).kind}: Amara's no is where Amara's box starts`);
+    const drawn = [
+      await linkPage(before, "bea"),
+      await linkPage(before, "dev"),
+      await linkPage(after, "bea"),
+      await linkPage(six, "amara"),
+      await w.page(w.pages.signedIn, { params: Promise.resolve({ runId: RUN.agi, surveyId: after }) }, "bea"),
+      await w.page(w.pages.link, { params: Promise.resolve({ token: w.survey(after).testToken }) }),
+    ];
+    for (const page of drawn) {
+      assert.ok(page.html.includes("Send my answers") || page.text.includes("test"), page.text.slice(0, 200));
+      for (const gone of ["Sharing with Kairos", "Don’t share my details with Kairos", "Sharing helps us make our case", "kairos.no", "kairos.was"]) {
+        assert.ok(!page.html.includes(gone), `a survey's form still draws: ${gone}`);
+      }
     }
-    const test = await w.page(w.pages.link, { params: Promise.resolve({ token: w.survey(after).testToken }) });
-    assert.equal(boxTicked(kairosBlock(test.html)), false, "a test starts as the default");
   });
 
-  test("signed in, the same block, read for the person signed in", async (t) => {
-    clock(t);
-    w.reset(surveySeed({ "kairosChoices/amara": said("amara", false) }));
-    const id = await sentSurvey();
-    const page = await w.page(w.pages.signedIn, { params: Promise.resolve({ runId: RUN.agi, surveyId: id }) }, "amara");
-    assert.equal(boxTicked(kairosBlock(page.html)), true);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Kept with the answers
-// ---------------------------------------------------------------------------
-
-describe("the choice is kept with the answers, only when the person changed it", () => {
-  test("by a personal link: a no is kept on the person's own record, and leaving the box alone keeps nothing", async (t) => {
+  test("the line under the intro speaks of the boxes only where a box or a tick is drawn", async (t) => {
     clock(t);
     w.reset(surveySeed());
     const id = await sentSurvey();
-    const amara = await call(null, routes.answerByLink.POST, {}, { body: { token: w.tokenOf(id, "amara"), answers: w.everyRequired(id), kairos: false } });
-    assert.equal(amara.status, 200, JSON.stringify(amara.body));
-    const kept = choiceOf("amara");
-    assert.equal(kept.uid, "amara");
-    assert.equal(kept.shared, false);
-    assert.equal(kept.via, "survey");
-    assert.ok(kept.at, "when it was said is kept");
-    const bea = await call(null, routes.answerByLink.POST, {}, { body: { token: w.tokenOf(id, "bea"), answers: w.everyRequired(id) } });
-    assert.equal(bea.status, 200);
-    assert.equal(choiceOf("bea"), undefined, "a fellow who kept the default has no record");
+    const page = await linkPage(id, "amara");
+    // The before survey has its follow-ups box, so the line still says the boxes are up to the person.
+    assert.ok(page.text.includes(w.lib.words.ANSWER_WORDS.permission));
   });
 
-  test("a choice that is not a yes or no is refused with the answers, and neither is kept", async (t) => {
+  test("a whole answer to a combined form's programme survey stores exactly what it stored before, less the choice", async (t) => {
     clock(t);
     w.reset(surveySeed());
     const id = await sentSurvey();
-    const before = w.everything();
-    const refused = await call(null, routes.answerByLink.POST, {}, { body: { token: w.tokenOf(id, "amara"), answers: w.everyRequired(id), kairos: "no" } });
-    assert.equal(refused.status, 400);
-    assert.equal(w.everything(), before, "a refused answer kept something");
+    assert.equal(id, STORED_ANSWER.surveyId, "the world's first survey has another id, so the recorded answer no longer describes it");
+    const { result, changed } = await changedBy(() =>
+      call(null, routes.answerByLink.POST, {}, { body: { token: w.tokenOf(id, "amara"), answers: w.everyRequired(id), consents: { followUps: true } } }),
+    );
+    assert.deepEqual([result.status, result.body], [200, { ok: true }]);
+    assert.deepEqual(Object.keys(changed).sort(), ["surveyAnswers/(new)", `surveyPeople/${id}__amara`]);
+    assert.deepEqual(changed["surveyAnswers/(new)"], STORED_ANSWER);
+    const { token, pressId, ...row } = changed[`surveyPeople/${id}__amara`];
+    assert.ok(token && pressId, "the row lost its secret or its press");
+    assert.deepEqual(row, STORED_ROW);
+    assert.equal(choiceOf("amara"), undefined, "an answer kept a Kairos choice");
   });
 
-  test("signed in, the choice is the caller's own, and a fellow who said no can change back", async (t) => {
+  test("an answer that carries a choice, from a form left open since the box came out, is refused whole and stores nothing", async (t) => {
     clock(t);
     w.reset(surveySeed({ "kairosChoices/amara": said("amara", false) }));
-    const before = await sentSurvey();
-    const back = await call("amara", routes.answerSignedIn.POST, { surveyId: before }, { body: { answers: w.everyRequired(before), kairos: true } });
-    assert.equal(back.status, 200, JSON.stringify(back.body));
-    assert.equal(choiceOf("amara").shared, true, "the later word is the one kept");
-    assert.equal(choiceOf("amara").via, "survey");
-    assert.equal(choiceOf("bea"), undefined, "nobody else's record changed");
+    const id = await sentSurvey();
+    const stored = choiceOf("amara");
+    for (const kairos of [false, true]) {
+      const byLink = await changedBy(() => call(null, routes.answerByLink.POST, {}, { body: { token: w.tokenOf(id, "amara"), answers: w.everyRequired(id), kairos } }));
+      assert.deepEqual(short(byLink.result), [400, KAIROS_REFUSAL.notOnSurvey], `by a link, ${kairos}`);
+      assert.deepEqual(byLink.changed, {}, `by a link, ${kairos}: something was stored`);
+      const signedIn = await changedBy(() => call("bea", routes.answerSignedIn.POST, { surveyId: id }, { body: { answers: w.everyRequired(id), kairos } }));
+      assert.deepEqual(short(signedIn.result), [400, KAIROS_REFUSAL.notOnSurvey], `signed in, ${kairos}`);
+      assert.deepEqual(signedIn.changed, {}, `signed in, ${kairos}: something was stored`);
+    }
+    // A choice that is not a yes or a no is refused as before, in the words for a body it cannot read.
+    const odd = await changedBy(() => call(null, routes.answerByLink.POST, {}, { body: { token: w.tokenOf(id, "amara"), answers: w.everyRequired(id), kairos: "no" } }));
+    assert.equal(odd.result.status, 400);
+    assert.deepEqual(odd.changed, {});
+    assert.deepEqual(choiceOf("amara"), stored, "a stored choice was changed by an answer");
+    // The same person, sending again without the old box, is answered as anybody is.
+    assert.equal((await call(null, routes.answerByLink.POST, {}, { body: { token: w.tokenOf(id, "amara"), answers: w.everyRequired(id) } })).status, 200);
+    assert.deepEqual(choiceOf("amara"), stored);
   });
 
   test("a view-as session and a test link keep nothing", async (t) => {
@@ -266,14 +273,6 @@ describe("the profile shows the same choice and changes it", () => {
     assert.equal((await call("amara", kairosRoute.POST, {}, { body: { shared: false }, viewAs: true })).status, 403);
     assert.equal(w.everything(), before);
   });
-
-  test("what the profile changed is where the next form starts", async (t) => {
-    clock(t);
-    w.reset(surveySeed());
-    const id = await sentSurvey();
-    await call("amara", kairosRoute.POST, {}, { body: { shared: false } });
-    assert.equal(boxTicked(kairosBlock((await linkPage(id, "amara")).html)), true);
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -329,12 +328,10 @@ describe("one record per person, read by one function and written by one", () =>
   test("every caller of the reader and the writer is named, with why it may ask", () => {
     const READERS = new Map([
       ["src/lib/kairos/choice.ts", "the reader itself, and one person's answer built on it"],
-      ["src/lib/surveys/answerView.ts", "where a person's own form starts, read for the person whose page it is"],
       ["src/app/(app)/profile/page.tsx", "the person's own profile, read for the person signed in"],
     ]);
     const WRITERS = new Map([
       ["src/lib/kairos/choice.ts", "the writer itself"],
-      ["src/lib/surveys/answer.ts", "the choice changed on the form, kept with the answers in one transaction, on the person's own record"],
       ["src/app/api/account/kairos/route.ts", "the choice changed on the profile, on the caller's own record"],
     ]);
     const DELETERS = new Map([["src/lib/kairos/choice.ts", "the deleter itself"], ["src/lib/firestore/accountDeletion.ts", "the account's deletion"]]);

@@ -579,7 +579,8 @@ test("the funnel fixture declares every collection its teardown must drain", () 
     "courseExerciseResponses",
     // A programme's before survey: the survey the admin makes, who it was
     // sent to with their own links, the answers the answer routes keep, and
-    // the Kairos choice an answer keeps when the person changed its box.
+    // any Kairos choice a run from before the survey's box came out left,
+    // which the world clears by uid (no answer keeps one now).
     "surveys",
     "surveyPeople",
     "surveyAnswers",
