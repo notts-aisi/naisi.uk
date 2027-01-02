@@ -37,7 +37,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { SPRING, TERM, INTAKE, TUESDAYS, THURSDAYS, intakeHubSeed } from "./lib/intakeHubWorld.mjs";
 import { makeWeeksTabWorld, NOW, RUN, textOf } from "./lib/weeksTabWorld.mjs";
-import { B } from "./lib/hubAttendanceWorld.mjs";
+import { B, C } from "./lib/hubAttendanceWorld.mjs";
 import { FIELD_VALUE_STUB } from "./lib/applicationsStore.mjs";
 
 /** Mon 8 Feb 2027, noon in London: the first day of the Spring run's first week. */
@@ -61,6 +61,7 @@ const pages = {
   swap: (await loadTs(join(LEARN, "another-session", "page.tsx"))).default,
   miss: (await loadTs(join(LEARN, "miss", "page.tsx"))).default,
   sessions: (await loadTs(join(LEARN, "sessions", "page.tsx"))).default,
+  changeGroup: (await loadTs(join(LEARN, "change-group", "page.tsx"))).default,
 };
 const { nextSessionAnswersFor } = await loadTs(join("lib", "courses", "nextSession", "answers.ts"));
 // The card's four older readers, as the card asked them before it read the course's kind: what a combined form's card is answered today.
@@ -92,6 +93,9 @@ const routes = {
   swap: await w.courseRoute("runs", "[runId]", "swap"),
   excused: await w.courseRoute("groups", "[groupId]", "excused"),
   cantMakeIt: await w.courseRoute("groups", "[groupId]", "cant-make-it"),
+  joiningOnline: await w.courseRoute("groups", "[groupId]", "joining-online"),
+  visitAsk: await w.courseRoute("runs", "[runId]", "requests", "visit"),
+  moveAsk: await w.courseRoute("runs", "[runId]", "requests", "move"),
   staffVisit: (await loadTs(join("app", "api", "admissions", "forms", "[roundId]", "programmes", "[programmeId]", "people", "[uid]", "visit", "route.ts"))),
 };
 
@@ -1068,5 +1072,161 @@ describe("17. the terms unread: Can’t make it is never refused for it, and a c
       assert.equal(unread.answer.status, 200, `${name}, the terms unread: ${unread.text}`);
       assert.equal(JSON.parse(unread.text).told, JSON.parse(working.text).told, name);
     }
+  });
+});
+
+describe("18. the terms unread: each of a combined form's four choices is answered as with every read working, and none is refused when the kind cannot be known", () => {
+  /** A fresh world at `NOW`, as each test of this file starts. */
+  function fresh() {
+    mock.timers.setTime(NOW.getTime());
+    const seed = intakeHubSeed();
+    seed[`courseRuns/${SPRING}`] = { ...seed[`courseRuns/${SPRING}`], status: "applications-open" };
+    w.reset(seed);
+    world.viewAs = false;
+  }
+  /** Everything stored, but the email log, which `world.mail` says. */
+  const stored = () => JSON.stringify(world.db.paths().filter((path) => !path.startsWith("emailSends/")).sort().map((path) => [path, world.db.read(path)]));
+  /** `run` with every read working, with the per-course terms unread, or with the combined forms unread too. */
+  const readingAs = (how, run) => (how === "working" ? run() : termsUnread(run, { all: how === "neither" }));
+  /** `press` in a fresh world for each way of reading: its answer, what it left stored and what it emailed. */
+  async function threeWays(setUp, press) {
+    const out = {};
+    for (const how of ["working", "unread", "neither"]) {
+      fresh();
+      setUp();
+      const answer = JSON.parse(JSON.stringify(await readingAs(how, press)));
+      out[how] = { answer, text: JSON.stringify(answer.body), stored: stored(), mail: JSON.stringify(world.mail) };
+    }
+    return out;
+  }
+  const chloeFacilitates = () => world.db.poke(`courseGroups/${B}`, { facilitatorUids: [...world.db.read(`courseGroups/${B}`).facilitatorUids, "chloe"] });
+  const nothing = () => {};
+  const requestsOf = (uid) =>
+    world.db
+      .paths()
+      .filter((path) => path.startsWith("courseRequests/") && world.db.read(path)?.subjectUid === uid)
+      .map((path) => world.db.read(path));
+  const register = (week) => world.db.read(`courseAttendance/${RUN.agi}__${B}__w0${week}`) ?? {};
+  /** Each of the four, as Chloe presses it on her combined form's course, with what her press leaves written. */
+  const CHOICES = [
+    {
+      name: "Can’t make it, by a facilitator holding a place",
+      setUp: chloeFacilitates,
+      press: () => w.call("chloe", routes.cantMakeIt.POST, { groupId: B }, { body: { sessionKey: "w04", cantMakeIt: true }, course: true }),
+      written: () => register(4).records?.chloe === "excused",
+    },
+    {
+      name: "asking to be excused",
+      setUp: nothing,
+      press: () => w.call("chloe", routes.excused.POST, { groupId: B }, { body: { inPerson: true, ownOnline: true, otherOnline: true, sessionKeys: ["w04"], reason: "A lab I can't move." }, course: true }),
+      written: () => requestsOf("chloe").some((each) => each.kind === "excused" && each.status === "waiting"),
+    },
+    {
+      name: "asking for another session",
+      setUp: nothing,
+      press: () => w.call("chloe", routes.visitAsk.POST, { runId: RUN.agi }, { body: { hostGroupId: C }, course: true }),
+      written: () => requestsOf("chloe").some((each) => each.kind === "visit" && each.status === "waiting"),
+    },
+    {
+      name: "joining online",
+      setUp: nothing,
+      press: () => w.call("chloe", routes.joiningOnline.POST, { groupId: B }, { body: { sessionKey: "w04", online: true }, course: true }),
+      written: () => Object.hasOwn(register(4).onlineSaid ?? {}, "chloe"),
+    },
+    {
+      name: "asking to move for good",
+      setUp: nothing,
+      press: () => w.call("chloe", routes.moveAsk.POST, { runId: RUN.agi }, { body: { toGroupId: C, reason: "My lab moved to that afternoon." }, course: true }),
+      written: () => requestsOf("chloe").some((each) => each.kind === "move" && each.status === "waiting"),
+    },
+  ];
+
+  test("with the per-course terms unread, each is answered, stored and emailed exactly as with every read working", async () => {
+    for (const choice of CHOICES) {
+      const { working, unread } = await threeWays(choice.setUp, choice.press);
+      assert.equal(working.answer.status, 200, `${choice.name}: ${working.text}`);
+      assert.equal(unread.answer.status, working.answer.status, `${choice.name}, the terms unread: ${unread.text}`);
+      assert.equal(unread.text, working.text, `${choice.name}: the answer, key for key and in the same order`);
+      assert.equal(unread.stored, working.stored, `${choice.name}: what is stored`);
+      assert.equal(unread.mail, working.mail, `${choice.name}: who is emailed`);
+    }
+  });
+
+  test("with the combined forms unread too, so the kind cannot be known, each is taken, written and emails nobody", async () => {
+    for (const choice of CHOICES) {
+      fresh();
+      choice.setUp();
+      const answer = await readingAs("neither", choice.press);
+      assert.equal(answer.status, 200, `${choice.name}: ${JSON.stringify(answer.body)}`);
+      assert.equal(answer.body.ok, true, choice.name);
+      assert.ok(choice.written(), `${choice.name}: what it writes is written`);
+      assert.deepEqual(world.mail, [], `${choice.name}: nobody is emailed`);
+      // Nothing written says an email went.
+      for (const request of requestsOf("chloe")) assert.equal(request.adminsToldOn, undefined, `${choice.name}: the admins' day is not stamped`);
+      assert.equal(Object.hasOwn(register(4).onlineEmailed ?? {}, "chloe"), false, `${choice.name}: nothing says the facilitators were told`);
+      assert.equal(Object.hasOwn(register(4).missedEmailed ?? {}, "chloe"), false, choice.name);
+    }
+  });
+
+  test("the kind not known: the answers are the shapes they always were, and Can’t make it alone says its email did not go", async () => {
+    const shapes = [];
+    for (const choice of CHOICES) {
+      const { working, neither } = await threeWays(choice.setUp, choice.press);
+      shapes.push([choice.name, Object.keys(neither.answer.body)]);
+      if (choice.press === CHOICES[0].press) assert.deepEqual(neither.answer.body, { ...working.answer.body, emailed: false });
+      else assert.equal(neither.text.replace(/"auto-\d+"/g, "ID"), working.text.replace(/"auto-\d+"/g, "ID"), choice.name);
+    }
+    assert.deepEqual(shapes.map(([, keys]) => keys), [["ok", "told", "emailed", "message"], ["ok", "request"], ["ok", "request"], ["ok", "online", "message"], ["ok", "request"]]);
+  });
+
+  test("the page to move for good: with the per-course terms unread it is drawn as with every read working, and with the kind not known it offers the form", async () => {
+    fresh();
+    const working = await draw("chloe", pages.changeGroup, { runId: RUN.agi });
+    assert.equal(working.to, null, working.to);
+    assert.match(working.html, /<form/, "the form to ask");
+    const unread = await readingAs("unread", () => draw("chloe", pages.changeGroup, { runId: RUN.agi }));
+    assert.equal(unread.html, working.html);
+    const neither = await readingAs("neither", () => draw("chloe", pages.changeGroup, { runId: RUN.agi }));
+    assert.equal(neither.to, null, neither.to);
+    assert.match(neither.html, /<form/, "the form to ask");
+  });
+
+  const nextAs = (who) => w.call(who, routes.nextSession.GET, { runId: RUN.agi }, { course: true });
+  const OLDER = ["cantMakeIt", "joiningOnline", "excused", "anotherSession"];
+  const olderOf = (answers) => JSON.parse(JSON.stringify(Object.fromEntries(OLDER.map((key) => [key, answers[key]]))));
+
+  test("with the per-course terms unread, Home's card is answered what it is with every read working: joining online, another session, being excused and Can’t make it", async () => {
+    for (const setUp of [nothing, chloeFacilitates]) {
+      fresh();
+      setUp();
+      const working = await nextAs("chloe");
+      const unread = await readingAs("unread", () => nextAs("chloe"));
+      assert.equal(unread.status, 200, JSON.stringify(unread.body));
+      assert.deepEqual(JSON.parse(JSON.stringify(unread.body)), JSON.parse(JSON.stringify(working.body)));
+    }
+    fresh();
+    const offered = (await readingAs("unread", () => nextAs("chloe"))).body;
+    for (const key of ["joiningOnline", "excused", "anotherSession"]) assert.notEqual(offered[key], null, key);
+    chloeFacilitates();
+    assert.notEqual((await readingAs("unread", () => nextAs("chloe"))).body.cantMakeIt, null, "cantMakeIt");
+  });
+
+  test("the kind not known: Home's card offers each thing a combined form's card offers, and nothing of an intake's own", async () => {
+    for (const setUp of [nothing, chloeFacilitates]) {
+      fresh();
+      setUp();
+      const working = (await nextAs("chloe")).body;
+      const neither = await readingAs("neither", () => nextAs("chloe"));
+      assert.equal(neither.status, 200, JSON.stringify(neither.body));
+      assert.deepEqual(olderOf(neither.body), olderOf(working));
+      assert.deepEqual([neither.body.fourChoices, neither.body.acceptGroupFirst, neither.body.onIntake], [null, null, false]);
+    }
+    fresh();
+    const answers = (await readingAs("neither", () => nextAs("chloe"))).body;
+    for (const key of ["joiningOnline", "excused", "anotherSession"]) assert.notEqual(answers[key], null, key);
+    // The course's overview is read with every read working, as the card on Home was drawn from one read before.
+    const card = await homeCard("chloe", { runId: RUN.agi, answers });
+    assert.match(card.html, /data-testid="excuse-open"/, "the request to be excused");
+    assert.doesNotMatch(card.html, /data-four-choices/);
   });
 });
