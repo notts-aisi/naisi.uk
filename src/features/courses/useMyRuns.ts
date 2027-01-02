@@ -13,10 +13,11 @@ import { askMyRuns } from "./askMyRuns";
  *
  *  1. It spans collections the client cannot read. `courseEnrolments` is
  *     own-row-read only, `courseGroups` is restricted (it carries the meeting
- *     link), `courseApplications` is own-row-read + admin, and the run's role
- *     arrays live on `courseRuns`. The route is the one place those join, and
- *     it is also what keeps the payload PII-free — names and labels, never
- *     addresses. (The application row is the sharpest case: it carries the
+ *     link), `courseApplications` is read in the browser by admins alone,
+ *     and the run's role arrays live on `courseRuns`. The route is the one
+ *     place those join, and it is also what keeps the payload PII-free:
+ *     names and labels, never addresses. (The application row is the
+ *     sharpest case: it carries the
  *     applicant's email and their answers, and the route reads exactly two
  *     fields off it.)
  *  2. Nothing here moves while the hub is open. The two rows that appear —

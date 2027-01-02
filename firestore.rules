@@ -3010,14 +3010,17 @@ service cloud.firestore {
 
     // === courseApplications ===
     // One application per (run, uid), deterministic doc id. Rows carry email
-    // PII and the paid-membership snapshot; the apply/decide routes own every
-    // write (window/cap checks, counter transactions, lifecycle emails).
-    // Reviewers read applications through the reviewer route, which strips
-    // email — so client read here is OWN ROW ONLY, keyed off the stored uid
-    // field (never parsed out of the doc id), plus admin.
+    // PII, the paid-membership snapshot and what staff write about the
+    // applicant (reviewer notes, a suggested group and facilitator, who
+    // decided, when and why); the apply/decide routes own every write
+    // (window/cap checks, counter transactions, lifecycle emails).
+    // Rows are read in the browser by admins alone. A person's own
+    // application reaches them through
+    // GET /api/courses/runs/[runId]/applications/mine, which sends what is
+    // theirs (projectCourseApplicationForOwner); reviewers read applications
+    // through the reviewer route, which strips email.
     match /courseApplications/{docId} {
-      allow read: if isAdmin()
-        || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow read: if isAdmin();
       allow write: if false;
     }
 

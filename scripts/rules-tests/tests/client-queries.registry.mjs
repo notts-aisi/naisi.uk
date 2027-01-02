@@ -517,33 +517,6 @@ export const REGISTRY = [
     },
     run: (db, p) => db.doc(`courseProgress/${RUN_ID}__${p.uid}__item1`).get(),
   },
-  {
-    id: "my-application-own-row",
-    file: "src/features/courses/useMyApplication.ts",
-    path: "courseApplications/{applicationId}",
-    clauses: [],
-    docShape:
-      "The applicant's own row at the deterministic id runId__uid. Seeded per persona, because the rule reads `resource.data.uid` and a missing document is refused rather than reported absent.",
-    reason:
-      "ApplyForm on the public course page asks whether this member has already applied. Own row plus admin is the whole rule, and the hook swallows the rejection so a member with no application still sees the form.",
-    outcomes: {
-      "signed-out": "refused",
-      pending: "allowed",
-      member: "allowed",
-      committee: "allowed",
-      "su-committee": "allowed",
-      admin: "allowed",
-    },
-    seed: async (db, p) => {
-      await db.doc(`courseApplications/${RUN_ID}__${p.uid}`).set({
-        runId: RUN_ID,
-        uid: p.uid,
-        status: "submitted",
-        email: `${p.uid}@example.com`,
-      });
-    },
-    run: (db, p) => db.doc(`courseApplications/${RUN_ID}__${p.uid}`).get(),
-  },
 
   // =====================================================================
   // Registration, which runs before a users document exists

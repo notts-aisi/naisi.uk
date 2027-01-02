@@ -75,6 +75,9 @@ export const APPLICATION_FIELD_LIMITS = {
  * So anything that draws a person's own row for them passes a row with
  * `fromForm` over before it looks at its status (`/api/courses/me` does),
  * and the first thing the course system shows that person is their group.
+ * The person's own route for one run (`…/applications/mine`) sends such a
+ * row as its status and its two dates, like any other; the apply form is
+ * never mounted for a run that takes its people from a form.
  */
 export type CourseApplicationFromForm = {
   /** The application form's round id. */
@@ -96,8 +99,9 @@ export type CourseApplicationDoc = {
   fromForm: CourseApplicationFromForm | null;
   /**
    * Server-sourced from the session user — never client-supplied, so an
-   * applicant can't plant someone else's address. PII: own-row + admin read
-   * only; the reviewer payload strips it.
+   * applicant can't plant someone else's address. PII: read in the browser by
+   * admins alone; the reviewer payload strips it, and the applicant's own
+   * route does not send it.
    */
   email: string | null;
   /** Denormalised display name so review lists render without user reads. */
@@ -161,8 +165,9 @@ function asUidList(v: unknown): string[] {
 /**
  * A stored `fromForm`, or null. BOTH ids have to be there and be ids as the
  * application form means one (`isId`, which is pure and imports nothing, so
- * the browser bundle that reads a member's own row stays free of the rest of
- * the application system). A row is from the form whole, or it is a row of
+ * the browser bundles that import this module, the apply form's and the
+ * review queue's, stay free of the rest of the application system). A row is
+ * from the form whole, or it is a row of
  * the run's own: half a pointer reads as none.
  */
 function asFromForm(v: unknown): CourseApplicationFromForm | null {
@@ -213,6 +218,54 @@ export function normalizeCourseApplication(id: string, data: Raw): CourseApplica
     doc.decidedReason = data.decidedReason;
   }
   return doc;
+}
+
+// ---------------------------------------------------------------------------
+// What a person is sent about their own application
+// ---------------------------------------------------------------------------
+
+/**
+ * A person's own application to a run, as their own route sends it
+ * (`GET /api/courses/runs/[runId]/applications/mine`) for the apply form to
+ * draw: what they wrote (their answers and the times they can make), where
+ * the application stands, and when it was made and last written, as ISO
+ * instants.
+ *
+ * THESE FIVE KEYS ARE THE WHOLE ANSWER. The row holds more: what staff write
+ * about the person (`reviewerNotes`, `reviewerPreferredGroupId`,
+ * `reviewerPreferredFacilitatorUid`, `decidedByUid`, `decidedAt`,
+ * `decidedReason`) and what the review queue keeps (the stored `email`, the
+ * `displayName`, the `paidMembershipAtApply` snapshot, the
+ * `facilitatorPreferenceUids`, a form's `fromForm` pointer, the ids). None of
+ * it is named below, so none of it is sent, and a field added to the row
+ * later is not sent either until somebody names it here.
+ */
+export type OwnCourseApplication = {
+  status: CourseApplicationStatus;
+  answers: Record<string, RsvpAnswer>;
+  availability: string;
+  /** ISO instant, or null when the row carries none. */
+  createdAt: string | null;
+  /** ISO instant, or null when the row carries none. */
+  updatedAt: string | null;
+};
+
+/**
+ * The one function that builds {@link OwnCourseApplication}: a fresh object
+ * of exactly its keys, whatever the row it is handed carries.
+ * `tests/course-own-application.test.mjs` seeds every field the normaliser
+ * reads, and one it does not, and holds the answer to these keys.
+ */
+export function projectCourseApplicationForOwner(
+  row: CourseApplicationDoc,
+): OwnCourseApplication {
+  return {
+    status: row.status,
+    answers: row.answers,
+    availability: row.availability,
+    createdAt: row.createdAt ? row.createdAt.toISOString() : null,
+    updatedAt: row.updatedAt ? row.updatedAt.toISOString() : null,
+  };
 }
 
 /** The applicant-editable shape submitted from the apply form. */

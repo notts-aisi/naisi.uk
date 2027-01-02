@@ -313,9 +313,9 @@ export default async function CourseApplyPage({
               </p>
             ) : null}
             {/* ApplyForm, not a branch here: whether this person already holds
-                an application is a client-side own-row read, so the component
-                is the only place that can choose between the status card, the
-                blank form, and the dated closed card. */}
+                an application is asked of their own route from the browser,
+                so the component is the only place that can choose between the
+                status card, the blank form, and the dated closed card. */}
             <ApplyForm
               runId={run.id}
               courseId={course.id}

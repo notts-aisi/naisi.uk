@@ -154,6 +154,14 @@ const READERS = {
     proof: ["courseApplicationId(runId, user.uid)"],
     why: "the caller's own application to a run, at the one id that is theirs",
   },
+  "app/api/courses/runs/[runId]/applications/mine/route.ts": {
+    kind: "own",
+    proof: ["courseApplicationId(runId, user.uid)", "row.uid === user.uid", "projectCourseApplicationForOwner(row)"],
+    why:
+      "the caller's own application to a run, for the run's own apply form, at the one id that is theirs and only when " +
+      "the stored uid is theirs too; what it sends is the projection's five keys. The apply page draws no form for a " +
+      "run the application form places people on (tests/applications-handover-older-way-in.test.mjs)",
+  },
   "lib/courses/leaving.ts": {
     kind: "own",
     proof: ["courseApplicationId(run.id, uid)", "row.uid !== uid"],
@@ -178,11 +186,6 @@ const READERS = {
       "the yes of the person asked to facilitate reads their own row on the run's list, at the one id that is " +
       "theirs, only to see whether they are accepted, so a facilitator who holds a place is placed in the group " +
       "they facilitate. Nothing of it is handed back",
-  },
-  "features/courses/useMyApplication.ts": {
-    kind: "own",
-    proof: ["courseApplicationId(runId, uid)", "application?.uid === uid"],
-    why: "the signed-in member's own row, read from the browser under the rule that allows an own row. Only the run's own apply form mounts it, and the apply page draws no form for a run the application form places people on (tests/applications-handover-older-way-in.test.mjs)",
   },
   "app/api/courses/runs/[runId]/enrolments/[uid]/reinstate/route.ts": {
     kind: "staff",
@@ -346,7 +349,7 @@ describe("every reader of a run's own applications list says what it does about 
     assert.ok(readers.length >= 12, `only ${readers.length} readers were found`);
     for (const known of [
       "app/api/courses/runs/[runId]/allocation/route.ts",
-      "features/courses/useMyApplication.ts",
+      "app/api/courses/runs/[runId]/applications/mine/route.ts",
       "lib/firestore/courseDeletion.ts",
       "lib/applications/handover/handOver.ts",
     ]) {

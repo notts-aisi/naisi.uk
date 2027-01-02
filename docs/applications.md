@@ -2096,14 +2096,24 @@ docs/courses-ops.md, step 6 of "The order"), so a track lead's press of
 Publish, or of its test, is refused whatever the run holds.
 
 **A browser reads no more than the routes serve.** `firestore.rules` gives
-a `courseApplications` document to an admin and to the person it is about,
-and to nobody else, and shuts every write. The rules suite holds that for
-a row with `fromForm`, as the run's track lead, its reviewer, a course
-approver and SU-recognised committee.
+a `courseApplications` document to an admin and to nobody else, and shuts
+every write. The rules suite holds that for a row with `fromForm`, as the
+run's track lead, its reviewer, a course approver and SU-recognised
+committee, and for a row with every field staff write, as its own person
+under every role and permission that is not an admin
+(`scripts/rules-tests/tests/course-applications-admin-read.test.mjs`).
+`tests/course-applications-browser-reads.test.mjs` fails on any module that
+ships to a browser and reads these rows outside the admin-only pages.
 
-**The person reads their own row**, as they always could. It holds their
-name, that they hold a place, and which form and programme it came from:
-nothing they have not been told.
+**The person reads what is theirs through their own route.**
+`GET /api/courses/runs/[runId]/applications/mine` reads the caller's own
+row at the id built from their uid, and sends
+`projectCourseApplicationForOwner`: the status, their answers, the times
+they can make and the row's two dates, and nothing staff write about them.
+A row a hand-over wrote sends its status and dates: that they hold a place,
+which they have been told. The run's own apply form is its one reader, and
+the apply page draws no form for a run the application form places people
+on.
 
 `tests/applications-handover-row-readers.test.mjs` lists every file under
 `src` that addresses the collection, with what it does about such a row,

@@ -1441,6 +1441,12 @@ const NOT_COVERED = {
     coverWhen:
       "When the run that opens on 21 September is administered through these routes with real applicants in it, because a mistake then costs a member their group rather than an admin a retry.",
   },
+  "/api/courses/runs/[runId]/applications/mine": {
+    reason:
+      "Courses: a person's own application to a run, for the run's own apply form on the course's apply page. tests/course-own-application.test.mjs executes it signed out, as every kind of account with a row, with none, with a row at their id that names somebody else and with an id that addresses nothing, and holds its answer to the projection's five keys. No browser spec opens a run's own apply page.",
+    coverWhen:
+      "When a browser spec signs in as a member who has applied to a run through its own form and opens that course's apply page, and reads the status card.",
+  },
   "/api/courses/runs/[runId]/applications/[uid]/decide": {
     reason:
       "Courses: /api/courses/runs/[runId]/applications/[uid]/decide is staff-facing, taken deliberately, and answered on the screen that called it.",

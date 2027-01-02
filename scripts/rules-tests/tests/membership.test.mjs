@@ -13,9 +13,8 @@
  * `resource.data.uid` against null and denies, so "this member has no
  * membership row" and "this member may not look" arrive in the browser as the
  * SAME permission-denied error. The profile badge could not tell a member with
- * no membership from a broken rule, which is the trap already recorded at
- * useMyApplication.ts:26-33. The member path is GET /api/membership/me, which
- * answers `null` and means it.
+ * no membership from a broken rule. The member path is GET /api/membership/me,
+ * which answers `null` and means it.
  *
  * ## Why no client writes
  *

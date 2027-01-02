@@ -37,11 +37,12 @@ import { hasPaidMembership, normalizeUser } from "@/lib/firestore/users";
  * gets `email: null` on every row and sees names only. That is a locked product
  * decision, not a nicety: reviewers are ordinary members assigned to one run's
  * queue, and handing them a list of applicant addresses would hand them a
- * mailing list nobody consented to. `courseApplications` is own-row-read + admin
- * in firestore.rules precisely so this route is the only reviewer-facing path,
- * and this is the one place the stripping happens. Every future field added
- * below must be checked against the same line — `decidedByName` is resolved from
- * a uid the same PII-free way, never from an address.
+ * mailing list nobody consented to. `courseApplications` is read in the browser
+ * by admins alone in firestore.rules, so this route is the only
+ * reviewer-facing path, and this is the one place the stripping happens.
+ * Every future field added below must be checked against the same line:
+ * `decidedByName` is resolved from a uid the same PII-free way, never from an
+ * address.
  * ────────────────────────────────────────────────────────────────────────────
  *
  * Nothing here reads the paid-membership tag as a gate: it travels as

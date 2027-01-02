@@ -172,6 +172,14 @@ const PROJECTIONS = {
     serves: "the applicant",
     why: "a question set as it is asked; withholds each question's scored flag and the set's committee-facing intro",
   },
+  projectCourseApplicationForOwner: {
+    from: "@/lib/firestore/courseApplications",
+    serves: "the applicant, on their own application to a run",
+    why:
+      "the status, the answers, the times they can make and the row's two dates; withholds everything staff write " +
+      "about the person (reviewer notes, a suggested group and facilitator, who decided, when and why), the stored " +
+      "email and display name, the membership snapshot, the facilitator preferences and a form's pointer",
+  },
   projectApplicationForOwner: {
     from: "@/lib/applications/applicant/project",
     serves: "the applicant, on their own application",
