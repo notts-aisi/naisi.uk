@@ -1,9 +1,12 @@
 import "server-only";
 import type { Firestore, Transaction } from "firebase-admin/firestore";
 import { isAddressableId } from "@/lib/addressableId";
+import { standingUserOf } from "@/lib/courses/programmeLead";
 import { addDaysToKey, londonDateKey } from "@/lib/courses/weekPlan";
 import { excusedRequestUrl, sendExcusedEmail, type ExcusedEmailOutcome } from "@/lib/email/excusedEmail";
+import { holdsStanding } from "@/lib/firebase/eligibility";
 import { COURSE_REQUESTS_COLLECTION } from "@/lib/firestore/courseRequests";
+import { canAuthorAdmissionRound } from "@/lib/firestore/users";
 import { accountNamesOf, nameForViewer } from "@/lib/names/staffName";
 import { newRequestEmailWords, soonWords, type ExcusedEmailWords, type NewRequestWeek } from "./words";
 
@@ -77,12 +80,17 @@ const MAX_ADMINS = 50;
  * them all. A
  * later kind adds its own key here, with its own default.
  *
- * Messages to the team (`src/lib/courses/teamAsk/ask.ts`) are on `team`, OFF
- * unless the person stored true: "Email me about messages to the team", the
- * second switch on the Requests page, an admin's and, for a message from an
- * "asked again" card, a standing lead's of that course.
+ * Messages to the team (`src/lib/courses/teamAsk/ask.ts`) are on `team`:
+ * "Email me about messages to the team", the second switch on the Requests
+ * page, an admin's and, for a message from an "asked again" card, a standing
+ * lead's of that course. For an admin it is OFF unless they stored true. For
+ * a standing lead of a course a card can carry (an intake names it) it is ON
+ * unless they stored false (`onForALead`, the owner, 2 Jan 2027), so a lead
+ * who never touched it is emailed and drawn it on. Nothing is written to
+ * anybody's record for that: a switch never touched simply reads as its
+ * default, here, for the page and the send alike.
  */
-export const REQUEST_EMAIL_SWITCHES = { excused: { on: true }, team: { on: false } } as const;
+export const REQUEST_EMAIL_SWITCHES = { excused: { on: true }, team: { on: false, onForALead: true } } as const;
 
 export type RequestEmailSwitch = keyof typeof REQUEST_EMAIL_SWITCHES;
 
@@ -92,11 +100,73 @@ export function requestEmailSwitchOf(raw: unknown): RequestEmailSwitch | null {
   return typeof raw === "string" && Object.hasOwn(REQUEST_EMAIL_SWITCHES, raw) ? (raw as RequestEmailSwitch) : null;
 }
 
-/** Whether a person's own switch (an admin's, or a lead's sent a card's message) lets this email through: its stored value, or the switch's default. */
-export function wantsRequestEmails(data: Record<string, unknown>, which: RequestEmailSwitch = "excused"): boolean {
+/** What a person's own switch reads (`requestEmailReading`). */
+export type RequestEmailReading = {
+  /** Whether it lets this email through. */
+  on: boolean;
+  /**
+   * Whether what it lets through is what a lead is sent and no more, the
+   * messages from an "asked again" card about a course they lead, so the line
+   * true beside the second switch is the lead's
+   * (`EMAIL_ME_ABOUT_MESSAGES_LEAD_LINE`) rather than the admins'.
+   */
+  leadsLine: boolean;
+  /** `leadsLine` once the person's own press has stored a value, as the Requests page draws it after a press. */
+  leadsLineOnceSwitched: boolean;
+};
+
+/**
+ * WHAT A PERSON'S OWN SWITCH READS, the one place both the Requests page (what
+ * the switch draws, and which line is drawn under it) and the send (who is
+ * emailed, `wantsRequestEmails`) ask: its stored value whatever they are,
+ * else the switch's default for them. `asLead` is true when they stand as a
+ * lead the switch has a default of its own for: on the page, the lead of a
+ * course a card can carry (`leadsACourseACardCarries`); in the send, one of
+ * the course's standing leads the caller read (`leadUids`). So a person who
+ * is both an admin and such a lead, with nothing stored, reads the lead's
+ * default; an admin who leads no such course reads the admin's.
+ *
+ * And which line is true of it (`leadsLine`). Somebody who is not an admin is
+ * only ever sent it as a lead, so theirs is always the lead's. An admin who
+ * reads a lead's default, nothing being stored, is sent it only where the
+ * send reads them as a lead, a card's message about a course they lead, so
+ * theirs is the lead's too, until their own press stores a value: a stored
+ * value is read for every message that reaches the admins, so from then on
+ * theirs is the admins' line, as it is for an admin who leads no such course.
+ * An admin is a person whose own account says so (`data.role`), the account
+ * both the page and the send read here.
+ */
+export function requestEmailReading(data: Record<string, unknown>, which: RequestEmailSwitch = "excused", reader: { asLead?: boolean } = {}): RequestEmailReading {
   const stored = data.requestEmails;
   const value = stored && typeof stored === "object" ? (stored as Record<string, unknown>)[which] : undefined;
-  return typeof value === "boolean" ? value : REQUEST_EMAIL_SWITCHES[which].on;
+  const leadsLineOnceSwitched = data.role !== "admin";
+  if (typeof value === "boolean") return { on: value, leadsLine: leadsLineOnceSwitched, leadsLineOnceSwitched };
+  const spec: { on: boolean; onForALead?: boolean } = REQUEST_EMAIL_SWITCHES[which];
+  const leadsDefault = reader.asLead === true ? spec.onForALead : undefined;
+  if (leadsDefault !== undefined) return { on: leadsDefault, leadsLine: true, leadsLineOnceSwitched };
+  return { on: spec.on, leadsLine: leadsLineOnceSwitched, leadsLineOnceSwitched };
+}
+
+/** Whether a person's own switch lets this email through: `requestEmailReading`'s `on`, what the send asks. */
+export function wantsRequestEmails(data: Record<string, unknown>, which: RequestEmailSwitch = "excused", reader: { asLead?: boolean } = {}): boolean {
+  return requestEmailReading(data, which, reader).on;
+}
+
+/**
+ * WHETHER AN ACCOUNT OPENS THE REQUESTS PAGE, where its switches are: the
+ * predicate the admissions tree's gate applies (`requireAdmissionsPage` in
+ * `src/lib/firebase/pageGates.ts`, restated as Home's Requests line and
+ * search restate it before they offer a link there), asked of the stored
+ * account read as a session (`standingUserOf`, with the console flag the
+ * roles writer keeps, `admissionsReviewer`). The leads' loop below asks it of
+ * every lead it is handed: a standing lead whose flag was never written (a
+ * write after the naming that failed and was not retried) cannot open the
+ * page, so is not sent an email whose last line sends them there to switch
+ * it off. An admin always opens it.
+ */
+function opensTheRequestsPage(uid: string, data: Record<string, unknown>): boolean {
+  const user = { ...standingUserOf(uid, data), admissionsReviewer: data.admissionsReviewer === true };
+  return canAuthorAdmissionRound(user) || (user.admissionsReviewer === true && holdsStanding(user, "admissionRounds.reviewerUids"));
 }
 
 export type RequestAlertOutcome = { sent: number; failed: number; skipped: number };
@@ -116,11 +186,14 @@ export type RequestAlertOutcome = { sent: number; failed: number; skipped: numbe
  * that carries its course (`src/lib/courses/teamAsk/ask.ts`, the one caller
  * that passes it): every standing lead of that course, as the caller read
  * them (`readRunLeads`). Each is sent THE SAME EMAIL, under the same switch
- * (`which`) read off their own account with its own default, after the
- * admins and by the same door, so its row in the log is the same kind; never
- * the person asking, never an account with no address, and never somebody
- * the admins' loop already considered, so a lead who is also an admin is
- * sent one. Nobody else: the list only ever names leads the caller read.
+ * (`which`) read off their own account with a lead's default (on for `team`
+ * unless they stored false), after the admins and by the same door, so its
+ * row in the log is the same kind; never the person asking, never an account
+ * with no address, never somebody the admins' loop already considered, so a
+ * lead who is also an admin is sent one, in the admins' loop, under the
+ * lead's default, and never a lead the Requests page would turn away
+ * (`opensTheRequestsPage`), so whoever is sent it can reach the switch that
+ * stops it. Nobody else: the list only ever names leads the caller read.
  */
 export async function emailAdminsWords(
   db: Firestore,
@@ -138,11 +211,13 @@ export async function emailAdminsWords(
   const which = input.which ?? "excused";
   // Everybody the admins' loop read, sent or not: a lead among them is never sent a second.
   const considered = new Set<string>();
+  // The course's standing leads the caller read: each reads the lead's default of the switch, an admin among them too.
+  const leadSet = new Set(input.leadUids ?? []);
   /** One email of these words to one account, if its own switch lets it through. */
   const alertOneAccount = async (uid: string, data: Record<string, unknown>): Promise<void> => {
     const email = typeof data.email === "string" ? data.email.trim() : "";
     // Never the person asking, never somebody who switched it off, never an account with no address.
-    if (uid === input.askerUid || !email || !wantsRequestEmails(data, which)) {
+    if (uid === input.askerUid || !email || !wantsRequestEmails(data, which, { asLead: leadSet.has(uid) })) {
       done.skipped += 1;
       return;
     }
@@ -174,16 +249,18 @@ export async function emailAdminsWords(
     console.error("[request email] could not tell the admins", input.runId, err instanceof Error ? err.message : "unknown");
     done.failed += 1;
   }
-  const leads = [...new Set(input.leadUids ?? [])].filter((uid) => isAddressableId(uid) && !considered.has(uid));
+  const leads = [...leadSet].filter((uid) => isAddressableId(uid) && !considered.has(uid));
   if (leads.length === 0) return done;
   try {
     const snaps = await db.getAll(...leads.map((uid) => db.collection("users").doc(uid)));
     for (const snap of snaps) {
-      if (!snap.exists) {
+      const data = snap.exists ? (snap.data() ?? {}) : null;
+      // Never an account that is not there, and never a lead the Requests page, where their switch is, would turn away.
+      if (data === null || !opensTheRequestsPage(snap.id, data)) {
         done.skipped += 1;
         continue;
       }
-      await alertOneAccount(snap.id, snap.data() ?? {});
+      await alertOneAccount(snap.id, data);
     }
   } catch (err) {
     console.error("[request email] could not tell the course's leads", input.runId, err instanceof Error ? err.message : "unknown");

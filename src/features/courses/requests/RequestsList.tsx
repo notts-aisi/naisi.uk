@@ -54,7 +54,12 @@ import styles from "./Requests.module.css";
  * those rows alone. An admin also has a second switch, "Email me about
  * messages to the team", off unless they switch it on, and so does a lead
  * of a course a card's message can carry, whom such a message emails under
- * it; the line under it is their own.
+ * it, on for them until they switch it off (the page hands in what it
+ * reads). The line under it is the one the page's reading of the switch says
+ * is true (`emailMeTeamLeadsLine`): a lead's for a lead, and for an admin who
+ * leads such a course while their switch is untouched, who is then emailed
+ * only as a lead; the admins' for any other admin, and for that one once
+ * their own press has stored a value.
  *
  * ACCESS NEEDS are an admin's alone, in their own section before messages,
  * tagged "Admins only": who, "Access needs", when, who has it or who
@@ -86,11 +91,18 @@ export default function RequestsList({
   view,
   emailMe = null,
   emailMeTeam = null,
+  emailMeTeamLeadsLine = null,
 }: {
   view: RequestsPageView;
   emailMe?: boolean | null;
   /** An admin's own switch for the email about messages to the team, or a lead's where a card's message can email them; null draws none. */
   emailMeTeam?: boolean | null;
+  /**
+   * Whether the line under that switch is the lead's, as the page read it with
+   * the switch (`requestEmailReading`): now, and once the viewer's own press
+   * has stored a value. Null draws the viewer's own line (an admin's, or a lead's).
+   */
+  emailMeTeamLeadsLine?: { now: boolean; onceSwitched: boolean } | null;
 }) {
   const [tab, setTab] = useState<Tab>(view.counts.waiting > 0 || view.counts.handling === 0 ? "waiting" : "handling");
   const hydrated = useHydrated();
@@ -120,6 +132,9 @@ export default function RequestsList({
   const [teamEmails, setTeamEmails] = useState<boolean | null>(emailMeTeam);
   const [teamEmailsBusy, setTeamEmailsBusy] = useState(false);
   const [teamEmailsProblem, setTeamEmailsProblem] = useState<string | null>(null);
+  // Whether the viewer's own press has stored a value since the page read the switch.
+  const [teamSwitched, setTeamSwitched] = useState(false);
+  const teamLeadsLine = emailMeTeamLeadsLine ? (teamSwitched ? emailMeTeamLeadsLine.onceSwitched : emailMeTeamLeadsLine.now) : view.viewer !== "admin";
 
   async function switchTeamEmails(next: boolean) {
     setTeamEmailsBusy(true);
@@ -132,7 +147,10 @@ export default function RequestsList({
       });
       const body = (await res.json().catch(() => null)) as { ok?: boolean; on?: boolean; error?: string } | null;
       if (!res.ok || body?.ok !== true) setTeamEmailsProblem(body?.error ?? "That didn’t save. Try again.");
-      else setTeamEmails(body.on === true);
+      else {
+        setTeamEmails(body.on === true);
+        setTeamSwitched(true);
+      }
     } catch {
       setTeamEmailsProblem("That didn’t save. Try again.");
     } finally {
@@ -388,7 +406,7 @@ export default function RequestsList({
             onChange={(next) => void switchTeamEmails(next)}
             disabled={!hydrated || teamEmailsBusy}
             label={T.EMAIL_ME_ABOUT_MESSAGES}
-            description={view.viewer === "admin" ? T.EMAIL_ME_ABOUT_MESSAGES_LINE : T.EMAIL_ME_ABOUT_MESSAGES_LEAD_LINE}
+            description={teamLeadsLine ? T.EMAIL_ME_ABOUT_MESSAGES_LEAD_LINE : T.EMAIL_ME_ABOUT_MESSAGES_LINE}
           />
           {teamEmailsProblem && (
             <p className={styles.problem} role="status">

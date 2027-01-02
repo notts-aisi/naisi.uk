@@ -963,8 +963,9 @@ const RECIPIENT_SOURCES = new Map([
       why:
         "Whether an admin has switched off the email that a request to be excused has arrived, on their own user " +
         "document (`requestEmails.excused`, written by `src/app/api/courses/requests/emails/route.ts` for the caller " +
-        "alone). It only ever leaves an admin out: the audience is the accounts whose role is admin, never the person " +
-        "asking.",
+        "alone), or, for a message to the team, whether an admin switched it on or a standing lead the caller handed " +
+        "in switched it off (`requestEmails.team`; a lead's untouched switch reads as on). It only ever leaves somebody " +
+        "out: the audience is the accounts whose role is admin and the leads the caller read, never the person asking.",
     },
   ],
   [
@@ -978,7 +979,8 @@ const RECIPIENT_SOURCES = new Map([
         "each held to the lead's bar. No body names anybody in it, and a message with no course, or an access ask, hands none.",
       why:
         "Every standing lead of the course a card's message is about, sent the admins' own email under their own switch: " +
-        "never the person asking, never somebody the admins' loop already read, never a uid that cannot be an id.",
+        "never the person asking, never somebody the admins' loop already read, never a uid that cannot be an id, " +
+        "never a lead the Requests page turns away (`opensTheRequestsPage`).",
     },
   ],
   [

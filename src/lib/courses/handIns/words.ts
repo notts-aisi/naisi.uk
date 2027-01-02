@@ -102,6 +102,13 @@ export function facilitatorTaskReadersWords(leadName: LeadNames, changeable = tr
 /** The last sentence of who reads a task or a link box, while it can still be changed. */
 const CHANGE_IT_LATER = "You can change it later.";
 
+/**
+ * Under a disabled "Finish the task" on a task closed by a short answer alone,
+ * asked for again, while the answer is the one asked about; and the finish
+ * route's refusal of the same press (`answerUnchangedSinceAsk`).
+ */
+export const CHANGE_YOUR_ANSWER_FIRST = "Change your answer, then finish the task to hand it in again.";
+
 /** Under a disabled "Finish the task": what to add first. */
 export function addFirstWords(missing: { link: boolean; answer: boolean }): string {
   if (missing.link && missing.answer) return "Add your link and your short answer first.";

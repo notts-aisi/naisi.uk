@@ -117,7 +117,7 @@ describe("1. Sending", () => {
     const text = JSON.stringify(toZach[0]);
     assert.match(text, /Chloe Nguyen sent the team a message today at 12pm, about something wrong on the site\./);
     assert.match(text, /What they wrote is on the request’s page, and isn’t in this email\./);
-    assert.match(text, /You get this because you switched on emails about messages to the team\. You can switch it off on the Requests page\./);
+    assert.match(text, /You get this because emails about messages to the team are on for you\. You can switch it off on the Requests page\./);
     assert.match(text, new RegExp(`/admin/admissions/requests/${id}`));
     assert.doesNotMatch(text, /reading link/);
     assert.equal(mailTo("ada").length, 0, "an admin who did not switch it on is not emailed");

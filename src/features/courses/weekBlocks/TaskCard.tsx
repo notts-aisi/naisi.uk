@@ -6,9 +6,10 @@ import Chip from "@/components/ui/Chip";
 import { useDebouncedWrite } from "@/hooks/useDebouncedWrite";
 import type { ExerciseResponseWire } from "@/app/api/courses/runs/[runId]/exercises/[exerciseId]/submit/route";
 import { countAnswerWords } from "@/lib/answers/wordRange";
-import { finishProblem, googleLinkKind, handInLinkHref, handInLinkProblem, taskSaveBody, HAND_IN_LINK_MAX } from "@/lib/courses/handIns/model";
+import { answerUnchangedSinceAsk, finishProblem, googleLinkKind, handInLinkHref, handInLinkProblem, taskSaveBody, HAND_IN_LINK_MAX } from "@/lib/courses/handIns/model";
 import {
   A_FEW_SENTENCES,
+  CHANGE_YOUR_ANSWER_FIRST,
   CHECK_IT_OPENS,
   FINISHING,
   FINISH_THE_TASK,
@@ -78,7 +79,13 @@ import styles from "./handIn.module.css";
  * since it), the card draws Finish again, the same button with the same
  * words, in place of when it was finished, and its press hands the task in
  * again as it stands, naming the ask it drew (`askedAt`), so a press on a
- * page drawn before a later ask hands nothing in for that later one. Only
+ * page drawn before a later ask hands nothing in for that later one. A task
+ * closed by a short answer alone is handed in again only once its answer has
+ * changed (the owner, 2 Jan 2027): while the answer typed is the one asked
+ * about (`answerUnchangedSinceAsk`, against the ask's own copy), Finish is
+ * drawn but cannot be pressed, and the line under it says "Change your
+ * answer, then finish the task to hand it in again."; the route refuses the
+ * same press in the same words. Only
  * while the person can write (`canWrite`): a seat no longer active, a course
  * ended or a programme closed says when it was last finished, as before.
  * Once finished again, it says when, by the latest
@@ -189,6 +196,8 @@ export default function TaskCard({ block, runId, weekId, row, loaded, ownBox, ca
   const rule = wordRuleOf(wordRule);
   const problem = finishProblem(block, linkProblem === null ? link : "", text, rule);
   const missing = problem?.kind === "missing" ? problem : null;
+  // Asked for again, closed by a short answer alone: the words asked about hand nothing in again.
+  const unchangedSinceAsk = askOpen && asked !== null && answerUnchangedSinceAsk(block, text, asked.askedAnswer);
   const finish = async () => {
     setFinishing(true);
     setFinishError(null);
@@ -347,10 +356,11 @@ export default function TaskCard({ block, runId, weekId, row, loaded, ownBox, ca
             </p>
           ) : (
             <>
-              <HydratedUiButton type="button" fullWidth onClick={() => void finish()} disabled={!canWrite || finishing || problem !== null}>
+              <HydratedUiButton type="button" fullWidth onClick={() => void finish()} disabled={!canWrite || finishing || problem !== null || unchangedSinceAsk}>
                 {finishing ? FINISHING : FINISH_THE_TASK}
               </HydratedUiButton>
               {missing && <p className={styles.caption}>{addFirstWords(missing)}</p>}
+              {!problem && unchangedSinceAsk && <p className={styles.caption}>{CHANGE_YOUR_ANSWER_FIRST}</p>}
               {problem && problem.kind === "overWords" && <p className={styles.error}>{finishProblemWords(problem)}</p>}
               {problem && problem.kind === "underWords" && <p className={styles.caption}>{finishProblemWords(problem)}</p>}
             </>

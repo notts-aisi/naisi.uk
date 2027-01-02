@@ -214,7 +214,12 @@ export const MESSAGES_WHO_SEES =
 export const ACCESS_SECTION = "Access needs";
 export const ADMINS_ONLY = "Admins only";
 
-/** The second switch, off unless switched on. The line under it is an admin's; a lead reads their own. */
+/**
+ * The second switch: an admin's off unless switched on, a lead's on until
+ * switched off. The line under it is the admins', or the lead's wherever the
+ * reading of the switch says so (`requestEmailReading`): for a lead, and for
+ * an admin who leads while their switch is untouched.
+ */
 export const EMAIL_ME_ABOUT_MESSAGES = "Email me about messages to the team";
 export const EMAIL_ME_ABOUT_MESSAGES_LINE = "When somebody sends the team a message: who, what it’s about and when, never what they wrote.";
 /**
@@ -347,7 +352,8 @@ function whenAsked(askedAt: Date, now: Date): string {
 
 /**
  * "Marcus Bell sent the team a message": to each admin who switched on
- * "Email me about messages to the team". Who, what it is about and when, and
+ * "Email me about messages to the team", and each lead of a card's course who
+ * has not switched it off. Who, what it is about and when, and
  * the way to its page. NEVER what they wrote.
  */
 export function newMessageEmailWords(input: { personName: string; topic: TeamTopic; askedAt: Date; now: Date }): ExcusedEmailWords {
@@ -359,7 +365,7 @@ export function newMessageEmailWords(input: { personName: string; topic: TeamTop
     quote: null,
     after: ["What they wrote is on the request’s page, and isn’t in this email."],
     button: "Open the request",
-    footnote: "You get this because you switched on emails about messages to the team. You can switch it off on the Requests page.",
+    footnote: "You get this because emails about messages to the team are on for you. You can switch it off on the Requests page.",
   };
 }
 
