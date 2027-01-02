@@ -299,9 +299,26 @@ service firebase.storage {
     // guarded with exists() because firestore.get() on a missing document
     // returns null and .get() on null raises, which would deny by error rather
     // than by decision.
+    //
+    // THE STAFF BRANCH ASKS THE STAFF BAR, the one `isStaff()` asks in
+    // firestore.rules and every staff route asks on the server: named in the
+    // circulation's `staffUids` AND committee, an admin, or a member holding
+    // `circulateWorksheet`. It reads the caller's own user document, which
+    // the admin test before it has already read, so the branch touches two
+    // documents at most (the caller's and the circulation), inside the two a
+    // Storage rule may reach.
     match /worksheet-uploads/{circulationId}/{uid}/{file} {
       function parentCirculation() {
         return firestore.get(/databases/(default)/documents/circulations/$(circulationId)).data;
+      }
+      // Committee or admin by role, or the permission on an account that is
+      // on the roster: `hasPerm('circulateWorksheet')` in firestore.rules
+      // admits an admin and otherwise floors the key at member, committee or
+      // admin, and committee and admin are already in by role.
+      function holdsStaffBar() {
+        return userData().role in ['committee', 'admin']
+          || (userData().role == 'member'
+              && userData().get(['permissions', 'circulateWorksheet'], false) == true);
       }
       allow read: if request.auth != null
         && (
@@ -310,6 +327,7 @@ service firebase.storage {
           || (
             firestore.exists(/databases/(default)/documents/circulations/$(circulationId))
             && request.auth.uid in parentCirculation().get('staffUids', [])
+            && holdsStaffBar()
           )
         );
       allow write: if false;

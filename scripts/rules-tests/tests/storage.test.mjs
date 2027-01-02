@@ -786,6 +786,72 @@ describe("worksheet-uploads: no client write at all, scoped read", () => {
   });
 });
 
+describe("worksheet-uploads: staff read only while they meet the staff bar", () => {
+  // The staff branch asks what `isStaff()` asks in firestore.rules: named in
+  // `staffUids` AND committee, an admin, or a member holding
+  // `circulateWorksheet`. Writes are refused for everybody (the route writes),
+  // and that is tried here for each of the same people.
+  const path = "worksheet-uploads/circ-bar/recipA/answer.png";
+  const NAMED = ["barSender", "movedReviewer", "movedAuthor", "barCirculator", "refusedHolder"];
+  const STANDING = new Set(["barSender", "barCirculator"]);
+
+  async function seedBarWorld() {
+    await seedUser("barSender", { role: "committee", permissions: { circulateWorksheet: true } });
+    await seedUser("movedReviewer", { role: "member" });
+    await seedUser("movedAuthor", { role: "member" });
+    await seedUser("barCirculator", { role: "member", permissions: { circulateWorksheet: true } });
+    await seedUser("refusedHolder", { role: "rejected", permissions: { circulateWorksheet: true } });
+    await seedUser("recipA", { role: "committee", suRecognised: false });
+    await seedUser("barStranger", { role: "committee", suRecognised: true });
+    const env = await getTestEnv("test");
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const ref = ctx.firestore().collection("circulations").doc("circ-bar");
+      await ref.set({
+        worksheetId: "w1",
+        title: "Reading reflection",
+        senderUid: "barSender",
+        authorUid: "movedAuthor",
+        reviewerUids: ["barSender", "movedReviewer"],
+        staffUids: NAMED,
+        status: "open",
+      });
+      await ref.get();
+    });
+  }
+
+  /** A read the rules allow answers "not found" here: no file is stored. */
+  const readAllowed = (s) =>
+    s.ref(path).getMetadata().catch((e) => {
+      if (e?.code === "storage/object-not-found") return null;
+      throw e;
+    });
+
+  for (const uid of NAMED) {
+    const stands = STANDING.has(uid);
+    it(`${stands ? "lets" : "refuses"} ${uid} read an image answer, and refuses their upload`, async () => {
+      await seedBarWorld();
+      const s = await storageAsUser(uid);
+      if (stands) await assertSucceeds(readAllowed(s));
+      else await assertFails(s.ref(path).getMetadata());
+      await assertFails(s.ref(path).put(PNG, png));
+    });
+  }
+
+  it("lets the recipient read their own image answer, and refuses their upload", async () => {
+    await seedBarWorld();
+    const s = await storageAsUser("recipA");
+    await assertSucceeds(readAllowed(s));
+    await assertFails(s.ref(path).put(PNG, png));
+  });
+
+  it("refuses a committee member named nowhere, read and upload", async () => {
+    await seedBarWorld();
+    const s = await storageAsUser("barStranger");
+    await assertFails(s.ref(path).getMetadata());
+    await assertFails(s.ref(path).put(PNG, png));
+  });
+});
+
 describe("every image folder refuses SVG in every spelling, not just one string", () => {
   // The refusal is a prefix match on the lowercased content type. Rules compare
   // strings byte for byte, so an equality test against a single spelling would

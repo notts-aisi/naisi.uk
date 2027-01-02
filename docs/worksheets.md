@@ -23,8 +23,8 @@ extending it. Where the owner's brief was silent the choice made is marked
   because every rule and every list query keys off one array. Being named is
   half of it: a person named in `staffUids` is staff while they are also
   committee, an admin, or a holder of `circulateWorksheet` on an account that
-  stands. Both layers ask that one bar (see "Who counts as staff" under
-  Firestore rules).
+  stands. The rules, the server and the Storage rule on image answers ask
+  that one bar (see "Who counts as staff" under Firestore rules).
 - **Recipient**: a person a circulation was sent to. Recipients are committee
   members today. Nothing in the model requires that: a recipient is a
   response document and a task, whatever their role.
@@ -237,7 +237,8 @@ one half of the staff bar below.
 
 ### Who counts as staff
 
-One bar, asked in both layers:
+One bar, asked in the Firestore rules, on the server and in the Storage rule
+on image answers:
 
 - **Named** in the circulation's `staffUids`, AND
 - **committee or an admin** (`hasRole(['committee', 'admin'])`), OR the holder
@@ -247,22 +248,24 @@ One bar, asked in both layers:
 In `firestore.rules` it is `isStaff()` on the circulation and `isParentStaff()`
 on `responses` and on `reviews`. On the server it is the
 `circulations.staffUids` bar in `src/lib/firebase/eligibility.ts`, asked by
-`isCirculationStaff` in every staff route. Admins reach every circulation
-whatever the array says.
+`isCirculationStaff` in every staff route. In `storage.rules` it is the staff
+branch of the `worksheet-uploads` read (see Storage). Admins reach every
+circulation whatever the array says.
 
 So a person who is named and has since been moved to plain member, without the
-permission, reads and writes nothing as staff in either layer: not the
-circulation, not the responses, not the reviews. A plain member who holds
-`circulateWorksheet` and sent the circulation stands. A recipient's own doors
-(the circulation by their response, their own response, its autosave) are a
-separate branch of the rules and do not depend on this bar.
+permission, reads and writes nothing as staff in any of them: not the
+circulation, not the responses, not the reviews, not the image answers. A
+plain member who holds `circulateWorksheet` and sent the circulation stands. A
+recipient's own doors (the circulation by their response, their own response,
+its autosave, their own image answers) are a separate branch of the rules and
+do not depend on this bar.
 
 When a circulation is made, `POST /api/worksheets/circulations` names the
 sender (who passed `circulateWorksheet` on the live session), the reviewers
 (who passed the library tier), and the worksheet's author only while the
 author's stored account meets the same bar. An author who does not is left out
-of `staffUids` and the circulation is still made; `authorUid` on the
-circulation still records whose worksheet it is. A stored `staffUids` is never
+of `staffUids` and the circulation is made; `authorUid` on the circulation
+records whose worksheet it is. A stored `staffUids` is never
 rewritten afterwards: the bar is asked at every use.
 
 ## Storage
@@ -275,7 +278,9 @@ Two new paths in `storage.rules`:
   staff (`storage.rules` has the exact condition), under 5 MB, `image/*` and
   not SVG.
 - `worksheet-uploads/{circulationId}/{uid}/{file}`: image answers. Read for
-  the recipient, the circulation's staff and admins; **no client write**. The
+  the recipient, the circulation's staff (named in `staffUids` and meeting the
+  staff bar: committee, admin, or a member holding `circulateWorksheet`) and
+  admins; **no client write**. The
   file goes through `POST /api/worksheets/circulations/{id}/upload`, which
   checks the magic bytes (PNG, JPEG, GIF, WebP; SVG refused), enforces the
   5 MB cap after the client's `browser-image-compression` pass, writes with
