@@ -3561,15 +3561,16 @@ page works out a time, a name, who is told or whether something is full.
 - When the per-course terms cannot be read, the combined forms are read
   alone (`runNamingIfKnown`, through `readCourse`): a run one of them names is
   answered what its card's own readers answer, so a combined form's card and
-  pages are as they are with every read working. When the combined forms
-  were read and none names the run, the kind cannot be known and every
-  answer is nothing: the card draws its session with nothing to press, Go to
-  another session this week its title alone, and Miss this week and Your
-  sessions send them to the course's home. See it as does the same: with its
-  own read of the terms failed and no combined form naming the run, nothing
-  to press. When the combined forms cannot be read either, the card offers
-  what a combined form's card offers (joining online, another session, being
-  excused, "Can't make it") and nothing of an intake's own.
+  its pages (Go to another session this week and Change group for good
+  included) are drawn as they are with every read working. When the kind
+  cannot be known (the combined forms were read and none names the run, or
+  they could not be read either), the card and those two pages draw one
+  sentence in place of their choices, "We couldn’t check your course just
+  now. Try again in a moment." (`COURSE_NOT_CHECKED`, the card's
+  `courseNotChecked`), with nothing to press, and Miss this week and Your
+  sessions send them to the course's home. See it as, with its own read of
+  the terms failed and no combined form naming the run, offers nothing to
+  press.
 - Each press reads the course's kind ONCE, before its transaction
   (`readCourse`, `readCourseOfGroup` or `readCourseKindOfGroup`, which never
   throw), and nothing reads a term inside a transaction: "Can't make it",
@@ -3577,14 +3578,15 @@ page works out a time, a name, who is told or whether something is full.
   asking to move for good (and the move's page). On a combined form's course
   each is answered, stores and emails exactly as with every read working,
   with the per-course terms unread too, the requests keeping the programme's
-  ids read from the combined forms alone. When the kind cannot be known each
-  press is taken and written and emails nobody, and nothing is stamped that
-  says an email went (`missedEmailed`, `onlineEmailed`, a request's
-  `adminsToldOn`), so a later press tells whoever the first would have;
-  "Can't make it" alone says so in its answer (`emailed: false`). That
-  includes a press the card does not offer: a learner's crafted "Can't make
-  it" on a course whose kind cannot be known is taken, by design, because
-  nobody is refused one of their choices because a read of the terms failed.
+  ids read from the combined forms alone. When the kind cannot be known,
+  joining online and the three requests are refused before anything else is
+  read: 500 and that same sentence, with nothing written, stamped or emailed,
+  so no reason to be excused is ever stored on a course that may not offer
+  the request. That holds for a press the card does not offer too (a crafted
+  one), and for a press whose own read of its group failed a moment before.
+  "Can't make it" alone is still taken then: its line is written, nobody is
+  emailed, nothing says an email went (`missedEmailed`), and its answer says
+  so (`emailed: false`), so a later press tells whoever the first would have.
 - A week held online shows no room anywhere a session of it is drawn
   (`roomOf`). Your sessions keeps the weeks spent in a group archived since,
   with how they counted. "Nothing to swap to this week: ..." is said only
