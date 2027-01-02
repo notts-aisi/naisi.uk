@@ -256,6 +256,8 @@ export const INTAKE_RULE_REFUSALS = {
   percent: `The share of sessions has to be a whole number from 1 to ${INTAKE_RULE_LIMITS.maxPercent}.`,
   inPerson: `The sessions in person have to be a whole number from 0 to ${INTAKE_RULE_LIMITS.maxInPerson}.`,
   noTaught: "This course has no taught sessions yet, so no rule for its certificate can be set.",
+  tooManyPieces: `At most ${INTAKE_RULE_LIMITS.maxPieces} pieces of coursework can count towards the certificate. Switch some off in the weeks.`,
+  wordsTooLong: "The sentence people read would be too long. Switch some coursework off in the weeks, or shorten its titles.",
 } as const;
 
 /** "The sessions needed can’t be more than the 6 taught sessions." */

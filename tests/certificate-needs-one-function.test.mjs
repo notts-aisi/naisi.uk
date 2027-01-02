@@ -24,6 +24,11 @@
  *  4. The Setup tab and the rule's route serve no per-course term: as the
  *     intake's lead and as an admin, no card is drawn and a save is refused
  *     with nothing written.
+ *  5. AN INTAKE'S OWN SENTENCE ("To earn the certificate, …") is written in
+ *     one file and built by one function (`certificateRuleSentence` in
+ *     `src/lib/courses/certificateRule/words.ts`), whose callers are in a
+ *     registry with a reason each, both ways, with a red case. Its readers of
+ *     the stored rule are in the registry of section 2.
  */
 import { describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
@@ -187,6 +192,7 @@ const RULE_READERS = new Map([
   ["src/lib/firestore/accountDeletion.ts", "a deletion takes the person's decisions out; reads no number to say"],
   ["src/lib/firestore/courseDeletion.ts", "a run's cascade counts and drains the collection; reads no number to say"],
   ["src/lib/courses/certificateRule/model.ts", "an intake's rule: its id is the run's own, as the combined form's rule's is, and it is a kind of its own that no reader here reads as a number"],
+  ["src/lib/courses/certificateRule/write.ts", "the one writer of an intake's rule, a kind of its own at the run's id; it refuses to write over the combined form's rule and reads no number of it"],
 ]);
 
 describe("2. one function says what a certificate needs, and says nothing on a run an intake names", () => {
@@ -347,5 +353,46 @@ describe("4. the number is not offered for a course that takes its own applicati
     for (const who of ["tess", "zach"]) {
       assert.deepEqual(await load.loadSetup(made.world.db, made.sessionOf(who), perCourse.TERM, perCourse.INTAKE), { status: "none" }, who);
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 5. An intake's own sentence
+// ---------------------------------------------------------------------------
+
+const SENTENCE_HOME = "src/lib/courses/certificateRule/words.ts";
+
+/** Who builds an intake's sentence through its one function, and why. Checked both ways. */
+const SENTENCE_CALLERS = new Map([
+  ["src/lib/courses/certificateRule/write.ts", "the one writer: the words are built at the save and stored with the rule, so what people were told stays what they were told"],
+]);
+
+describe("5. an intake's sentence is built by its one function, in one file", () => {
+  test("the frame's first words are written in the one file alone", () => {
+    const holding = [...SOURCES].filter(([, text]) => /To earn the certificate/.test(text)).map(([path]) => path);
+    assert.deepEqual(holding, [SENTENCE_HOME]);
+  });
+
+  test("every caller of the one function is registered with a reason, both ways", () => {
+    const callers = filesMatching(SOURCES, /\bcertificateRuleSentence\(/).filter((path) => path !== SENTENCE_HOME);
+    assert.deepEqual(differences(callers, SENTENCE_CALLERS, "builds an intake's sentence"), []);
+  });
+
+  test("the red case: a page that types the frame, and an unregistered caller, are each found", () => {
+    const stray = new Map([
+      ...SOURCES,
+      ["src/features/somewhere/Typed.tsx", "export const a = `To earn the certificate, come to ${n} sessions.`;"],
+      ["src/lib/somewhere/newCaller.ts", "export const b = (facts) => certificateRuleSentence(facts);"],
+    ]);
+    assert.deepEqual(
+      [...stray].filter(([, text]) => /To earn the certificate/.test(text)).map(([path]) => path).sort(),
+      ["src/features/somewhere/Typed.tsx", SENTENCE_HOME].sort(),
+    );
+    const callers = filesMatching(stray, /\bcertificateRuleSentence\(/).filter((path) => path !== SENTENCE_HOME);
+    assert.deepEqual(differences(callers, SENTENCE_CALLERS, "builds an intake's sentence"), ["src/lib/somewhere/newCaller.ts builds an intake's sentence and is not in the registry"]);
+    const gone = new Map([...SENTENCE_CALLERS, ["src/lib/elsewhere/gone.ts", "a caller that no longer builds the sentence, for the red case"]]);
+    assert.deepEqual(differences(filesMatching(SOURCES, /\bcertificateRuleSentence\(/).filter((path) => path !== SENTENCE_HOME), gone, "builds an intake's sentence"), [
+      "src/lib/elsewhere/gone.ts is in the registry and no longer builds an intake's sentence",
+    ]);
   });
 });
