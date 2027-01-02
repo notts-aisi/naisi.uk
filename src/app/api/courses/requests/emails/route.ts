@@ -16,7 +16,8 @@ import { getCurrentUser } from "@/lib/firebase/session";
  * The body is `{ on, which? }`: `on` true or false, and `which` the switch
  * (`REQUEST_EMAIL_SWITCHES`), the existing `excused` when left out, so a body
  * of `{ on }` does what it always did. `which: "team"` is the second switch,
- * "Email me about messages to the team", off unless switched on. It writes one field on the caller's own
+ * "Email me about messages to the team" (off for an admin unless switched on, on for a standing lead of a
+ * course a card can carry unless switched off: `wantsRequestEmails`). It writes one field on the caller's own
  * user document, `requestEmails.<which>`, and nothing else; there is no
  * way to spell another person here.
  *

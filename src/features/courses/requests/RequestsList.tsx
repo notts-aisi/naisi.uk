@@ -54,7 +54,8 @@ import styles from "./Requests.module.css";
  * those rows alone. An admin also has a second switch, "Email me about
  * messages to the team", off unless they switch it on, and so does a lead
  * of a course a card's message can carry, whom such a message emails under
- * it; the line under it is their own.
+ * it, on for them until they switch it off (the page hands in what it
+ * reads); the line under it is their own.
  *
  * ACCESS NEEDS are an admin's alone, in their own section before messages,
  * tagged "Admins only": who, "Access needs", when, who has it or who

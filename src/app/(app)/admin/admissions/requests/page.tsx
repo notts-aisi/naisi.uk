@@ -58,15 +58,18 @@ export default async function RequestsPage({
   }
   // An admin's own switch for the email about new requests to be excused:
   // drawn for admins alone, who are the only people emailed about one.
-  // And the second, about messages to the team, off unless they switch it on:
-  // drawn for a lead too, but only one who stands as the lead of a course a
-  // message from an "asked again" card can carry, which emails them under it
-  // as it emails an admin. Any other lead is drawn exactly what they were
-  // before, with neither switch, and their account is not read.
+  // And the second, about messages to the team: drawn for a lead too, but
+  // only one who stands as the lead of a course a message from an "asked
+  // again" card can carry, which emails them under it as it emails an admin.
+  // Never touched, it draws as the send reads it (`wantsRequestEmails`): on
+  // for such a lead, an admin who is one too; off for any other admin. Any
+  // other lead is drawn exactly what they were before, with neither switch,
+  // and their account is not read.
   const admin = loaded.view.viewer === "admin";
-  const teamSwitch = admin || (db ? await leadsACourseACardCarries(db, user) : false);
+  const asLead = db ? await leadsACourseACardCarries(db, user) : false;
+  const teamSwitch = admin || asLead;
   const own = db && teamSwitch ? ((await db.collection("users").doc(user.uid).get()).data() ?? {}) : null;
   const emailMe = own && admin ? wantsRequestEmails(own) : null;
-  const emailMeTeam = own ? wantsRequestEmails(own, "team") : null;
+  const emailMeTeam = own ? wantsRequestEmails(own, "team", { asLead }) : null;
   return <RequestsList view={loaded.view} emailMe={emailMe} emailMeTeam={emailMeTeam} />;
 }

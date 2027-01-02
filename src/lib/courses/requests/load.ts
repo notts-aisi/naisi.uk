@@ -153,7 +153,11 @@ export function weekStartOf(now: Date): Date {
  * its lead decides that run's requests through the same gate, as the count
  * on the intake's home already says.
  */
-async function ledRuns(db: Firestore, actor: SessionUser): Promise<{ runIds: string[]; naming: Map<string, NamingProgramme> }> {
+async function ledRuns(
+  db: Firestore,
+  actor: SessionUser,
+  options: { evenAnAdmin?: boolean } = {},
+): Promise<{ runIds: string[]; naming: Map<string, NamingProgramme> }> {
   const forms = await listTermsForHub(db);
   const naming = new Map<string, NamingProgramme>();
   const candidates = new Set<string>();
@@ -167,7 +171,8 @@ async function ledRuns(db: Firestore, actor: SessionUser): Promise<{ runIds: str
       if (leadsOf(programme).includes(actor.uid)) candidates.add(programme.runId);
     }
   }
-  if (actor.role === "admin") return { runIds: [], naming };
+  // An admin reads every run's requests, so the page asks for no list; only the switch below asks what an admin leads.
+  if (actor.role === "admin" && options.evenAnAdmin !== true) return { runIds: [], naming };
   const runIds: string[] = [];
   for (const runId of [...candidates].filter((id) => isAddressableId(id)).sort()) {
     if ((await programmeLedBy(db, actor, runId)) !== null) runIds.push(runId);
@@ -176,17 +181,20 @@ async function ledRuns(db: Firestore, actor: SessionUser): Promise<{ runIds: str
 }
 
 /**
- * Whether somebody who is not an admin stands as the lead of at least one
- * course a message from an "asked again" card can carry (`ledRuns`, each run
- * held to the lead's gate, then the card's own test, `coursesACardCanCarry`):
- * who has "Email me about messages to the team" beside the admins, because
- * such a message emails them as it emails an admin. A lead of a combined
- * form's course alone, or of a run being destroyed alone, has no such course,
- * and so no switch. Nobody below the lead's bar is read for at all.
+ * Whether somebody stands as the lead of at least one course a message from
+ * an "asked again" card can carry (`ledRuns`, each run held to the lead's
+ * gate, then the card's own test, `coursesACardCanCarry`). For somebody who
+ * is not an admin: who has "Email me about messages to the team" beside the
+ * admins, because such a message emails them as it emails an admin. For
+ * anybody, an admin too: whether that switch, never touched, reads as a
+ * lead's (on) rather than an admin's (off) (`wantsRequestEmails`). A lead of
+ * a combined form's course alone, or of a run being destroyed alone, has no
+ * such course, and so no switch. Nobody below the lead's bar is read for at
+ * all.
  */
 export async function leadsACourseACardCarries(db: Firestore, actor: SessionUser): Promise<boolean> {
   if (!meetsLeadBar(actor)) return false;
-  const led = await ledRuns(db, actor);
+  const led = await ledRuns(db, actor, { evenAnAdmin: true });
   return (await coursesACardCanCarry(db, led.runIds)).length > 0;
 }
 

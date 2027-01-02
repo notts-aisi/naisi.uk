@@ -316,6 +316,10 @@ describe("1. sent from the card, it reaches each admin and the course's lead, an
 
   test("stored with its course in a field of its own; each admin and the lead list it, read it, take it and reply; nobody else can", async () => {
     const id = await sent();
+    // CHANGED ON PURPOSE (the owner, 2 Jan 2027): the course's lead, who never touched the switch, is sent the admins'
+    // email about it (on for a lead until switched off); the admins, who never switched it on, and nobody else are not.
+    assert.deepEqual(world.mail.map((each) => each.to.split("@")[0]), ["claudia"]);
+    world.mail.length = 0;
     const doc = read(`courseRequests/${id}`);
     assert.equal(doc.kind, "team-message");
     assert.equal(doc.runId, "", "the course went into runId, where every run-keyed reader would find it");
@@ -395,7 +399,9 @@ describe("1. sent from the card, it reaches each admin and the course's lead, an
     assert.equal(read(`courseRequests/${id}`).aboutRunId, CARD);
     assert.deepEqual(mailTo("nadia").map((each) => [each.subject, each.kind]), [["Chloe Nguyen sent the team a message", "course-request"]], "the co-lead who switched it on");
     assert.equal(mailTo("farah").length, 0, "a co-lead below the bar is emailed about it");
-    assert.equal(world.mail.length, 1, "somebody else was emailed about it");
+    // CHANGED ON PURPOSE (the owner, 2 Jan 2027): the lead, who never touched the switch, is sent it too (on for a lead).
+    assert.deepEqual(mailTo("claudia").map((each) => each.subject), ["Chloe Nguyen sent the team a message"], "the lead who never touched it");
+    assert.equal(world.mail.length, 2, "somebody else was emailed about it");
     world.mail.length = 0;
     for (const who of [...ADMINS_AND_LEAD, "nadia"]) {
       assert.ok((await listedFor(who)).some((each) => each.id === id && each.kind === "team-message"), `${who} is not shown its row`);
@@ -1149,12 +1155,23 @@ describe("7. guards on the tree", () => {
 describe("8. every standing lead of the course is sent the admins' email about a message from the card, under the same switch", () => {
   const switchTo = (who, body, options = {}) => w.call(who, R.emails.POST, {}, { body, course: true, ...options });
 
-  test("a lead who never switched it on, or switched it off, is not sent it; one who switched it on is, once, and once when also an admin", async () => {
+  // CHANGED ON PURPOSE (the owner, 2 Jan 2027): for a standing lead of a course a card can carry the switch is ON
+  // until they switch it off; an admin's stays off until switched on. Nothing is written to anybody's record for it.
+  test("a lead who never touched it is sent it and drawn it on; one who switched it off is not; one who switched it on is, once, and once when also an admin", async () => {
+    const before = read("users/claudia").requestEmails;
+    assert.equal(before, undefined, "the world stored a switch for the lead");
     await sent();
-    assert.equal(mailTo("claudia").length, 0, "off unless switched on, as for an admin");
+    assert.equal(mailTo("claudia").length, 1, "on until switched off, for a lead");
+    assert.equal(read("users/claudia").requestEmails, undefined, "the send wrote the lead's switch");
+    const drawn = await w.draw(requestsPage, "claudia", {}, {});
+    assert.equal(drawn.element.props.emailMeTeam, true, "the page draws a lead's untouched switch off");
+    assert.equal(drawn.wrote, false, "the page wrote something");
+    assert.equal(read("users/claudia").requestEmails, undefined, "the page wrote the lead's switch");
     world.db.poke("users/claudia", { requestEmails: { team: false } });
+    world.mail.length = 0;
     await sent();
     assert.equal(mailTo("claudia").length, 0, "switched off");
+    assert.equal((await w.draw(requestsPage, "claudia", {}, {})).element.props.emailMeTeam, false, "the page draws a switched-off lead on");
     world.db.poke("users/claudia", { requestEmails: { team: true } });
     world.mail.length = 0;
     await sent();
@@ -1171,6 +1188,56 @@ describe("8. every standing lead of the course is sent the admins' email about a
     world.mail.length = 0;
     await sent();
     assert.equal(mailTo("claudia").length, 1, "a lead who is also an admin");
+  });
+
+  test("an admin with nothing stored is not sent it and is drawn it off; an admin who is also the course's lead, with nothing stored, is sent exactly one", async () => {
+    // The shared world's admin and Ada have stored nothing for the switch.
+    for (const uid of ["zach", "ada"]) assert.equal(read(`users/${uid}`).requestEmails, undefined, uid);
+    await sent();
+    assert.deepEqual([mailTo("zach").length, mailTo("ada").length], [0, 0], "an admin who never switched it on");
+    for (const uid of ["zach", "ada"]) assert.equal((await w.draw(requestsPage, uid, {}, {})).element.props.emailMeTeam, false, `${uid}: drawn on`);
+    // Ada named the intake's co-lead: an admin who stands as the course's lead, with nothing stored.
+    const term = structuredClone(read(`admissionRounds/${TERM}`));
+    term.programmes[INTAKE].coLeadUids = ["ada"];
+    world.db.seed(`admissionRounds/${TERM}`, term);
+    world.db.poke("users/ada", { admissionsReviewer: true });
+    world.mail.length = 0;
+    await sent();
+    assert.equal(mailTo("ada").length, 1, "an admin who is also the course's lead is sent one, and only one");
+    assert.equal(mailTo("zach").length, 0, "an admin who leads nothing");
+    assert.equal(mailTo("claudia").length, 1);
+    assert.equal(read("users/ada").requestEmails, undefined, "the send wrote the admin's switch");
+    const adminLead = await w.draw(requestsPage, "ada", {}, {});
+    assert.deepEqual([adminLead.element.props.emailMe, adminLead.element.props.emailMeTeam], [true, true], "the admin who leads the course");
+    assert.equal((await w.draw(requestsPage, "zach", {}, {})).element.props.emailMeTeam, false, "the admin who leads nothing");
+    // What the admin who leads stored governs them: switched off, they are sent none.
+    world.db.poke("users/ada", { requestEmails: { team: false } });
+    world.mail.length = 0;
+    await sent();
+    assert.deepEqual([mailTo("ada").length, mailTo("claudia").length], [0, 1], "an admin who leads, switched off");
+    assert.equal((await w.draw(requestsPage, "ada", {}, {})).element.props.emailMeTeam, false);
+    // A message from anywhere else reaches no lead, so an admin who leads, with nothing stored, reads the admins' default for it.
+    world.db.poke("users/ada", { requestEmails: {} });
+    world.mail.length = 0;
+    await sent("chloe", { topic: "site", words: "The week page took a long time to open." });
+    assert.deepEqual([mailTo("ada").length, mailTo("claudia").length], [0, 0], "a message from anywhere else");
+  });
+
+  test("the one place the switch is read: the page and the send both ask wantsRequestEmails, a lead's default on, an admin's off", () => {
+    assert.deepEqual(alert.REQUEST_EMAIL_SWITCHES.team, { on: false, onForALead: true });
+    assert.deepEqual(alert.REQUEST_EMAIL_SWITCHES.excused, { on: true }, "the first switch changed");
+    assert.equal(alert.wantsRequestEmails({}, "team"), false);
+    assert.equal(alert.wantsRequestEmails({}, "team", { asLead: true }), true);
+    assert.equal(alert.wantsRequestEmails({ requestEmails: { team: false } }, "team", { asLead: true }), false);
+    assert.equal(alert.wantsRequestEmails({ requestEmails: { team: true } }, "team"), true);
+    assert.equal(alert.wantsRequestEmails({}, "excused", { asLead: true }), true, "the first switch's default");
+    assert.equal(alert.wantsRequestEmails({ requestEmails: { excused: false } }, "excused", { asLead: true }), false);
+    const page = stripSource(readFileSync(join(SRC, "app", "(app)", "admin", "admissions", "requests", "page.tsx"), "utf8"), { keepStrings: true });
+    assert.match(page, /wantsRequestEmails\(own, "team", \{ asLead \}\)/, "the page reads the switch some other way");
+    assert.match(page, /const asLead = db \? await leadsACourseACardCarries\(db, user\) : false;/);
+    const send = stripSource(readFileSync(join(SRC, "lib", "courses", "excused", "alert.ts"), "utf8"), { keepStrings: true });
+    assert.match(send, /wantsRequestEmails\(data, which, \{ asLead: leadSet\.has\(uid\) \}\)/, "the send reads the switch some other way");
+    assert.equal((send.match(/requestEmails/g) ?? []).length, 1, "the switch's field is read in more than one place");
   });
 
   test("an access ask carrying the course and a message from anywhere else reach the admins who switched it on and no lead", async () => {
@@ -1276,10 +1343,11 @@ describe("8. every standing lead of the course is sent the admins' email about a
     world.db.poke(`courseRuns/${RUN.agi}`, { destroying: true });
     await drawnAndAnsweredAsBefore("claudia", "the lead of a run being destroyed");
     world.db.poke(`courseRuns/${RUN.agi}`, { destroying: false });
-    // And back: the lead of a course an intake names has it.
+    // And back: the lead of a course an intake names has it, on until they switch it off (CHANGED ON PURPOSE, the
+    // owner, 2 Jan 2027: it was drawn off).
     const drawn = await w.draw(requestsPage, "claudia", {}, {});
     assert.equal(drawn.element.props.emailMe, null);
-    assert.equal(drawn.element.props.emailMeTeam, false);
+    assert.equal(drawn.element.props.emailMeTeam, true);
   });
 
   test("the line under the switch: an admin's word for word as it was, and a lead's own", async () => {

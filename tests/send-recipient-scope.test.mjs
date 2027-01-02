@@ -963,8 +963,9 @@ const RECIPIENT_SOURCES = new Map([
       why:
         "Whether an admin has switched off the email that a request to be excused has arrived, on their own user " +
         "document (`requestEmails.excused`, written by `src/app/api/courses/requests/emails/route.ts` for the caller " +
-        "alone). It only ever leaves an admin out: the audience is the accounts whose role is admin, never the person " +
-        "asking.",
+        "alone), or, for a message to the team, whether an admin switched it on or a standing lead the caller handed " +
+        "in switched it off (`requestEmails.team`; a lead's untouched switch reads as on). It only ever leaves somebody " +
+        "out: the audience is the accounts whose role is admin and the leads the caller read, never the person asking.",
     },
   ],
   [

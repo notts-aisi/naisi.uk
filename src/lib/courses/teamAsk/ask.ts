@@ -45,7 +45,8 @@ import { ASK_REFUSAL, accessNeedsEmailWords, newMessageEmailWords } from "./word
  * (`aboutRunId`) also tells EVERY STANDING LEAD OF THAT COURSE (the owner, 2
  * Jan 2027), read after the commit through the one reader of a run's leads
  * (`readRunLeads`): the same email, in the same send, under the same switch
- * on their own account, a lead who is also an admin once, never the sender;
+ * on their own account, which for a lead is ON unless they stored false
+ * (`wantsRequestEmails`), a lead who is also an admin once, never the sender;
  * a failed read of the leads tells no lead and still tells the admins. An
  * access ask never carries a course, so never reaches a lead. Under the same daily cap as every
  * other kind: the first three messages by one person in one London day

@@ -62,9 +62,10 @@ import { goesToWords } from "./words";
  * member reads one.
  *
  * WHO IS TOLD: the admins who switched on "Email me about messages to the
- * team", as for any message, and every standing lead of the course who
- * switched on the same switch on their own account (`./ask.ts`, through
- * `readRunLeads`). A lead is offered that switch only where a card can email
+ * team", as for any message, and every standing lead of the course who has
+ * not switched off the same switch on their own account, on for a lead
+ * until they do (`./ask.ts`, through `readRunLeads`, and
+ * `wantsRequestEmails`). A lead is offered that switch only where a card can email
  * them (`coursesACardCanCarry`). The course's standing leads read the
  * message on the Requests page, whether or not they are emailed.
  */
