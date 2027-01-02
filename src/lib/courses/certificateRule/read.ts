@@ -42,11 +42,16 @@ import { standingOf, type Standing, type StandingPieceInput } from "./standing";
  * WHAT A LINE IS, is the one rule's (`linesOf`): each session a person was
  * due at, from the group they were in that week, a one-week visit's host in
  * its week, and a week spent in a group archived since read from that
- * group's finished registers of sessions held alone (`countsFromArchivedGroup`),
- * as the Sessions tab reads them. One thing is read here as the Sessions tab
- * says it and the line does not: a session that passed while its group was
- * archived, with no register, is owed by nobody (`registerOwed`) and did not
- * happen, so it is read as `not-held` rather than as still to come.
+ * group's finished registers of sessions held (`countsFromArchivedGroup`), as
+ * the Sessions tab reads them, and from its sessions that did not happen
+ * (called off, or a register saying so), which read as not held, as the
+ * owner's rule reads any session that did not happen. One thing is read here
+ * as the Sessions tab says it and the line does not: a session that passed
+ * while its group was archived (it started at or after the group was last
+ * archived and before it was restored) and has NO register document is owed
+ * by nobody (`registerOwed`) and did not happen, so it is read as `not-held`
+ * rather than as still to come. A register somebody opened for it and never
+ * finished is still to come, as every unfinished register is.
  *
  * WHAT A PIECE'S FACTS ARE, is `pieceFactsOf`'s, from the person's own row
  * of the piece, the team's marks and the latest asks on their week record,
@@ -135,12 +140,20 @@ function standingFrom(read: RunRead, rule: IntakeRule, place: CourseEnrolmentDoc
   const resolved = new Map(live.map((group) => [group.id, resolveSessions(run, group)]));
   const registerOf = (groupId: string, session: Pick<ResolvedSession, "weekNumber" | "occurrence">) =>
     read.registers.get(attendanceDocId(run.id, groupId, session.weekNumber, session.occurrence)) ?? null;
-  // A group archived since: only its finished registers of sessions held count. The line asks only for the groups
-  // a place's weeks were spent in, so every archived group of the run is handed in and none is read for anybody else.
+  // A group archived since: its finished registers of sessions held count, and a session that did not happen (called
+  // off, or a register saying so) keeps its line, read as not held, as any session that did not happen is. The line
+  // asks only for the groups a place's weeks were spent in, so every archived group of the run is handed in and none
+  // is read for anybody else.
   const archived = new Map(
     read.groups
       .filter((group) => group.archived && group.runId === run.id && !liveById.has(group.id))
-      .map((group) => [group.id, resolveSessions(run, group).filter((session) => countsFromArchivedGroup(session, registerOf(group.id, session)))]),
+      .map((group) => [
+        group.id,
+        resolveSessions(run, group).filter((session) => {
+          const register = registerOf(group.id, session);
+          return countsFromArchivedGroup(session, register) || session.cancelled || register?.held === false;
+        }),
+      ]),
   );
   const reads: LineReads = {
     sessionsOf: (groupId) => resolved.get(groupId) ?? archived.get(groupId) ?? null,
@@ -156,13 +169,19 @@ function standingFrom(read: RunRead, rule: IntakeRule, place: CourseEnrolmentDoc
       };
     },
   };
-  /** A session that passed while its group was archived, with no register: owed by nobody, and it did not happen. */
+  /**
+   * A session that passed while its group was archived: NO register document for it, and it started at or after the
+   * group was last archived and before it was restored. Owed by nobody, and it did not happen. A register somebody
+   * opened and never finished counts for nobody, as every unfinished register does.
+   */
   const notOwed = (line: WeekLine): boolean => {
     if (line.kind !== "waiting" || !line.groupId || !line.sessionKey) return false;
     const group = liveById.get(line.groupId);
     const session = resolved.get(line.groupId)?.find((each) => each.sessionKey === line.sessionKey);
-    if (!group || !session) return false;
+    if (!group || !session || registerOf(group.id, session) !== null) return false;
     const { startsAt, endsAt } = sessionInstants(session);
+    const archivedAt = group.archivedAt ?? null;
+    if (!archivedAt || !startsAt || startsAt.getTime() < archivedAt.getTime()) return false;
     return endsAt !== null && endsAt.getTime() <= now.getTime() && !registerOwed(group, startsAt);
   };
   const lines = linesOf(place, reads).map((line) => (notOwed(line) ? { ...line, kind: "not-held" as const } : line));
