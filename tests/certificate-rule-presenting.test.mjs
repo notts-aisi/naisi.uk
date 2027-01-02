@@ -43,6 +43,7 @@
 import { beforeEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { END, LAST_ENDS, RULE, RUN, decision, decisionPath, makeFinishWorld, rulePath } from "./lib/finishWorld.mjs";
+import { intakeEntry, termDoc } from "./lib/perCourseTermWorld.mjs";
 
 mock.timers.enable({ apis: ["Date"], now: END });
 
@@ -330,6 +331,13 @@ describe("6. when a course where presenting counts is over", () => {
   });
 
   test("where somebody stands: a stored year of 9999 throws no read, and whoever chose the second date is not short before it", async () => {
+    // The readers answer only for a run an intake of a per-course term names. In this world a combined form names the
+    // run, so here the combined form is pointed at another run and a per-course term of this test's own names this one.
+    const combinedPath = "admissionRounds/autumn-2026__sm4llt3rm";
+    const combined = world.db.read(combinedPath);
+    assert.equal(combined.programmes["agi-strategy"].runId, RUN.agi, "the combined form names the run in this world");
+    world.db.seed(combinedPath, { ...combined, programmes: { ...combined.programmes, "agi-strategy": { ...combined.programmes["agi-strategy"], runId: "another-run" } } });
+    world.db.seed("admissionRounds/made-up-term-2026__t3rm0026", termDoc({ label: "Made-up term", programmeIds: ["made-up-intake"], programmes: { "made-up-intake": intakeEntry({ name: "Made-up course", shortName: "Made-up", runId: RUN.agi }) }, questionSetIds: [] }));
     const amara = () => readers.readOwnStanding(world.courseDb, RUN.agi, "amara", new Date());
     const everybody = () => readers.readStandings(world.courseDb, run(), new Date());
     for (const dateKey of ["9999-12-31", "9999-06-01"]) {
