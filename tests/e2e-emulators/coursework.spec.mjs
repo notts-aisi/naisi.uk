@@ -137,7 +137,10 @@ test("coursework: the grid of a course under way, for its lead and an admin, sen
       await start.waitFor({ timeout: WAIT });
       await start.click();
       await page.waitForURL((url) => url.pathname === `${COURSEWORK}/${FIRST_TO_READ.uid}` && url.searchParams.get("week") === "1", { timeout: WAIT });
-      await page.getByRole("heading", { level: 1, name: FIRST_TO_READ.displayName }).waitFor({ timeout: WAIT });
+      // The reading view by person heads the page with the week and names the
+      // person in a second-level heading; "exact" because the page also has a
+      // heading that begins "Notes about".
+      await page.getByRole("heading", { level: 2, name: FIRST_TO_READ.displayName, exact: true }).waitFor({ timeout: WAIT });
       assert.equal(await page.getByText("Something went wrong").count(), 0, "the reading view draws the error page");
     });
 
