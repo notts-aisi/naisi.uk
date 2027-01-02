@@ -211,9 +211,9 @@ describe("4. the lead's writer", () => {
   test("one of the four ways, with who and when; an undo clears all three, and nothing is written with no record", async () => {
     world.db.seed(rulePath, RULE_DOC);
     for (const way of presenting.PRESENTING_WAYS) {
-      assert.deepEqual(await recordIt("amara", way, "zach"), { chose: null, presented: way });
+      assert.deepEqual(await recordIt("amara", way, "tess"), { chose: null, presented: way });
       const stored = world.db.read(recordPath("amara"));
-      assert.deepEqual([stored.kind, stored.presented, stored.presentedAt, stored.byUid, "why" in stored, "chose" in stored], ["intake-presenting", way, END, "zach", false, false]);
+      assert.deepEqual([stored.kind, stored.presented, stored.presentedAt, stored.byUid, "why" in stored, "chose" in stored], ["intake-presenting", way, END, "tess", false, false]);
     }
     await recordIt("amara", null);
     const undone = world.db.read(recordPath("amara"));
@@ -382,7 +382,7 @@ describe("8. an account that is deleted, and a run that is destroyed", () => {
     const db = counting(world.courseDb);
     const counts = await courseDeletion.countRunDestroyTargets(db, normalizeCourseRun(RUN.agi, world.db.read(`courseRuns/${RUN.agi}`)));
     assert.equal(counts.finishing, 3, "the rule and two records");
-    const result = await courseDeletion.destroyRunCascade(db, null, RUN.agi, { actorUid: "zach", actorName: "An admin" });
+    const result = await courseDeletion.destroyRunCascade(db, null, RUN.agi, { actorUid: "an-admin", actorName: "An admin" });
     assert.equal(result.deleted.finishing, 3);
     assert.deepEqual(finishing(), [recordPath("amara", "another-run"), recordPath("dev", "another-run")].sort());
   });
