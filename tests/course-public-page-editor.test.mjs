@@ -40,7 +40,7 @@
  *  6. THE FIVE PARTS ON THAT PAGE: Sessions, Weekly hours, Membership, How
  *     we select and Week by week, each drawn from what is typed, in that
  *     order and under the form's own names, an empty one left out, How we
- *     select once.
+ *     select once; and the Membership part's example words.
  *
  * A co-lead of the intake who stands saves and opens exactly as its lead
  * does (2, 3); one whose standing has ended is refused.
@@ -959,7 +959,7 @@ const headingOf = (html, name) => {
 };
 const emptied = (field) => (field === "weeklyThemes" ? [] : "");
 
-describe("6. the page of a course in a term of its own draws the five parts", () => {
+describe("6. the page of a course in a term of its own draws the five parts, and the Membership part's example words", () => {
   test("every part typed: the five are drawn, in their order, each under the form's own name; Sample week and How the term goes are not", () => {
     assert.deepEqual(FIVE.map(({ name }) => name), [W.sessions, W.weeklyHours, W.membership, W.selection, W.themes], "the form's own names");
     for (const [kind, fields] of Object.entries(KINDS)) {
@@ -1025,5 +1025,13 @@ describe("6. the page of a course in a term of its own draws the five parts", ()
     );
     assert.match(onlyThemes, /<a href="#about"/);
     assert.match(onlyThemes, /<section id="about"[^>]*aria-labelledby="week-by-week-heading"/);
+  });
+
+  test("the Membership part's example words are the sentence the owner approved, whole, and the earlier example is gone", async () => {
+    const SENTENCE = "We expect everyone who takes a place to join the society through the Students’ Union. Nobody is kept off a course for not being a member.";
+    assert.equal(W.membershipPlaceholder, SENTENCE);
+    const parts = await editorParts();
+    assert.ok(parts.Membership.includes(`placeholder="${SENTENCE}"`), "the Membership box's example");
+    assert.ok(!Object.values(parts).some((text) => text.includes("We ask everyone who takes a place to join the society.")));
   });
 });
