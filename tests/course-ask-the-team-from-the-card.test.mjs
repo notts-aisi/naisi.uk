@@ -1411,8 +1411,9 @@ describe("8. every standing lead of the course is sent the admins' email about a
     assert.equal(mailTo("claudia").length, 1, "a lead the page opens for");
     // The send asks the tree's gate in its words, as Home's Requests line and search do.
     const gate = stripSource(readFileSync(join(SRC, "lib", "firebase", "pageGates.ts"), "utf8"), { keepStrings: true });
-    assert.match(gate, /user\?\.admissionsReviewer === true &&\s+holdsStanding\(user, "admissionRounds\.reviewerUids"\)/, "the tree's gate changed: the send's predicate must follow it");
-    assert.match(gate, /canAuthorAdmissionRound\(user\) \|\| namedReviewer/, "the tree's gate changed: the send's predicate must follow it");
+    assert.match(gate, /const namedReviewer =\s+user\?\.admissionsReviewer === true &&\s+holdsStanding\(user, "admissionRounds\.reviewerUids"\);/, "the tree's gate changed: the send's predicate must follow it");
+    // The WHOLE condition, so a clause added to the gate (wider or narrower) fails here until the send follows it.
+    assert.match(gate, /if \(!user \|\| !\(canAuthorAdmissionRound\(user\) \|\| namedReviewer\)\) \{/, "the tree's gate changed: the send's predicate must follow it");
     const send = stripSource(readFileSync(join(SRC, "lib", "courses", "excused", "alert.ts"), "utf8"), { keepStrings: true });
     assert.match(send, /const user = \{ \.\.\.standingUserOf\(uid, data\), admissionsReviewer: data\.admissionsReviewer === true \};\s+return canAuthorAdmissionRound\(user\) \|\| \(user\.admissionsReviewer === true && holdsStanding\(user, "admissionRounds\.reviewerUids"\)\);/);
     assert.match(send, /if \(data === null \|\| !opensTheRequestsPage\(snap\.id, data\)\) \{/, "the leads' loop sends to a lead without asking");

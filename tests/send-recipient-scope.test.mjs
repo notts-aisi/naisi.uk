@@ -979,7 +979,8 @@ const RECIPIENT_SOURCES = new Map([
         "each held to the lead's bar. No body names anybody in it, and a message with no course, or an access ask, hands none.",
       why:
         "Every standing lead of the course a card's message is about, sent the admins' own email under their own switch: " +
-        "never the person asking, never somebody the admins' loop already read, never a uid that cannot be an id.",
+        "never the person asking, never somebody the admins' loop already read, never a uid that cannot be an id, " +
+        "never a lead the Requests page turns away (`opensTheRequestsPage`).",
     },
   ],
   [
