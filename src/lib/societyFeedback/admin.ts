@@ -45,6 +45,19 @@ export async function readForAdmins(db: Firestore, now: Date): Promise<AdminView
   return buildAdminView(keptOf(snap.docs), dayOf(now), term ? term.day : null, first ? first.day : null);
 }
 
+/**
+ * The kept entries that name ONE course, for an admin's page of that course
+ * (an intake's Feedback tab, The whole course), in the days and the order the
+ * admins' page lists them. READS: one query, two equalities on the two fields
+ * an entry naming a course holds (`roundId`, `programmeId`), at most
+ * `READ_LIMIT`. Never through the admins' page's window of the current term,
+ * so a course of an earlier term still reads every entry kept about it.
+ */
+export async function readKeptNaming(db: Firestore, course: { roundId: string; programmeId: string }, now: Date): Promise<AdminView["days"]> {
+  const snap = await db.collection(SOCIETY_KEPT_COLLECTION).where("roundId", "==", course.roundId).where("programmeId", "==", course.programmeId).limit(READ_LIMIT).get();
+  return buildAdminView(keptOf(snap.docs), dayOf(now), null).days;
+}
+
 export type MarkResult = { ok: true } | { ok: false; status: 400 | 404; problem: "shape" | "gone" | "long" };
 
 /** Mark one kept entry as dealt with, recording which admin and when. Marking it again changes nothing. */

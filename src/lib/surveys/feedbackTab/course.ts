@@ -6,8 +6,7 @@ import { readSourceLandings } from "@/lib/courses/sourceRatings";
 import { leadFirstNames } from "@/lib/courses/sessionReports/context";
 import type { SessionUser } from "@/lib/firebase/session";
 import { isProgrammeAudience, type SurveyDoc } from "@/lib/firestore/surveys";
-import { readForAdmins } from "@/lib/societyFeedback/admin";
-import { programmeKeyOf } from "@/lib/societyFeedback/view";
+import { readKeptNaming } from "@/lib/societyFeedback/admin";
 import { resultsView, type ResultRow } from "../adminView";
 import { chartGroupsOf } from "../charts";
 import { surveyQuestionsOf } from "../items";
@@ -39,9 +38,10 @@ import type { FeedbackReader } from "./source";
  *    its week, its average of 5 once three have rated it, else how many have
  *    so far (`readSourceLandings`, the retrospective's count and floor).
  *  - ANONYMOUS FEEDBACK that names this course, sent from the foot of any
- *    page: FOR ADMINS ALONE, as the admins' own page reads it
- *    (`readForAdmins`), the words and nothing else of an entry. The lead's
- *    view has no such card, and nothing of it is read for the lead.
+ *    page: FOR ADMINS ALONE, every kept entry naming it, whatever term the
+ *    admins' own page is showing, in that page's order (`readKeptNaming`),
+ *    the words and nothing else of an entry. The lead's view has no such
+ *    card, and nothing of it is read for the lead.
  *  - WHY PEOPLE GAVE A PLACE BACK OR LEFT: the leaving survey's written
  *    answers, from the first, in the order of their words (never of when
  *    they came). An admin reads each with "Whose is this?", which names its
@@ -225,11 +225,14 @@ function readingsOf(landed: Awaited<ReturnType<typeof readSourceLandings>>["land
   }));
 }
 
-/** Anonymous feedback naming this course, for an admin: the words alone, in the order the admins' page lists them. */
+/**
+ * Anonymous feedback naming this course, for an admin: every kept entry that
+ * names it, whatever term the admins' own page is showing, its words alone,
+ * in the order that page lists them.
+ */
 async function anonymousOf(db: Firestore, opened: Opened, now: Date): Promise<AnonymousCard> {
-  const key = programmeKeyOf({ roundId: opened.roundId, programmeId: opened.programmeId });
-  const admins = await readForAdmins(db, now);
-  const entries = admins.days.flatMap((day) => day.entries.filter((entry) => entry.programmeKey === key).map((entry) => entry.words));
+  const days = await readKeptNaming(db, { roundId: opened.roundId, programmeId: opened.programmeId }, now);
+  const entries = days.flatMap((day) => day.entries.map((entry) => entry.words));
   return { count: entries.length, entries };
 }
 

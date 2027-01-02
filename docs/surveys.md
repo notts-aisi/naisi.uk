@@ -1540,10 +1540,13 @@ it draws, and who is handed it:
   ratings, else "Shows from 3" and how many so far (`readSourceLandings` in
   `src/lib/courses/sourceRatings.ts`, the retrospective's count and floor).
   A reading nobody rated is left out; with none rated the card is not drawn.
-- **Anonymous feedback**, for ADMINS ALONE: the entries naming the course,
-  as the admins' own page reads them (`readForAdmins`), their words and
-  nothing else (no day, id, note or mark). Nothing of it is read for the
-  lead, and the lead's page has no such card.
+- **Anonymous feedback**, for ADMINS ALONE: every kept entry naming the
+  course (`readKeptNaming` in `src/lib/societyFeedback/admin.ts`: two
+  equalities on the entry's course, never the admins' page's window of the
+  current term, so a course of an earlier term reads its own), in the order
+  the admins' page lists them, their words and nothing else (no day, id,
+  note or mark). Nothing of it is read for the lead, and the lead's page has
+  no such card.
 - **Why people gave a place back or left**, the leaving survey's written
   answers from the first, in the order of their words, never of when they
   came. An admin reads each with "Whose is this?" (`SeeWho`), which names its

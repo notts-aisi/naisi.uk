@@ -367,6 +367,16 @@ describe("2. the cards", () => {
     }
   });
 
+  test("anonymous feedback counts every kept entry naming THIS course, never only what the admins' own page's window of the current term holds", async () => {
+    // Kept on a day long before the term the admins' own page shows (it reads from that term's opening day).
+    world.db.seed("societyFeedback/kept00a4", { words: "Kept from long before this term.", day: "2025-06-02", roundId: TERM, programmeId: INTAKE, programmeName: "AGI Strategy", week: null, about: "" });
+    const admin = await draw("zach", PAGES.course, at());
+    assert.ok(admin.text.includes(`${COURSE_WORDS.anonymous} 3 ${COURSE_WORDS.onlyAdmins}`), admin.text);
+    for (const words of [...SAID.anonymous, "Kept from long before this term."]) assert.ok(admin.text.includes(`“${words}”`), words);
+    assert.ok(!admin.html.includes(SAID.elsewhere), "another course's entry");
+    assert.ok(!(await draw("tess", PAGES.course, at())).html.includes("Kept from long before"), "nothing of it for the lead");
+  });
+
   test("every lead who stands is named in the admin's line, the verbs agreeing; none, and the sentence is left out", async () => {
     coLeads("yusuf");
     assert.ok((await draw("zach", PAGES.course, at())).text.includes("Tess and Yusuf, who lead the course, see the same answers without them."));
