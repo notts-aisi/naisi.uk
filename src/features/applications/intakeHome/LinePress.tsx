@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { HydratedButton } from "@/components/ui/Hydrated";
+import { HydratedButton, HydratedUiButton } from "@/components/ui/Hydrated";
 import styles from "./LinePress.module.css";
 
 /**
@@ -15,7 +15,9 @@ import styles from "./LinePress.module.css";
  * person's panel ("Mark as spoken to", "Undo"). A refusal shows the route's
  * own sentence, or `failed` when it sends none. Disabled until the page is
  * live and while the press is in flight. Nobody is emailed by any route it
- * presses today.
+ * presses today. With `variant` it is the kit's own button of that variant
+ * (`@/components/ui/Button`), as the card's "Mark as spoken to" is; without,
+ * a plain button styled by `className`, as Home's presses are.
  */
 export default function LinePress({
   label,
@@ -25,6 +27,7 @@ export default function LinePress({
   method,
   body,
   className,
+  variant,
 }: {
   label: string;
   busyLabel: string;
@@ -34,6 +37,8 @@ export default function LinePress({
   /** The time of the press an undo takes back; nothing else is ever sent. */
   body?: { at: string };
   className?: string;
+  /** The kit's button of this variant, in its own size, in place of a plain one. */
+  variant?: "secondary";
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -64,9 +69,15 @@ export default function LinePress({
 
   return (
     <span className={styles.press}>
-      <HydratedButton type="button" className={className} onClick={() => void press()} disabled={busy} aria-busy={busy || undefined}>
-        {busy ? busyLabel : label}
-      </HydratedButton>
+      {variant ? (
+        <HydratedUiButton type="button" variant={variant} className={className} onClick={() => void press()} disabled={busy} aria-busy={busy || undefined}>
+          {busy ? busyLabel : label}
+        </HydratedUiButton>
+      ) : (
+        <HydratedButton type="button" className={className} onClick={() => void press()} disabled={busy} aria-busy={busy || undefined}>
+          {busy ? busyLabel : label}
+        </HydratedButton>
+      )}
       {problem ? (
         <span className={styles.problem} role="alert">
           {problem}

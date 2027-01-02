@@ -27,7 +27,7 @@ export default function FromFacilitators({ card, id, heading }: { card: FromFaci
         <div className={styles.prompt}>
           <p className={styles.promptLine}>{card.prompt}</p>
           <div className={styles.actions}>
-            <LinePress label={card.press.mark} busyLabel={card.press.saving} failed={card.press.failed} action={card.action} method="POST" className={styles.button} />
+            <LinePress label={card.press.mark} busyLabel={card.press.saving} failed={card.press.failed} action={card.action} method="POST" variant="secondary" className={styles.mark} />
           </div>
         </div>
       ) : null}

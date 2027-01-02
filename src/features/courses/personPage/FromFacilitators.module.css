@@ -49,34 +49,8 @@
   gap: 10px;
 }
 
-.button {
-  appearance: none;
-  -webkit-appearance: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  padding: 0 14px;
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md, 8px);
-  background: var(--color-surface);
-  color: var(--color-text);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.button:hover:not(:disabled) {
-  background: var(--color-surface-hover);
-}
-
-.button:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-.button:focus-visible,
+/* "Mark as spoken to" is the kit's own secondary button (`@/components/ui/Button`), full width on a phone (`.mark`
+   below); only Undo, a quiet word, is drawn here. */
 .undo:focus-visible {
   outline: 2px solid var(--color-live);
   outline-offset: 2px;
@@ -190,7 +164,7 @@
     flex: 1 1 auto;
   }
 
-  .button {
+  .mark {
     width: 100%;
   }
 }

@@ -275,6 +275,42 @@ describe("2. the line after a second note: shown, spoken to, back again", () => 
     world.db.poke(registerPath(2), { records: { mo: "present", gwen: "absent" } });
     assert.equal((await secondLines()).length, 1);
   });
+
+  test("two presses at once, by two leads: each report is stamped once, by one of them, and the later press writes nothing", async () => {
+    withSecondLead();
+    await report("fern", 1, [notRead("mo")]);
+    await report("fern", 2, [notRead("mo")]);
+    const writesBefore = world.db.stats.writes.length;
+    const answers = await Promise.all([spoken("tess", "mo"), spoken("yusuf", "mo")]);
+    assert.deepEqual(answers, [{ status: 200, body: { ok: true } }, { status: 200, body: { ok: true } }], "both are answered as done");
+    const stamps = [1, 2].map((week) => world.db.read(reportPath("fern", week)).spokenTo.mo);
+    assert.equal(new Set(stamps.map((stamp) => stamp.byUid)).size, 1, "the two reports carry two pressers");
+    assert.ok(["tess", "yusuf"].includes(stamps[0].byUid));
+    const reportWrites = world.db.stats.writes.slice(writesBefore).filter((write) => JSON.stringify(write).includes("courseSessionReports/"));
+    assert.equal(reportWrites.length, 2, `the reports were written ${reportWrites.length} times`);
+    // Pressed again, once nothing is open: nothing is written.
+    const settled = world.db.stats.writes.length;
+    assert.deepEqual(await spoken("yusuf", "mo"), { status: 200, body: { ok: true } });
+    assert.equal(world.db.stats.writes.length, settled);
+  });
+
+  test("a report whose part one was saved and never sent is never stamped, though it holds the same note", async () => {
+    await report("fern", 1, [notRead("mo")]);
+    await report("fern", 2, [notRead("mo")]);
+    // Sana saves the notes of week 3 and never sends the questions: the report is not sent.
+    at(WEEK[3]);
+    const saved = await put("sana", { sessionKey: "w03", part: "people", mentions: [notRead("mo", "Said the readings did not load.")] });
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    at(AFTER);
+    assert.equal((await secondLines()).length, 1, "the line counts the two sent reports");
+    assert.equal((await spoken("tess", "mo")).status, 200);
+    assert.equal(world.db.read(reportPath("fern", 1)).spokenTo.mo.byUid, "tess");
+    assert.equal(world.db.read(reportPath("fern", 2)).spokenTo.mo.byUid, "tess");
+    const unsent = world.db.read(reportPath("sana", 3));
+    assert.ok(unsent, "the saved part one is not there to be left alone");
+    assert.equal("mo" in (unsent.spokenTo ?? {}), false, "a report never sent was stamped");
+    assert.equal((unsent.staffUids ?? []).includes("tess"), false);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -321,12 +357,14 @@ describe("3. who may mark a talk, and undo one", () => {
     }
   });
 
-  test("a course of a combined form keeps no notes: refused for everybody its gate admits", async () => {
+  test("a course of a combined form has no lines to press: refused for everybody its gate admits", async () => {
     const autumn = { roundId: ROUND, programmeId: AGI };
     for (const who of ["zach", "claudia"]) {
       const answer = await spoken(who, "chloe", { params: autumn });
-      assert.deepEqual(answer, { status: 404, body: { error: "Nothing from facilitators is kept on this course." } }, who);
-      assert.equal((await followUp(who, `${RUN.agi}__x__w01__rahul`, { params: autumn })).status, 404, who);
+      // CHANGED ON PURPOSE: this said "Nothing from facilitators is kept on this course.", untrue of a combined form's
+      // course, whose session reports keep the eight questions. It answers as the other intake-only routes do.
+      assert.deepEqual(answer, { status: 404, body: { error: "Not found" } }, who);
+      assert.deepEqual(await followUp(who, `${RUN.agi}__x__w01__rahul`, { params: autumn }), { status: 404, body: { error: "Not found" } }, who);
     }
     assert.deepEqual(await noteLinesOf(world.courseDb, w.sessionOf("claudia"), { runId: RUN.agi, termId: ROUND, intakeId: AGI, base: "/x" }), []);
   });

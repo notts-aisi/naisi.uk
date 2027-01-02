@@ -32,8 +32,12 @@ export const LEAD_LINE_WORDS = {
 export const LEAD_LINE_REFUSALS = {
   noCourse: "That course is not in this term.",
   notYours: "Only a lead of this course or an admin can do this.",
-  /** A course of a term whose courses share one form keeps no notes from facilitators. */
-  noNotesHere: "Nothing from facilitators is kept on this course.",
+  /**
+   * A course of a term whose courses share one form, where no line is pressed: answered as the other routes only an
+   * intake's course has answer one (applications to facilitate, adding a facilitator, an intake's review), with the
+   * house's "Not found", which says nothing of what that course keeps.
+   */
+  noNotesHere: "Not found",
   noRun: "This course isn’t running yet, so nothing has been noted on it.",
   aboutYou: "Notes about you are for an admin or another lead.",
   undoWhich: "That didn’t say which talk to undo. Reload the page and try again.",

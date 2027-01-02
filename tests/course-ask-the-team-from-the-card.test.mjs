@@ -53,7 +53,7 @@
  * term that Claudia leads, at Tue 17 Nov 2026 noon. Chloe holds a told place
  * in Group B, which Rahul and Sofia facilitate; Rahul asks for Chloe's
  * written answer again through the real route, so Chloe has a card. Sofia
- * facilitates with no place and has been asked for her own written answer
+ * facilitates with no place and has been asked for their own written answer
  * again. Farah is in Chloe's group with no ask; Amara is in Group A; Tom
  * facilitates Group C; Tess leads another course; Nadia is SU-recognised
  * committee who leads nothing; Lloyd reviews; Yusuf is the run's track lead;
@@ -177,7 +177,7 @@ function intakeSeed() {
     programmeIds: [INTAKE],
     programmes: { [INTAKE]: intakeEntry({ leadUid: "claudia", reviewerUids: [], runId: RUN.agi, courseId: COURSE.agi }) },
   });
-  // Sofia has been asked for her own written answer again, by the course's lead (as the asking route stores one).
+  // Sofia has been asked for their own written answer again, by the course's lead (as the asking route stores one).
   seed[`courseWeekWork/${RUN.agi}__sofia__w03`] = {
     runId: RUN.agi,
     uid: "sofia",

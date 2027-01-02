@@ -22,7 +22,9 @@ import { rateLimit } from "@/lib/rateLimit";
  * and an id that names nothing are told "Not found" (404); a limit on presses
  * for the caller (429); then `sendDecisionEmailAgain`, whose refusals each
  * write nothing and email nobody (404 or 409: nothing decided, the email gone
- * already, being sent now, the account, the test of that email), and which
+ * already, being sent now, the account, the test of that email, and a No to
+ * somebody made a facilitator on the course since, "{Name} is already a
+ * facilitator on this course."), and which
  * claims the email on the record in a transaction before it is sent, so two
  * presses at once send it once. Nobody else is emailed.
  */
