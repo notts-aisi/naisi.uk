@@ -8121,7 +8121,7 @@ const PER_COURSE_READERS = new Map([
   ],
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/feedback/course/page.tsx",
-    { doors: [], why: "an intake's Feedback tab, The whole course: the surveys before and after, the readings' ratings, anonymous feedback for admins and the leaving survey's answers, the lead's without names and from five; a combined form's programme is drawn as no programme here" },
+    { doors: [], why: "an intake's Feedback tab, The whole course: the surveys before and after, the readings' ratings, anonymous feedback for admins and the leaving survey's answers, the lead's without names, from the first as on the survey's own results page; a combined form's programme is drawn as no programme here" },
   ],
   [
     "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/surveys/page.tsx",

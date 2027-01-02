@@ -65,11 +65,6 @@ export function adminLeavingLine(leads: LeadNames): string {
   return `From the leaving survey. You see names because you’re an admin.${lead} The survey says so.`;
 }
 
-/** Under the comments floor, for the lead: "3 answered. Their words show from 5." */
-export function leadBelowFloorWords(answered: number, from: number): string {
-  return `${answered} answered. Their words show from ${from}.`;
-}
-
 /** "{n} people gave a place back before the course began. What they said is on Applications.", "person" for one. */
 export function gaveBackWords(count: number): string {
   return `${count} ${count === 1 ? "person" : "people"} gave a place back before the course began. What they said is on Applications.`;

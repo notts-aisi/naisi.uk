@@ -10,13 +10,12 @@ import { readForAdmins } from "@/lib/societyFeedback/admin";
 import { programmeKeyOf } from "@/lib/societyFeedback/view";
 import { resultsView, type ResultRow } from "../adminView";
 import { chartGroupsOf } from "../charts";
-import { COMMENTS_FROM } from "../checkIns/model";
 import { surveyQuestionsOf } from "../items";
 import { leadSurveysOf } from "../leadTab";
 import { listSurveys } from "../repo";
 import { templateItems } from "../templates";
 import { averagesWords, countsOfWords, lineMovedWords, movedWords } from "../words";
-import { COURSE_WORDS, adminLeavingLine, barOfWords, courseAnsweredWords, gaveBackWords, leadBelowFloorWords, ratedWords, soFarWords } from "./courseWords";
+import { COURSE_WORDS, adminLeavingLine, barOfWords, courseAnsweredWords, gaveBackWords, ratedWords, soFarWords } from "./courseWords";
 import { switchViewsOf, type FeedbackOpening, type SwitchView } from "./frame";
 import { intakeBasePath } from "./paths";
 import type { FeedbackReader } from "./source";
@@ -44,13 +43,15 @@ import type { FeedbackReader } from "./source";
  *    (`readForAdmins`), the words and nothing else of an entry. The lead's
  *    view has no such card, and nothing of it is read for the lead.
  *  - WHY PEOPLE GAVE A PLACE BACK OR LEFT: the leaving survey's written
- *    answers. An admin reads them from the first, each with "Whose is
- *    this?", which names its writer only through the survey's own route,
- *    recorded before any name is read (`SeeWho`); nothing here reads a name.
- *    The lead reads them without names and no way to one, and only from
- *    `COMMENTS_FROM` answers, the tab's comments floor; below it, how many
- *    answered. Both read how many gave a place back before the course began
- *    (the intake's People list, `loadEverybodyOnIntake`, its own gate).
+ *    answers, from the first, in the order of their words (never of when
+ *    they came). An admin reads each with "Whose is this?", which names its
+ *    writer only through the survey's own route, recorded before any name is
+ *    read (`SeeWho`); nothing here reads a name. The lead reads the words
+ *    alone: no name, no answer's id, no survey id and no way to a name, as
+ *    the lead reads them on the survey's own results page and as the leaving
+ *    survey tells the person who leaves. Both read how many gave a place back
+ *    before the course began (the intake's People list,
+ *    `loadEverybodyOnIntake`, its own gate).
  *
  * NEVER HANDED: anybody's name or account (the leads' first names excepted,
  * to an admin, in the line that says who reads), an answer's time or day, an
@@ -108,10 +109,8 @@ export type LeavingCard = {
   count: number;
   line: string;
   surveyId: string | null;
-  /** Null for the lead below the floor; otherwise each written question's answers, in the order of their words. */
+  /** Null until somebody has answered; then each written question's answers, in the order of their words. */
   comments: { questionId: string; title: string; items: LeavingComment[] }[] | null;
-  /** The lead's count below the floor. */
-  below: string | null;
   gaveBack: string | null;
 };
 
@@ -237,9 +236,8 @@ async function leavingOf(db: Firestore, sent: readonly SurveyDoc[], opened: Open
     everybody.status === "ok"
       ? everybody.view.people.filter((person) => person.roles.some((role) => role.kind === "participant" && role.place.status === "gave-back")).length
       : 0;
-  // The lead reads the words from the comments floor; an admin from the first.
-  const shown = view !== null && count > 0 && (admin || count >= COMMENTS_FROM);
-  const comments = shown && view
+  // The lead and an admin alike read the words from the first answer; only an admin is handed each answer's key.
+  const comments = view !== null && count > 0
     ? view.questions.flatMap((result) =>
         result.kind === "comments" && result.comments.length > 0
           ? [
@@ -257,7 +255,6 @@ async function leavingOf(db: Firestore, sent: readonly SurveyDoc[], opened: Open
     line: admin ? adminLeavingLine(leads) : COURSE_WORDS.leadLeavingLine,
     surveyId: admin && survey ? survey.id : null,
     comments,
-    below: !admin && count > 0 && !shown ? leadBelowFloorWords(count, COMMENTS_FROM) : null,
     gaveBack: gave > 0 ? gaveBackWords(gave) : null,
   };
 }

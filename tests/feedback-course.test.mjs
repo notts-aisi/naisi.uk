@@ -24,8 +24,9 @@
  *  2. WHAT EACH CARD SAYS, for the lead and an admin.
  *  3. WHO RECEIVES WHAT: the lead's whole page, drawn and as props, holds
  *     nothing that is an admin's alone (anonymous feedback, a leaving
- *     answer's key or "Whose is this?", a leaving answer below the floor),
- *     no name or account of anybody who answered, and no answer's time.
+ *     answer's key or "Whose is this?"), no name or account of anybody who
+ *     answered, and no answer's time; a lead with one leaving answer is
+ *     handed its words from the first, and nothing else about it.
  *  4. THE BEACON: the view's first child, no key, the same on every draw.
  *  5. THE FORWARDS: an intake's Before, End and Follow-ups lead here; a
  *     combined form's are as before. The switch leads here.
@@ -39,7 +40,7 @@ import { join } from "node:path";
 import { AGI, INTAKE, INTAKE_PATH, PERSONAS, PROGRAMME_PATH, ROUND, SPRING, TERM, intakeHubSeed } from "./lib/intakeHubWorld.mjs";
 import { weekDoc } from "./lib/memberPagesWorld.mjs";
 import { withEveryRequired } from "./lib/surveyAnswers.mjs";
-import { makeWeeksTabWorld } from "./lib/weeksTabWorld.mjs";
+import { makeWeeksTabWorld, textOf } from "./lib/weeksTabWorld.mjs";
 
 /** Mon 1 Mar 2027 at noon in London: the Spring run's sessions are over. */
 const NOW = new Date("2027-03-01T12:00:00Z");
@@ -59,7 +60,6 @@ const { templateItems, courseLeavingItems } = await loadTs(join("lib", "surveys"
 const items = await loadTs(join("lib", "surveys", "items.ts"));
 const { FEEDBACK_REFUSAL } = await loadTs(join("lib", "surveys", "feedbackTab", "words.ts"));
 const { COURSE_WORDS } = await loadTs(join("lib", "surveys", "feedbackTab", "courseWords.ts"));
-const { COMMENTS_FROM } = await loadTs(join("lib", "surveys", "checkIns", "model.ts"));
 const { RETRO_ANONYMITY_FLOOR } = await loadTs(join("lib", "firestore", "courseTemplates.ts"));
 const { wholeCoursePage } = await loadTs(join("lib", "surveys", "feedbackTab", "course.ts"));
 const { openFeedbackTab } = await loadTs(join("lib", "surveys", "feedbackTab", "frame.ts"));
@@ -195,12 +195,21 @@ const coLeads = (...uids) => {
 };
 /** Everything a drawn page hands its reader's browser: its HTML and every prop of what the page returned. */
 const handed = (page) => `${page.html}\n${JSON.stringify(page.element, (key, value) => (typeof value === "function" ? `[${value.name}]` : value))}`;
-/** Four more answers to the leaving survey, so it reaches the comments floor. */
+/**
+ * Four more answers to the leaving survey, five in all. Each is sent earlier
+ * the later its words come in their order (the first answer, seeded above,
+ * is the last sent), so an order by time and an order by words differ.
+ */
 const fiveLeavers = () => {
   const seed = { [`surveys/${LEAVING}`]: world.db.read(`surveys/${LEAVING}`) };
-  Object.keys(LEAVERS).slice(1).forEach((uid, index) => answered(seed, LEAVING, uid, SAID.leaving[index + 1]));
+  Object.keys(LEAVERS).slice(1).forEach((uid, index) => {
+    answered(seed, LEAVING, uid, SAID.leaving[index + 1]);
+    seed[`surveyAnswers/${LEAVING}__${uid}`].sentAt = new Date(SENT_BEFORE.getTime() + (40 - index * 10) * 60 * 1000);
+  });
   for (const [path, doc] of Object.entries(seed)) if (path.startsWith("surveyAnswers/")) world.db.seed(path, doc);
 };
+/** One card's words, by the id of its heading. */
+const cardText = (html, id) => textOf(new RegExp(`<section[^>]*aria-labelledby="${id}"[^>]*>(.*?)</section>`, "s").exec(html)?.[1] ?? "");
 /** The loader's answer for one reader, as the page asks it. */
 async function loaded(who) {
   const user = w.sessionFor(who);
@@ -324,19 +333,24 @@ describe("2. the cards", () => {
     assert.ok(!lead.text.includes(COURSE_WORDS.anonymous) && !lead.text.includes(COURSE_WORDS.onlyAdmins), lead.text);
   });
 
-  test("why people gave a place back or left: an admin reads the words from the first, with Whose is this?; the lead the count below five, then the words without a way to a name", async () => {
+  test("why people gave a place back or left: an admin reads the words from the first, with Whose is this?; the lead reads them from the first too, without a way to a name; both in the order of their words", async () => {
     const admin = await draw("zach", PAGES.course, at());
     assert.ok(admin.text.includes(`${COURSE_WORDS.leaving} 1 From the leaving survey. You see names because you’re an admin. Tess, who leads the course, sees the same answers without them. The survey says so.`), admin.text);
     assert.ok(admin.text.includes(`“${SAID.leaving[0]}”`) && admin.text.includes("Whose is this?"), admin.text);
     assert.ok(admin.text.includes("1 person gave a place back before the course began. What they said is on Applications."), admin.text);
     const lead = await draw("tess", PAGES.course, at());
-    assert.ok(lead.text.includes(`${COURSE_WORDS.leaving} 1 ${COURSE_WORDS.leadLeavingLine} 1 answered. Their words show from ${COMMENTS_FROM}.`), lead.text);
+    assert.ok(lead.text.includes(`${COURSE_WORDS.leaving} 1 ${COURSE_WORDS.leadLeavingLine}`), lead.text);
+    assert.ok(lead.text.includes(`“${SAID.leaving[0]}”`), "the lead reads the first answer's words");
     assert.ok(lead.text.includes("1 person gave a place back before the course began."), lead.text);
-    assert.ok(!lead.html.includes(SAID.leaving[0]), "below the floor the lead has no words");
+    assert.ok(!lead.text.includes("Whose is this?") && !lead.text.includes("Their words show from"), lead.text);
     fiveLeavers();
-    const leadFive = await draw("tess", PAGES.course, at());
-    for (const words of SAID.leaving) assert.ok(leadFive.text.includes(`“${words}”`), words);
-    assert.ok(!leadFive.text.includes("Whose is this?") && !leadFive.text.includes("Their words show from"), leadFive.text);
+    for (const who of ["tess", "zach"]) {
+      const page = await draw(who, PAGES.course, at());
+      const places = SAID.leaving.map((words) => page.text.indexOf(`“${words}”`));
+      assert.ok(places.every((place) => place >= 0), `${who}: ${page.text}`);
+      assert.deepEqual([...places].sort((a, b) => a - b), places, `${who}: in the order of their words, never of when they came`);
+      assert.equal(page.text.includes("Whose is this?"), who === "zach", who);
+    }
   });
 
   test("every lead who stands is named in the admin's line, the verbs agreeing; none, and the sentence is left out", async () => {
@@ -362,7 +376,8 @@ describe("3. who receives what", () => {
         if (who === "yusuf") coLeads("yusuf");
         const all = handed(await draw(who, PAGES.course, at()));
         for (const words of [...SAID.anonymous, SAID.elsewhere, COURSE_WORDS.onlyAdmins, "Whose is this?", "SeeWho", "You see names"]) assert.ok(!all.includes(words), `${who}: ${words}`);
-        if (!five) assert.ok(!all.includes(SAID.leaving[0]), `${who}: a leaving answer below the floor`);
+        assert.ok(all.includes(SAID.leaving[0]), `${who}: the first leaving answer's words`);
+        assert.ok(!all.includes(LEAVING), `${who}: the leaving survey's id`);
         for (const [uid, name] of Object.entries({ ...ANSWERED, ...LEAVERS, ruth: "Ruth Calder" })) {
           assert.ok(!new RegExp(`\\b${uid}\\b`).test(all), `${who}: ${uid}'s account`);
           assert.ok(!all.includes(name) && !new RegExp(`\\b${name.split(" ")[0]}\\b`).test(all), `${who}: ${name}`);
@@ -371,6 +386,27 @@ describe("3. who receives what", () => {
           assert.ok(!all.includes(id), `${who}: the id ${id}`);
         }
         assert.ok(!/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(all), `${who}: a time`);
+      }
+    }
+  });
+
+  test("a lead with ONE leaving answer is handed its words and nothing else about it: no name, account, answer's id, survey id, week, group, time, or count of who has not answered", async () => {
+    // A time of this test's own for the one answer, so any form of it would show.
+    const SENT = new Date("2027-02-17T15:42:00Z");
+    world.db.poke(`surveyAnswers/${LEAVING}__milo`, { sentAt: SENT });
+    const question = textQuestionOf(courseLeavingItems());
+    for (const who of ["tess", "yusuf"]) {
+      if (who === "yusuf") coLeads("yusuf");
+      const page = await draw(who, PAGES.course, at());
+      // The card, word for word: its heading and count, the lead's line, the question, the one answer's words, the count who gave a place back.
+      assert.equal(
+        cardText(page.html, "whole-course-leaving"),
+        `${COURSE_WORDS.leaving} 1 ${COURSE_WORDS.leadLeavingLine} ${question.title} “${SAID.leaving[0]}” 1 person gave a place back before the course began. What they said is on Applications.`,
+        who,
+      );
+      const all = handed(page);
+      for (const what of ["milo", "Milo", `${LEAVING}__milo`, LEAVING, "Whose is this?", "SeeWho", SENT.toISOString(), String(SENT.getTime()), "17 Feb", "3:42", "3.42", "15:42", "Left in week", "of 6"]) {
+        assert.ok(!all.includes(what), `${who}: ${what}`);
       }
     }
   });
@@ -510,13 +546,12 @@ const KEYS = {
   "leaving.count": ["both", "how many answered the leaving survey"],
   "leaving.line": ["both", "who reads what, in the reader's own words"],
   "leaving.surveyId": ["admin", "for Whose is this?"],
-  "leaving.comments": ["both", "the written answers: the lead's only from the comments floor"],
+  "leaving.comments": ["both", "the written answers, from the first, for the lead as for an admin"],
   "leaving.comments.questionId": ["both", "the question's fixed id"],
   "leaving.comments.title": ["both", "the question's words"],
   "leaving.comments.items": ["both", "the answers"],
   "leaving.comments.items.text": ["both", "an answer's words"],
   "leaving.comments.items.key": ["admin", "the answer's id, for Whose is this?"],
-  "leaving.below": ["both", "the lead's count below the floor"],
   "leaving.gaveBack": ["both", "how many gave a place back"],
   foot: ["both", "the foot's words"],
 };
@@ -568,7 +603,6 @@ describe("G. the guard", () => {
     world.db.poke(`surveys/${AFTER}`, { firstSentAt: null, presses: [] });
     for (const [key, present] of keysOf(await loaded("zach"))) if (present) seen.set(key, [...(seen.get(key) ?? []), "zach"]);
     for (const [key, [who]] of Object.entries(KEYS)) {
-      if (key === "leaving.below" || key === "readings.rated" || key === "readings.soFar") continue;
       assert.ok(seen.has(key), `nobody is handed ${key}`);
       if (who === "admin") assert.ok(!seen.get(key).includes("tess"), `the lead is handed ${key}`);
     }

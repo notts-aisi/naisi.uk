@@ -7088,7 +7088,7 @@ describe("the course hub passage", () => {
         ],
         [
           "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/feedback/course/page.tsx",
-          "an intake's Feedback tab, The whole course, for its lead and admins (openFeedbackTab first): the before and after surveys' totals and how their answers changed, the readings' ratings, and the leaving survey's words, the lead's without names or keys and from five; never a name beside an answer",
+          "an intake's Feedback tab, The whole course, for its lead and admins (openFeedbackTab first): the before and after surveys' totals and how their answers changed, the readings' ratings, and the leaving survey's words from the first, the lead's without names or keys; never a name beside an answer",
         ],
         [
           "src/features/applications/feedback/course/WholeCourse.tsx",
@@ -7608,7 +7608,7 @@ describe("the course hub passage", () => {
       [
         "src/app/(app)/admin/admissions/forms/[roundId]/programmes/[programmeId]/(tabs)/feedback/course/page.tsx",
         [
-          "a reading of answers here: an intake's Feedback tab, The whole course, the before and after surveys' totals and the leaving survey's words for its lead and admins, the lead's without names and from five, deciding nothing",
+          "a reading of answers here: an intake's Feedback tab, The whole course, the before and after surveys' totals and the leaving survey's words for its lead and admins from the first, the lead's without names, deciding nothing",
           ["@/lib/surveys/feedbackTab/course", "@/lib/surveys/feedbackTab/frame", "@/lib/surveys/feedbackTab/words"],
         ],
       ],

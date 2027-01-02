@@ -212,7 +212,6 @@ function Leaving({ card }: { card: LeavingCard }) {
           <Quotes items={question.items} whose={card.surveyId ? { surveyId: card.surveyId, questionId: question.questionId } : null} />
         </div>
       ))}
-      {card.below && <p className={styles.muted}>{card.below}</p>}
       {card.gaveBack && <p className={`${styles.muted} ${styles.rule}`}>{card.gaveBack}</p>}
     </Card>
   );

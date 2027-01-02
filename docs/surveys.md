@@ -1545,14 +1545,16 @@ it draws, and who is handed it:
   nothing else (no day, id, note or mark). Nothing of it is read for the
   lead, and the lead's page has no such card.
 - **Why people gave a place back or left**, the leaving survey's written
-  answers in the order of their words. An admin reads them from the first,
-  each with "Whose is this?" (`SeeWho`), which names its writer only through
-  the survey's own route, the opening recorded first; the answer's id is the
-  only thing beside it. The lead reads them without names, keys or the press,
-  and only from five answers (`COMMENTS_FROM`, the tab's comments floor);
-  below it, how many answered. Both read how many gave a place back before the
-  course began, from the intake's People list (`loadEverybodyOnIntake`, its
-  own gate), a count only.
+  answers from the first, in the order of their words, never of when they
+  came. An admin reads each with "Whose is this?" (`SeeWho`), which names its
+  writer only through the survey's own route, the opening recorded first; the
+  answer's id is the only thing beside it. The lead reads the words alone,
+  with no name, key, survey id, week, time or group and no press, as the lead
+  reads them on the survey's own results page and as the leaving survey's
+  box tells the person who leaves (the course's leads read the answers
+  without the name). Both read how many gave a place back before the course
+  began, from the intake's People list (`loadEverybodyOnIntake`, its own
+  gate), a count only.
 
 Nothing on it carries an answer's time or day. Its beacon is mounted as the
 first two views mount theirs, once, with no key, and is handed the draw's
