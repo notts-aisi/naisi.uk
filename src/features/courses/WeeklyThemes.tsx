@@ -52,8 +52,6 @@ export default function WeeklyThemes({
   note,
   credit,
 }: Props) {
-  const published = new Set(publishedWeeks);
-
   return (
     <>
       <SectionHead
@@ -67,46 +65,63 @@ export default function WeeklyThemes({
         }
       />
       {themes.length > 0 ? (
-        <ol className={styles.list}>
-          {themes.map((theme) => {
-            const title = theme.title || "To be confirmed";
-            const href = published.has(theme.weekNumber)
-              ? `/courses/${encodeURIComponent(courseId)}/weeks/${theme.weekNumber}`
-              : null;
-            return (
-              <li key={theme.weekNumber} className={styles.item}>
-                <span className={`meta ${styles.week}`}>Week {theme.weekNumber}</span>
-                <div className={styles.body}>
-                  {/* The heading stays the heading and the link sits INSIDE it,
-                      so the outline a screen reader builds is unchanged and the
-                      link text is the week's own title, not "read more". The
-                      week number is named in the accessible name too: out of
-                      the list's visual order, "Goal misgeneralisation" alone
-                      does not say which week it is. */}
-                  <h3 className={styles.title}>
-                    {href ? (
-                      <Link
-                        href={href}
-                        className={styles.titleLink}
-                        aria-label={`Week ${theme.weekNumber}: ${title}`}
-                      >
-                        {title}
-                      </Link>
-                    ) : (
-                      title
-                    )}
-                  </h3>
-                  {theme.blurb ? <p className={styles.blurb}>{theme.blurb}</p> : null}
-                </div>
-              </li>
-            );
-          })}
-        </ol>
+        <ThemeList themes={themes} courseId={courseId} publishedWeeks={publishedWeeks} />
       ) : (
         <p className={styles.coming}>Curriculum coming shortly.</p>
       )}
       {themes.length > 0 && note ? <p className={styles.note}>{note}</p> : null}
       {credit ? <p className={styles.note}>{credit}</p> : null}
     </>
+  );
+}
+
+/**
+ * The list itself, one row a week: the week, its title (a link to the week's
+ * page when that week is published) and its blurb. Drawn under this section's
+ * head, and by the page of a course in a term of its own under a head of its
+ * own, where nothing links.
+ */
+export function ThemeList({
+  themes,
+  courseId,
+  publishedWeeks = [],
+}: Pick<Props, "themes" | "courseId" | "publishedWeeks">) {
+  const published = new Set(publishedWeeks);
+  return (
+    <ol className={styles.list}>
+      {themes.map((theme) => {
+        const title = theme.title || "To be confirmed";
+        const href = published.has(theme.weekNumber)
+          ? `/courses/${encodeURIComponent(courseId)}/weeks/${theme.weekNumber}`
+          : null;
+        return (
+          <li key={theme.weekNumber} className={styles.item}>
+            <span className={`meta ${styles.week}`}>Week {theme.weekNumber}</span>
+            <div className={styles.body}>
+              {/* The heading stays the heading and the link sits INSIDE it,
+                  so the outline a screen reader builds is unchanged and the
+                  link text is the week's own title, not "read more". The
+                  week number is named in the accessible name too: out of
+                  the list's visual order, "Goal misgeneralisation" alone
+                  does not say which week it is. */}
+              <h3 className={styles.title}>
+                {href ? (
+                  <Link
+                    href={href}
+                    className={styles.titleLink}
+                    aria-label={`Week ${theme.weekNumber}: ${title}`}
+                  >
+                    {title}
+                  </Link>
+                ) : (
+                  title
+                )}
+              </h3>
+              {theme.blurb ? <p className={styles.blurb}>{theme.blurb}</p> : null}
+            </div>
+          </li>
+        );
+      })}
+    </ol>
   );
 }

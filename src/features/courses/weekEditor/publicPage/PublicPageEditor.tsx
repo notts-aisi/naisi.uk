@@ -38,9 +38,8 @@ import styles from "./publicPageEditor.module.css";
  * an admin changes them.
  *
  * TWO DRAWINGS: a course a term shows is drawn from its intake, which leaves
- * out Sessions, Weekly hours, Membership, Week by week, the sample week and
- * How the term goes, and draws How we select for one kind of course alone.
- * Each of those parts says so in its hint (`hintThen`).
+ * out the sample week and How the term goes. Each of those two parts says so
+ * in its hint (`hintThen`).
  *
  * THE DATES ARE DAYS: each step of How the term goes takes its date from the
  * kit's date field, stored as the same London day (`dateKey`) the public page
@@ -395,20 +394,20 @@ export default function PublicPageEditor({ data }: { data: PublicPageEditorData 
             <Field id="public-page-format" label={W.format} hint={W.formatHint}>
               <Input id="public-page-format" value={typed.formatText} maxLength={COURSE_PAGE_LIMITS.formatText} onChange={(event) => set({ formatText: event.target.value })} disabled={shut} />
             </Field>
-            <Field id="public-page-sessions" label={W.sessions} hint={hintThen(W.sessionsHint, W.notShownThere)}>
+            <Field id="public-page-sessions" label={W.sessions} hint={W.sessionsHint}>
               <Input id="public-page-sessions" value={typed.sessionsText} maxLength={COURSE_PAGE_LIMITS.sessionsText} onChange={(event) => set({ sessionsText: event.target.value })} disabled={shut} />
             </Field>
-            <Field id="public-page-hours" label={W.weeklyHours} hint={hintThen(W.weeklyHoursHint, W.notShownThere)}>
+            <Field id="public-page-hours" label={W.weeklyHours} hint={W.weeklyHoursHint}>
               <Input id="public-page-hours" value={typed.weeklyHoursText} maxLength={COURSE_PAGE_LIMITS.weeklyHoursText} onChange={(event) => set({ weeklyHoursText: event.target.value })} disabled={shut} />
             </Field>
           </div>
           {(
             [
               ["whoItIsFor", "public-page-who", W.who, null, W.whoPlaceholder, 5],
-              ["howSelectionWorks", "public-page-selection", W.selection, W.selectionShownThere, W.selectionPlaceholder, 5],
+              ["howSelectionWorks", "public-page-selection", W.selection, null, W.selectionPlaceholder, 5],
               ["howItWorks", "public-page-how-it-works", W.howItWorks, W.cardHint, W.howItWorksPlaceholder, 4],
               ["whatYouLeaveWith", "public-page-leave-with", W.leaveWith, W.cardHint, W.leaveWithPlaceholder, 4],
-              ["membershipExpectation", "public-page-membership", W.membership, W.notShownThere, W.membershipPlaceholder, 4],
+              ["membershipExpectation", "public-page-membership", W.membership, null, W.membershipPlaceholder, 4],
             ] as const
           ).map(([key, id, label, hint, placeholder, rows]) => (
             <Field key={key} id={id} label={label} hint={hint ?? undefined}>
@@ -436,7 +435,7 @@ export default function PublicPageEditor({ data }: { data: PublicPageEditorData 
               {W.addWeek}
             </HydratedUiButton>
           </div>
-          <p className={styles.hint}>{hintThen(W.themesHint, W.notShownThere)}</p>
+          <p className={styles.hint}>{W.themesHint}</p>
           {typed.themes.length === 0 && <p className={styles.empty}>{W.noThemes}</p>}
           <ol className={styles.rows}>
             {typed.themes.map((row, i) => (

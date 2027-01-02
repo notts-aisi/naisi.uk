@@ -194,11 +194,15 @@ with a line of its own when there is none) are left out.
 
 WHAT THE COURSE'S PUBLIC PAGE DRAWS OF IT is unchanged. A course with an
 intake a term shows is drawn as that intake's page, which draws the headline,
-the format, the cards (who it is for, how it works, what you leave with), the
-timeline's drawing and line, how people are chosen (for an intake by
-invitation that invites from no other course alone), the invitation's words
-and the questions, and none of the sessions, the weekly hours, the membership
-line, the weekly themes, the sample week and the journey. Every other course
+the format, the cards (who it is for, how it works, what you leave with, then
+the sessions, the weekly hours, the membership line and how people are
+chosen, each under the form's own name), the timeline's drawing and line,
+the weekly themes (Week by week, a section of its own after the cards, with
+no week linked), the invitation's words and the questions, and neither the
+sample week nor the journey. How people are chosen is drawn once: for an
+intake by invitation that invites from no other course it stands under the
+label in the head, as before, and is no card there. An empty part is left
+out. Every other course
 is drawn the older way, which draws the headline, the format, the sessions,
 the weekly hours, who it is for, how people are chosen, the membership line,
 the weekly themes, the sample week, the journey and the questions, and not
@@ -208,16 +212,17 @@ from the admission round, or from the run"), is true of the older drawing,
 which has the facts rail.
 
 THE FORM SAYS WHICH PARTS THE INTAKE'S PAGE LEAVES OUT: "Not shown on the
-page of a course in a term of its own." under Sessions, Weekly hours,
-Membership, Week by week, Sample week and How the term goes, after each one's
-own hint where it has one, and "On the page of a course in a term of its own,
-shown only for a course by invitation that invites from no other course."
-under How we select. Section 5 of `tests/course-public-page-editor.test.mjs`
-holds which parts carry which line to the intake's page as it draws each part
-(each field changed, for a course people apply to and for each kind by
-invitation), and holds each of those parts to the older drawing, which draws
-it: a part that starts or stops being drawn there fails until its line
-follows.
+page of a course in a term of its own." under Sample week and How the term
+goes, after each one's own hint. Section 5 of
+`tests/course-public-page-editor.test.mjs` holds which parts carry the line
+to the intake's page as it draws each part (each field changed, for a course
+people apply to and for each kind by invitation), and holds each of those
+parts to the older drawing, which draws it: a part that starts or stops
+being drawn there fails until its line follows. Section 6 holds the five
+parts the intake's page draws from the form (their order, their names, an
+empty one left out) and the Membership part's example words. The older
+drawing itself is held byte for byte to a frozen render with every part
+typed (`tests/course-public-page-older-drawing.test.mjs`).
 
 ### Its Save
 

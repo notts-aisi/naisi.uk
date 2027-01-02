@@ -3038,7 +3038,10 @@ course page of its one shown invitation-only incubator. A course whose current
 intake is of such a term is drawn by `PerCoursePage`
 (`src/features/courses/perCourse/`): the timeline from the intake's settings
 (circles or a plain list, by the course page record's `timelineStyle`), the
-three cards from the record, and the Apply button's six states from the
+three cards from the record, then four cards more (Sessions, Weekly hours,
+Membership and How we select, each as the course's lead typed it, an empty one
+left out) and Week by week (the record's weekly themes, no week linked), and
+the Apply button's six states from the
 intake's dates (`applyState.ts`; the person's own application is a `mine` prop
 nothing hands it yet). "Tell me when it opens" and "Tell me about the next
 intake" go to the home page's mailing list with `?course=<id>`, which the form

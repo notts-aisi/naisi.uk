@@ -23,13 +23,10 @@ export const PUBLIC_PAGE_WORDS = {
 
   /**
    * Under each part the page of a course in a term of its own never draws
-   * (Sessions, Weekly hours, Membership, Week by week, Sample week and How the
-   * term goes), after the part's own hint: in the form's own phrase for that
-   * page, true whatever the course is.
+   * (Sample week and How the term goes), after the part's own hint: in the
+   * form's own phrase for that page, true whatever the course is.
    */
   notShownThere: "Not shown on the page of a course in a term of its own.",
-  /** Under How we select, which that page draws for one kind of course alone. */
-  selectionShownThere: "On the page of a course in a term of its own, shown only for a course by invitation that invites from no other course.",
 
   pitch: "The pitch",
   headline: "Headline",
