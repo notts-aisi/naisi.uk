@@ -161,8 +161,9 @@ function asUidList(v: unknown): string[] {
 /**
  * A stored `fromForm`, or null. BOTH ids have to be there and be ids as the
  * application form means one (`isId`, which is pure and imports nothing, so
- * the browser bundle that reads a member's own row stays free of the rest of
- * the application system). A row is from the form whole, or it is a row of
+ * the browser bundles that import this module, the apply form's and the
+ * review queue's, stay free of the rest of the application system). A row is
+ * from the form whole, or it is a row of
  * the run's own: half a pointer reads as none.
  */
 function asFromForm(v: unknown): CourseApplicationFromForm | null {

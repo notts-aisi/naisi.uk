@@ -25,17 +25,25 @@
  *    there whose stored uid is somebody else's answers as none; no row answers
  *    `{ application: null }`; an id that addresses nothing is refused before a
  *    read; every answer is `no-store`; the body's only key is `application`.
+ *  - THE HOOK the apply form reads it through (`useMyApplication`) asks that
+ *    route and nothing else, imports nothing of the browser's database, hands
+ *    the form the projection's keys alone with its dates as dates, and reads a
+ *    refused or failed answer as no application, so the form is drawn.
  *
- * Real: the route and the collection's module. Faked: `next/server`, the
- * session and the Admin SDK handle, which is a store of addressed documents
- * that records every path it is asked for.
+ * Real: the route, the collection's module and the hook. Faked: `next/server`,
+ * the session and the Admin SDK handle, which is a store of addressed
+ * documents that records every path it is asked for; for the hook, React's
+ * hooks (drawn by `tests/lib/handRenderer.mjs`), the signed-in user and the
+ * browser's `fetch`.
  */
 import { beforeEach, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createElement as h } from "react";
 import { createLoader } from "./lib/tsLoader.mjs";
+import { makeHandRenderer, stubSource } from "./lib/handRenderer.mjs";
 import { stripSource } from "./lib/stripSource.mjs";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -321,5 +329,122 @@ describe("GET /api/courses/runs/[runId]/applications/mine", () => {
     // It reads; it never writes, and it is not a write a view-as session has to be kept from.
     assert.doesNotMatch(code, /\.(set|update|create|delete)\(|runTransaction|batch\(/);
     assert.doesNotMatch(code, /export async function (POST|PUT|PATCH|DELETE)/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The hook the apply form reads it through
+// ---------------------------------------------------------------------------
+
+const HAND = "__ownApplicationHand";
+globalThis.__ownApplicationAuth = { user: null, loading: false };
+const hand = createLoader({
+  stubs: new Map([
+    ["react", stubSource(HAND)],
+    ["@/auth/AuthProvider", "export function useAuth() { return globalThis.__ownApplicationAuth; }"],
+  ]),
+});
+const { useMyApplication } = await hand.loadTs("features/courses/useMyApplication.ts");
+
+const HOOK_SOURCE = stripSource(readFileSync(join(SRC, "features", "courses", "useMyApplication.ts"), "utf8"), {
+  keepStrings: true,
+});
+
+/** Draws one component that reads the hook, and hands back what it last returned. */
+async function drawHook(runId) {
+  const seen = { last: null };
+  function Probe() {
+    seen.last = useMyApplication(runId);
+    return null;
+  }
+  const page = makeHandRenderer(HAND);
+  await page.mount(h(Probe));
+  return { seen, page };
+}
+
+/** The browser's fetch, answering with `status` and `body`, and recording every address asked. */
+function answering(status, body) {
+  const asked = [];
+  globalThis.fetch = async (url, init) => {
+    asked.push({ url: String(url), method: init?.method ?? "GET" });
+    if (status === "throws") throw new TypeError("Failed to fetch");
+    return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  };
+  return asked;
+}
+
+describe("useMyApplication asks the person's own route and hands the form what is theirs", () => {
+  const realFetch = globalThis.fetch;
+  beforeEach(() => {
+    globalThis.__ownApplicationAuth = { user: { uid: ME }, loading: false };
+    globalThis.fetch = realFetch;
+  });
+
+  test("it imports nothing of the browser's database, and asks the route by address", () => {
+    assert.doesNotMatch(HOOK_SOURCE, /from\s+"firebase\/firestore(?:\/lite)?"/);
+    assert.doesNotMatch(HOOK_SOURCE, /from\s+"@\/lib\/firebase\/client"/);
+    assert.doesNotMatch(HOOK_SOURCE, /\b(getDoc|getDocs|onSnapshot|getClientDb)\b/);
+    assert.match(HOOK_SOURCE, /fetch\(`\/api\/courses\/runs\/\$\{encodeURIComponent\(runId\)\}\/applications\/mine`/);
+    // The form's type is the projection's, with its dates as dates.
+    assert.match(HOOK_SOURCE, /export type MyOwnApplication = Omit<OwnCourseApplication, "createdAt" \| "updatedAt"> & \{/);
+  });
+
+  test("an answer with an application: the five keys, dates as dates, and nothing else that was sent", async () => {
+    const asked = answering(200, {
+      application: { ...expectedFor(THEIRS), reviewerNotes: "STAFF NOTE about the applicant" },
+      somethingElse: "not the form's",
+    });
+    const { seen } = await drawHook(RUN);
+    assert.deepEqual(asked, [{ url: `/api/courses/runs/${RUN}/applications/mine`, method: "GET" }]);
+    assert.equal(seen.last.loading, false);
+    const got = seen.last.application;
+    assert.deepEqual(Object.keys(got).sort(), ALLOWLIST);
+    assert.equal(got.status, THEIRS.status);
+    assert.deepEqual(got.answers, THEIRS.answers);
+    assert.equal(got.availability, THEIRS.availability);
+    assert.ok(got.createdAt instanceof Date && got.createdAt.getTime() === MADE.getTime());
+    assert.ok(got.updatedAt instanceof Date && got.updatedAt.getTime() === EDITED.getTime());
+  });
+
+  test("no application, a refusal, a failure and a dead network each hand the form none, so it draws the form", async () => {
+    for (const [status, body] of [
+      [200, { application: null }],
+      [401, { error: "Not signed in" }],
+      [404, { error: "Not found" }],
+      [500, { error: "Could not load your application." }],
+      ["throws", null],
+      [200, { application: { ...expectedFor(THEIRS), status: "not-a-status" } }],
+      [200, null],
+    ]) {
+      answering(status, body);
+      const { seen } = await drawHook(RUN);
+      assert.equal(seen.last.loading, false, String(status));
+      assert.equal(seen.last.application, null, `${status} ${JSON.stringify(body)}`);
+    }
+  });
+
+  test("signed out, nothing is asked and nothing is shown; while sign-in is answering, it is still loading", async () => {
+    globalThis.__ownApplicationAuth = { user: null, loading: false };
+    const asked = answering(200, { application: expectedFor(THEIRS) });
+    const { seen } = await drawHook(RUN);
+    assert.deepEqual(asked, []);
+    assert.equal(seen.last.application, null);
+    assert.equal(seen.last.loading, false);
+
+    globalThis.__ownApplicationAuth = { user: null, loading: true };
+    const waiting = await drawHook(RUN);
+    assert.deepEqual(asked, []);
+    assert.equal(waiting.seen.last.loading, true);
+  });
+
+  test("reload asks again, and reads as loading until the new answer lands", async () => {
+    const asked = answering(200, { application: null });
+    const { seen, page } = await drawHook(RUN);
+    assert.equal(asked.length, 1);
+    answering(200, { application: expectedFor(THEIRS) });
+    seen.last.reload();
+    await page.settle();
+    assert.equal(seen.last.loading, false);
+    assert.equal(seen.last.application.status, THEIRS.status);
   });
 });

@@ -49,10 +49,9 @@ import styles from "./applications.module.css";
  * `admissionApplications` and `admissionRounds` are both
  * `allow read, write: if false`, so there is no client read to fall back on
  * and no listener to hang a spinner off. That is also what makes the empty
- * state honest: `useMyApplication` in the V2 courses code had to treat a
- * permission-denied and a not-applied-yet as the same unreadable thing,
- * because an own-row read of a MISSING document evaluates the rule against
- * null and denies. Here, no row means no row.
+ * state honest: a browser's own-row read of a MISSING document evaluates the
+ * rule against null and denies, so it cannot tell a permission-denied from a
+ * not-applied-yet. Here, no row means no row.
  *
  * ## Not filtered on the window
  *

@@ -21,9 +21,9 @@ import {
  * `resource.data.uid` against null and denies, so "you have no membership row"
  * and "you are not allowed to look" come back to the browser as the same
  * permission-denied error, and the profile could not tell the difference
- * between a member with no membership and a broken rule. That trap is already
- * recorded on `useMyApplication.ts`. So the member path is this route and
- * nothing else, and "no row" is a plain `null` in the payload.
+ * between a member with no membership and a broken rule. So the member path
+ * is this route and nothing else, and "no row" is a plain `null` in the
+ * payload.
  *
  * ## What it does not return
  *

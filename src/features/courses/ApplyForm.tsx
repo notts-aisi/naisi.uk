@@ -87,9 +87,10 @@ type Props = {
   /**
    * Whether the run is taking applications. Only `open` renders the blank
    * form; every other state renders the applicant's OWN status card if they
-   * hold a row, and a dated "closed" card if they don't. That split has to
-   * live in this component rather than on the page, because whether a row
-   * exists is a client-side own-row read the server never makes.
+   * hold a row, and a dated "closed" card if they don't. That split lives in
+   * this component rather than on the page, because whether a row exists is
+   * asked of the applicant's own route from the browser (`useMyApplication`),
+   * once the page is drawn.
    */
   runWindow: ApplyWindow;
 };
@@ -268,8 +269,9 @@ export default function ApplyForm({
     if (result.kind === "cooldown") setInlineError(result.message);
     if (result.kind === "paused") setPausedMessage(result.message);
     // A 409 means a row already exists that this browser hadn't seen (a second
-    // tab, or a denied own-row read) — reloading turns a dead end into the
-    // status card rather than leaving them re-typing into a form.
+    // tab, or a read of their own application that failed) — reloading turns
+    // a dead end into the status card rather than leaving them re-typing into
+    // a form.
     if (result.kind === "ok" || result.kind === "conflict") {
       setEditing(false);
       reload();
@@ -467,9 +469,9 @@ export default function ApplyForm({
 
   // ---- No application, and the window isn't open: the dated card ----
   //
-  // Reached only AFTER the own-row read has settled, which is the whole
-  // point: someone who already applied gets their status card above, in every
-  // window state. Only a visitor with no row lands here.
+  // Reached only AFTER the read of their own application has settled, which
+  // is the whole point: someone who already applied gets their status card
+  // above, in every window state. Only a visitor with no row lands here.
   if (!application && runWindow.state !== "open") {
     const notYet = runWindow.state === "not-yet";
     return (
