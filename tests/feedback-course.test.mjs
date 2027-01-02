@@ -313,6 +313,20 @@ describe("2. the cards", () => {
     assert.ok((await draw("tess", PAGES.course, at())).text.includes(`After the course ${COURSE_WORDS.notMade}`));
   });
 
+  test("with two surveys at the end, the one that went out and one made after it, the form's line and the way to its questions are the one that went out", async () => {
+    const LATER = "agi-sp27-after__srv00104";
+    for (const uid of Object.keys(ANSWERED)) await world.db.collection("surveyAnswers").doc(`${AFTER}__${uid}`).delete();
+    world.db.seed(`anonymousFeedbackForms/${AFTER}`, { roundId: TERM, programmeId: INTAKE, runId: SPRING, programmeName: "AGI Strategy", programmeKind: "fellowship", token: "c".repeat(43), opensAt: SENT_AFTER, closesAt: new Date("2027-03-06T23:59:00Z"), closedAt: null });
+    const made = new Date("2027-02-26T10:00:00Z");
+    world.db.seed(`surveys/${LATER}`, { ...surveyDoc("after", { name: "AGI Strategy, Spring 2027: at the end, a copy", sentAt: null, pairOf: BEFORE }), createdAt: made, updatedAt: made });
+    const admin = await draw("zach", PAGES.course, at());
+    assert.ok(linksIn(admin.html).some((link) => link.href === `/admin/surveys/${AFTER}/questions` && link.text === COURSE_WORDS.seeQuestions), admin.html);
+    assert.ok(!admin.html.includes(LATER), "nothing of the one made after it");
+    for (const page of [admin, await draw("tess", PAGES.course, at())]) {
+      assert.ok(page.text.includes(`${COURSE_WORDS.changedAsks} ${COURSE_WORDS.changedForm}`), page.text);
+    }
+  });
+
   test("How each reading landed: by week, an average from three ratings, else how many so far", async () => {
     assert.equal(RETRO_ANONYMITY_FLOOR, 3, "the words say 3");
     const titles = weekDoc(2, true).materials;

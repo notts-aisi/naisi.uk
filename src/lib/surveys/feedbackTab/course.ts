@@ -133,6 +133,16 @@ function ownOf(all: readonly SurveyDoc[], roundId: string, programmeId: string, 
   return all.find((survey) => survey.kind === kind && isProgrammeAudience(survey.audience, roundId, programmeId)) ?? null;
 }
 
+/**
+ * The course's survey at the end that the view describes: the one that has
+ * gone out (the first in stage and creation order, whose answers the results
+ * read), else the newest made. Its questions, its form's line and the way to
+ * its questions are all of this one survey, whatever else was made beside it.
+ */
+function afterOf(sent: readonly SurveyDoc[], all: readonly SurveyDoc[], opened: Opened): SurveyDoc | null {
+  return sent.find((each) => each.kind === "after") ?? ownOf(all, opened.roundId, opened.programmeId, "after");
+}
+
 /** A question's totals as bars, from its Results. */
 function totalsOf(result: ResultRow): CourseQuestion {
   return {
@@ -169,7 +179,7 @@ async function beforeCardOf(db: Firestore, sent: readonly SurveyDoc[], all: read
   if (!survey) return { state: ownOf(all, opened.roundId, opened.programmeId, "before") ? "not-sent" : "not-made" };
   const view = await resultsView(db, survey, false, { commentsInOrder: "words" });
   // The questions the survey at the end asks again, the same way: its own once it is made, else its template's.
-  const after = ownOf(all, opened.roundId, opened.programmeId, "after");
+  const after = afterOf(sent, all, opened);
   const mine = surveyQuestionsOf(survey.items);
   const again = new Set(
     surveyQuestionsOf(after ? after.items : templateItems("after", survey.programmeKind, survey.strand))
@@ -185,10 +195,10 @@ async function beforeCardOf(db: Firestore, sent: readonly SurveyDoc[], all: read
 }
 
 async function afterCardOf(db: Firestore, sent: readonly SurveyDoc[], all: readonly SurveyDoc[], opened: Opened, base: string): Promise<AfterCard> {
-  const made = ownOf(all, opened.roundId, opened.programmeId, "after");
+  const made = afterOf(sent, all, opened);
   if (!made) return { state: "not-made" };
   const questionsHref = opened.reader === "admin" ? `/admin/surveys/${encodeURIComponent(made.id)}/questions` : null;
-  const survey = sent.find((each) => each.kind === "after") ?? null;
+  const survey = sent.includes(made) ? made : null;
   // The form is set up for the course while it takes answers: only that it does is kept, never its link.
   const form = (await anonymousFormLinkFor(db, made.id, opened.now)) !== null;
   if (!survey) return { state: "not-sent", answered: null, questionsHref, resultsHref: null, changes: null, namesOff: false, form };
