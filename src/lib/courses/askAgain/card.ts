@@ -45,10 +45,22 @@ import {
 /** One version of the piece, as the card shows it: its words, a link as words, and when it was sent. */
 export type VersionShown = { heading: string; when: string; text: string; link: string };
 
+/**
+ * WHAT A TASK'S OWN CARD ON THE WEEK'S PAGE NEEDS OF ITS LATEST ASK
+ * (`weekBlocks/TaskCard.tsx`): when it was asked (ISO 8601), which is what the
+ * card keeps a finish against, so a card drawn again for a later ask starts
+ * clean; whether it is still open (nothing handed in since it), when the card
+ * offers Finish again; and the task's latest finish (ISO 8601), the day the
+ * card says it was finished.
+ */
+export type TaskAsk = { askedAt: string; open: boolean; finishedAt: string | null };
+
 export type AskedAgainCardView = {
   pieceId: string;
   weekNumber: number;
   state: "asked" | "new-version" | "read";
+  /** A task's latest ask, for its own card on the week's page; null for any other piece. */
+  task: TaskAsk | null;
   /** "Your written answer", "Your task: …", "Your link: …". */
   title: string;
   /** "Asked again", on the asked state; null otherwise. */
@@ -101,7 +113,7 @@ export type CardInput = {
   earlier: VersionWords | null;
   /** The new version, for "Open both versions": a task or a link box as it stands now; a written answer as last sent (the version the team read), never words typed since and not sent. */
   latest: VersionWords | null;
-  /** The new version's hand-in, for the new-version state. */
+  /** The piece's latest hand-in: the new version's, for the new-version state; the one asked about, for the asked state. */
   newVersionAt: Date | null;
   /** Who read the new version and on which day, for the read state. */
   readBy: { name: string | null; day: string } | null;
@@ -129,6 +141,10 @@ export function askedAgainCardOf(input: CardInput): AskedAgainCardView {
     state: input.state,
     title: pieceTitleWords(input.kind, input.title),
     badge: input.state === "asked" ? READING_STATE_LABEL["asked-again"] : null,
+    task:
+      input.kind === "task"
+        ? { askedAt: input.ask.at.toISOString(), open: input.state === "asked", finishedAt: input.newVersionAt ? input.newVersionAt.toISOString() : null }
+        : null,
     asked: null,
     newVersion: null,
     read: null,

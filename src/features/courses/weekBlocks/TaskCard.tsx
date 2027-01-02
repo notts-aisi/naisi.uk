@@ -27,6 +27,7 @@ import {
   upToWords,
   wordsOfWords,
 } from "@/lib/courses/handIns/words";
+import type { TaskAsk } from "@/lib/courses/askAgain/card";
 import { londonDayLabel } from "@/lib/courses/londonLabels";
 import { closesWithAnswer, closesWithLink, type TaskBlock } from "@/lib/courses/weekBlocks/model";
 import { stopsSending, taskWordRange, wordRuleOf, wordsAgainst, type PageWordRule } from "@/lib/courses/weekBlocks/wordRule";
@@ -72,6 +73,15 @@ import styles from "./handIn.module.css";
  * waiting to be saved before it presses. Once finished, it says when; the
  * link and the answer can still change, and the task stays finished.
  *
+ * ASKED FOR AGAIN (`asked`, from the person's own reader of their asks,
+ * `askedAgainCardsFor`): while the latest ask is open (nothing handed in
+ * since it), the card draws Finish again, the same button with the same
+ * words, in place of when it was finished, and its press hands the task in
+ * again as it stands. Once finished again, it says when, by the latest
+ * finish. What the card keeps of a finish made here is kept against the task
+ * and the ask it answered, so the card drawn again for another task or a
+ * later ask starts clean.
+ *
  * WHO SEES THE BOXES: somebody taking part, their own. A reader with no
  * part in the week (staff reading the page, the Weeks tab's preview) sees
  * the task and what finishes it, and no box: what a person leaves here is
@@ -101,9 +111,11 @@ type Props = {
   onSaved: (row: ExerciseResponseWire) => void;
   /** The course's word rule, from the page's payload; the combined form's when none is given. */
   wordRule?: PageWordRule;
+  /** The task's latest ask for it again, from the person's own reader of their asks; absent or null when none. */
+  asked?: TaskAsk | null;
 };
 
-export default function TaskCard({ block, runId, weekId, row, loaded, ownBox, canWrite, openFor, readers, due, now, onSaved, wordRule }: Props) {
+export default function TaskCard({ block, runId, weekId, row, loaded, ownBox, canWrite, openFor, readers, due, now, onSaved, wordRule, asked = null }: Props) {
   const titleId = useId();
   // The page's writes: the task's routes on the member's own page, the page itself in "See it as".
   const writes = useMemberWrites();
@@ -127,6 +139,14 @@ export default function TaskCard({ block, runId, weekId, row, loaded, ownBox, ca
   }
   const [finishedAt, setFinishedAt] = useState<string | null>(row?.finishedAt ?? null);
   if (!finishedAt && row?.finishedAt) setFinishedAt(row.finishedAt);
+  // Asked for again: a finish made here, kept against the task and the ask it answered.
+  const askKey = asked ? JSON.stringify([runId, weekId, block.id, asked.askedAt]) : null;
+  const [finishedAgain, setFinishedAgain] = useState<{ key: string; at: string } | null>(null);
+  const againAt = askKey !== null && finishedAgain?.key === askKey ? finishedAgain.at : null;
+  // Finish is drawn again while the ask is open and this card has not answered it.
+  const askOpen = asked?.open === true && againAt === null;
+  // When it was finished, as the card says it: by the latest finish once it was asked for again.
+  const finishedShown = askOpen ? null : (againAt ?? asked?.finishedAt ?? finishedAt);
   const [finishing, setFinishing] = useState(false);
   const [finishError, setFinishError] = useState<string | null>(null);
   const dispatched = useRef(false);
@@ -172,14 +192,17 @@ export default function TaskCard({ block, runId, weekId, row, loaded, ownBox, ca
       // Whatever is waiting to be saved goes first, so Finish reads what the person sees.
       await saver.flush();
       const at = await writes.finishTask({ runId, weekId, taskId: block.id });
-      setFinishedAt(at);
+      // Finished again for an open ask: kept against that ask. Otherwise the first finish, as it always was.
+      if (askOpen && askKey !== null) setFinishedAgain({ key: askKey, at });
+      else setFinishedAt(at);
       // What the row now holds: what went out, and as stored for any part that did not.
       const out = taskSaveBody(block, { link, text });
       onSaved({
         ...(row ?? emptyRow(runId, weekId, block.id)),
         linkUrl: (out.linkUrl ?? storedLink).trim() || null,
         text: (out.text ?? storedText).trim() || null,
-        finishedAt: at,
+        // The row says when it was first finished, as the page reads it back.
+        finishedAt: askOpen ? (row?.finishedAt ?? finishedAt ?? at) : at,
       });
     } catch (err) {
       setFinishError(err instanceof Error ? err.message : FINISH_THE_TASK);
@@ -310,12 +333,12 @@ export default function TaskCard({ block, runId, weekId, row, loaded, ownBox, ca
       )}
       {showBoxes && (
         <div className={styles.finish}>
-          {finishedAt !== null ? (
+          {finishedShown !== null ? (
             <p className={styles.finished}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M5 12.5l4.5 4.5L19 7.5" />
               </svg>
-              {finishedOnWords(londonDayLabel(new Date(finishedAt)))}
+              {finishedOnWords(londonDayLabel(new Date(finishedShown)))}
             </p>
           ) : (
             <>

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { isAddressableId } from "@/lib/addressableId";
 import { ownAskIn } from "@/lib/courses/askAgain/lock";
+import { askIsOpen } from "@/lib/courses/askAgain/model";
 import { READ_SINCE_LOCKED } from "@/lib/courses/askAgain/words";
 import { resolveWeekDoc } from "@/lib/courses/groupResolve";
 import { finishProblem } from "@/lib/courses/handIns/model";
@@ -42,11 +43,20 @@ import { firstWrittenFor } from "@/lib/legal/courseworkUseStamp";
  * programme closes, and the task stays finished. Inside one transaction it
  * reads where the week stands (a closed programme refuses, with when it
  * closed) and the row, stamps the finish and logs it (`send`, or
- * `send-again`). Every refusal comes before anything is written. *
- * ASKED FOR AGAIN (`src/lib/courses/askAgain/`): once a new version handed
- * in after the latest ask for the piece again has been read, a change is
- * refused (409, "This has been read since you sent your new version, so it
- * can’t be changed now."). Every other piece stays open as before.
+ * `send-again`). Every refusal comes before anything is written. It answers
+ * when the task was first finished.
+ *
+ * ASKED FOR AGAIN (`src/lib/courses/askAgain/`): an ask with nothing handed
+ * in since it (`askIsOpen`) is a change, so Finish hands the task in again
+ * as it stands, with or without an edit, a task closed by a tick alone
+ * among them: it stamps `sentAt` and logs `send-again`, as any finish
+ * again does, and tells nobody anything a finish does not. Two presses at
+ * once write one finish: the second reads the first's `sentAt`, after the
+ * ask. A task asked for again answers its latest finish, the day its card
+ * shows. Once a new version handed in after the latest ask has been read, a
+ * change is refused (409, "This has been read since you sent your new
+ * version, so it can’t be changed now."). Every other piece stays open as
+ * before.
  */
 
 /** Week doc ids are "w01".."w60" (`weekDocId`). */
@@ -136,10 +146,13 @@ export async function POST(req: Request, ctx: { params: Promise<{ runId: string;
       const first = prior ? instantOf(prior.firstSentAt) : null;
       const last = prior ? instantOf(prior.sentAt) : null;
       const saved = prior ? instantOf(prior.updatedAt) : null;
-      // Finished already, with no change since: nothing to write.
-      if (first && last && (!saved || saved.getTime() <= last.getTime())) return first.toISOString();
-      // Asked for again: a new version once read is not finished again.
+      // Asked for again: the latest ask on the task, and whether a new version handed in since it has been read.
       const own = await ownAskIn(tx, db, { runId, uid: actor.uid, weekId, piece: { id: taskId, kind: "task" }, dueAt: standing.due.at, viewer: actor, now });
+      // An ask with nothing handed in since it is a change to hand in, with or without an edit.
+      const askOpen = own.latest !== null && askIsOpen(own.latest, last ?? first);
+      // Finished already, with no change since and no ask open: nothing to write. A task asked for again answers its latest finish.
+      if (first && last && (!saved || saved.getTime() <= last.getTime()) && !askOpen) return (own.latest ? last : first).toISOString();
+      // A new version once read is not finished again.
       if (own.locked) throw new FinishRefusal(READ_SINCE_LOCKED, 409);
       const at = FieldValue.serverTimestamp();
       if (prior) {
@@ -164,7 +177,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ runId: string;
         });
       }
       logWork(tx, db, { ...logged, kind: first ? "send-again" : "send" });
-      return (first ?? now).toISOString();
+      // The first finish, as the card says it; a task asked for again, this finish.
+      return (first && !own.latest ? first : now).toISOString();
     });
   } catch (err) {
     if (err instanceof FinishRefusal) return NextResponse.json({ error: err.message }, { status: err.status });

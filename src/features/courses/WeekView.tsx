@@ -132,6 +132,8 @@ import styles from "./WeekView.module.css";
  * A PIECE ASKED FOR AGAIN (`askedAgain`, read on the server for the reader
  * alone by `askedAgainCardsFor`) comes first of all while it is asked or its
  * new version waits to be read, and once read sits above the piece itself.
+ * A task's own card takes its latest ask from the same cards (`task`), and
+ * offers Finish again while that ask is open.
  */
 
 /** "lead": the course's lead on a per-course term, who reads every week, drafts too, and takes no part through it. */
@@ -396,6 +398,8 @@ function WeekViewPage({ runId, weekNumber, uid, viewerRole, sharedNotes = null, 
           }
           pieceCards={new Map(askedAgain.filter((card) => card.state === "read").map((card) => [card.pieceId, <AskedAgainCard key={card.pieceId} card={card} />]))}
           readOnlyPieces={new Set(askedAgain.filter((card) => card.state === "read").map((card) => card.pieceId))}
+          // A task asked for again: its card offers Finish again while the ask is open.
+          taskAsks={new Map(askedAgain.flatMap((card) => (card.task ? [[card.pieceId, card.task] as const] : [])))}
           guide={guide}
           routes={routes}
           predictions={predictions}
