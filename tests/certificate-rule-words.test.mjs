@@ -36,6 +36,10 @@
  *  8. A task closed by a tick alone never counts: with the key stored on it
  *     it is not in the list, the sentence or the stored rule; the same task
  *     closed with a link counts from the next save.
+ *  9. A task or a link box with no name left (its block taken out since the
+ *     save) reads "the task from week {w}" or "the link box from week {w}"
+ *     in the staff line, and no sentence is built from one: the block reader
+ *     keeps no task without a title and no link box without a label.
  *
  * Every course, title, person and number here is made up.
  */
@@ -610,5 +614,33 @@ describe("8. a task closed by a tick alone never counts", () => {
       assert.match(world.db.read(RULE_PATH).words, /hand in Map the harbour from week 2, Read the tide chart from week 2 and Your sketch of the lock from week 6\./, closes);
       assert.equal(again.wordsChanged, true, closes);
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 9. A piece with no name left, in the staff line
+// ---------------------------------------------------------------------------
+
+const blocks = await loadTs("lib/courses/weekBlocks/model.ts");
+const reader = await loadTs("lib/courses/weekBlocks/reader.ts");
+
+describe("9. a piece with no name left reads by its kind in the staff line, and no sentence is built from one", () => {
+  const untitled = { kind: "task", weekNumber: 4, name: "" };
+  const unlabelled = { kind: "linkBox", weekNumber: 6, name: "  " };
+
+  test("a task or a link box whose block was taken out since the save: \"the task from week 4\", \"the link box from week 6\"", () => {
+    assert.equal(words.ruleSummaryWords(facts({ pieces: [map, untitled, unlabelled] })), "4 of the 7 sessions, 2 of them in person, and Map the harbour from week 3, the task from week 4 and the link box from week 6 handed in.");
+    assert.equal(words.ruleSummaryWords(facts({ inPerson: 0, pieces: [untitled], presenting: true })), "4 of the 7 sessions, the task from week 4 handed in, and presented.");
+    assert.equal(words.ruleCardWords(facts({ pieces: [map, untitled, unlabelled] })), "4 of 7 sessions · 2 in person · 3 handed in", "the card counts them as before");
+    assert.deepEqual(words.piecesInRuleWords([answerThree, untitled]), ["the written answer from week 3", "the task from week 4"], "a written answer keeps its name");
+  });
+
+  test("the block reader keeps no task without a title and no link box without a label, so the writer never names one", () => {
+    const counting = { countsForCertificate: true };
+    const read = blocks.sanitizeWeekBlocks([
+      { id: "s1", type: "part", title: "Part", time: "", framing: [], blocks: [task("t0", "", true), task("t1", "   ", true), { id: "l0", type: "linkBox", label: " ", hint: "", driveOnly: false, minutes: null, ...counting }] },
+    ]);
+    assert.deepEqual(read[0].blocks, [], "each is dropped as it is read");
+    assert.deepEqual(reader.countingPiecesOf([{ ...weekOf(4, []), blocks: read }]), []);
   });
 });

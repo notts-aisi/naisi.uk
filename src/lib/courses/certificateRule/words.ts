@@ -70,13 +70,17 @@ function answerPlacesOf(pieces: readonly Pick<NamedPiece, "kind" | "weekNumber">
  * EVERY PIECE AS THE RULE NAMES IT, in the order given: "Map the harbour from
  * week 3", "the written answer from week 2". Two or more written answers that
  * count in one week are numbered in that order: "the first written answer
- * from week 5", "the second written answer from week 5".
+ * from week 5", "the second written answer from week 5". A task or a link box
+ * with no name left (its block taken out of its week since the rule was
+ * saved, as a staff line reads it) is named by its kind: "the task from week
+ * 4", "the link box from week 6". No sentence is built from such a piece: the
+ * block reader keeps no task without a title and no link box without a label.
  */
 export function piecesInRuleWords(pieces: readonly NamedPiece[]): string[] {
   const places = answerPlacesOf(pieces);
   return pieces.map((piece, index) => {
     const place = places[index];
-    const name = place === null ? pieceNameWords(piece) : `the ${placeWords(place)} written answer`;
+    const name = place === null ? pieceNameWords(piece) || (piece.kind === "task" ? "the task" : "the link box") : `the ${placeWords(place)} written answer`;
     return `${name} from week ${piece.weekNumber}`;
   });
 }
