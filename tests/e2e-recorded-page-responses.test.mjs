@@ -4,7 +4,7 @@
  *
  * WHY. A spec that drew a block from a page and then fetched the same route
  * itself compared two reads made seconds apart. "What's next" on Home is read
- * from every application form in the project, and the suite's six shards write
+ * from every application form in the project, and the suite's nine shards write
  * that database at the same moment, so a form opened or closed by another
  * shard between the two reads made the spec fail with nothing wrong. The spec
  * now holds the drawing to the answer the page received, and these tests hold

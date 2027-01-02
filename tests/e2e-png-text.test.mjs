@@ -16,7 +16,8 @@
  *      compressed one included (the old search could not see those);
  *   2. the same letters in the image data are not (the chance match);
  *   3. a file it cannot read whole is refused, never read as saying nothing;
- *   4. no browser spec searches a whole picture's bytes as text.
+ *   4. nothing in the browser suite (its specs, its helpers, its fixtures)
+ *      reads a downloaded file's bytes whole as text.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -75,6 +76,16 @@ test("a name in a chunk of a kind nobody has heard of, and after the end of the 
   assert.ok(named(pngTextOutsideImageData(Buffer.concat([png(IDAT), Buffer.from(` ${NAME} `)]))));
 });
 
+test("a name at the very start of a chunk's data is in what is returned, which a search of the whole file could never see", () => {
+  // In the file, a chunk's four-letter type stands straight before its data, so a name that BEGINS the data has a
+  // letter in front of it and the whole-file search's word boundary never matched it.
+  const file = png(chunk("prVt", Buffer.from(`${NAME} was here`)), IDAT);
+  assert.ok(!named(file.toString("latin1")), "the whole file, read as text, runs the chunk's type into the name");
+  assert.ok(named(pngTextOutsideImageData(file)));
+  const keyword = png(chunk("tEXt", Buffer.concat([Buffer.from(NAME), zero, Buffer.from("a keyword that is a name")])), IDAT);
+  assert.ok(named(pngTextOutsideImageData(keyword)));
+});
+
 test("the same letters inside the image data are not in what is returned", () => {
   const file = png(IDAT_SPELLING_THE_NAME);
   assert.ok(named(file.toString("latin1")), "the whole file, read as text, spells the name: the chance match");
@@ -99,15 +110,24 @@ test("a file it cannot read whole is refused, never read as saying nothing", () 
   assert.throws(() => pngTextOutsideImageData(png(chunk("zTXt", Buffer.from("no zero byte")), IDAT)), /no end to its keyword/);
 });
 
-test("no browser spec searches a whole picture's bytes as text", () => {
-  const folder = join(ROOT, "tests", "e2e");
-  const specs = readdirSync(folder).filter((name) => name.endsWith(".mjs"));
+test("nothing in the browser suite reads a downloaded file's bytes whole as text", () => {
+  /** Every .mjs file under a folder, by its path from the repository's root. */
+  const filesUnder = (folder) =>
+    readdirSync(join(ROOT, folder), { withFileTypes: true }).flatMap((entry) =>
+      entry.isDirectory() ? filesUnder(join(folder, entry.name)) : entry.name.endsWith(".mjs") ? [join(folder, entry.name)] : [],
+    );
+  const specs = filesUnder(join("tests", "e2e"));
   assert.ok(specs.length > 10, "the walk found the browser specs");
-  /** A buffer read whole as Latin-1 or binary text: the search this file replaces. */
-  const wholeAsText = /\.toString\(\s*["'](?:latin1|binary)["']\s*\)/;
-  const found = specs.filter((name) => wholeAsText.test(readFileSync(join(folder, name), "utf8")));
-  assert.deepEqual(found, [], "a spec reads a downloaded file's bytes as text: a picture goes through pngTextOutsideImageData");
-  assert.ok(wholeAsText.test('png.toString("latin1")'), "the pattern sees the search it forbids");
-  const survey = readFileSync(join(folder, "course-hub-survey-admin.spec.mjs"), "utf8");
+  const walked = [...specs, ...filesUnder(join("scripts", "e2e")), ...filesUnder(join("scripts", "e2e-fixtures"))];
+  /** The one file that reads bytes as Latin-1 on purpose: the reader itself, chunk by chunk, never the image data. */
+  const READS_BYTES_AS_TEXT = new Set([join("scripts", "e2e", "lib", "pngText.mjs")]);
+  /** Bytes read whole as Latin-1 or binary text, from a buffer or straight off the disk: the search this file replaces. */
+  const wholeAsText = /\.toString\(\s*["'](?:latin1|binary)["']\s*\)|readFileSync\([^)]*["'](?:latin1|binary)["']/;
+  const found = walked.filter((file) => !READS_BYTES_AS_TEXT.has(file) && wholeAsText.test(readFileSync(join(ROOT, file), "utf8")));
+  assert.deepEqual(found, [], "a file of the browser suite reads bytes whole as text: a picture goes through pngTextOutsideImageData");
+  for (const file of READS_BYTES_AS_TEXT) assert.ok(walked.includes(file), `${file} is still there to be listed`);
+  assert.ok(wholeAsText.test('png.toString("latin1")'), "the pattern sees a buffer read whole");
+  assert.ok(wholeAsText.test('readFileSync(path, "latin1")'), "the pattern sees a file read whole");
+  const survey = readFileSync(join(ROOT, "tests", "e2e", "course-hub-survey-admin.spec.mjs"), "utf8");
   assert.ok(survey.includes("pngTextOutsideImageData(png)"), "the chart's picture is read through the one reader");
 });
