@@ -17,7 +17,7 @@
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { NOW, RUN, makeSurveyWorld, surveySeed } from "./lib/surveyWorld.mjs";
@@ -38,10 +38,19 @@ const PROFILE_NEIGHBOURS = [
 
 const w = await makeSurveyWorld("__kairosChoice", PROFILE_NEIGHBOURS);
 const { routes, call } = w;
-const kairosRoute = await w.loadTs(join("app", "api", "account", "kairos", "route.ts"));
 const profilePage = (await w.loadTs(join("app", "(app)", "profile", "page.tsx"))).default;
-const { KAIROS_SETTING_WORDS, KAIROS_REFUSAL } = await w.loadTs(join("lib", "kairos", "words.ts"));
+const { KAIROS_REFUSAL } = await w.loadTs(join("lib", "kairos", "words.ts"));
 const { normalizeKairosChoice, sharesWithKairos } = await w.loadTs(join("lib", "kairos", "model.ts"));
+
+/** Every source file under src, by its path from the repository's root. */
+const files = [...walkSource(join(REPO_ROOT, "src"))].map((file) => file.slice(REPO_ROOT.length + 1));
+/** A file's code, its comments taken out. */
+const code = (file) =>
+  readFileSync(join(REPO_ROOT, file), "utf8")
+    .replace(/\/\*[\s\S]*?\*\//g, " ")
+    .replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
+/** The source files whose code matches `pattern`, sorted. */
+const naming = (pattern) => files.filter((file) => pattern.test(code(file))).sort();
 
 /** The clock, set to `at` for one test: Date only. */
 function clock(t, at = NOW) {
@@ -226,52 +235,26 @@ describe("no survey draws the Kairos box, and no answer keeps a Kairos choice", 
 // On the profile
 // ---------------------------------------------------------------------------
 
-describe("the profile shows the same choice and changes it", () => {
-  test("the section says where it stands for a fellow who kept the default, one who said no and one who changed back", async (t) => {
+describe("Profile has no Kairos section, and its route is gone", () => {
+  test("Profile draws no Kairos section for a fellow who kept the default, one who said no and a member with no place", async (t) => {
     clock(t);
-    w.reset(
-      surveySeed({
-        "kairosChoices/bea": said("bea", false),
-        "kairosChoices/dev": said("dev", true),
-      }),
-    );
-    const amara = await w.page(profilePage, {}, "amara");
-    assert.ok(amara.text.includes(KAIROS_SETTING_WORDS.heading));
-    assert.ok(amara.text.includes(KAIROS_SETTING_WORDS.shared));
-    assert.ok(amara.text.includes(KAIROS_SETTING_WORDS.note));
-    assert.match(amara.html, new RegExp(`<button type="button"[^>]*disabled=""[^>]*>${KAIROS_SETTING_WORDS.stop}</button>`), "the button waits for the page's script");
-    const bea = await w.page(profilePage, {}, "bea");
-    assert.ok(bea.text.includes(KAIROS_SETTING_WORDS.notShared));
-    assert.ok(bea.text.includes(KAIROS_SETTING_WORDS.start));
-    const dev = await w.page(profilePage, {}, "dev");
-    assert.ok(dev.text.includes(KAIROS_SETTING_WORDS.shared), "a fellow who changed back reads as shared");
-    const nobody = await w.page(profilePage, {}, "nobody");
-    assert.ok(nobody.text.includes(KAIROS_SETTING_WORDS.shared), "a member with no place sees the default too");
-  });
-
-  test("the route changes the caller's own record, either way, and nothing else", async (t) => {
-    clock(t);
-    w.reset(surveySeed());
-    const no = await call("amara", kairosRoute.POST, {}, { body: { shared: false } });
-    assert.deepEqual(no.body, { ok: true, shared: false });
-    assert.deepEqual({ ...choiceOf("amara"), at: null }, { uid: "amara", shared: false, at: null, via: "settings" });
-    const yes = await call("amara", kairosRoute.POST, {}, { body: { shared: true } });
-    assert.deepEqual(yes.body, { ok: true, shared: true });
-    assert.equal(choiceOf("amara").shared, true);
-    const nobody = await call("nobody", kairosRoute.POST, {}, { body: { shared: false } });
-    assert.equal(nobody.status, 200, "a member with no place may say no before they take part");
-    assert.equal(choiceOf("bea"), undefined);
-  });
-
-  test("signed out, a body that is not a yes or no, and a view-as session are refused and change nothing", async (t) => {
-    clock(t);
-    w.reset(surveySeed());
+    w.reset(surveySeed({ "kairosChoices/bea": said("bea", false) }));
     const before = w.everything();
-    assert.deepEqual(short(await call(null, kairosRoute.POST, {}, { body: { shared: false } })), [401, KAIROS_REFUSAL.notSignedIn]);
-    assert.deepEqual(short(await call("amara", kairosRoute.POST, {}, { body: { shared: "no" } })), [400, KAIROS_REFUSAL.body]);
-    assert.deepEqual(short(await call("amara", kairosRoute.POST, {}, { body: {} })), [400, KAIROS_REFUSAL.body]);
-    assert.equal((await call("amara", kairosRoute.POST, {}, { body: { shared: false }, viewAs: true })).status, 403);
-    assert.equal(w.everything(), before);
+    for (const who of ["amara", "bea", "nobody"]) {
+      const page = await w.page(profilePage, {}, who);
+      assert.ok(page.text.includes("Profile"), `${who}: the profile page did not draw`);
+      assert.ok(page.text.includes("Change when you’re free"), `${who}: the profile lost a section that stays`);
+      for (const gone of ["Sharing with Kairos", "Don’t share my details with Kairos", "Share my details with Kairos", "kairos-heading"]) {
+        assert.ok(!page.html.includes(gone), `${who}'s profile still draws: ${gone}`);
+      }
+    }
+    assert.equal(w.everything(), before, "drawing the profile wrote something");
+  });
+
+  test("the profile's route for the choice is gone, and nothing under src asks for it", () => {
+    assert.equal(existsSync(join(REPO_ROOT, "src", "app", "api", "account", "kairos")), false, "the profile's Kairos route is back");
+    assert.equal(existsSync(join(REPO_ROOT, "src", "features", "kairos", "KairosSetting.tsx")), false, "the profile's Kairos section is back");
+    assert.deepEqual(naming(/\/api\/account\/kairos|KairosSetting|KAIROS_SETTING_WORDS/), []);
   });
 });
 
@@ -311,12 +294,6 @@ describe("the choice goes with the account", () => {
 // ---------------------------------------------------------------------------
 
 describe("one record per person, read by one function and written by one", () => {
-  const files = [...walkSource(join(REPO_ROOT, "src"))].map((file) => file.slice(REPO_ROOT.length + 1));
-  const code = (file) =>
-    readFileSync(join(REPO_ROOT, file), "utf8")
-      .replace(/\/\*[\s\S]*?\*\//g, " ")
-      .replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
-  const naming = (pattern) => files.filter((file) => pattern.test(code(file))).sort();
 
   test("only the record's own module and its reader name the collection", () => {
     assert.deepEqual(naming(/\bKAIROS_CHOICES_COLLECTION\b|["'`]kairosChoices["'`]/), [
@@ -328,11 +305,9 @@ describe("one record per person, read by one function and written by one", () =>
   test("every caller of the reader and the writer is named, with why it may ask", () => {
     const READERS = new Map([
       ["src/lib/kairos/choice.ts", "the reader itself, and one person's answer built on it"],
-      ["src/app/(app)/profile/page.tsx", "the person's own profile, read for the person signed in"],
     ]);
     const WRITERS = new Map([
       ["src/lib/kairos/choice.ts", "the writer itself"],
-      ["src/app/api/account/kairos/route.ts", "the choice changed on the profile, on the caller's own record"],
     ]);
     const DELETERS = new Map([["src/lib/kairos/choice.ts", "the deleter itself"], ["src/lib/firestore/accountDeletion.ts", "the account's deletion"]]);
     for (const [pattern, expected, what] of [
@@ -346,11 +321,5 @@ describe("one record per person, read by one function and written by one", () =>
       assert.deepEqual(missing, [], `${what} the Kairos choice: these no longer do, so take them off the list`);
       assert.deepEqual(extra, [], `${what} the Kairos choice: add each with why it may to this list, or stop it`);
     }
-  });
-
-  test("the profile's route writes the caller's own record and calls the view-as guard first", () => {
-    const route = code("src/app/api/account/kairos/route.ts");
-    assert.match(route, /export async function POST\(req: Request\) \{\s*const blocked = await assertNotImpersonating\(\);\s*if \(blocked\) return blocked;/);
-    assert.match(route, /await writeKairosChoice\(db, \{ uid: actor\.uid, shared, via: "settings" \}\);/);
   });
 });

@@ -1900,12 +1900,6 @@ const NOT_COVERED = {
     coverWhen:
       "When the end-to-end fixtures seed a term after decision day with a run whose sessions are dated, so a spec can make, send and answer a survey.",
   },
-  "/api/account/kairos": {
-    reason:
-      "Surveys: the Kairos choice changed on the profile; tests/kairos-choice.test.mjs changes it both ways as the person signed in and is refused signed out, with a body that is not a yes or no, and during view-as.",
-    coverWhen:
-      "When the profile spec reaches the sections under the notification grid, so a browser presses the button and reads the line change.",
-  },
   "/api/surveys/term/totals": {
     reason:
       "Surveys: This term in numbers as a file of totals; tests/surveys-term-numbers-file.test.mjs asks for it as every kind of caller, reads it line by line against the page's own view, and holds it to naming nobody and writing nothing.",

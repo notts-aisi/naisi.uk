@@ -1,14 +1,15 @@
 /**
  * Rules tests for the impact questionnaire's part (b): `kairosChoices` (one
- * document per person: whether their name and programme record go to Kairos)
- * and `programmeRatings` (what a group's facilitators, the programme's lead
- * and admins say about each fellow at a programme's end, and each run's
- * sheet). Both shut to every browser, the person's own included: every write
- * is a route on the Admin SDK (`/api/account/kairos`, the survey answer
- * routes, `/api/courses/groups/[groupId]/ratings`) and every read is a server
- * page or route. A readable rating would show somebody what was said about
- * them; a readable choice is nobody's business but its owner's, and the
- * profile shows it to them from the server.
+ * document per person: what they last said about their name and programme
+ * record going to Kairos, which nothing asks, reads or writes any more; the
+ * account's deletion and a script run by hand delete what is left) and
+ * `programmeRatings` (what a group's facilitators, the programme's lead and
+ * admins say about each fellow at a programme's end, and each run's sheet).
+ * Both shut to every browser, the person's own included: every write is on
+ * the Admin SDK (`/api/courses/groups/[groupId]/ratings` for a rating) and
+ * every read is a server page or route. A readable rating would show
+ * somebody what was said about them; a readable choice is nobody's business
+ * but its owner's.
  *
  * Goes to scripts/rules-tests/tests/kairos-and-ratings.test.mjs (the registry
  * owner places it).

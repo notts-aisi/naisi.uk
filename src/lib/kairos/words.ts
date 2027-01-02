@@ -12,24 +12,13 @@
  * Pure: words only, so the form and the profile's panel can import them.
  */
 
-export const KAIROS_SETTING_WORDS = {
-  heading: "Sharing with Kairos",
-  description: "What we share with Kairos, our funder, about the programmes you take part in.",
-  shared:
-    "We share your name and your record on each programme you take part in with Kairos: how many sessions you came to, whether you finished, and how you were rated at the end. Sharing helps us make our case to our funders and sponsors.",
-  notShared: "You said not to share your details with Kairos, so we don’t.",
-  note: "Saying no stops only what goes to Kairos with your name. We still see your survey answers, and they still count in our totals.",
-  stop: "Don’t share my details with Kairos",
-  start: "Share my details with Kairos",
-  stopped: "Done. We won’t share your details with Kairos.",
-  started: "Done. We’ll share your details with Kairos.",
-  failed: "That didn’t change. Check your connection and try again.",
-} as const;
-
-/** The routes' refusals, each a sentence a person can act on. */
+/**
+ * The answer routes' refusal of an answer that carries a Kairos choice: a
+ * form drawn while surveys still asked it, left open in a tab. No survey asks
+ * it, so the answer is refused whole, in the sentence a survey that never
+ * asked it always gave.
+ */
 export const KAIROS_REFUSAL = {
-  notSignedIn: "Sign in to change what we share with Kairos.",
-  body: "That change didn’t arrive in a shape we understand. Reload the page and try again.",
   notOnSurvey: "This survey doesn’t ask about sharing with Kairos.",
 } as const;
 

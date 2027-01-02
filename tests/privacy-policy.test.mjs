@@ -8129,12 +8129,11 @@ describe("the course hub passage", () => {
     const answering = withoutComments(read("src/lib/surveys/answer.ts"));
     assert.match(answering, /if \(kairos !== undefined\) return \{ ok: false, status: 400, error: KAIROS_REFUSAL\.notOnSurvey \};/, "an answer that carries a Kairos choice is no longer refused whole");
     assert.doesNotMatch(answering, /writeKairosChoice/, "an answer keeps a Kairos choice again");
-    // "And the same choice is on your profile": the page draws it for the
-    // person signed in, and its route changes their own record alone.
-    assert.match(withoutComments(read("src/app/(app)/profile/page.tsx")), /<KairosSetting shared=\{shared\} \/>/);
-    const route = withoutComments(read("src/app/api/account/kairos/route.ts"));
-    assert.match(route, /await writeKairosChoice\(db, \{ uid: actor\.uid, shared, via: "settings" \}\);/);
-    assert.match(route, /const blocked = await assertNotImpersonating\(\);\s*if \(blocked\) return blocked;/);
+    // "And the same choice is on your profile": the site does less than this
+    // too until the next version. Profile draws no Kairos section and its
+    // route is gone, so nothing changes a choice there.
+    assert.doesNotMatch(withoutComments(read("src/app/(app)/profile/page.tsx")), /kairos/i, "Profile draws the Kairos choice again");
+    assert.equal(existsSync(join(REPO_ROOT, "src", "app", "api", "account", "kairos")), false, "the profile's Kairos route is back");
     // "You can change it at any time, and the next file goes by it": no file
     // is made any more, so no next file goes by anything (the site does less
     // than the sentence until the next version).

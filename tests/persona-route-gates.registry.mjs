@@ -390,15 +390,6 @@ export const ROUTES = {
         "meets the 409 that asks for it; an outsider has no account to delete.",
     },
   },
-  "/api/account/kairos": {
-    POST: {
-      expect: signedIn(400),
-      why:
-        "Changing the caller's own Kairos choice from their profile: view-as first, then the session, then the " +
-        "body, so every signed-in persona meets the same 400 on an empty one. There is no uid in the request: the " +
-        "record changed is the caller's own, and anybody signed in may say no, before they take part included.",
-    },
-  },
   "/api/account/reconsent": {
     POST: {
       expect: signedIn(400),
