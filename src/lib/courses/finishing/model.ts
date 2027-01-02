@@ -46,6 +46,18 @@
  *    `{ kind: "person", runId, uid, finished, byUid, at }`, `byUid` being who
  *    pressed the switch (null once that account is deleted).
  *
+ * A third kind, `"intake-rule"`, is the certificate rule of a course that
+ * takes its own applications (`src/lib/courses/certificateRule/model.ts`): at
+ * the same id as the run, `courseFinishing/{runId}`, so a run holds either the
+ * combined form's rule or an intake's, never both. Its sessions needed may be
+ * a share, it carries how many in person, the coursework that counts and the
+ * sentence people read, and it may say the course gives no certificate. Every
+ * reader in this folder reads only `"rule"` and `"person"`
+ * (`normalizeFinishRule` answers null for any other kind), so on such a run
+ * they see no rule at all, and none of them can read its numbers as the
+ * combined form's. Its `byUid`, who last saved it, is cleared with that
+ * account as a decision's is.
+ *
  * Every document goes with the run when it is destroyed (`runId`), and a
  * person's decision goes with their account (`uid`).
  *

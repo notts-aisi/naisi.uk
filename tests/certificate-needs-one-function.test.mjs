@@ -186,6 +186,7 @@ const RULE_READERS = new Map([
   ["src/lib/surveys/term/load.ts", "the term's survey report, for staff; says no sentence to anybody taking part"],
   ["src/lib/firestore/accountDeletion.ts", "a deletion takes the person's decisions out; reads no number to say"],
   ["src/lib/firestore/courseDeletion.ts", "a run's cascade counts and drains the collection; reads no number to say"],
+  ["src/lib/courses/certificateRule/model.ts", "an intake's rule: its id is the run's own, as the combined form's rule's is, and it is a kind of its own that no reader here reads as a number"],
 ]);
 
 describe("2. one function says what a certificate needs, and says nothing on a run an intake names", () => {
