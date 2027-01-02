@@ -125,6 +125,22 @@ export function taskSaveParts(task: Pick<TaskBlock, "closes">, sent: { linkUrl?:
 }
 
 /**
+ * A TASK CLOSED BY A SHORT ANSWER ALONE, ASKED FOR AGAIN, IS HANDED IN AGAIN
+ * ONLY ONCE ITS ANSWER HAS CHANGED (the owner, 2 Jan 2027): whether the
+ * answer as it stands holds the words that stood when the ask was made
+ * (`askedText`, the ask's own copy of them, `copy.text`), each trimmed by
+ * `taskSaveParts` as a save trims them and then compared as a save compares
+ * them, so an answer changed and then changed back is unchanged. False for
+ * every other task and for an ask that kept no copy: a task closed by a tick
+ * alone, and one closed by a link, hand in again as they always did. The
+ * card (what it offers) and the finish route (what it refuses) both ask it.
+ */
+export function answerUnchangedSinceAsk(task: Pick<TaskBlock, "closes">, text: string, askedText: string | null): boolean {
+  if (task.closes !== "answer" || askedText === null) return false;
+  return taskSaveParts(task, { text }).text === taskSaveParts(task, { text: askedText }).text;
+}
+
+/**
  * Whether the parts a save keeps (`taskSaveParts`) may be stored, whatever is
  * missing: what a save as you type checks. A link the box does not take, and
  * an answer longer than the store keeps, are refused; over the task's most

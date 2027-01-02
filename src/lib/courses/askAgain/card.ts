@@ -53,7 +53,13 @@ export type VersionShown = { heading: string; when: string; text: string; link: 
  * offers Finish again; and the task's latest finish (ISO 8601), the day the
  * card says it was finished.
  */
-export type TaskAsk = { askedAt: string; open: boolean; finishedAt: string | null };
+export type TaskAsk = {
+  askedAt: string;
+  open: boolean;
+  finishedAt: string | null;
+  /** The short answer as it stood when the ask was made (the ask's own copy, the person's own words), or null with no copy. */
+  askedAnswer: string | null;
+};
 
 export type AskedAgainCardView = {
   pieceId: string;
@@ -146,7 +152,12 @@ export function askedAgainCardOf(input: CardInput): AskedAgainCardView {
     badge: input.state === "asked" ? READING_STATE_LABEL["asked-again"] : null,
     task:
       input.kind === "task"
-        ? { askedAt: input.ask.at.toISOString(), open: input.state === "asked", finishedAt: input.newVersionAt ? input.newVersionAt.toISOString() : null }
+        ? {
+            askedAt: input.ask.at.toISOString(),
+            open: input.state === "asked",
+            finishedAt: input.newVersionAt ? input.newVersionAt.toISOString() : null,
+            askedAnswer: input.ask.copy ? input.ask.copy.text : null,
+          }
         : null,
     asked: null,
     newVersion: null,

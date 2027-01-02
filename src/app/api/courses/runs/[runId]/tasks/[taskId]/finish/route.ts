@@ -5,8 +5,8 @@ import { ownAskIn } from "@/lib/courses/askAgain/lock";
 import { askIsOpen } from "@/lib/courses/askAgain/model";
 import { READ_SINCE_LOCKED } from "@/lib/courses/askAgain/words";
 import { resolveWeekDoc } from "@/lib/courses/groupResolve";
-import { finishProblem } from "@/lib/courses/handIns/model";
-import { FINISH_FAILED, ONLY_TAKING_PART, TASK_NOT_HERE, finishProblemWords } from "@/lib/courses/handIns/words";
+import { answerUnchangedSinceAsk, finishProblem } from "@/lib/courses/handIns/model";
+import { CHANGE_YOUR_ANSWER_FIRST, FINISH_FAILED, ONLY_TAKING_PART, TASK_NOT_HERE, finishProblemWords } from "@/lib/courses/handIns/words";
 import { closesWithAnswer, isBlockWeek } from "@/lib/courses/weekBlocks/model";
 import { weekTaskBlocks } from "@/lib/courses/weekBlocks/reader";
 import { taskWordRange, type WordRule } from "@/lib/courses/weekBlocks/wordRule";
@@ -60,6 +60,16 @@ import { firstWrittenFor } from "@/lib/legal/courseworkUseStamp";
  * change is refused (409, "This has been read since you sent your new
  * version, so it can’t be changed now."). Every other piece stays open as
  * before.
+ *
+ * A TASK CLOSED BY A SHORT ANSWER ALONE (the owner, 2 Jan 2027) is handed in
+ * again only once its answer differs from the one that stood when the latest
+ * ask was made (`answerUnchangedSinceAsk`, against the ask's own copy): while
+ * that ask is open and the words are the ones asked about, a press that would
+ * hand it in is refused (409, "Change your answer, then finish the task to
+ * hand it in again.") and writes nothing, whichever page sends it and whether
+ * or not it names the ask, so an answer changed and changed back hands
+ * nothing in. A press that finds nothing to write answers as before. A task
+ * closed by a tick alone, and one closed by a link, are as they were.
  */
 
 /** Week doc ids are "w01".."w60" (`weekDocId`). */
@@ -160,6 +170,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ runId: string;
       if (first && last && (!saved || saved.getTime() <= last.getTime()) && !askOpen) return (own.latest ? last : first).toISOString();
       // A new version once read is not finished again.
       if (own.locked) throw new FinishRefusal(READ_SINCE_LOCKED, 409);
+      // Closed by a short answer alone, with the latest ask open: the words asked about are not handed in again.
+      if (own.latest !== null && askIsOpen(own.latest, last ?? first) && answerUnchangedSinceAsk(task, text, own.latest.copy?.text ?? null)) {
+        throw new FinishRefusal(CHANGE_YOUR_ANSWER_FIRST, 409);
+      }
       const at = FieldValue.serverTimestamp();
       if (prior) {
         // `firstSentAt` is stored once and never moved; `sentAt` moves with every finish.

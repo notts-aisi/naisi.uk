@@ -31,7 +31,7 @@
 import { after as afterAll, before as beforeAll, beforeEach, describe, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -1325,6 +1325,7 @@ const Hand = {
   box: await taskHand.loadTs(join("features", "courses", "weekBlocks", "boxWrites.ts")),
 };
 const handInWords = await w.loadTs(join("lib", "courses", "handIns", "words.ts"));
+const handInModel = await w.loadTs(join("lib", "courses", "handIns", "model.ts"));
 const londonLabels = await w.loadTs(join("lib", "courses", "londonLabels.ts"));
 const myExercises = await w.courseRoute("runs", "[runId]", "my-exercises");
 
@@ -1532,7 +1533,9 @@ describe("6d. a task asked for again is finished again from its own card, whatev
     pageAnswers.overview = (body) => body;
   });
 
-  for (const [id, kind] of TASKS) {
+  // CHANGED ON PURPOSE (the owner, 2 Jan 2027): a task closed by a short answer alone is handed in again only once
+  // its answer has changed, so it has a test of its own below; the tick and the link are exactly as they were.
+  for (const [id, kind] of TASKS.filter(([each]) => each !== "k3-ta")) {
     test(`${kind}: asked for again, its card offers Finish as before a first finish; the press hands it in again, with no edit, and it reads asked again no longer`, async () => {
       // Finished once: the card says when, and offers no Finish.
       const first = await drawTaskCard("chloe", id);
@@ -1579,6 +1582,103 @@ describe("6d. a task asked for again is finished again from its own card, whatev
       assert.ok(fresh.r.text().includes(finishedOn(after.sentAt)), fresh.r.text());
     });
   }
+
+  test("a task closed by a short answer alone, asked for again: unchanged, the card offers no press that hands it in and the route refuses it; changed, it is handed in; changed back, it is not", async () => {
+    const id = "k3-ta";
+    const asked = w.world.db.read(row("chloe", id)).text;
+    assert.equal((await askAs("rahul", { ...askBody("chloe", id), version: taskVersion("chloe", id) })).status, 200);
+    assert.equal(record("chloe").askedAgain[id][0].copy.text, asked, "the ask kept no copy of the answer");
+    later(30);
+    const askedAt = record("chloe").askedAgain[id][0].at.toISOString();
+
+    // The card, unchanged: Finish is there but cannot be pressed, and the line where the press's line would be says why.
+    const card = await drawTaskCard("chloe", id);
+    const buttons = finishButtons(card.r);
+    assert.equal(buttons.length, 1, card.r.text());
+    assert.equal(buttons[0].props.disabled, true, "an unchanged answer can be handed in again");
+    assert.ok(card.r.text().includes(handInWords.CHANGE_YOUR_ANSWER_FIRST), card.r.text());
+    assert.equal(handInWords.CHANGE_YOUR_ANSWER_FIRST, "Change your answer, then finish the task to hand it in again.");
+
+    // The press the card would send, and one from an old page or a second tab that names no ask: nothing is written.
+    const refused = [409, { error: handInWords.CHANGE_YOUR_ANSWER_FIRST }];
+    const finishAs = (body) => w.call("chloe", R.finish.POST, { runId: RUN.agi, taskId: id }, { body, course: true });
+    const refusedWith = async (label, unnamed) => {
+      const before = w.everything();
+      const named = await finishAs({ weekId: "w03", askedAt });
+      assert.deepEqual([named.status, named.body], refused, `${label}: the press naming the ask`);
+      const other = await finishAs({ weekId: "w03" });
+      assert.deepEqual([other.status, other.body], unnamed, `${label}: a press naming no ask`);
+      assert.equal(w.everything(), before, `${label}: a refused finish wrote something`);
+      // Staff still read the ask as open.
+      assert.equal(taskState("chloe", id), "asked-again", label);
+    };
+    // Nothing saved since the finish: a press naming no ask finds nothing to write and answers the finish, as before.
+    await refusedWith("unchanged", [200, { ok: true, finishedAt: SENT.toISOString() }]);
+    assert.deepEqual(finishBodies, []);
+
+    // Changed, then changed back to the words asked about (ends apart): still unchanged, whichever page presses.
+    later(5);
+    assert.equal((await w.call("chloe", R.task.PUT, { runId: RUN.agi, taskId: id }, { body: { weekId: "w03", text: "Somebody by the weir, who would not say." }, course: true })).status, 200);
+    later(5);
+    assert.equal((await w.call("chloe", R.task.PUT, { runId: RUN.agi, taskId: id }, { body: { weekId: "w03", text: `  ${asked}\n` }, course: true })).status, 200);
+    assert.equal(w.world.db.read(row("chloe", id)).text, asked);
+    later(5);
+    // Saved since the finish, so a press naming no ask would write: refused in the same sentence.
+    await refusedWith("changed back", refused);
+
+    // The card drawn again: typing a change offers Finish; typing the asked words back takes it away again.
+    const again = await drawTaskCard("chloe", id);
+    const box = () => again.r.elements().find((el) => el.type === "textarea");
+    const type = async (value) => {
+      box().props.onChange({ currentTarget: { value } });
+      await Promise.all([...inFlight]);
+      await again.r.settle();
+    };
+    assert.equal(finishButtons(again.r)[0].props.disabled, true);
+    await type("The lock keeper, who likes none of them.");
+    assert.equal(finishButtons(again.r)[0].props.disabled, false, "a changed answer cannot be handed in");
+    assert.ok(!again.r.text().includes(handInWords.CHANGE_YOUR_ANSWER_FIRST), again.r.text());
+    await type(`${asked} `);
+    assert.equal(finishButtons(again.r)[0].props.disabled, true, "an answer changed back can be handed in");
+    assert.ok(again.r.text().includes(handInWords.CHANGE_YOUR_ANSWER_FIRST), again.r.text());
+
+    // Changed, and pressed: it is handed in again, and staff read a new version in.
+    const changed = "The lock keeper, who likes none of them.";
+    await type(changed);
+    later(1);
+    await press(again.r, finishButtons(again.r)[0]);
+    await Promise.all([...inFlight]);
+    assert.deepEqual(finishBodies, [{ weekId: "w03", askedAt }]);
+    const after = w.world.db.read(row("chloe", id));
+    assert.equal(after.text, changed);
+    assert.ok(after.sentAt instanceof Date && after.sentAt.getTime() > SENT.getTime(), "the hand-in did not move");
+    assert.equal(after.firstSentAt.getTime(), SENT.getTime(), "the first finish moved");
+    assert.ok(workLog("chloe", id).some((entry) => entry.kind === "send-again"), JSON.stringify(workLog("chloe", id)));
+    assert.equal(taskState("chloe", id), "new-version");
+    assert.deepEqual(finishButtons(again.r), []);
+    assert.ok(again.r.text().includes(finishedOn(after.sentAt)), again.r.text());
+  });
+
+  test("the one comparison: the card and the finish route both ask answerUnchangedSinceAsk, for a task closed by a short answer alone", () => {
+    const ask = (closes) => ({ closes });
+    assert.equal(handInModel.answerUnchangedSinceAsk(ask("answer"), "Same words.", "Same words."), true);
+    assert.equal(handInModel.answerUnchangedSinceAsk(ask("answer"), "  Same words.\n", "Same words."), true, "ends apart");
+    assert.equal(handInModel.answerUnchangedSinceAsk(ask("answer"), "Same  words.", "Same words."), false, "words inside changed");
+    assert.equal(handInModel.answerUnchangedSinceAsk(ask("answer"), "Other words.", "Same words."), false);
+    assert.equal(handInModel.answerUnchangedSinceAsk(ask("answer"), "Same words.", null), false, "an ask that kept no copy");
+    for (const closes of ["tick", "link", "link-and-answer"]) assert.equal(handInModel.answerUnchangedSinceAsk(ask(closes), "Same words.", "Same words."), false, closes);
+    const route = stripSource(readFileSync(join(SRC, "app", "api", "courses", "runs", "[runId]", "tasks", "[taskId]", "finish", "route.ts"), "utf8"), { keepStrings: true });
+    assert.match(route, /answerUnchangedSinceAsk\(task, text, own\.latest\.copy\?\.text \?\? null\)/, "the route compares some other way");
+    assert.match(route, /new FinishRefusal\(CHANGE_YOUR_ANSWER_FIRST, 409\)/);
+    const card = stripSource(readFileSync(join(SRC, "features", "courses", "weekBlocks", "TaskCard.tsx"), "utf8"), { keepStrings: true });
+    assert.match(card, /answerUnchangedSinceAsk\(block, text, asked\.askedAnswer\)/, "the card compares some other way");
+    // Nothing else compares a task's answer with the ask's copy of it.
+    for (const file of walkSource(SRC)) {
+      if (file.endsWith(join("handIns", "model.ts"))) continue;
+      const code = stripSource(readFileSync(file, "utf8"), { keepStrings: true });
+      assert.doesNotMatch(code, /copy\??\.text\s*(?:\.trim\(\)\s*)?[!=]==|[!=]==\s*[\w.?]*copy\??\.text/, `${relative(SRC, file)} compares an answer with the ask's copy itself`);
+    }
+  });
 
   test("asked for again a second time, the same card drawn again offers Finish again: what it kept for the first ask is not this one's", async () => {
     const id = "k3-tt";
@@ -1731,6 +1831,8 @@ describe("6d. a task asked for again is finished again from its own card, whatev
     for (const [id, kind] of TASKS) {
       assert.equal((await askAs("rahul", { ...askBody("chloe", id), version: taskVersion("chloe", id) })).status, 200, kind);
       later(30);
+      // CHANGED ON PURPOSE (the owner, 2 Jan 2027): a short answer is handed in again only once it has changed.
+      if (id === "k3-ta") assert.equal((await w.call("chloe", R.task.PUT, { runId: RUN.agi, taskId: id }, { body: { weekId: "w03", text: "The one by the lane, because it creaks." }, course: true })).status, 200);
       const card = await drawTaskCard("chloe", id);
       await press(card.r, finishButtons(card.r)[0]);
       const sentAt = w.world.db.read(row("chloe", id)).sentAt;
