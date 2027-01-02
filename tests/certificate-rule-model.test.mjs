@@ -427,7 +427,7 @@ describe("8. the occasion's dates, and what is typed", () => {
   });
 
   test("a value already clean comes back exactly as it was", () => {
-    for (const value of ["the open evening", "The Symposium", "Café Nero’s back room", "Room 2.14, the old hall", "a talk 🎉 and 👩‍💻", "the long gallery", "Sat 9 Mar, 6pm", "x".repeat(120), "ends with a stop."]) {
+    for (const value of ["the open evening", "The Symposium", "Café Lune’s back room", "Room 2.14, the old hall", "a talk 🎉 and 👩‍💻", "the long gallery", "Sat 9 Mar, 6pm", "x".repeat(120), "ends with a stop."]) {
       assert.equal(model.cleanTypedLine(value), value, JSON.stringify(value));
     }
     for (const value of ["the open evening", "The Symposium", "St. Anne’s hall", "a talk 🎉", "the long gallery"]) assert.equal(model.cleanOccasionName(value), value, JSON.stringify(value));
