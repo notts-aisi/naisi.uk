@@ -440,9 +440,13 @@ const READERS = {
   "src/features/courses/perCourse/applyState.ts": {
     days: ["applyBy", "resultsBy"],
     audience: "outside",
-    says: "\"Applications open\" with no apply-by day, and Hear back by left out with no decisions day",
+    says: "\"Applications open\" with no apply-by day, and Hear back by left out with no decisions day; with no apply-by day the decisions day is told as it always was",
     why: "the public course page's apply block",
-    words: ["src/features/courses/perCourse/applyState.ts#applyView", "src/features/courses/perCourse/applyState.ts#hearBackWords"],
+    words: [
+      "src/features/courses/perCourse/applyState.ts#applyView",
+      "src/features/courses/perCourse/applyState.ts#hearBackWords",
+      "src/features/courses/perCourse/applyState.ts#hearBackFor",
+    ],
   },
   "src/features/courses/perCourse/intakeWords.ts": {
     days: ["applyBy"],
@@ -1025,9 +1029,13 @@ const WORDS = {
   "src/lib/courses/groupsGoOut.ts#freeUntilWords": () => groupsGoOut.freeUntilWords(null),
   "src/features/courses/perCourse/applyState.ts#applyView": () =>
     ["not-open", "open", "past-apply-by", "closed"].map((stage) =>
-      applyState.applyView({ stage, termId: "t", intakeId: "i", courseId: "c", opensAt: null, applyBy: null, resultsBy: null, mine: null }),
+      applyState.applyView({ stage, termId: "t", intakeId: "i", courseId: "c", opensAt: null, applyBy: null, resultsBy: null, mine: null, now: NOW }),
     ),
   "src/features/courses/perCourse/applyState.ts#hearBackWords": () => [applyState.hearBackWords(null)],
+  "src/features/courses/perCourse/applyState.ts#hearBackFor": () => [
+    applyState.hearBackFor(null, { applyBy: null, now: NOW, sentAt: null }),
+    applyState.hearBackFor(null, { applyBy: new Date("2027-01-20T12:00:00Z"), now: NOW, sentAt: null }),
+  ],
   "src/features/courses/perCourse/intakeWords.ts#stateLineOf": () =>
     ["open", "past-apply-by", "not-open", "closed"].map((stage) => intakeWords.stateLineOf({ stage, opensAt: null, applyBy: null, invitesFrom: null })),
   "src/features/applications/applyIntake/outcomeWords.ts#offerLead": () => [outcomeWords.offerLead(null), outcomeWords.offerLead("")],

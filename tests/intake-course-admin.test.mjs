@@ -862,7 +862,8 @@ describe("a course's tabs", () => {
   test("words: where an intake stands, and how people join, never the applicant's words", () => {
     assert.deepEqual(
       ["draft", "open", "past-deadline", "closed", "running", "completed"].map((status) => panelWords.STATUS_WORDS[status]),
-      ["Not open yet", "Applications open", "Applications closed", "Applications closed", "Running", "Finished"],
+      // CHANGED ON PURPOSE: past its apply-by day a course still switched open takes applications, so it rolls.
+      ["Not open yet", "Applications open", "Rolling applications", "Applications closed", "Running", "Finished"],
     );
     assert.equal(panelWords.intakeTabName("Spring 2027", "per-course"), "Spring 2027 intake");
     assert.equal(panelWords.intakeTabName("Autumn 2026", "legacy"), "Autumn 2026");

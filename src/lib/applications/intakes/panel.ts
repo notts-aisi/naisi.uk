@@ -10,7 +10,7 @@ import type {
   TimelineWeek,
 } from "./model";
 import type { IntakeView } from "./view";
-import { JOIN_WORDS, STATUS_WORDS, dayWords, instantWords, intakeTabName, placesWords } from "./words";
+import { JOIN_WORDS, dayWords, instantWords, intakeTabName, placesWords, statusWordsOf } from "./words";
 
 /**
  * WHAT A COURSE'S PAGE AND A TERM'S PAGE SHOW OF ONE INTAKE, in words, and as
@@ -61,6 +61,12 @@ export type IntakePanel = {
   /** The instants as ISO strings, for the form to read back in London time. */
   opensAt: string | null;
   applyBy: string | null;
+  /**
+   * When rolling applications end, as an ISO string, for the Applications card to say what the Settings tab says
+   * (`applicationsCardOf` in `./setUp/model.ts`); null for none, for a date nobody can read and for a combined
+   * form's programme.
+   */
+  rollingEndsAt: string | null;
   opensAtWords: string | null;
   applyByWords: string | null;
   resultsBy: string | null;
@@ -102,10 +108,11 @@ export function intakePanelOf(
     kind: view.kind,
     tabName: intakeTabName(view.termLabel, view.termKind),
     status: view.status,
-    statusWords: STATUS_WORDS[view.status],
+    statusWords: statusWordsOf(view),
     applications: perCourse ? extra.applications : null,
     opensAt: view.opensAt ? view.opensAt.toISOString() : null,
     applyBy: view.applyBy ? view.applyBy.toISOString() : null,
+    rollingEndsAt: view.rollingEndsAt ? view.rollingEndsAt.toISOString() : null,
     opensAtWords: instantWords(view.opensAt),
     applyByWords: instantWords(view.applyBy),
     resultsBy: view.resultsBy,

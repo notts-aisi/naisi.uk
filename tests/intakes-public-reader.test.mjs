@@ -1360,12 +1360,14 @@ describe("when applicants hear back", () => {
     assert.equal(w(""), null);
   });
 
-  test("it is drawn with the apply-by line before it opens, while open and past apply-by, and never when there is nothing to say", () => {
-    const base = { termId: "t", intakeId: "i", courseId: "c", opensAt: null, applyBy: new Date("2027-01-31T23:59:00Z"), resultsBy: "2027-02-08", mine: null };
+  // CHANGED ON PURPOSE: past the apply-by instant the day is true only for somebody who sent by then, and the
+  // course page knows nobody's application, so it says no day (`hearBackFor`).
+  test("it is drawn with the apply-by line before it opens and while open, never past apply-by, and never when there is nothing to say", () => {
+    const base = { termId: "t", intakeId: "i", courseId: "c", opensAt: null, applyBy: new Date("2027-01-31T23:59:00Z"), resultsBy: "2027-02-08", mine: null, now: new Date("2027-01-20T12:00:00Z") };
     const line = (over) => apply.applyView({ ...base, ...over }).hearBack;
     assert.equal(line({ stage: "not-open" }), "Hear back by Mon 8 Feb");
     assert.equal(line({ stage: "open" }), "Hear back by Mon 8 Feb");
-    assert.equal(line({ stage: "past-apply-by" }), "Hear back by Mon 8 Feb");
+    assert.equal(line({ stage: "past-apply-by", now: new Date("2027-02-01T09:00:00Z") }), null);
     assert.equal(line({ stage: "open", resultsBy: null }), null);
     assert.equal(line({ stage: "open", resultsBy: "nonsense" }), null);
     assert.equal(line({ stage: "open", resultsBy: undefined }), null);
