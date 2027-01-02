@@ -96,8 +96,9 @@ export type CourseApplicationDoc = {
   fromForm: CourseApplicationFromForm | null;
   /**
    * Server-sourced from the session user — never client-supplied, so an
-   * applicant can't plant someone else's address. PII: own-row + admin read
-   * only; the reviewer payload strips it.
+   * applicant can't plant someone else's address. PII: read in the browser by
+   * admins alone; the reviewer payload strips it, and the applicant's own
+   * route does not send it.
    */
   email: string | null;
   /** Denormalised display name so review lists render without user reads. */

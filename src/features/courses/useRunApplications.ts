@@ -11,11 +11,11 @@ import type { CourseApplicationStatus } from "@/lib/firestore/courseApplications
  * One-shot with a manual refresh — the `useOneShotList` idiom the admin lists
  * use, not `onSnapshot`. Two reasons it must stay a fetch:
  *
- *  1. `courseApplications` is own-row-read + admin in rules, so a NON-ADMIN
- *     reviewer cannot read the collection from the client at all. The route is
- *     the only way they see anything, and it is also what strips applicant
- *     email addresses out of their copy of the data (locked decision: reviewers
- *     get names, never addresses).
+ *  1. `courseApplications` is read in the browser by admins alone, so a
+ *     NON-ADMIN reviewer cannot read the collection from the client at all.
+ *     The route is the only way they see anything, and it is also what strips
+ *     applicant email addresses out of their copy of the data (locked
+ *     decision: reviewers get names, never addresses).
  *  2. Nothing here changes behind the reviewer's back. Applications arrive over
  *     days; decisions are made by the person looking at the screen. A standing
  *     listener would buy a live flip nobody is waiting for.

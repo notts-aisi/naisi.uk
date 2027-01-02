@@ -1012,7 +1012,7 @@ describe("server-owned course collections", () => {
     }
   });
 
-  it("applications + enrolments + exercise responses: own row readable, others' rows not", async () => {
+  it("enrolments + exercise responses: own row readable, others' rows not; an application row is an admin's alone", async () => {
     await seedCast();
     await seed(async (db) => {
       await db.collection("courseApplications").doc("run1__learner").set({
@@ -1036,7 +1036,10 @@ describe("server-owned course collections", () => {
       });
     });
     const own = await asUser("learner");
-    await assertSucceeds(own.collection("courseApplications").doc("run1__learner").get());
+    // Its own person reads their application through their own route, which
+    // sends what is theirs (course-applications-admin-read.test.mjs holds the
+    // whole cast); the browser reads the row as an admin only.
+    await assertFails(own.collection("courseApplications").doc("run1__learner").get());
     await assertSucceeds(own.collection("courseEnrolments").doc("run1__learner").get());
     await assertSucceeds(own.collection("courseExerciseResponses").doc("run1__learner__w01__x1").get());
     const other = await asUser("facil");
@@ -1122,14 +1125,15 @@ describe("server-owned course collections", () => {
     }
   });
 
-  it("a row the application form put on a run is read by its own person and by an admin, and by nobody the run names", async () => {
+  it("a row the application form put on a run is read in the browser by an admin, and by nobody the run names", async () => {
     // An admin's hand-over writes an accepted row for somebody who applied on
     // the term's application form (`fromForm` says which form and programme).
     // The staff routes serve such a row to admins only, and that is the whole
     // boundary only if no browser can read one directly. So this holds the
     // other half: the run's track lead, its admissions reviewer, a course
     // approver and SU-recognised committee are each refused the document and
-    // every list that could return it, and the person themself reads it.
+    // every list that could return it. The person themself reads what is
+    // theirs through their own route, not the document.
     await seedCast();
     await seedUser("sucom", { role: "committee", suRecognised: true });
     await seed(async (db) => {
@@ -1148,9 +1152,8 @@ describe("server-owned course collections", () => {
     });
     const row = (db) => db.collection("courseApplications").doc("run1__learner");
 
-    await assertSucceeds(row(await asUser("learner")).get());
     await assertSucceeds(row(await asUser("admin1")).get());
-    for (const uid of ["lead", "facil", "approver", "drafter", "sucom", "pending1"]) {
+    for (const uid of ["learner", "lead", "facil", "approver", "drafter", "sucom", "pending1"]) {
       const db = await asUser(uid);
       await assertFails(row(db).get());
       await assertFails(db.collection("courseApplications").where("runId", "==", "run1").get());
