@@ -1031,17 +1031,21 @@ export async function clearCourseFinishing(db: Firestore, uid: string): Promise<
  * decision on an application to facilitate (`sending.byUid`, left on the
  * record only by a send that never finished) is let go (`sending: null`),
  * found by its one equality, by an update of its own, so a record they also
- * decided loses both; a record deleted above is not written again. Counted
- * once per document.
+ * decided loses both; a record deleted above is not written again. A
+ * co-facilitator's standing this account ended (put back to a participant)
+ * carries it as `endedByUid`, cleared the same way, by an update of its own,
+ * so a standing they both gave and ended loses both names. Counted once per
+ * document.
  */
 export async function clearFacilitatorAsks(db: Firestore, uid: string): Promise<number> {
   const rows = db.collection(FACILITATING_COLLECTION);
-  const [about, asked, trained, tested, claimed] = await Promise.all([
+  const [about, asked, trained, tested, claimed, ended] = await Promise.all([
     rows.where("uid", "==", uid).get(),
     rows.where("askedByUid", "==", uid).get(),
     rows.where("setByUid", "==", uid).get(),
     rows.where("byUid", "==", uid).get(),
     rows.where("sending.byUid", "==", uid).get(),
+    rows.where("endedByUid", "==", uid).get(),
   ]);
   const writes: Array<(batch: ReturnType<Firestore["batch"]>) => void> = [];
   const touched = new Set<string>();
@@ -1069,6 +1073,11 @@ export async function clearFacilitatorAsks(db: Firestore, uid: string): Promise<
     if (deleted.has(doc.id)) continue;
     touched.add(doc.id);
     writes.push((batch) => batch.update(doc.ref, { sending: null }));
+  }
+  for (const doc of ended.docs) {
+    if (deleted.has(doc.id)) continue;
+    touched.add(doc.id);
+    writes.push((batch) => batch.update(doc.ref, { endedByUid: "" }));
   }
   for (let at = 0; at < writes.length; at += 400) {
     const batch = db.batch();
