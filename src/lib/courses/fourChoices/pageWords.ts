@@ -80,10 +80,13 @@ export const GO_TO_ANOTHER_SESSION = "Go to another session this week";
 
 /**
  * Above the week's other sessions, on the page "Can’t make it" opens: going to
- * one counts as coming in person. The whole sentence is said on every course:
- * no course can be said yet to give no certificate.
+ * one counts as coming in person, unless the session says it is held online
+ * (`HELD_ONLINE_COUNTS_ONLINE`, on that session alone). Said the same on every
+ * course. Nothing here names an allowance: this page does not read whether the
+ * course gives a certificate, so it says nothing that would be true only of a
+ * course that does.
  */
-export const GOING_COUNTS_IN_PERSON = "Going to one of these counts as coming in person and uses none of your allowance. It’s done at once, and both facilitators are told.";
+export const GOING_COUNTS_IN_PERSON = "Going to one of these counts as coming in person, unless it says it’s online. It’s done at once, and both facilitators are told.";
 
 /** On one of the week's other sessions held online for everybody: going to it counts as coming online. */
 export const HELD_ONLINE_COUNTS_ONLINE = "Held online this week, so it counts as coming online.";
@@ -227,8 +230,8 @@ export function missedHeadingWords(words: string): string {
   return words.trim().replace(/\.$/, "");
 }
 
-/** Over the week's sessions still to come, after an absence. */
-export const STILL_COME = "You can still come this week. Going to one of these counts as coming in person.";
+/** Over the week's sessions still to come, after an absence: as the page's line over them, with no allowance named. */
+export const STILL_COME = "You can still come this week. Going to one of these counts as coming in person, unless it says it’s online.";
 
 export const IF_YOU_CANT_MAKE_EITHER = "If you can’t make either";
 export const SEE_YOUR_SESSIONS = "See your sessions";

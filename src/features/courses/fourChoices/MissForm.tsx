@@ -33,8 +33,10 @@ import styles from "./fourChoices.module.css";
  * the owner's order (2 Jan 2027), top to bottom:
  *
  *  1. The week's other sessions, with the line above them that going to one
- *     counts as coming in person; "Go to this one" on each the swap would
- *     write now, the only primary button here, and on a session held online
+ *     counts as coming in person unless it says it is online (no allowance is
+ *     named: this page does not read the course's certificate rule); "Go to
+ *     this one" on each the swap would write now, the only primary button
+ *     here, and on a session held online
  *     for everybody its own line that it counts as coming online. With none
  *     that has room, one sentence in their place, and the page goes on. In a
  *     week they go to another group's session (their own swap, or a visit
