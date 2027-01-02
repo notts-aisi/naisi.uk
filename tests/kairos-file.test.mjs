@@ -4,7 +4,8 @@
  * stays as the way to each programme's report of totals.
  *
  *  - The address the button posted to answers as an address no route has:
- *    no route or page in the tree matches it.
+ *    no route or page in the tree matches it. The same walk holds Profile's
+ *    old address for the Kairos choice, `/api/account/kairos`, gone too.
  *  - The Kairos page, as an admin, before and after a programme's last
  *    session: each programme that names a run, with "See the report", and no
  *    button, no sentence about a file and no download line.
@@ -71,12 +72,20 @@ describe("the named file's address is gone", () => {
     assert.ok(patterns.some((p) => serves(p.segments, "/api/surveys/s1/export")), "the survey export's route is not read as serving its address");
     assert.ok(patterns.some((p) => serves(p.segments, "/admin/surveys/kairos")), "the Kairos page is not read as serving its address");
     assert.ok(patterns.some((p) => serves(p.segments, "/admin/surveys/kairos/r1/p1")), "the report page is not read as serving its address");
+    assert.ok(patterns.some((p) => serves(p.segments, "/api/account/delete")), "the account's deletion route is not read as serving its address");
   });
 
   test("no route or page serves the file's address, so it answers as an address that is not there", () => {
     const serving = patterns.filter((p) => serves(p.segments, "/api/kairos/export")).map((p) => p.file);
     assert.deepEqual(serving, []);
     assert.equal(existsSync(join(APP, "api", "kairos")), false, "the file's route folder is back");
+  });
+
+  test("no route or page serves Profile's old address for the Kairos choice, so it answers as an address that is not there", () => {
+    // A later route under src/app/api/account/, a `[x]` or a `[...x]` among
+    // them, that would answer the old address fails this.
+    const serving = patterns.filter((p) => serves(p.segments, "/api/account/kairos")).map((p) => p.file);
+    assert.deepEqual(serving, []);
   });
 
   test("nothing under src names the file's route, its button, its builder or its layout", () => {
