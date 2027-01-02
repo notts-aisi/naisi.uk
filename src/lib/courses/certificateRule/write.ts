@@ -40,7 +40,9 @@ import { certificateRuleSentence } from "./words";
  * It READS THE RULE'S OWN DOCUMENT FIRST, in the transaction, and then
  * writes it: call it after every other read of the transaction. It refuses
  * (`IntakeRuleRefused`, in staff words) settings the run's taught sessions
- * cannot hold, more pieces than the rule keeps, and words too long to keep;
+ * cannot hold, a date more than two years after the day of the save (`now`)
+ * or a second date not after the first, more pieces than the rule keeps, and
+ * words too long to keep;
  * and it throws on a run whose document is the combined form's rule, which
  * no intake's save may overwrite, and on a run no intake of a per-course term
  * names (`runNamedByIntakeIfKnown`: a combined form's run, a run nobody
@@ -67,6 +69,8 @@ export type IntakeRuleWriteInput = {
   weeks: ReadonlyArray<ReadableWeek & { id: string; weekNumber: number }>;
   /** Who is saving. */
   byUid: string;
+  /** The moment of the save, which no date may be more than two years after; the clock when absent. */
+  now?: Date;
 };
 
 export type IntakeRuleWritten = {
@@ -102,7 +106,7 @@ function dateOf(value: unknown): Date | null {
 export function intakeRuleToStore(input: Omit<IntakeRuleWriteInput, "byUid">): { ok: true; fields: Omit<IntakeRule, "setAt" | "firstSetAt" | "byUid">; pieces: CountingPiece[] } | { ok: false; words: string } {
   const { run } = input;
   const taught = taughtSessionsOf(run);
-  const parsed = parseIntakeRuleSettings(input.settings, taught);
+  const parsed = parseIntakeRuleSettings(input.settings, taught, input.now);
   if (!parsed.ok) return { ok: false, words: parsed.error };
   const settings = parsed.value;
   if (!settings.gives) {

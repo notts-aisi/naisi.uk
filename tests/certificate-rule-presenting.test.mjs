@@ -25,7 +25,13 @@
  *  5. The deleter of lines: every line on the run deleted in one
  *     transaction, the ways kept, no other run and no other kind touched.
  *  6. The end: the later of the last session and the end of the occasion's
- *     first date, only where presenting counts and that date is set.
+ *     LATEST date (the second where one is set, else the first), only where
+ *     presenting counts; with presenting on and no first date set, no end
+ *     yet (`dateNotSet`); a stored date that cannot be an instant (a year of
+ *     9999) throws nowhere, and where somebody stands reads it as not set.
+ *     Somebody who chose the second date is not short before it has passed.
+ *  9. The line of why is cleaned at the write and at the read, the cap
+ *     after the cleaning.
  *  7. The older readers of the collection never see the new kind
  *     (`normalizeFinishRule`, `normalizeFinishDecision`, `readFinishing`,
  *     `finishedForMember`).
@@ -44,6 +50,7 @@ const made = await makeFinishWorld("__certificateRulePresenting");
 const { world, reset, loadTs } = made;
 const presenting = await loadTs("lib/courses/certificateRule/presenting.ts");
 const write = await loadTs("lib/courses/certificateRule/presentingWrite.ts");
+const readers = await loadTs("lib/courses/certificateRule/read.ts");
 const finishingModel = await loadTs("lib/courses/finishing/model.ts");
 const record = await loadTs("lib/courses/finishing/record.ts");
 const accountDeletion = await loadTs("lib/firestore/accountDeletion.ts");
@@ -141,7 +148,7 @@ describe("2. the two bodies", () => {
     assert.equal(error({ way: "live-call" }), R.noLine);
     assert.equal(error({ way: "live-call", why: "   " }), R.noLine);
     assert.equal(error({ way: "live-call", why: "x".repeat(201) }), R.lineTooLong);
-    assert.equal(error({ way: "live-call", why: "one\nand two" }), R.lineTooLong);
+    assert.equal(error({ way: "live-call", why: "\u0007\n\u202e" }), R.noLine, "nothing left once cleaned");
     assert.equal(error({ way: "second-date", why: LINE }, noSecond), R.noSecondDate);
     assert.equal(error({ way: "by-post", why: LINE }), R.way);
     assert.equal(error(null), R.way);
@@ -162,7 +169,7 @@ describe("2. the two bodies", () => {
     assert.equal(presenting.parsePresented({}, rule).error, R.recorded);
     assert.equal(presenting.parsePresented({ presented: true }, rule).error, R.recorded);
     assert.equal(presenting.parsePresented({ presented: "recorded" }, null).error, R.notCounted);
-    assert.equal(R.recorded, "Say which way they presented, or null to undo it.");
+    assert.equal(R.recorded, "Say which way they presented, or undo it.");
   });
 });
 
@@ -194,7 +201,9 @@ describe("3. the person's writer", () => {
       await assert.rejects(choose("amara", { way: "first-date" }), (err) => err.words === "Presenting doesn’t count towards this course’s certificate.");
     }
     world.db.seed(rulePath, RULE_DOC);
-    await assert.rejects(world.courseDb.runTransaction((tx) => write.writePresentingChoiceIn(tx, world.courseDb, { runId: "a/b", uid: "amara", choice: { way: "first-date" } })), (err) => err.name === "PresentingRefused");
+    const badAddress = (err) => err.name === "Error" && !("words" in err) && !/Presenting doesn’t count/.test(err.message);
+    await assert.rejects(world.courseDb.runTransaction((tx) => write.writePresentingChoiceIn(tx, world.courseDb, { runId: "a/b", uid: "amara", choice: { way: "first-date" } })), badAddress, "a bad run id is a plain error, not the refusal about presenting");
+    await assert.rejects(world.courseDb.runTransaction((tx) => write.writePresentedIn(tx, world.courseDb, { runId: RUN.agi, uid: "", presented: "recorded", byUid: "claudia" })), badAddress, "and a bad account id");
     assert.equal(world.db.read(recordPath("amara")), undefined);
   });
 
@@ -278,12 +287,67 @@ describe("6. when a course where presenting counts is over", () => {
   const groups = () => world.db.paths().filter((path) => path.startsWith("courseGroups/")).map((path) => normalizeCourseGroup(path.split("/")[1], world.db.read(path)));
   const ruleWith = (first) => ({ presenting: true, symposium: { first, second: null } });
 
-  test("with presenting off, or no first date, exactly the run's own end", async () => {
+  test("with presenting off, exactly the run's own end", async () => {
     const { runEndOf } = await loadTs("lib/courses/finishing/runEnd.ts");
-    for (const rule of [null, { presenting: undefined, symposium: undefined }, ruleWith(null), { symposium: { first: FIRST, second: null } }]) {
+    for (const rule of [null, { presenting: undefined, symposium: undefined }, { symposium: { first: FIRST, second: null } }]) {
       const end = presenting.certificateEndOf(run(), groups(), rule, END);
-      assert.deepEqual([end.over, end.endsAt, end.run], [true, LAST_ENDS, runEndOf(run(), groups(), END)], JSON.stringify(rule));
+      assert.deepEqual([end.over, end.endsAt, end.run, end.dateNotSet], [true, LAST_ENDS, runEndOf(run(), groups(), END), false], JSON.stringify(rule));
     }
+  });
+
+  test("with presenting on and no first date set, the course has no end yet, however long after its last session", () => {
+    for (const rule of [ruleWith(null), { presenting: true, symposium: { first: null, second: null } }, { presenting: true }]) {
+      const end = presenting.certificateEndOf(run(), groups(), rule, new Date("2031-01-01T00:00:00Z"));
+      assert.deepEqual([end.over, end.endsAt, end.dateNotSet, end.run.over], [false, null, true, true], JSON.stringify(rule));
+    }
+    const set = presenting.certificateEndOf(run(), groups(), ruleWith(FIRST), END);
+    assert.equal(set.dateNotSet, false, "the moment a first date is set, the end is worked out");
+  });
+
+  test("the end is after the LATEST date: not over the day after the first, over the day after the second; winter and summer", () => {
+    const both = (first, second) => ({ presenting: true, symposium: { first, second } });
+    const at = (rule, when) => presenting.certificateEndOf(run(), groups(), rule, new Date(when));
+    assert.deepEqual(at(both(FIRST, SECOND), "2026-12-17T12:00:00Z").over, false, "the day after the first date, the second still to come");
+    assert.deepEqual(at(both(FIRST, SECOND), "2026-12-18T23:59:00Z").over, false, "on the second date itself");
+    assert.deepEqual(at(both(FIRST, SECOND), "2026-12-19T00:00:00Z").endsAt, new Date("2026-12-19T00:00:00Z"));
+    assert.equal(at(both(FIRST, SECOND), "2026-12-19T00:00:00Z").over, true, "midnight after the second date, London (winter)");
+    const summer = both({ ...FIRST, dateKey: "2027-06-16" }, { ...SECOND, dateKey: "2027-06-23" });
+    assert.deepEqual(at(summer, "2027-06-17T12:00:00Z").over, false);
+    assert.deepEqual(at(summer, "2027-06-17T12:00:00Z").endsAt, new Date("2027-06-23T23:00:00Z"), "midnight in London in summer time, after the second date");
+    assert.equal(at(summer, "2027-06-23T23:00:00Z").over, true);
+    assert.deepEqual(at(both(FIRST, null), "2026-12-17T00:00:00Z").endsAt, new Date("2026-12-17T00:00:00Z"), "one date only: as before");
+    assert.deepEqual(at(both(FIRST, { ...SECOND, dateKey: "2026-12-10" }), "2026-12-17T00:00:00Z").over, true, "a second date before the first is no second date");
+  });
+
+  test("a date that cannot be an instant throws nowhere: a first of 9999-12-31 is no first date, a second of it no second", () => {
+    const far = { ...FIRST, dateKey: "9999-12-31" };
+    const none = presenting.certificateEndOf(run(), groups(), { presenting: true, symposium: { first: far, second: null } }, END);
+    assert.deepEqual([none.over, none.endsAt, none.dateNotSet], [false, null, true]);
+    const second = presenting.certificateEndOf(run(), groups(), { presenting: true, symposium: { first: FIRST, second: far } }, new Date("2026-12-17T00:00:00Z"));
+    assert.deepEqual([second.over, second.endsAt], [true, new Date("2026-12-17T00:00:00Z")]);
+    const kept = presenting.certificateEndOf(run(), groups(), { presenting: true, symposium: { first: { ...FIRST, dateKey: "9999-06-01" }, second: null } }, END);
+    assert.deepEqual([kept.over, kept.endsAt, kept.dateNotSet], [false, new Date("9999-06-01T23:00:00Z"), false]);
+  });
+
+  test("where somebody stands: a stored year of 9999 throws no read, and whoever chose the second date is not short before it", async () => {
+    const amara = () => readers.readOwnStanding(world.courseDb, RUN.agi, "amara", new Date());
+    const everybody = () => readers.readStandings(world.courseDb, run(), new Date());
+    for (const dateKey of ["9999-12-31", "9999-06-01"]) {
+      world.db.seed(rulePath, intakeRule({ symposium: { first: { ...FIRST, dateKey }, second: { ...SECOND, dateKey: "9999-12-31" } } }));
+      const standings = await everybody();
+      assert.equal(standings.over, false, dateKey);
+      assert.ok(standings.people.length > 3, "people are read");
+      assert.ok(standings.people.every((person) => person.standing.short === null), dateKey);
+      assert.equal((await amara()).short, null, dateKey);
+    }
+    world.db.seed(rulePath, RULE_DOC);
+    await choose("amara", { way: "second-date", why: LINE });
+    mock.timers.setTime(new Date("2026-12-17T12:00:00Z").getTime());
+    assert.deepEqual([(await amara()).state, (await amara()).short, (await everybody()).over], ["on-track", null, false], "the day after the first date");
+    mock.timers.setTime(new Date("2026-12-19T00:00:00Z").getTime());
+    assert.deepEqual([(await amara()).state, (await amara()).short], ["short", "Not presented"], "midnight after the second date, nothing recorded");
+    await recordIt("amara", "second-date");
+    assert.deepEqual([(await amara()).state, (await amara()).short], ["meets", null]);
   });
 
   test("the later of the last session and the end of the occasion's first date, London time", () => {
@@ -385,5 +449,29 @@ describe("8. an account that is deleted, and a run that is destroyed", () => {
     const result = await courseDeletion.destroyRunCascade(db, null, RUN.agi, { actorUid: "an-admin", actorName: "An admin" });
     assert.equal(result.deleted.finishing, 3);
     assert.deepEqual(finishing(), [recordPath("amara", "another-run"), recordPath("dev", "another-run")].sort());
+  });
+});
+
+describe("9. the line of why is cleaned, at the write and at the read", () => {
+  const rule = { gives: true, presenting: true, symposium: { first: FIRST, second: SECOND } };
+  const parseWhy = (why) => presenting.parsePresentingChoice({ way: "live-call", why }, rule);
+
+  test("a tab becomes a space; control characters, line breaks and bidirectional controls go; one space at a time; the ends trimmed", () => {
+    assert.deepEqual(parseWhy("My\ttrain\u202e home \u0007leaves  that\nafternoon.\u2029 ").value, { way: "live-call", why: "My train home leaves thatafternoon." });
+    assert.deepEqual(parseWhy(LINE).value.why, LINE, "a clean line is kept as it was");
+  });
+
+  test("the cap is applied after the cleaning", () => {
+    assert.equal(parseWhy(`${"x".repeat(200)}\u0007\u202e\t`).value.why, "x".repeat(200));
+    assert.equal(parseWhy(`${"x".repeat(100)} ${"x".repeat(100)}`).error, presenting.PRESENTING_REFUSALS.lineTooLong, "201 once cleaned");
+  });
+
+  test("the writer stores the cleaned line, and a line stored before reads through the same cleaner", async () => {
+    world.db.seed(rulePath, RULE_DOC);
+    await choose("amara", { way: "recorded", why: "  My\ttrain\u200f home leaves that afternoon. " });
+    assert.equal(world.db.read(recordPath("amara")).why, "My train home leaves that afternoon.");
+    const id = presenting.presentingId(RUN.agi, "bea");
+    const stored = { kind: "intake-presenting", runId: RUN.agi, uid: "bea", chose: "live-call", why: " Another\u2066 line\nof mine\t ", whyHeld: true };
+    assert.equal(presenting.normalizePresenting(id, stored).why, "Another lineof mine");
   });
 });

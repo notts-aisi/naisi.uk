@@ -44,9 +44,14 @@ export class PresentingRefused extends Error {
   }
 }
 
-/** The rule and the record, read in the transaction; a record of another kind at the address is never written over. */
+/**
+ * The rule and the record, read in the transaction; a record of another kind
+ * at the address is never written over. A run or an account id that cannot
+ * be a document's is a plain error (the caller's mistake, not a refusal
+ * anybody reads).
+ */
 async function readBoth(tx: Transaction, db: Firestore, runId: string, uid: string): Promise<{ rule: IntakeRule | null; ref: DocumentReference; before: PresentingRecord | null }> {
-  if (!runId || runId.includes("/") || !uid || uid.includes("/")) throw new PresentingRefused(PRESENTING_REFUSALS.notCounted);
+  if (!runId || runId.includes("/") || !uid || uid.includes("/")) throw new Error("A presenting record needs a run id and an account id, neither empty nor holding a slash.");
   const rows = db.collection(FINISHING_COLLECTION);
   const ref = rows.doc(presentingId(runId, uid));
   const [ruleSnap, snap] = await Promise.all([tx.get(rows.doc(intakeRuleId(runId))), tx.get(ref)]);
@@ -86,7 +91,7 @@ export async function writePresentingChoiceIn(
 
 /**
  * WHAT A LEAD OR AN ADMIN RECORDED: that the person presented, in one of the
- * four ways, or null to undo it. Checked again against the rule
+ * four ways, or `null` for an undo. Checked again against the rule
  * (`parsePresented`): refused where presenting does not count, or the second
  * date is recorded where the course holds none; and refused to anybody
  * recording their own. An undo clears the way, its time and who recorded it,

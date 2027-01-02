@@ -1,7 +1,7 @@
 import { weekNumberOf } from "../askAgain/model";
 import { finishRuleId } from "../finishing/model";
 import { resolveSessions } from "../sessions";
-import { isValidDateKey } from "../weekPlan";
+import { addDaysToKey, isValidDateKey, londonDateKey, londonWallClockToInstant } from "../weekPlan";
 import type { CourseRunDoc } from "@/lib/firestore/courses";
 import { DEFAULT_OCCASION } from "./words";
 
@@ -55,9 +55,13 @@ import { DEFAULT_OCCASION } from "./words";
  *    kept only when it is not the default (`occasionOf` in `./words.ts`
  *    answers it); `first` and `second` are each a date (`{ dateKey,
  *    startTimeLocal, place }`, London) or null for not set yet, and `second`
- *    only with a `first`. No date is in the words, so a date moved changes
- *    neither the words nor their fingerprint. How each person presents is
- *    a record of its own (`./presenting.ts`).
+ *    only with a `first`, on a later day. No date is in the words, so a date
+ *    moved changes neither the words nor their fingerprint. How each person
+ *    presents is a record of its own (`./presenting.ts`). The name and a
+ *    place are cleaned (`cleanOccasionName`, `cleanTypedLine`) at the save
+ *    and again at every read. A date that cannot be turned into an instant
+ *    reads as not set, and a second date not after the first reads as no
+ *    second date: neither makes the rule read as none.
  *
  * WHY THE PIECES AND THE WORDS ARE STORED and not worked out at each read:
  * what people were told must not change because somebody switched a piece or
@@ -96,6 +100,8 @@ export const INTAKE_RULE_LIMITS = {
   maxOccasion: 40,
   /** A date's place, in characters. */
   maxPlace: 120,
+  /** How far off a date may be set: at most this many years after the day of the save. */
+  maxYearsAhead: 2,
 } as const;
 
 /** The three kinds of coursework a course can count: a task, a link box and a written answer. */
@@ -183,35 +189,106 @@ function sessionsIn(value: unknown): RuleSessions | null {
   return null;
 }
 
-const LINE_BREAK = /[\r\n\u2028\u2029]/;
+// ---------------------------------------------------------------------------
+// What is typed, cleaned
+// ---------------------------------------------------------------------------
+
+/**
+ * Characters nobody means to type into one line: control characters (a tab
+ * is turned into a space first), the line and paragraph separators, and the
+ * bidirectional controls.
+ */
+const UNSEEN = /[\p{Cc}\u2028\u2029\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu;
+
+/**
+ * ONE LINE AS TYPED, CLEANED: a tab becomes a space; control characters,
+ * line and paragraph separators and bidirectional controls are removed; a run
+ * of spaces becomes one; the ends are trimmed. The one cleaner of the
+ * occasion's name (through `cleanOccasionName`), a date's place and a
+ * person's line of why (`./presenting.ts`), at the save and again at every
+ * read, so a value stored before reads the same way. The caps are applied to
+ * what it answers. A value with none of those in it comes back as it was.
+ */
+export function cleanTypedLine(value: string): string {
+  return value.replace(/\t/g, " ").replace(UNSEEN, "").replace(/ {2,}/g, " ").trim();
+}
+
+/**
+ * THE OCCASION'S NAME, CLEANED: as `cleanTypedLine`, and without any full
+ * stops at its end, so the rule's sentence never reads "at the gala. if you
+ * can". "" when nothing is left: the default.
+ */
+export function cleanOccasionName(value: string): string {
+  return cleanTypedLine(value).replace(/[\s.]+$/u, "");
+}
+
+// ---------------------------------------------------------------------------
+// The occasion's dates
+// ---------------------------------------------------------------------------
+
+/**
+ * WHEN A DATE IS OVER: midnight at the start of the next day, London time
+ * (clock changes handled), or null for a date that cannot be turned into an
+ * instant (not a day, or a day too far off for the calendar, such as the last
+ * day of the year 9999). Never throws, whatever is stored: every reader of a
+ * date asks this, and reads null as not set.
+ */
+export function dayOverOf(dateKey: string): Date | null {
+  if (typeof dateKey !== "string" || !isValidDateKey(dateKey)) return null;
+  try {
+    const next = addDaysToKey(dateKey, 1);
+    if (!isValidDateKey(next)) return null;
+    const at = londonWallClockToInstant(next, "00:00");
+    return Number.isNaN(at.getTime()) ? null : at;
+  } catch {
+    return null;
+  }
+}
+
+/** The last day a date may be set on, saved at `now`: the same day, `maxYearsAhead` years on, London time ("YYYY-MM-DD", compared as a string). */
+function latestDateKeyAt(now: Date): string | null {
+  if (!(now instanceof Date) || Number.isNaN(now.getTime())) return null;
+  const today = londonDateKey(now);
+  return `${String(Number(today.slice(0, 4)) + INTAKE_RULE_LIMITS.maxYearsAhead).padStart(4, "0")}${today.slice(4)}`;
+}
 
 /** A date's start time: "" for not set yet, or a 24-hour "HH:MM". */
 function isStartTime(value: unknown): value is string {
   return typeof value === "string" && (value === "" || /^([01]\d|2[0-3]):[0-5]\d$/.test(value));
 }
 
-/** A date as stored, or null for one not of the shape. */
+/** A date as stored, or null for one not of the shape. Its place reads through the cleaner. */
 function symposiumDateIn(value: unknown): SymposiumDate | null {
   if (!isRecord(value)) return null;
   const { dateKey, startTimeLocal, place } = value;
   if (typeof dateKey !== "string" || !isValidDateKey(dateKey) || !isStartTime(startTimeLocal)) return null;
-  if (typeof place !== "string" || place.length > INTAKE_RULE_LIMITS.maxPlace || LINE_BREAK.test(place) || place !== place.trim()) return null;
-  return { dateKey, startTimeLocal, place };
+  if (typeof place !== "string") return null;
+  const cleaned = cleanTypedLine(place);
+  if (cleaned.length > INTAKE_RULE_LIMITS.maxPlace) return null;
+  return { dateKey, startTimeLocal, place: cleaned };
 }
 
-/** The occasion as stored, or undefined for a value no rule can hold. */
+/**
+ * The occasion as stored, or undefined for a value no rule can hold. The name
+ * reads through the cleaner (nothing left, or the default, is the default). A
+ * date that cannot be turned into an instant reads as not set, and so does a
+ * second date with no first or not after the first: the rule still reads.
+ */
 function symposiumIn(value: unknown): RuleSymposium | undefined {
   if (!isRecord(value)) return undefined;
   let name: string | undefined;
   if (value.name !== undefined) {
-    const given = value.name;
-    if (typeof given !== "string" || !given || given !== given.trim() || given.length > INTAKE_RULE_LIMITS.maxOccasion || LINE_BREAK.test(given)) return undefined;
-    name = given === DEFAULT_OCCASION ? undefined : given;
+    if (typeof value.name !== "string") return undefined;
+    const given = cleanOccasionName(value.name);
+    if (given.length > INTAKE_RULE_LIMITS.maxOccasion) return undefined;
+    name = given && given !== DEFAULT_OCCASION ? given : undefined;
   }
-  const first = value.first === null ? null : symposiumDateIn(value.first);
-  const second = value.second === null ? null : symposiumDateIn(value.second);
-  if ((value.first !== null && first === null) || (value.second !== null && second === null)) return undefined;
-  if (second !== null && first === null) return undefined;
+  const storedFirst = value.first === null ? null : symposiumDateIn(value.first);
+  const storedSecond = value.second === null ? null : symposiumDateIn(value.second);
+  if ((value.first !== null && storedFirst === null) || (value.second !== null && storedSecond === null)) return undefined;
+  if (storedSecond !== null && storedFirst === null) return undefined;
+  const first = storedFirst !== null && dayOverOf(storedFirst.dateKey) !== null ? storedFirst : null;
+  const second = first !== null && storedSecond !== null && storedSecond.dateKey > first.dateKey && dayOverOf(storedSecond.dateKey) !== null ? storedSecond : null;
   return { ...(name !== undefined ? { name } : {}), first, second };
 }
 
@@ -338,6 +415,9 @@ export const INTAKE_RULE_REFUSALS = {
   dates: "Send the dates as a first and a second, each a day or nothing yet.",
   occasion: `The name has to be one line, ${INTAKE_RULE_LIMITS.maxOccasion} characters at most.`,
   secondNeedsFirst: "Set the first date before a second one.",
+  secondNotAfterFirst: "The second date has to be later than the first.",
+  /** Past `maxYearsAhead` (two) years after the day of the save. */
+  tooFarOff: "That date is too far off. Choose one within two years.",
   notADate: "That isn’t a date.",
   notATime: "A start time is like 18:00.",
   place: `The place has to be one line, ${INTAKE_RULE_LIMITS.maxPlace} characters at most.`,
@@ -355,40 +435,43 @@ export function inPersonAboveNeededWords(needed: number): string {
 
 type Parsed<T> = { ok: true; value: T } | { ok: false; error: string };
 
-/** One date from a body: null or absent for not set yet. */
-function parseSymposiumDate(raw: unknown): Parsed<SymposiumDate | null> {
+/** One date from a body: null or absent for not set yet. Never past `latest`; its place cleaned, then capped. */
+function parseSymposiumDate(raw: unknown, latest: string | null): Parsed<SymposiumDate | null> {
   if (raw === null || raw === undefined) return { ok: true, value: null };
   if (!isRecord(raw)) return { ok: false, error: INTAKE_RULE_REFUSALS.dates };
   if (typeof raw.dateKey !== "string" || !isValidDateKey(raw.dateKey)) return { ok: false, error: INTAKE_RULE_REFUSALS.notADate };
+  if (latest === null || raw.dateKey > latest || dayOverOf(raw.dateKey) === null) return { ok: false, error: INTAKE_RULE_REFUSALS.tooFarOff };
   const startTimeLocal = raw.startTimeLocal === undefined || raw.startTimeLocal === null ? "" : raw.startTimeLocal;
   if (!isStartTime(startTimeLocal)) return { ok: false, error: INTAKE_RULE_REFUSALS.notATime };
   const given = raw.place === undefined || raw.place === null ? "" : raw.place;
   if (typeof given !== "string") return { ok: false, error: INTAKE_RULE_REFUSALS.place };
-  const place = given.trim();
-  if (place.length > INTAKE_RULE_LIMITS.maxPlace || LINE_BREAK.test(place)) return { ok: false, error: INTAKE_RULE_REFUSALS.place };
+  const place = cleanTypedLine(given);
+  if (place.length > INTAKE_RULE_LIMITS.maxPlace) return { ok: false, error: INTAKE_RULE_REFUSALS.place };
   return { ok: true, value: { dateKey: raw.dateKey, startTimeLocal, place } };
 }
 
 /**
  * The occasion from a body, `{ name?, first, second }`, any part absent for
- * not set yet. The name is trimmed and kept only when it is not the default;
- * a second date only with a first.
+ * not set yet. The name is cleaned (`cleanOccasionName`), then capped, and
+ * kept only when it is not the default; a second date only with a first, and
+ * on a later day; no date past `latest`.
  */
-function parseSymposium(raw: unknown): Parsed<RuleSymposium> {
+function parseSymposium(raw: unknown, latest: string | null): Parsed<RuleSymposium> {
   if (raw === undefined || raw === null) return { ok: true, value: { first: null, second: null } };
   if (!isRecord(raw)) return { ok: false, error: INTAKE_RULE_REFUSALS.dates };
   let name: string | undefined;
   if (raw.name !== undefined && raw.name !== null) {
     if (typeof raw.name !== "string") return { ok: false, error: INTAKE_RULE_REFUSALS.occasion };
-    const trimmed = raw.name.trim();
-    if (trimmed.length > INTAKE_RULE_LIMITS.maxOccasion || LINE_BREAK.test(trimmed)) return { ok: false, error: INTAKE_RULE_REFUSALS.occasion };
-    name = trimmed && trimmed !== DEFAULT_OCCASION ? trimmed : undefined;
+    const cleaned = cleanOccasionName(raw.name);
+    if (cleaned.length > INTAKE_RULE_LIMITS.maxOccasion) return { ok: false, error: INTAKE_RULE_REFUSALS.occasion };
+    name = cleaned && cleaned !== DEFAULT_OCCASION ? cleaned : undefined;
   }
-  const first = parseSymposiumDate(raw.first);
+  const first = parseSymposiumDate(raw.first, latest);
   if (!first.ok) return first;
-  const second = parseSymposiumDate(raw.second);
+  const second = parseSymposiumDate(raw.second, latest);
   if (!second.ok) return second;
   if (second.value !== null && first.value === null) return { ok: false, error: INTAKE_RULE_REFUSALS.secondNeedsFirst };
+  if (second.value !== null && first.value !== null && second.value.dateKey <= first.value.dateKey) return { ok: false, error: INTAKE_RULE_REFUSALS.secondNotAfterFirst };
   return { ok: true, value: { ...(name !== undefined ? { name } : {}), first: first.value, second: second.value } };
 }
 
@@ -396,10 +479,11 @@ function parseSymposium(raw: unknown): Parsed<RuleSymposium> {
  * `{ gives, sessions, inPerson, presenting?, symposium? }`, checked against
  * the run's taught sessions. A course that gives no certificate keeps nothing
  * else, whatever else the page sent (the rest of the page goes with the
- * switch); with presenting off or absent, no occasion is kept either. Refusals
- * are in staff words, from `INTAKE_RULE_REFUSALS`.
+ * switch); with presenting off or absent, no occasion is kept either. `now`
+ * is the moment of the save: no date may be set more than two years after
+ * its day (London). Refusals are in staff words, from `INTAKE_RULE_REFUSALS`.
  */
-export function parseIntakeRuleSettings(raw: unknown, taught: number): Parsed<IntakeRuleSettings> {
+export function parseIntakeRuleSettings(raw: unknown, taught: number, now: Date = new Date()): Parsed<IntakeRuleSettings> {
   if (!isRecord(raw) || typeof raw.gives !== "boolean") return { ok: false, error: INTAKE_RULE_REFUSALS.shape };
   if (!raw.gives) return { ok: true, value: { gives: false, sessions: null, inPerson: 0 } };
   const most = wholeIn(taught, 1, INTAKE_RULE_LIMITS.maxTaught);
@@ -423,7 +507,7 @@ export function parseIntakeRuleSettings(raw: unknown, taught: number): Parsed<In
   if (inPerson > needed) return { ok: false, error: inPersonAboveNeededWords(needed) };
   if (raw.presenting !== undefined && typeof raw.presenting !== "boolean") return { ok: false, error: INTAKE_RULE_REFUSALS.presenting };
   if (raw.presenting !== true) return { ok: true, value: { gives: true, sessions, inPerson } };
-  const symposium = parseSymposium(raw.symposium);
+  const symposium = parseSymposium(raw.symposium, latestDateKeyAt(now));
   if (!symposium.ok) return symposium;
   return { ok: true, value: { gives: true, sessions, inPerson, presenting: true, symposium: symposium.value } };
 }

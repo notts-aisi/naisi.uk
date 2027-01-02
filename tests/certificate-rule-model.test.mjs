@@ -22,6 +22,13 @@
  *     it is not the default, two dates, a second only with a first); every
  *     malformed value reads as no rule; the body the settings' route takes,
  *     with its refusals; a course with no certificate keeps nothing of it.
+ *  8. The occasion's dates and what is typed: a second date only on a later
+ *     day (refused at the save, read as none when stored); no date more
+ *     than two years after the day of the save; a date that cannot be an
+ *     instant (a stored year of 9999) reads as not set and never throws; the
+ *     name, a place (and, in its own suite, the line of why) cleaned by one
+ *     cleaner at the save and at the read, the caps after it, a clean value
+ *     unchanged, and a name of full stops alone read as the default.
  *
  * Every run, person and number here is made up.
  */
@@ -289,13 +296,11 @@ describe("7. presenting, on the rule", () => {
       { ...DAY, startTimeLocal: "25:00" },
       { ...DAY, startTimeLocal: "5.30pm" },
       { ...DAY, place: "x".repeat(121) },
-      { ...DAY, place: "two\nlines" },
-      { ...DAY, place: " spaced " },
       { dateKey: "2031-03-14", startTimeLocal: "17:30" },
     ]) {
       assert.equal(none({ presenting: true, symposium: { first: date, second: null } }), null, JSON.stringify(date));
     }
-    for (const name of ["", " the open evening", "x".repeat(41), "two\nlines", 7, null]) {
+    for (const name of ["x".repeat(41), `${"x".repeat(41)}\t`, 7, null]) {
       assert.equal(none({ presenting: true, symposium: { name, first: null, second: null } }), null, JSON.stringify(name));
     }
     assert.equal(model.normalizeIntakeRule(RUN.agi, on({ first: { ...DAY, place: "x".repeat(120) }, second: null })).symposium.first.place.length, 120);
@@ -306,7 +311,9 @@ describe("7. presenting, on the rule", () => {
     assert.equal("presenting" in read || "symposium" in read, false);
   });
 
-  const parse = (raw, taught = 6) => model.parseIntakeRuleSettings(raw, taught);
+  /** Saved on Thu 10 Jan 2030, so the dates here are within two years of the save. */
+  const SAVED = new Date("2030-01-10T12:00:00Z");
+  const parse = (raw, taught = 6, now = SAVED) => model.parseIntakeRuleSettings(raw, taught, now);
   const BASE = { gives: true, sessions: { as: "count", atLeast: 4 }, inPerson: 2 };
 
   test("the body: off or absent keeps no occasion; on keeps it, the name trimmed and the default dropped", () => {
@@ -339,9 +346,7 @@ describe("7. presenting, on the rule", () => {
     assert.equal(error({ symposium: { first: { ...DAY, dateKey: "2031-02-30" } } }), R.notADate);
     assert.equal(error({ symposium: { first: { ...DAY, startTimeLocal: "5.30pm" } } }), R.notATime);
     assert.equal(error({ symposium: { first: { ...DAY, place: "x".repeat(121) } } }), R.place);
-    assert.equal(error({ symposium: { first: { ...DAY, place: "two\nlines" } } }), R.place);
     assert.equal(error({ symposium: { name: "x".repeat(41), first: null } }), R.occasion);
-    assert.equal(error({ symposium: { name: "two\nlines", first: null } }), R.occasion);
     assert.equal(error({ symposium: { name: 7, first: null } }), R.occasion);
     assert.deepEqual(
       [R.presenting, R.dates, R.occasion, R.secondNeedsFirst, R.notADate, R.notATime, R.place],
@@ -355,5 +360,103 @@ describe("7. presenting, on the rule", () => {
         "The place has to be one line, 120 characters at most.",
       ],
     );
+  });
+});
+
+describe("8. the occasion's dates, and what is typed", () => {
+  const DAY = { dateKey: "2031-03-14", startTimeLocal: "17:30", place: "The old boathouse" };
+  const LATER = { dateKey: "2031-03-21", startTimeLocal: "", place: "" };
+  const SAVED = new Date("2030-01-10T12:00:00Z");
+  const BASE = { gives: true, sessions: { as: "count", atLeast: 4 }, inPerson: 2 };
+  const R = model.INTAKE_RULE_REFUSALS;
+  const parse = (symposium, now = SAVED) => model.parseIntakeRuleSettings({ ...BASE, presenting: true, symposium }, 6, now);
+  const read = (symposium) => model.normalizeIntakeRule(RUN.agi, stored({ presenting: true, symposium }));
+
+  test("a second date comes after the first: on the same day or before it is refused, in words of its own", () => {
+    assert.equal(parse({ first: DAY, second: { ...LATER, dateKey: DAY.dateKey } }).error, R.secondNotAfterFirst);
+    assert.equal(parse({ first: DAY, second: { ...LATER, dateKey: "2031-03-13" } }).error, R.secondNotAfterFirst);
+    assert.deepEqual(parse({ first: DAY, second: { ...LATER, dateKey: "2031-03-15" } }).value.symposium.second, { ...LATER, dateKey: "2031-03-15" }, "the next day is later");
+    assert.equal(R.secondNotAfterFirst, "The second date has to be later than the first.");
+  });
+
+  test("a stored second date not after the first reads as no second date, never as no rule", () => {
+    for (const dateKey of [DAY.dateKey, "2031-03-01"]) {
+      const rule = read({ first: DAY, second: { ...LATER, dateKey } });
+      assert.notEqual(rule, null, dateKey);
+      assert.deepEqual(rule.symposium, { first: DAY, second: null }, dateKey);
+    }
+    assert.deepEqual(read({ first: DAY, second: LATER }).symposium, { first: DAY, second: LATER });
+  });
+
+  test("a date more than two years after the day of the save is refused, in words of its own; two years to the day is not", () => {
+    assert.equal(parse({ first: { ...DAY, dateKey: "2032-01-10" }, second: null }).ok, true, "two years to the day");
+    assert.equal(parse({ first: { ...DAY, dateKey: "2032-01-11" }, second: null }).error, R.tooFarOff);
+    assert.equal(parse({ first: DAY, second: { ...LATER, dateKey: "2032-01-11" } }).error, R.tooFarOff, "the second date too");
+    assert.equal(parse({ first: { ...DAY, dateKey: "9999-12-31" }, second: null }).error, R.tooFarOff, "the last day of the calendar: refused, never thrown");
+    // 23:30 on Sun 30 Jun 2030 in UTC is already Mon 1 Jul in London: the day of the save is London's.
+    assert.equal(parse({ first: { ...DAY, dateKey: "2032-07-01" }, second: null }, new Date("2030-06-30T23:30:00Z")).ok, true);
+    assert.equal(parse({ first: { ...DAY, dateKey: "2032-07-02" }, second: null }, new Date("2030-06-30T23:30:00Z")).error, R.tooFarOff);
+    assert.equal(parse({ first: DAY, second: null }, new Date("not a time")).error, R.tooFarOff, "no clock to measure from: refused");
+    assert.equal(R.tooFarOff, "That date is too far off. Choose one within two years.");
+  });
+
+  test("the end of a date: midnight after it in London, winter and summer; null, never a throw, for one that cannot be an instant", () => {
+    assert.deepEqual(model.dayOverOf("2031-03-14"), new Date("2031-03-15T00:00:00Z"));
+    assert.deepEqual(model.dayOverOf("2031-06-14"), new Date("2031-06-14T23:00:00Z"));
+    for (const key of ["9999-12-31", "2031-02-30", "14/03/2031", "", undefined, 7]) assert.equal(model.dayOverOf(key), null, String(key));
+    assert.deepEqual(model.dayOverOf("9999-12-30"), new Date("9999-12-31T00:00:00Z"), "the day before the last is still a day");
+  });
+
+  test("a stored year of 9999: the date reads as not set, a second with it, and the rule still reads", () => {
+    const far = { ...DAY, dateKey: "9999-12-31" };
+    assert.deepEqual(read({ first: far, second: null }).symposium, { first: null, second: null });
+    assert.deepEqual(read({ first: DAY, second: far }).symposium, { first: DAY, second: null });
+    assert.deepEqual(read({ first: far, second: { ...LATER, dateKey: "9999-12-31" } }).symposium, { first: null, second: null });
+    assert.deepEqual(read({ first: { ...DAY, dateKey: "9999-06-01" }, second: null }).symposium.first.dateKey, "9999-06-01", "a far date that is still an instant is kept");
+  });
+
+  test("the cleaner: a tab becomes a space; control characters, line and paragraph separators and bidirectional controls go; one space at a time; the ends trimmed", () => {
+    const clean = model.cleanTypedLine;
+    assert.equal(clean("the\told\thall"), "the old hall");
+    for (const unseen of ["\u0000", "\u0007", "\u001b", "\u007f", "\u0085", "\u009f", "\n", "\r", "\r\n", "\v", "\f"]) assert.equal(clean(`the old${unseen}hall`), "the oldhall", JSON.stringify(unseen));
+    for (const separator of [" ", " "]) assert.equal(clean(`the old${separator}hall`), "the oldhall", JSON.stringify(separator));
+    for (const bidi of ["؜", "‎", "‏", "‪", "‫", "‬", "‭", "‮", "⁦", "⁧", "⁨", "⁩"]) assert.equal(clean(`the old ${bidi}hall`), "the old hall", JSON.stringify(bidi));
+    assert.equal(clean("the   old  \t hall"), "the old hall");
+    assert.equal(clean("  \t the old hall \u0007 "), "the old hall");
+    assert.equal(clean("\u0007\t‮"), "");
+  });
+
+  test("a value already clean comes back exactly as it was", () => {
+    for (const value of ["the open evening", "The Symposium", "Café Nero’s back room", "Room 2.14, the old hall", "a talk 🎉 and 👩‍💻", "the long gallery", "Sat 9 Mar, 6pm", "x".repeat(120), "ends with a stop."]) {
+      assert.equal(model.cleanTypedLine(value), value, JSON.stringify(value));
+    }
+    for (const value of ["the open evening", "The Symposium", "St. Anne’s hall", "a talk 🎉", "the long gallery"]) assert.equal(model.cleanOccasionName(value), value, JSON.stringify(value));
+  });
+
+  test("the occasion's name also loses the full stops at its end; only full stops reads as the default", () => {
+    assert.equal(model.cleanOccasionName("the gala."), "the gala");
+    assert.equal(model.cleanOccasionName("the gala . .\t"), "the gala");
+    assert.equal(model.cleanOccasionName("St. Anne’s hall..."), "St. Anne’s hall");
+    for (const name of ["...", " . ", "‮."]) {
+      assert.equal(model.cleanOccasionName(name), "", JSON.stringify(name));
+      assert.deepEqual(parse({ name, first: DAY, second: null }).value.symposium, { first: DAY, second: null }, `sent ${JSON.stringify(name)}: the default`);
+      assert.deepEqual(read({ name, first: DAY, second: null }).symposium, { first: DAY, second: null }, `stored ${JSON.stringify(name)}: the default`);
+    }
+  });
+
+  test("each field cleaned at the save, the caps after the cleaning, and the save takes its own answer back unchanged", () => {
+    const sent = parse({ name: "the\topen‮ evening.", first: { ...DAY, place: " The old\u0007 boathouse  " }, second: null });
+    assert.deepEqual(sent.value.symposium, { name: "the open evening", first: DAY, second: null });
+    assert.deepEqual(model.parseIntakeRuleSettings(sent.value, 6, SAVED), sent, "sent again, kept unchanged");
+    assert.equal(parse({ name: `${"x".repeat(40)}\t\u0007‮.`, first: null, second: null }).value.symposium.name, "x".repeat(40), "40 once cleaned");
+    assert.equal(parse({ name: `${"x".repeat(20)} ${"x".repeat(20)}`, first: null, second: null }).error, R.occasion, "41 once cleaned");
+    assert.equal(parse({ first: { ...DAY, place: `${"x".repeat(120)}\u0007 ` }, second: null }).value.symposium.first.place, "x".repeat(120));
+    assert.equal(parse({ first: { ...DAY, place: `${"x".repeat(60)}  ${"x".repeat(60)}` }, second: null }).error, R.place, "121 once cleaned");
+  });
+
+  test("a value stored before reads through the same cleaner", () => {
+    const rule = read({ name: " the\tgala. ", first: { ...DAY, place: "The old‮  boathouse\n" }, second: null });
+    assert.deepEqual(rule.symposium, { name: "the gala", first: DAY, second: null });
+    assert.equal(read({ name: "x".repeat(41), first: null, second: null }), null, "too long once cleaned: no rule, as before");
   });
 });

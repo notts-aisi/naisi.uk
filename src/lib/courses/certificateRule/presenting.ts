@@ -1,8 +1,7 @@
 import type { CourseGroupDoc } from "@/lib/firestore/courseGroups";
 import type { CourseRunDoc } from "@/lib/firestore/courses";
 import { runEndOf, type RunEnd } from "../finishing/runEnd";
-import { addDaysToKey, londonWallClockToInstant } from "../weekPlan";
-import type { IntakeRule } from "./model";
+import { cleanTypedLine, dayOverOf, type IntakeRule } from "./model";
 
 /**
  * PRESENTING, WHERE IT COUNTS TOWARDS AN INTAKE'S CERTIFICATE: the ways a
@@ -109,7 +108,9 @@ function wayIn(value: unknown): PresentingWay | null | undefined {
 /**
  * A stored record, or null for a document that is not one: another kind, a
  * run or person that does not build its id, or a way that is not one of the
- * four. A line of why is read only beside a way that asks for one.
+ * four. A line of why is read only beside a way that asks for one, and
+ * through the one cleaner (`cleanTypedLine`), so a line stored before reads
+ * as one saved now would.
  */
 export function normalizePresenting(id: string, data: Raw | undefined): PresentingRecord | null {
   if (!data || data.kind !== PRESENTING_KIND) return null;
@@ -124,7 +125,7 @@ export function normalizePresenting(id: string, data: Raw | undefined): Presenti
     runId,
     uid,
     chose,
-    why: held ? (data.why as string) : "",
+    why: held ? cleanTypedLine(data.why as string) : "",
     choseAt: asDate(data.choseAt),
     presented,
     presentedAt: presented === null ? null : asDate(data.presentedAt),
@@ -145,7 +146,7 @@ export const PRESENTING_REFUSALS = {
   noSecondDate: "This course has no second date.",
   notCounted: "Presenting doesn’t count towards this course’s certificate.",
   /** A lead's or an admin's body names no way, and is not an undo. */
-  recorded: "Say which way they presented, or null to undo it.",
+  recorded: "Say which way they presented, or undo it.",
   ownRecord: "Nobody records their own presenting.",
 } as const;
 
@@ -170,8 +171,9 @@ export type PresentingChoice = { way: PresentingWay; why: string };
 /**
  * `{ way, why }` from the person, checked against the course's rule. The
  * first way needs no line and keeps none, whatever was sent; the others need
- * one line, at most 200 characters, trimmed. The second date only where the
- * rule holds one.
+ * one line, cleaned (`cleanTypedLine`: no control character, line break or
+ * bidirectional control, one space at a time, trimmed) and then at most 200
+ * characters. The second date only where the rule holds one.
  */
 export function parsePresentingChoice(raw: unknown, rule: PresentingRule | null): Parsed<PresentingChoice> {
   if (!rule || !presentingCounts(rule)) return { ok: false, error: PRESENTING_REFUSALS.notCounted };
@@ -179,9 +181,9 @@ export function parsePresentingChoice(raw: unknown, rule: PresentingRule | null)
   const way = raw.way;
   if (way === "second-date" && !holdsSecondDate(rule)) return { ok: false, error: PRESENTING_REFUSALS.noSecondDate };
   if (way === "first-date") return { ok: true, value: { way, why: "" } };
-  const why = typeof raw.why === "string" ? raw.why.trim() : "";
+  const why = typeof raw.why === "string" ? cleanTypedLine(raw.why) : "";
   if (!why) return { ok: false, error: PRESENTING_REFUSALS.noLine };
-  if (why.length > PRESENTING_LIMITS.maxWhy || /[\r\n\u2028\u2029]/.test(why)) return { ok: false, error: PRESENTING_REFUSALS.lineTooLong };
+  if (why.length > PRESENTING_LIMITS.maxWhy) return { ok: false, error: PRESENTING_REFUSALS.lineTooLong };
   return { ok: true, value: { way, why } };
 }
 
@@ -205,19 +207,29 @@ export function parsePresented(raw: unknown, rule: PresentingRule | null): Parse
 export type CertificateEnd = {
   /** The run's own end: its last session (`runEndOf`). */
   run: RunEnd;
-  /** When the course is over for its certificate, or null when its sessions cannot be dated. */
+  /** When the course is over for its certificate; null when its sessions cannot be dated, or while `dateNotSet`. */
   endsAt: Date | null;
-  /** True once it is over. Never true for a run whose sessions cannot be dated. */
+  /** True once it is over. Never true for a run whose sessions cannot be dated, nor while `dateNotSet`. */
   over: boolean;
+  /**
+   * True where presenting counts and the occasion's first date is not set
+   * yet (or cannot be turned into an instant): the course has no end yet, so
+   * it is not over and nobody reads short for an occasion with no date. A
+   * page that draws the end says so to staff ("its date isn’t set yet").
+   * False otherwise, and always with presenting off.
+   */
+  dateNotSet: boolean;
 };
 
 /**
  * WHEN A COURSE IS OVER FOR ITS CERTIFICATE: the end of the run's last
- * session (`runEndOf`) or, where presenting counts and the occasion's first
- * date is set, the later of that and the end of that date (midnight after it,
- * London time), so nobody reads short before they could present. With
- * presenting off, or no first date set, exactly the run's own end. The one
- * answer the readers and the end of the course both ask.
+ * session (`runEndOf`) or, where presenting counts, the later of that and the
+ * end of the LATEST date the occasion has (the second where one is set, else
+ * the first: midnight after it, London time), so nobody reads short before
+ * their own date has passed. Where presenting counts and no first date is
+ * set, there is no end yet (`dateNotSet`). With presenting off, exactly the
+ * run's own end. The one answer the readers and the end of the course both
+ * ask. Never throws, whatever date is stored (`dayOverOf`).
  */
 export function certificateEndOf(
   run: CourseRunDoc,
@@ -226,9 +238,15 @@ export function certificateEndOf(
   now: Date,
 ): CertificateEnd {
   const end = runEndOf(run, groups, now);
-  const first = rule?.presenting === true ? (rule.symposium?.first ?? null) : null;
-  if (!first || end.endsAt === null) return { run: end, endsAt: end.endsAt, over: end.over };
-  const dayOver = londonWallClockToInstant(addDaysToKey(first.dateKey, 1), "00:00");
+  if (rule?.presenting !== true) return { run: end, endsAt: end.endsAt, over: end.over, dateNotSet: false };
+  const first = rule.symposium?.first ?? null;
+  const firstOver = first ? dayOverOf(first.dateKey) : null;
+  if (firstOver === null) return { run: end, endsAt: null, over: false, dateNotSet: true };
+  const second = rule.symposium?.second ?? null;
+  const secondOver = second ? dayOverOf(second.dateKey) : null;
+  // A second date on or before the first is no second date (the model reads it so too).
+  const dayOver = secondOver !== null && secondOver.getTime() > firstOver.getTime() ? secondOver : firstOver;
+  if (end.endsAt === null) return { run: end, endsAt: null, over: false, dateNotSet: false };
   const endsAt = dayOver.getTime() > end.endsAt.getTime() ? dayOver : end.endsAt;
-  return { run: end, endsAt, over: endsAt.getTime() <= now.getTime() };
+  return { run: end, endsAt, over: endsAt.getTime() <= now.getTime(), dateNotSet: false };
 }

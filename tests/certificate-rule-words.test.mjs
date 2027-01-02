@@ -24,7 +24,10 @@
  *  6. Presenting through the one writer: off, the stored document is what
  *     it was; a rule stored before reads and saves unchanged, with its
  *     fingerprint; a date, a time, a place or a second date changes neither
- *     the words nor the fingerprint; the switch and the name change both.
+ *     the words nor the fingerprint; the switch and the name change both; a
+ *     date more than two years after the save (its moment, or the clock),
+ *     and a second date not after the first, are refused with nothing
+ *     written.
  *  7. The forms a fix changed: one session needed in person reads ", in
  *     person"; two or more written answers that count in one week are
  *     numbered; a title is kept as written. And every rule outside those
@@ -197,8 +200,8 @@ function runOf(id = INTAKE_RUN) {
 const WEEKS = [weekOf(2, [task("t2", "Map the harbour", true), task("t2b", "Not counted", false)]), weekOf(6, [task("t6", "Your sketch of the lock", true)])];
 
 /** One save, as the route makes it: the writer inside a transaction. */
-async function save(settings, { weeks = WEEKS, byUid = "claudia", run = runOf() } = {}) {
-  return world.courseDb.runTransaction((tx) => write.writeIntakeRuleIn(tx, world.courseDb, { run, settings, weeks, byUid }));
+async function save(settings, { weeks = WEEKS, byUid = "claudia", run = runOf(), now } = {}) {
+  return world.courseDb.runTransaction((tx) => write.writeIntakeRuleIn(tx, world.courseDb, { run, settings, weeks, byUid, ...(now ? { now } : {}) }));
 }
 
 describe("4. the one writer", () => {
@@ -420,13 +423,15 @@ describe("6. presenting through the one writer", () => {
   const OFF_WORDS = `To earn the certificate, come to at least 4 of the 6 sessions, 2 of them in person, and hand in Map the harbour from week 2 and Your sketch of the lock from week 6.${AFTER}`;
   const ON_WORDS = `To earn the certificate, come to at least 4 of the 6 sessions, 2 of them in person, hand in Map the harbour from week 2 and Your sketch of the lock from week 6, and present your work, in person at the symposium if you can.${AFTER}`;
   const print = (text) => createHash("sha256").update(text).digest("hex").slice(0, 16);
+  /** Saved on Thu 10 Jan 2030, so the run's dates in 2031 are within two years of the save. */
+  const near = (settings) => save(settings, { now: new Date("2030-01-10T12:00:00Z") });
 
   test("presenting off: the stored document is byte for byte what it was, whatever occasion the page sent", async () => {
     reset();
-    await save(BASE);
+    await near(BASE);
     const plain = made.everything();
     reset();
-    await save({ ...BASE, presenting: false, symposium: { name: "the open evening", first: FIRST, second: SECOND } });
+    await near({ ...BASE, presenting: false, symposium: { name: "the open evening", first: FIRST, second: SECOND } });
     assert.equal(made.everything(), plain);
     const stored = world.db.read(RULE_PATH);
     assert.deepEqual([stored.words, stored.fingerprint, "presenting" in stored, "symposium" in stored], [OFF_WORDS, print(OFF_WORDS), false, false]);
@@ -440,14 +445,14 @@ describe("6. presenting through the one writer", () => {
     const { kind, ...fields } = before;
     assert.equal(kind, "intake-rule");
     assert.deepEqual(model.normalizeIntakeRule(INTAKE_RUN, world.db.read(RULE_PATH)), fields);
-    const again = await save(BASE);
+    const again = await near(BASE);
     assert.deepEqual([again.first, again.wordsChanged, world.db.read(RULE_PATH).fingerprint], [false, false, print(OFF_WORDS)]);
     assert.deepEqual(world.db.read(RULE_PATH), { ...before, byUid: "claudia" });
   });
 
   test("presenting on: both keys stored, and the sentence says it", async () => {
     reset();
-    const result = await save({ ...BASE, presenting: true, symposium: { first: FIRST, second: null } });
+    const result = await near({ ...BASE, presenting: true, symposium: { first: FIRST, second: null } });
     const stored = world.db.read(RULE_PATH);
     assert.deepEqual([stored.presenting, stored.symposium, stored.words, stored.fingerprint], [true, { first: FIRST, second: null }, ON_WORDS, print(ON_WORDS)]);
     assert.deepEqual([result.written.presenting, result.written.symposium], [true, { first: FIRST, second: null }]);
@@ -455,7 +460,7 @@ describe("6. presenting through the one writer", () => {
 
   test("a date set, moved or taken off, a time, a place, a second date: the words and the fingerprint do not change", async () => {
     reset();
-    await save({ ...BASE, presenting: true });
+    await near({ ...BASE, presenting: true });
     const words0 = world.db.read(RULE_PATH).words;
     for (const symposium of [
       { first: FIRST, second: null },
@@ -465,7 +470,7 @@ describe("6. presenting through the one writer", () => {
       { first: FIRST, second: null },
       { first: null, second: null },
     ]) {
-      const result = await save({ ...BASE, presenting: true, symposium });
+      const result = await near({ ...BASE, presenting: true, symposium });
       assert.deepEqual([result.wordsChanged, world.db.read(RULE_PATH).words, world.db.read(RULE_PATH).fingerprint], [false, words0, print(ON_WORDS)], JSON.stringify(symposium));
       assert.deepEqual(world.db.read(RULE_PATH).symposium, symposium, "the dates are kept as set");
     }
@@ -473,15 +478,15 @@ describe("6. presenting through the one writer", () => {
 
   test("the switch and the name change the words and the fingerprint", async () => {
     reset();
-    await save(BASE);
-    const on = await save({ ...BASE, presenting: true, symposium: { first: FIRST, second: null } });
+    await near(BASE);
+    const on = await near({ ...BASE, presenting: true, symposium: { first: FIRST, second: null } });
     assert.deepEqual([on.wordsChanged, world.db.read(RULE_PATH).fingerprint], [true, print(ON_WORDS)]);
-    const renamed = await save({ ...BASE, presenting: true, symposium: { name: "the open evening", first: FIRST, second: null } });
+    const renamed = await near({ ...BASE, presenting: true, symposium: { name: "the open evening", first: FIRST, second: null } });
     const renamedWords = ON_WORDS.replace("in person at the symposium", "in person at the open evening");
     assert.deepEqual([renamed.wordsChanged, world.db.read(RULE_PATH).words, world.db.read(RULE_PATH).fingerprint], [true, renamedWords, print(renamedWords)]);
-    const back = await save({ ...BASE, presenting: true, symposium: { name: "the symposium", first: FIRST, second: null } });
+    const back = await near({ ...BASE, presenting: true, symposium: { name: "the symposium", first: FIRST, second: null } });
     assert.deepEqual([back.wordsChanged, world.db.read(RULE_PATH).words, "name" in world.db.read(RULE_PATH).symposium], [true, ON_WORDS, false], "the default name is not stored");
-    const off = await save(BASE);
+    const off = await near(BASE);
     const stored = world.db.read(RULE_PATH);
     assert.deepEqual([off.wordsChanged, stored.words, stored.fingerprint, "presenting" in stored, "symposium" in stored], [true, OFF_WORDS, print(OFF_WORDS), false, false]);
   });
@@ -489,7 +494,16 @@ describe("6. presenting through the one writer", () => {
   test("a second date with no first is refused with nothing written", async () => {
     reset();
     const before = made.everything();
-    await assert.rejects(save({ ...BASE, presenting: true, symposium: { first: null, second: SECOND } }), (err) => err.name === "IntakeRuleRefused" && err.words === "Set the first date before a second one.");
+    await assert.rejects(near({ ...BASE, presenting: true, symposium: { first: null, second: SECOND } }), (err) => err.name === "IntakeRuleRefused" && err.words === "Set the first date before a second one.");
+    assert.equal(made.everything(), before);
+  });
+
+  test("a date too far off, and a second date not after the first, are refused with nothing written; far is measured from the save, the clock when none is given", async () => {
+    reset();
+    const before = made.everything();
+    await assert.rejects(save({ ...BASE, presenting: true, symposium: { first: FIRST, second: null } }), (err) => err.name === "IntakeRuleRefused" && err.words === "That date is too far off. Choose one within two years.", "saved on the clock's day, more than two years before the date");
+    await assert.rejects(near({ ...BASE, presenting: true, symposium: { first: SECOND, second: FIRST } }), (err) => err.words === "The second date has to be later than the first.");
+    await assert.rejects(near({ ...BASE, presenting: true, symposium: { first: FIRST, second: FIRST } }), (err) => err.words === "The second date has to be later than the first.");
     assert.equal(made.everything(), before);
   });
 });
