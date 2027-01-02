@@ -8335,6 +8335,16 @@ const PER_COURSE_READERS = new Map([
     },
   ],
   [
+    "src/lib/courses/teamAsk/ask.ts",
+    {
+      doors: [],
+      why:
+        "the send of a message to the team: for a message that kept its course (aboutRunId), after the commit, readRunLeads reads every " +
+        "standing lead of that course to be sent the admins' own email under their own switch; it hands on their account ids to the " +
+        "admins' send alone, never the term, and a failed read hands on none",
+    },
+  ],
+  [
     "src/lib/applications/intakes/decide/facilitatorDecisionTest.ts",
     { doors: ["prepareDecisionTest", "recordDecisionTest"], why: "who may send an email of a decision on an application to facilitate as a test on an intake, and recording it" },
   ],
