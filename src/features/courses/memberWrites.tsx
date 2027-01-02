@@ -67,8 +67,8 @@ export type MemberWrites = {
   putFillIn(args: BoxWrite & { boxId: string }): Promise<ExerciseResponseWire>;
   putTask(args: { runId: string; weekId: string; taskId: string; linkUrl?: string; text?: string; keepalive: boolean }): Promise<ExerciseResponseWire>;
   putLinkBox(args: { runId: string; weekId: string; boxId: string; linkUrl: string; keepalive: boolean }): Promise<ExerciseResponseWire>;
-  /** "Finish the task": when it was first finished. */
-  finishTask(args: { runId: string; weekId: string; taskId: string }): Promise<string>;
+  /** "Finish the task": when it was first finished (a task asked for again: its latest finish). `askedAt`: the ask the card drew Finish again for. */
+  finishTask(args: { runId: string; weekId: string; taskId: string; askedAt?: string }): Promise<string>;
   /** The written answer, saved as it is typed. */
   putAnswer(args: { runId: string; answerId: string; weekId: string; body: AnswerBody; keepalive: boolean }): Promise<ExerciseResponseWire | null>;
   /** The written answer's Send: the answer as its writer reads it now. */

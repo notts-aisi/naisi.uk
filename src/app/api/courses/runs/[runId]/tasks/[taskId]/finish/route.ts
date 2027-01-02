@@ -50,10 +50,13 @@ import { firstWrittenFor } from "@/lib/legal/courseworkUseStamp";
  * in since it (`askIsOpen`) is a change, so Finish hands the task in again
  * as it stands, with or without an edit, a task closed by a tick alone
  * among them: it stamps `sentAt` and logs `send-again`, as any finish
- * again does, and tells nobody anything a finish does not. Two presses at
- * once write one finish: the second reads the first's `sentAt`, after the
- * ask. A task asked for again answers its latest finish, the day its card
- * shows. Once a new version handed in after the latest ask has been read, a
+ * again does, and tells nobody anything a finish does not. Only the ask the
+ * card drew Finish again for counts (`askedAt` in the body, its moment): a
+ * press that names another ask, or none, as a page drawn before a later ask
+ * does, finds no change unless there is an edit, and writes nothing. Two
+ * presses at once write one finish: the second reads the first's `sentAt`,
+ * after the ask. A task asked for again answers its latest finish, the day
+ * its card shows. Once a new version handed in after the latest ask has been read, a
  * change is refused (409, "This has been read since you sent your new
  * version, so it can’t be changed now."). Every other piece stays open as
  * before.
@@ -91,7 +94,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ runId: string;
   if (!db) return NextResponse.json({ error: "Server not configured" }, { status: 500 });
 
   // ---- The body, before any document is read --------------------------------
-  let body: { weekId?: unknown };
+  let body: { weekId?: unknown; askedAt?: unknown };
   try {
     body = (await req.json()) as typeof body;
   } catch {
@@ -103,6 +106,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ runId: string;
   if (weekNumber < 1 || weekNumber > MAX_WEEK_NUMBER) {
     return NextResponse.json({ error: 'Say which week the task is on, like "w03".' }, { status: 400 });
   }
+  // The ask the card drew Finish again for, by its moment: anything else is no ask drawn, never a refusal.
+  const drawnAsk = typeof body?.askedAt === "string" ? Date.parse(body.askedAt) : Number.NaN;
+  const drawnAskAt = Number.isFinite(drawnAsk) ? drawnAsk : null;
 
   // ---- Who: somebody taking part, for their own task --------------------------
   const seat = await ownSeatOn(db, actor, runId, weekNumber);
@@ -148,8 +154,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ runId: string;
       const saved = prior ? instantOf(prior.updatedAt) : null;
       // Asked for again: the latest ask on the task, and whether a new version handed in since it has been read.
       const own = await ownAskIn(tx, db, { runId, uid: actor.uid, weekId, piece: { id: taskId, kind: "task" }, dueAt: standing.due.at, viewer: actor, now });
-      // An ask with nothing handed in since it is a change to hand in, with or without an edit.
-      const askOpen = own.latest !== null && askIsOpen(own.latest, last ?? first);
+      // An ask with nothing handed in since it is a change to hand in, with or without an edit: the ask the card drew alone.
+      const askOpen = own.latest !== null && own.latest.at.getTime() === drawnAskAt && askIsOpen(own.latest, last ?? first);
       // Finished already, with no change since and no ask open: nothing to write. A task asked for again answers its latest finish.
       if (first && last && (!saved || saved.getTime() <= last.getTime()) && !askOpen) return (own.latest ? last : first).toISOString();
       // A new version once read is not finished again.

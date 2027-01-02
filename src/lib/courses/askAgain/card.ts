@@ -83,7 +83,8 @@ export type AskedAgainCardView = {
     heading: string;
     sent: string;
     certificateLine: null;
-    change: string;
+    /** "You can change it until somebody reads it."; null for a task closed by a tick alone, which has nothing to change. */
+    change: string | null;
     open: { label: string; href: string };
   } | null;
   read: {
@@ -126,6 +127,8 @@ export type CardInput = {
   remind: boolean;
   /** Where "Ask the team" goes. */
   askTheTeamHref: string;
+  /** A task closed by a tick alone: nothing to change once handed in again, and no versions to open. */
+  tickAlone?: boolean;
 };
 
 function shown(heading: string, version: VersionWords | null, kept: boolean): VersionShown | null {
@@ -173,7 +176,8 @@ export function askedAgainCardOf(input: CardInput): AskedAgainCardView {
         heading: NEW_VERSION_SENT,
         sent: input.newVersionAt ? sentAtWords(input.newVersionAt) : "",
         certificateLine: null,
-        change: CHANGE_UNTIL_READ,
+        // A task closed by a tick alone has nothing to change: the line is left out.
+        change: input.tickAlone ? null : CHANGE_UNTIL_READ,
         open: { label: OPEN_YOUR_NEW_VERSION, href: input.href },
       },
     };
@@ -187,8 +191,9 @@ export function askedAgainCardOf(input: CardInput): AskedAgainCardView {
       feedback: input.feedback,
       both: {
         label: OPEN_BOTH_VERSIONS,
-        earlier: shown(earlierHeadingWords(input.kind), input.earlier, true),
-        latest: shown(YOUR_NEW_VERSION, input.latest, false),
+        // A task closed by a tick alone has no versions to open: with neither, "Open both versions" is not drawn.
+        earlier: input.tickAlone ? null : shown(earlierHeadingWords(input.kind), input.earlier, true),
+        latest: input.tickAlone ? null : shown(YOUR_NEW_VERSION, input.latest, false),
       },
     },
   };

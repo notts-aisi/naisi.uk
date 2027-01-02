@@ -77,7 +77,11 @@ import styles from "./handIn.module.css";
  * `askedAgainCardsFor`): while the latest ask is open (nothing handed in
  * since it), the card draws Finish again, the same button with the same
  * words, in place of when it was finished, and its press hands the task in
- * again as it stands. Once finished again, it says when, by the latest
+ * again as it stands, naming the ask it drew (`askedAt`), so a press on a
+ * page drawn before a later ask hands nothing in for that later one. Only
+ * while the person can write (`canWrite`): a seat no longer active, a course
+ * ended or a programme closed says when it was last finished, as before.
+ * Once finished again, it says when, by the latest
  * finish. What the card keeps of a finish made here is kept against the task
  * and the ask it answered, so the card drawn again for another task or a
  * later ask starts clean.
@@ -143,8 +147,8 @@ export default function TaskCard({ block, runId, weekId, row, loaded, ownBox, ca
   const askKey = asked ? JSON.stringify([runId, weekId, block.id, asked.askedAt]) : null;
   const [finishedAgain, setFinishedAgain] = useState<{ key: string; at: string } | null>(null);
   const againAt = askKey !== null && finishedAgain?.key === askKey ? finishedAgain.at : null;
-  // Finish is drawn again while the ask is open and this card has not answered it.
-  const askOpen = asked?.open === true && againAt === null;
+  // Finish is drawn again while the ask is open, this card has not answered it, and the person can still write.
+  const askOpen = asked?.open === true && againAt === null && canWrite;
   // When it was finished, as the card says it: by the latest finish once it was asked for again.
   const finishedShown = askOpen ? null : (againAt ?? asked?.finishedAt ?? finishedAt);
   const [finishing, setFinishing] = useState(false);
@@ -191,7 +195,8 @@ export default function TaskCard({ block, runId, weekId, row, loaded, ownBox, ca
     try {
       // Whatever is waiting to be saved goes first, so Finish reads what the person sees.
       await saver.flush();
-      const at = await writes.finishTask({ runId, weekId, taskId: block.id });
+      // Finishing again for an open ask names that ask, so the press answers the ask this card drew and no later one.
+      const at = await writes.finishTask({ runId, weekId, taskId: block.id, ...(askOpen && asked ? { askedAt: asked.askedAt } : {}) });
       // Finished again for an open ask: kept against that ask. Otherwise the first finish, as it always was.
       if (askOpen && askKey !== null) setFinishedAgain({ key: askKey, at });
       else setFinishedAt(at);

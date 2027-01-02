@@ -1387,6 +1387,91 @@ async function press(r, button) {
   await r.settle();
 }
 const inFlight = new Set();
+/** Every body a card's Finish sent, in order. */
+const finishBodies = [];
+
+/**
+ * THE WEEK'S OWN PAGE, drawn with no browser: the server page's props handed
+ * to the real `WeekView`, whose reads go to the real routes as the person
+ * (the fetch stand-in below) and whose copy of the week is read from the
+ * world. So the ask reaches the task's card through the page's own tree:
+ * `WeekView`, `BlockWeek` and the card, every prop on the way.
+ */
+const PAGE_BROWSER = "__askAgainPageBrowser";
+globalThis[PAGE_BROWSER] = { h: createElement, read: (path) => w.world.db.read(path) ?? null, uid: "chloe" };
+const FIRESTORE_WRITES = ["setDoc", "updateDoc", "addDoc", "deleteDoc", "writeBatch", "runTransaction", "getDocs", "getDocFromServer", "arrayUnion", "arrayRemove", "increment", "deleteField", "documentId", "orderBy", "limit", "startAfter", "endBefore", "getCountFromServer"];
+const pageHand = createLoader({
+  stubs: new Map([
+    ["react", stubSource(TASK_HAND)],
+    ["next/link", `export default function Link({ href, children, prefetch, scroll, ...rest }) { return globalThis.${PAGE_BROWSER}.h("a", { href, ...rest }, children); }`],
+    [
+      "next/navigation",
+      "export function useRouter() { return { push() {}, replace() {}, refresh() {}, back() {}, prefetch() {} }; }\n" +
+        "export function usePathname() { return '/learn'; }\nexport function useSearchParams() { return new URLSearchParams(); }",
+    ],
+    ["@/components/motion/PageEnter", `export default function PageEnter({ className, children }) { return globalThis.${PAGE_BROWSER}.h("div", { className }, children); }`],
+    ["@/lib/firebase/client", "export function getClientDb() { return {}; }"],
+    [
+      "firebase/firestore",
+      [
+        "export function doc(_db, ...segments) { return { path: segments.join('/'), id: segments[segments.length - 1] }; }",
+        `export async function getDoc(ref) { const data = globalThis.${PAGE_BROWSER}.read(ref.path); return { id: ref.id, exists: () => data !== null, data: () => data ?? undefined }; }`,
+        "export function collection() { return {}; }",
+        "export function query() { return {}; }",
+        "export function where() { return {}; }",
+        // The person's ticks: none, at once; the tests here read no tick.
+        "export function onSnapshot(_query, next) { next({ docs: [] }); return () => {}; }",
+        "export function serverTimestamp() { return null; }",
+        "export class Timestamp {}",
+        ...FIRESTORE_WRITES.map((name) => `export function ${name}() { throw new Error("the week's page called ${name}"); }`),
+      ].join("\n"),
+    ],
+    ["@/auth/AuthProvider", `export function useAuth() { return { user: { uid: globalThis.${PAGE_BROWSER}.uid }, loading: false }; }\nexport function AuthProvider({ children }) { return children; }`],
+    ...[...SHEETS].map((specifier) => [specifier, CLASS_NAMES]),
+  ]),
+});
+const WeekViewHand = (await pageHand.loadTs(join("features", "courses", "WeekView.tsx"))).default;
+/** The reads the week's page makes, answered by the real routes as the person. */
+const PAGE_ROUTES = {
+  overview: await w.courseRoute("runs", "[runId]", "overview"),
+  "my-exercises": myExercises,
+  comments: await w.courseRoute("runs", "[runId]", "comments"),
+  "sync-tasks": await w.courseRoute("runs", "[runId]", "sync-tasks"),
+};
+/** What the overview answers, as the page reads it; a test may hand the page the answer of a state the world cannot reach by itself. */
+const pageAnswers = { overview: (body) => body };
+
+/** Lets every request the page made answer, and the page draw again, until nothing is waiting. */
+async function settled(r) {
+  for (let round = 0; round < 10; round += 1) {
+    await r.settle();
+    if (inFlight.size === 0) return;
+    await Promise.all([...inFlight]);
+  }
+  throw new Error("the week's page kept asking");
+}
+
+/** The person's week 3, drawn as their own week's page draws it: the server page's props, then the page itself. */
+async function drawWeekPage(who) {
+  const out = await w.draw(PAGES.week, who, { runId: RUN.agi, n: "3" });
+  assert.ok(out.element?.props?.askedAgain, `the week's page drew no week: ${JSON.stringify(out.element?.props ?? null)}`);
+  const r = makeHandRenderer(TASK_HAND);
+  await r.mount(createElement(WeekViewHand, out.element.props));
+  await settled(r);
+  return { r, props: out.element.props };
+}
+
+/** Every element under one drawn element, depth first. */
+const under = (node) => (typeof node === "string" ? [] : [node, ...(node.children ?? []).flatMap(under)]);
+/** The task's own card on the drawn page, by its title: its Finish buttons and its words. */
+function taskCardOn(r, title) {
+  const cards = r.elements().filter((el) => el.type === "section" && under(el).some((child) => child.type === "h4" && wordsIn(child).trim() === title));
+  const card = cards[cards.length - 1];
+  assert.ok(card, `no card for ${title}`);
+  return { buttons: under(card).filter((el) => el.type === "button" && wordsIn(el).trim() === handInWords.FINISH_THE_TASK), text: wordsIn(card).replace(/\s+/g, " ") };
+}
+const TITLES = { "k3-tt": "Walk the towpath", "k3-tk": "Find a lock keeper", "k3-ta": "Ask a boater" };
+
 const workLog = (uid, itemId) =>
   w.world.db
     .paths()
@@ -1399,18 +1484,37 @@ describe("6d. a task asked for again is finished again from its own card, whatev
   beforeAll(() => {
     for (const name of ["window", "document", "fetch"]) kept[name] = Object.getOwnPropertyDescriptor(globalThis, name);
     const none = () => {};
-    Object.defineProperty(globalThis, "window", { value: { addEventListener: none, removeEventListener: none, setTimeout, clearTimeout }, configurable: true, writable: true });
-    Object.defineProperty(globalThis, "document", { value: { visibilityState: "visible", addEventListener: none, removeEventListener: none }, configurable: true, writable: true });
-    // The card's requests reach the real routes, as the person.
+    const storage = { getItem: () => null, setItem: none, removeItem: none };
+    Object.defineProperty(globalThis, "window", {
+      value: { addEventListener: none, removeEventListener: none, setTimeout, clearTimeout, sessionStorage: storage, localStorage: storage, requestAnimationFrame: (fn) => setTimeout(fn, 0), cancelAnimationFrame: clearTimeout },
+      configurable: true,
+      writable: true,
+    });
+    Object.defineProperty(globalThis, "document", { value: { visibilityState: "visible", addEventListener: none, removeEventListener: none, getElementById: () => null }, configurable: true, writable: true });
+    // The card's requests, and the week's page's reads, reach the real routes, as the person.
     globalThis.fetch = (url, init = {}) => {
-      const path = String(url);
+      const [path, search = ""] = String(url).split("?");
+      const method = init.method ?? "GET";
       const finish = /^\/api\/courses\/runs\/([^/]+)\/tasks\/([^/]+)\/finish$/.exec(path);
       const save = /^\/api\/courses\/runs\/([^/]+)\/tasks\/([^/]+)$/.exec(path);
-      const [handler, m] = finish && init.method === "POST" ? [R.finish.POST, finish] : save && init.method === "PUT" ? [R.task.PUT, save] : [null, null];
-      if (!handler) throw new Error(`the card asked for ${init.method ?? "GET"} ${path}`);
+      const read = /^\/api\/courses\/runs\/([^/]+)\/(overview|my-exercises|comments|sync-tasks)$/.exec(path);
+      const [handler, params] =
+        finish && method === "POST"
+          ? [R.finish.POST, { runId: decodeURIComponent(finish[1]), taskId: decodeURIComponent(finish[2]) }]
+          : save && method === "PUT"
+            ? [R.task.PUT, { runId: decodeURIComponent(save[1]), taskId: decodeURIComponent(save[2]) }]
+            : read && PAGE_ROUTES[read[2]][method]
+              ? [PAGE_ROUTES[read[2]][method], { runId: decodeURIComponent(read[1]) }]
+              : [null, null];
+      if (!handler) throw new Error(`the page asked for ${method} ${path}`);
+      const body = typeof init.body === "string" ? JSON.parse(init.body) : undefined;
+      if (finish) finishBodies.push(body);
       const answered = w
-        .call("chloe", handler, { runId: decodeURIComponent(m[1]), taskId: decodeURIComponent(m[2]) }, { body: JSON.parse(init.body), course: true })
-        .then((answer) => ({ status: answer.status, ok: answer.status >= 200 && answer.status < 300, json: async () => answer.body }));
+        .call("chloe", handler, params, { ...(body !== undefined ? { body } : {}), course: true, ...(search ? { query: `?${search}` } : {}) })
+        .then((answer) => {
+          const out = read?.[2] === "overview" && answer.status === 200 ? pageAnswers.overview(answer.body) : answer.body;
+          return { status: answer.status, ok: answer.status >= 200 && answer.status < 300, json: async () => out };
+        });
       inFlight.add(answered);
       void answered.finally(() => inFlight.delete(answered));
       return answered;
@@ -1422,7 +1526,11 @@ describe("6d. a task asked for again is finished again from its own card, whatev
       else delete globalThis[name];
     }
   });
-  beforeEach(() => w.reset(withTasks(intakeSeed())));
+  beforeEach(() => {
+    w.reset(withTasks(intakeSeed()));
+    finishBodies.length = 0;
+    pageAnswers.overview = (body) => body;
+  });
 
   for (const [id, kind] of TASKS) {
     test(`${kind}: asked for again, its card offers Finish as before a first finish; the press hands it in again, with no edit, and it reads asked again no longer`, async () => {
@@ -1444,9 +1552,10 @@ describe("6d. a task asked for again is finished again from its own card, whatev
       assert.equal(buttons[0].props.disabled, false, "Finish is there and cannot be pressed");
       assert.ok(!card.r.text().includes(handInWords.TASK_FINISHED), `the card still reads finished: ${card.r.text()}`);
 
-      // They press it, changing nothing first.
+      // They press it, changing nothing first: the press names the ask the card drew.
       const before = w.world.db.read(row("chloe", id));
       await press(card.r, buttons[0]);
+      assert.deepEqual(finishBodies, [{ weekId: "w03", askedAt: record("chloe").askedAgain[id][0].at.toISOString() }]);
       const after = w.world.db.read(row("chloe", id));
       assert.ok(after.sentAt instanceof Date && after.sentAt.getTime() > SENT.getTime(), "the hand-in did not move");
       assert.equal(after.firstSentAt.getTime(), SENT.getTime(), "the first finish moved");
@@ -1498,11 +1607,153 @@ describe("6d. a task asked for again is finished again from its own card, whatev
     const id = "k3-tt";
     assert.equal((await askAs("rahul", { ...askBody("chloe", id), version: taskVersion("chloe", id) })).status, 200);
     later(30);
-    const finish = () => w.call("chloe", R.finish.POST, { runId: RUN.agi, taskId: id }, { body: { weekId: "w03" }, course: true });
+    // As the card sends them: naming the ask it drew Finish again for.
+    const askedAt = record("chloe").askedAgain[id][0].at.toISOString();
+    const finish = () => w.call("chloe", R.finish.POST, { runId: RUN.agi, taskId: id }, { body: { weekId: "w03", askedAt }, course: true });
     const both = await Promise.all([finish(), finish()]);
     assert.deepEqual(both.map((out) => out.status), [200, 200], JSON.stringify(both.map((out) => out.body)));
     assert.deepEqual(workLog("chloe", id).map((entry) => entry.kind), ["send-again"]);
     assert.equal(taskState("chloe", id), "new-version");
+  });
+
+  test("a page drawn before a later ask: its press hands nothing in for that ask, which stays open and keeps its reminder; drawn again, it offers Finish for the later ask", async () => {
+    const id = "k3-tt";
+    const reminders = await w.loadTs(join("lib", "scheduler", "jobs", "askedAgainReminders.ts"));
+    assert.equal((await askAs("rahul", { ...askBody("chloe", id), version: taskVersion("chloe", id) })).status, 200);
+    later(30);
+    // Two tabs of the same week, both offering Finish for the first ask.
+    const stale = await drawTaskCard("chloe", id);
+    assert.equal(finishButtons(stale.r).length, 1, stale.r.text());
+    // Finished in the other tab (its press, as its card sends it), read, and asked for again.
+    const firstAskAt = record("chloe").askedAgain[id][0].at.toISOString();
+    assert.equal((await w.call("chloe", R.finish.POST, { runId: RUN.agi, taskId: id }, { body: { weekId: "w03", askedAt: firstAskAt }, course: true })).status, 200);
+    const handedIn = w.world.db.read(row("chloe", id)).sentAt;
+    assert.ok(handedIn.getTime() > SENT.getTime());
+    later(30);
+    assert.equal((await w.call("sofia", R.read.POST, { runId: RUN.agi }, { body: { uid: "chloe", weekId: "w03", read: [{ id, version: taskVersion("chloe", id) }] }, course: true })).status, 200);
+    later(30);
+    assert.equal((await askAs("claudia", { ...askBody("chloe", id, { why: "other" }), version: taskVersion("chloe", id) })).status, 200);
+    assert.equal(taskState("chloe", id), "asked-again");
+    const secondAsk = record("chloe").askedAgain[id][1];
+    later(30);
+
+    // The first tab's press, with nothing changed: it names the first ask, and nothing is written.
+    const before = w.everything();
+    await press(stale.r, finishButtons(stale.r)[0]);
+    assert.deepEqual(finishBodies, [{ weekId: "w03", askedAt: firstAskAt }]);
+    assert.equal(w.everything(), before, "a press for an ask already answered wrote something");
+    assert.equal(taskState("chloe", id), "asked-again");
+    // That card says when the task was last finished (in the other tab), and offers no Finish.
+    assert.deepEqual(finishButtons(stale.r), []);
+    assert.ok(stale.r.text().includes(finishedOn(handedIn)), stale.r.text());
+    // Drawn again, the page offers Finish for the later ask.
+    const fresh = await drawTaskCard("chloe", id);
+    assert.equal(finishButtons(fresh.r).length, 1, fresh.r.text());
+    // The later ask's reminder still goes, on the day before the day wanted.
+    w.world.mail.length = 0;
+    mock.timers.setTime(new Date("2026-11-19T10:00:00Z").getTime());
+    const ticked = await reminders.runAskedAgainReminders(w.world.courseDb, { now: new Date(), budget: { remainingMs: () => 60_000, expired: () => false }, maxPerTick: 100 });
+    assert.equal(ticked.processed, 1, JSON.stringify(ticked));
+    assert.ok(w.world.db.read(`courseNudges/askagain__${RUN.agi}__chloe__${secondAsk.id}`).sentAt, "the later ask's reminder was skipped");
+    assert.equal(w.world.mail.length, 1);
+  });
+
+  test("a press from a page that names no ask: nothing is handed in, and the ask stays open", async () => {
+    for (const [id, kind] of TASKS) {
+      assert.equal((await askAs("rahul", { ...askBody("chloe", id), version: taskVersion("chloe", id) })).status, 200, kind);
+      later(30);
+      const before = w.everything();
+      const out = await w.call("chloe", R.finish.POST, { runId: RUN.agi, taskId: id }, { body: { weekId: "w03" }, course: true });
+      assert.equal(JSON.stringify([out.status, out.body]), JSON.stringify([200, { ok: true, finishedAt: SENT.toISOString() }]), kind);
+      assert.equal(w.everything(), before, kind);
+      assert.equal(taskState("chloe", id), "asked-again", kind);
+      // Nor an ask named by a moment that is no ask, or by anything but a moment.
+      for (const askedAt of ["2026-11-17T11:59:59.000Z", "not a moment", 17, null]) {
+        const named = await w.call("chloe", R.finish.POST, { runId: RUN.agi, taskId: id }, { body: { weekId: "w03", askedAt }, course: true });
+        assert.equal(named.status, 200, `${kind}: ${JSON.stringify(askedAt)}`);
+        assert.equal(w.everything(), before, `${kind}: ${JSON.stringify(askedAt)}`);
+      }
+    }
+  });
+
+  test("drawn through the week's own page, the task asked for again offers Finish for its open ask, and the press hands it in; a task nobody asked for again does not", async () => {
+    const id = "k3-tt";
+    assert.equal((await askAs("rahul", { ...askBody("chloe", id), version: taskVersion("chloe", id) })).status, 200);
+    later(30);
+    const page = await drawWeekPage("chloe");
+    // The page handed the ask down to the task's card, and only to it.
+    const asked = taskCardOn(page.r, TITLES[id]);
+    assert.equal(asked.buttons.length, 1, `the page's card offers no Finish: ${asked.text}`);
+    assert.equal(asked.buttons[0].props.disabled, false);
+    for (const other of ["k3-tk", "k3-ta"]) {
+      const card = taskCardOn(page.r, TITLES[other]);
+      assert.deepEqual(card.buttons, [], other);
+      assert.ok(card.text.includes(finishedOn(SENT)), card.text);
+    }
+    await press(page.r, asked.buttons[0]);
+    await settled(page.r);
+    assert.deepEqual(finishBodies, [{ weekId: "w03", askedAt: record("chloe").askedAgain[id][0].at.toISOString() }]);
+    assert.equal(taskState("chloe", id), "new-version");
+    const after = taskCardOn(page.r, TITLES[id]);
+    assert.deepEqual(after.buttons, []);
+    assert.ok(after.text.includes(finishedOn(w.world.db.read(row("chloe", id)).sentAt)), after.text);
+  });
+
+  // Where the person can no longer write, an open ask changes nothing on the card: when it was last finished, no button.
+  const CANNOT_WRITE = [
+    ["the course has ended for them (their seat finished)", () => w.world.db.poke(`courseEnrolments/${RUN.agi}__chloe`, { status: "completed" })],
+    // A week on a course of a per-course term never closes by the clock, so the world cannot close it by itself: the page is handed what the overview answers once a programme has closed.
+    [
+      "the programme has closed",
+      () => {
+        pageAnswers.overview = (body) => ({ ...body, weeks: body.weeks.map((week) => (week.work ? { ...week, work: { ...week.work, closed: true, closesAt: SENT.toISOString(), staysOpen: undefined } } : week)) });
+      },
+    ],
+    // The overview refuses a seat that left, so the page is handed what it would draw for one.
+    ["their seat is no longer active", () => (pageAnswers.overview = (body) => ({ ...body, enrolment: { ...body.enrolment, status: "withdrawn" } }))],
+  ];
+  for (const [state, arrange] of CANNOT_WRITE) {
+    test(`with an ask open and ${state}: the card says when it was last finished, and offers no Finish`, async () => {
+      const id = "k3-tt";
+      assert.equal((await askAs("rahul", { ...askBody("chloe", id), version: taskVersion("chloe", id) })).status, 200);
+      later(30);
+      arrange();
+      const page = await drawWeekPage("chloe");
+      // The page did hand the card an open ask.
+      assert.equal(page.props.askedAgain.find((card) => card.pieceId === id)?.task?.open, true);
+      const card = taskCardOn(page.r, TITLES[id]);
+      assert.deepEqual(card.buttons, [], card.text);
+      assert.ok(card.text.includes(finishedOn(SENT)), card.text);
+    });
+  }
+
+  test("a task closed by a tick alone, finished again: its card for the ask says nothing about changing it and offers no versions to open; a link or an answer reads as it always has", async () => {
+    for (const [id, kind] of TASKS) {
+      assert.equal((await askAs("rahul", { ...askBody("chloe", id), version: taskVersion("chloe", id) })).status, 200, kind);
+      later(30);
+      const card = await drawTaskCard("chloe", id);
+      await press(card.r, finishButtons(card.r)[0]);
+      const sentAt = w.world.db.read(row("chloe", id)).sentAt;
+      const tickAlone = id === "k3-tt";
+      // Waiting to be read.
+      for (const home of [false, true]) {
+        const { cards, text } = await cardsOf("chloe", { home });
+        const view = cards.find((each) => each.pieceId === id);
+        assert.equal(view.state, "new-version", kind);
+        assert.equal(view.newVersion.change, tickAlone ? null : words.CHANGE_UNTIL_READ, kind);
+        assert.ok(text.includes(words.NEW_VERSION_SENT) && text.includes(words.sentAtWords(sentAt)) && text.includes(words.OPEN_YOUR_NEW_VERSION), `${kind}: ${text}`);
+        assert.equal(text.includes(words.CHANGE_UNTIL_READ), !tickAlone, `${kind}: ${text}`);
+      }
+      // Read.
+      later(30);
+      assert.equal((await w.call("sofia", R.read.POST, { runId: RUN.agi }, { body: { uid: "chloe", weekId: "w03", read: [{ id, version: taskVersion("chloe", id) }] }, course: true })).status, 200, kind);
+      const { cards, text } = await cardsOf("chloe");
+      const view = cards.find((each) => each.pieceId === id);
+      assert.equal(view.state, "read", kind);
+      assert.ok(text.includes(words.READ_THANK_YOU) && text.includes(view.read.line), `${kind}: ${text}`);
+      assert.equal(text.includes(words.OPEN_BOTH_VERSIONS), !tickAlone, `${kind}: ${text}`);
+      assert.equal(view.read.both.earlier === null && view.read.both.latest === null, tickAlone, kind);
+    }
   });
 
   test("a finished task nobody asked for again: its card offers no Finish, and Finish answers as it always has, writing nothing", async () => {
@@ -1515,6 +1766,16 @@ describe("6d. a task asked for again is finished again from its own card, whatev
       const out = await w.call("chloe", R.finish.POST, { runId: RUN.agi, taskId: id }, { body: { weekId: "w03" }, course: true });
       assert.equal(JSON.stringify([out.status, out.body]), JSON.stringify([200, { ok: true, finishedAt: SENT.toISOString() }]), kind);
       assert.equal(w.everything(), before, kind);
+    }
+    // Changed, then finished again: it hands the change in and answers the first finish, as it always has.
+    for (const [id, edit] of [["k3-tk", { linkUrl: "https://example.com/another-log" }], ["k3-ta", { text: "The one by the bridge, because it leaks." }]]) {
+      later(30);
+      assert.equal((await w.call("chloe", R.task.PUT, { runId: RUN.agi, taskId: id }, { body: { weekId: "w03", ...edit }, course: true })).status, 200, id);
+      later(1);
+      const out = await w.call("chloe", R.finish.POST, { runId: RUN.agi, taskId: id }, { body: { weekId: "w03" }, course: true });
+      assert.equal(JSON.stringify([out.status, out.body]), JSON.stringify([200, { ok: true, finishedAt: SENT.toISOString() }]), id);
+      assert.equal(w.world.db.read(row("chloe", id)).sentAt.getTime(), Date.now(), id);
+      assert.deepEqual(workLog("chloe", id).map((entry) => entry.kind), ["save", "send-again"], id);
     }
   });
 

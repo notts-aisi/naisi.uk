@@ -70,7 +70,8 @@ export function AskedAgainCard({ card }: { card: AskedAgainCardView }) {
         <>
           <p className={styles.state}>{card.newVersion.heading}</p>
           <p className={styles.line}>
-            {card.newVersion.sent} {card.newVersion.change}
+            {card.newVersion.sent}
+            {card.newVersion.change !== null && ` ${card.newVersion.change}`}
           </p>
           <Link href={card.newVersion.open.href} className={styles.inline}>
             {card.newVersion.open.label}
