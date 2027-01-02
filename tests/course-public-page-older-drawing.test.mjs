@@ -19,7 +19,9 @@
  *
  * The call to action is a client island with its own suite, and it is left
  * out here (`CourseCTA` draws nothing), as are the pitch's rich text
- * (`BlockView`, with its own suite) and the course's intake pages.
+ * (`BlockView`, with its own suite) and the course's intake pages. A link is
+ * drawn as an `<a>` with every prop it is given, so a link's attributes are
+ * held with the rest.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -79,7 +81,8 @@ const { loadTs } = createLoader({
     ["@/features/courses/perCourse/PerCoursePage", `export default function PerCoursePage() { ${handle}.intakeDraws += 1; return null; }`],
     ["@/features/courses/CourseCTA", "export default function CourseCTA() { return null; }"],
     ["@/features/events/BlockView", "export default function BlockView() { return null; }"],
-    ["next/link", `export default ({ href, className, children }) => ${handle}.h("a", { href, className }, children);`],
+    // Every prop a link is given is drawn on its `<a>` (a week link's `aria-label` among them), as the real one does.
+    ["next/link", `export default ({ children, ...props }) => ${handle}.h("a", props, children);`],
     ["next/navigation", "export function notFound() { throw new Error('NEXT_NOT_FOUND'); } export function redirect() { throw new Error('NEXT_REDIRECT'); }"],
     ["@/components/ui/NetField", `export default ({ className, children }) => ${handle}.h("div", { className }, children);`],
     ["@/hooks/useHydrated", "export function useHydrated() { return false; }"],
