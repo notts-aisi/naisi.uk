@@ -8,27 +8,36 @@
  * no longer asks reaches production. An account's deletion goes on deleting
  * its own document while one is left.
  *
- * Usage, with application default credentials:
+ * Usage, with application default credentials signed in as the project's
+ * owner for the run and signed out after (docs/courses-ops.md, "Deleting the
+ * Kairos choices"):
  *
  *   node scripts/delete-kairos-choices.mjs --project naisi-uk-dev          # counts, nothing deleted
  *   node scripts/delete-kairos-choices.mjs --project naisi-uk-dev --apply  # counts, then every document deleted
  *
  * `--project` is required and must be one of the two projects; there is no
- * default. Without `--apply` nothing is deleted. It prints counts only (how
- * many it found, how many it deleted, how many are left), never an id, a
- * name or an address. A second run finds none. It touches no other
- * collection. The work is `scripts/lib/deleteKairosChoices.mjs`, held by
+ * default. It refuses to run while `FIRESTORE_EMULATOR_HOST` is set, which
+ * would point it at the emulator. Without `--apply` nothing is deleted. It
+ * prints counts only (how many it found, how many it deleted, how many are
+ * left), never an id, a name or an address. A second run finds none. It
+ * touches no other collection. The work is
+ * `scripts/lib/deleteKairosChoices.mjs`, held by
  * `tests/delete-kairos-choices.test.mjs`.
  */
 
 import { applicationDefault, getApps, initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
-import { deleteKairosChoices, errorLine, parseArgs, reportLines } from "./lib/deleteKairosChoices.mjs";
+import { deleteKairosChoices, emulatorRefusal, errorLine, parseArgs, reportLines } from "./lib/deleteKairosChoices.mjs";
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (args.error) {
     console.error(args.error);
+    process.exit(2);
+  }
+  const emulator = emulatorRefusal(process.env);
+  if (emulator) {
+    console.error(emulator);
     process.exit(2);
   }
   if (!getApps().length) initializeApp({ credential: applicationDefault(), projectId: args.project });

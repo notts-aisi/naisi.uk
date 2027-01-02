@@ -5,6 +5,10 @@
  * empties what was written before.
  *
  *  - NO DEFAULT PROJECT: `--project` must name one of `PROJECTS`.
+ *  - NEVER THE EMULATOR BY ACCIDENT: while `FIRESTORE_EMULATOR_HOST` is set
+ *    the Admin SDK talks to the emulator whatever project it is given, so a
+ *    run would count the emulator and report it as the project. It refuses
+ *    instead (`emulatorRefusal`), saying so.
  *  - A DRY RUN unless `--apply` is given: it counts and deletes nothing.
  *  - COUNTS ONLY in what it says: how many it found, how many it deleted and
  *    how many are left. Never an id (each document's id is a person's uid),
@@ -43,6 +47,16 @@ export function parseArgs(argv) {
   if (!project) return { error: "Say which project: --project naisi-uk-dev or --project naisi-uk. There is no default." };
   if (!PROJECTS.has(project)) return { error: "That is not a project this may touch. Say --project naisi-uk-dev or --project naisi-uk." };
   return { project, apply };
+}
+
+/**
+ * The refusal to print when the emulator's host variable is set at all (even
+ * empty), or null when it is not: the script stops on it before it sets
+ * anything up.
+ */
+export function emulatorRefusal(env) {
+  if (env.FIRESTORE_EMULATOR_HOST === undefined) return null;
+  return "FIRESTORE_EMULATOR_HOST is set in this shell, so this would count the emulator, not the project. Run `unset FIRESTORE_EMULATOR_HOST` and try again.";
 }
 
 /** Every document's reference in the collection, reading no field of any. */

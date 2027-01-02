@@ -7,7 +7,9 @@
  *
  *  1. NO DEFAULT PROJECT. Without `--project`, with one that is not one of
  *     the two, or with an argument it does not know, it refuses: the script
- *     itself, run as a process, stops before it sets anything up.
+ *     itself, run as a process, stops before it sets anything up. And while
+ *     `FIRESTORE_EMULATOR_HOST` is set, which would point it at the emulator
+ *     whatever the project, it refuses too, saying so.
  *  2. A DRY RUN UNLESS TOLD. Without `--apply` nothing is deleted.
  *  3. `--apply` EMPTIES THE COLLECTION AND TOUCHES NO OTHER, in batches, and
  *     a second run finds none.
@@ -19,7 +21,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { COLLECTION, PROJECTS, deleteKairosChoices, errorLine, parseArgs, reportLines } from "../scripts/lib/deleteKairosChoices.mjs";
+import { COLLECTION, PROJECTS, deleteKairosChoices, emulatorRefusal, errorLine, parseArgs, reportLines } from "../scripts/lib/deleteKairosChoices.mjs";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SCRIPT = join(REPO_ROOT, "scripts", "delete-kairos-choices.mjs");
@@ -123,6 +125,28 @@ describe("1. no default project, and nothing it does not know", () => {
       const run = spawnSync(process.execPath, [SCRIPT, ...args], { cwd: REPO_ROOT, env, encoding: "utf8" });
       assert.equal(run.status, 2, `${JSON.stringify(args)}: ${run.stderr}`);
       assert.match(run.stderr, /--project naisi-uk-dev or --project naisi-uk|Unknown argument/, JSON.stringify(args));
+      assert.equal(run.stdout, "", `${JSON.stringify(args)} printed something besides its refusal`);
+    }
+  });
+
+  test("while the emulator's host variable is set at all, even empty, it refuses, saying why", () => {
+    assert.equal(emulatorRefusal({}), null);
+    assert.equal(emulatorRefusal({ GCLOUD_PROJECT: "naisi-uk" }), null);
+    for (const host of ["127.0.0.1:8080", "localhost:8080", ""]) {
+      assert.match(emulatorRefusal({ FIRESTORE_EMULATOR_HOST: host }) ?? "", /^FIRESTORE_EMULATOR_HOST is set in this shell, so this would count the emulator, not the project\./, JSON.stringify(host));
+    }
+  });
+
+  test("the script, run as a process with a project it takes while the emulator's host variable is set, refuses before it sets anything up", () => {
+    // The emulator's address is one nothing answers on, so a script that got
+    // past its refusal would reach nothing at all, and fail here.
+    const env = { ...process.env, FIRESTORE_EMULATOR_HOST: "127.0.0.1:9", GOOGLE_APPLICATION_CREDENTIALS: join(REPO_ROOT, "no-such-credentials.json") };
+    delete env.GCLOUD_PROJECT;
+    delete env.GOOGLE_CLOUD_PROJECT;
+    for (const args of [["--project", "naisi-uk-dev"], ["--project", "naisi-uk", "--apply"]]) {
+      const run = spawnSync(process.execPath, [SCRIPT, ...args], { cwd: REPO_ROOT, env, encoding: "utf8" });
+      assert.equal(run.status, 2, `${JSON.stringify(args)}: ${run.stderr}`);
+      assert.match(run.stderr, /FIRESTORE_EMULATOR_HOST is set in this shell, so this would count the emulator, not the project\./, JSON.stringify(args));
       assert.equal(run.stdout, "", `${JSON.stringify(args)} printed something besides its refusal`);
     }
   });
