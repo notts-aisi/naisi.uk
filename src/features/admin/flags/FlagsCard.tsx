@@ -76,7 +76,8 @@ const at = (iso: string | null) => (iso ? new Date(iso) : null);
  * an application, and the card links to the person's record.
  *
  * Apart from the admins' openings it lists who was shown the marker about
- * the person (a lead or a reviewer deciding on an application), by day.
+ * the person (a lead deciding on an application; a row from before reviewers
+ * stopped being shown it may name a reviewer, and reads as any other), by day.
  */
 export default function FlagsCard({ uid, name, firstName, from = "record", recordHref }: Props) {
   const ids = useId();

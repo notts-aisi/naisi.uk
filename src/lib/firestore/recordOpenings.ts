@@ -33,8 +33,9 @@ import { FieldValue, type Firestore } from "firebase-admin/firestore";
  *    `recordConductFlagMarkerShown` before the answer that carries it, naming
  *    the people it was shown about (`subjectUids`) and where (`where`: one
  *    application, the Ready to send list, or a refused press). THE ONE KIND
- *    WHOSE ACTOR IS NOT AN ADMIN: it is shown only to a lead or a reviewer,
- *    and the row says which. It says nothing a flag says, as no row here does.
+ *    WHOSE ACTOR IS NOT AN ADMIN: it is shown only to an intake's standing
+ *    lead (a row written before reviewers stopped being shown it may name a
+ *    reviewer), and the row names who. It says nothing a flag says, as no row here does.
  *
  * Another kind of record joins by adding its kind below, and its ids.
  *

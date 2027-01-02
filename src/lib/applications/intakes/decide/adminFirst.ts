@@ -143,8 +143,8 @@ export async function showMarker(
 
 /**
  * Every account whose role is admin, by the name this viewer is shown
- * (`nameForViewer`: a lead and a reviewer are the committee or an admin, so
- * the full name), in alphabetical order. Never the people the marker is
+ * (`nameForViewer`: the viewer is the intake's lead, who is committee or an
+ * admin, so the full name), in alphabetical order. Never the people the marker is
  * about: nobody is told to ask the person their own decision waits on.
  * One equality on one field, so no declared index.
  */

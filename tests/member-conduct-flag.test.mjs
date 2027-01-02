@@ -525,8 +525,8 @@ test("MODEL: the Flags page is read, recorded as one opening naming everybody on
  *  - `other`: a server file that imports the flags' module for something
  *    that is not a flag (a day, a word) and never reaches the collection.
  *
- * THE MARKER, where a lead or a reviewer decides on somebody's application,
- * adds four kinds, each allowed outside the admin area only at the exact
+ * THE MARKER, where an intake's lead decides on somebody's application (a
+ * reviewer's page asks it too and is never shown it), adds four kinds, each allowed outside the admin area only at the exact
  * paths in `MARKER_PLACES`:
  *
  *  - `marker`: the marker function's own file. It reads one record by id and
@@ -563,7 +563,7 @@ const FLAG_READERS = new Map([
   ["features/admin/MemberItem.tsx", { does: "screen", why: "draws the Flags card on a person's record in the admin area, behind the admin-only page gate, never on the admin's own" }],
   ["lib/firestore/accountDeletion.ts", { does: "deletes", why: "deleting an account deletes its flags at the uid without reading them, and says nothing of them in its answer" }],
   ["lib/firestore/recordOpenings.ts", { does: "log", why: "the record of openings: who opened whose record, where and when; it writes the rows and reads them back, and never names the collection" }],
-  // The marker, where a lead or a reviewer decides on somebody's application.
+  // The marker, where an intake's lead decides on somebody's application (never shown to a reviewer).
   ["lib/firestore/conductFlagMarker.ts", { does: "marker", why: "the marker function: asks who is told first (markerShownAs: a standing lead of the intake alone, never an admin or a reviewer, for whom it reads nothing), then one record read by id through the reader it is handed, and one boolean out, true only for a Deprioritise flag; it records nothing, so only a file that records a showing calls it" }],
   ["lib/applications/intakes/decide/adminFirst.ts", { does: "shows", why: "asks the marker inside a deciding transaction with the caller's role on the intake (a standing lead is asked, an admin never), and builds the refusal that carries it only after recording the showing, throwing when it cannot be recorded" }],
   ["lib/applications/intakes/decide/adminFirstMarkers.ts", { does: "shows", why: "the marker on one sent application and on a lead's Ready to send and Interviews rows, asked only of what the caller may already read and with the caller's role on it (a reviewer and an admin are answered as for nobody flagged), answered only after the showing is recorded naming each person and the caller" }],
@@ -615,8 +615,8 @@ const OWN_MODULES = ["lib/firestore/accountDeletion.ts", "lib/firestore/recordOp
 /** The kinds of file the marker adds. */
 const MARKER_KINDS = ["marker", "shows", "decides", "shows-route", "adds"];
 /**
- * The marker reaches a lead and a reviewer, so its files sit outside the admin area: each at exactly one of these
- * paths, never a folder. A screen here is one a lead or a reviewer is drawn.
+ * The marker reaches an intake's lead, and a reviewer's page asks for it, so its files sit outside the admin area: each
+ * at exactly one of these paths, never a folder. A screen here is one a lead or a reviewer is drawn.
  */
 const MARKER_PLACES = [
   "lib/firestore/conductFlagMarker.ts",

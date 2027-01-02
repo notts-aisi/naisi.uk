@@ -6,7 +6,8 @@ import { loadAdminFirst, ReviewError } from "./reviewClient";
 
 /**
  * Whether "Talk to an admin first" is shown on this application, for its lead
- * or a reviewer: asked of the server once the page is drawn, through a POST,
+ * (a reviewer's page asks too, and is always answered with no marker): asked
+ * of the server once the page is drawn, through a POST,
  * because each showing is recorded before it is answered. Nothing drawn on the
  * server knows it, so the page's first paint is the same for everybody.
  *

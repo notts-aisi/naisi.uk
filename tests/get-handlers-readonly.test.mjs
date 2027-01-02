@@ -141,7 +141,7 @@ const MUTATION_HELPERS = {
   // its body. That is why the marker reaches a screen only through a POST.
   openConductFlagRecorded: "records an admin's opening of one person's conduct record before reading it",
   recordConductFlagsListOpened: "records an opening of every conduct record a list of flags shows",
-  recordConductFlagMarkerShown: "records that the marker was shown to a lead or a reviewer about named people",
+  recordConductFlagMarkerShown: "records that the marker was shown to an intake's lead about named people",
   showMarker: "records a showing of the marker, then reads the admins it names",
   refuseForAnAdmin: "records a showing of the marker as a refused press, then words the refusal",
   markerOnApplication: "records a showing of the marker on one application before answering it",
