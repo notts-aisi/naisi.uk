@@ -544,6 +544,11 @@ test("MODEL: the Flags page is read, recorded as one opening naming everybody on
  *    own transaction, after who may, every refusal and every warning's yes,
  *    and answers that only through the refusal that records the showing
  *    first (held below, in order).
+ *  - `offers`: an offer to co-facilitate to somebody with no place on the
+ *    intake, whose answer gives them one, which asks the same LAST, inside
+ *    the decision's transaction, after who may, every refusal and the places
+ *    question's yes, and answers that only through the recorded refusal
+ *    (held below, in order).
  *
  * A file that reaches the collection and is not an opening, a write, the
  * account deletion or the marker fails, whatever it is listed as.
@@ -570,6 +575,7 @@ const FLAG_READERS = new Map([
   ["lib/applications/intakes/decide/store.ts", { does: "decides", why: "choosing, holding, clearing and Met on an intake's application: asks whether an admin decides it after canDecide and once the application is found sent, inside its transaction, and refuses through the recorded refusal" }],
   ["lib/applications/intakes/decide/sendOne.ts", { does: "decides", why: "sending one decision, and Offer and send now: asks whether an admin decides it after canDecide and once the application is found sent, inside its transaction, and refuses through the recorded refusal" }],
   ["lib/applications/intakes/decide/interview.ts", { does: "decides", why: "inviting to interview or changing one: asks whether an admin decides it after canDecide and once the application is found sent, inside its transaction, and refuses through the recorded refusal" }],
+  ["lib/courses/facilitating/applicationDecide.ts", { does: "offers", why: "an offer to co-facilitate to somebody with no place on the intake, whose answer gives them one: asks whether an admin decides about them LAST, inside the decision's transaction, after who may, every refusal and the places question's yes, never for an admin, and refuses through the recorded refusal, as giving a place by hand does" }],
   ["lib/applications/intakes/byHand/add.ts", { does: "adds", why: "giving a place by hand to somebody with no application on the intake: asks whether an admin decides about them LAST, inside the add's transaction, after who may, every refusal and every warning's yes, only for a press that would give the place now and never for an admin, and refuses through the recorded refusal" }],
   ["app/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/marker/route.ts", { does: "shows-route", why: "the POST that answers the marker on one application, view-as refused first, through markerOnApplication and nothing beside it" }],
   ["app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/ready/marker/route.ts", { does: "shows-route", why: "the POST that answers which of a lead's own Ready to send rows show the marker, view-as refused first, through markersOnReadyToSend and nothing beside it" }],
@@ -613,7 +619,7 @@ const NAMES_A_FLAG =
 const ADMIN_AREA = ["app/api/admin/", "features/admin/", "app/(app)/admin/(admin-only)/"];
 const OWN_MODULES = ["lib/firestore/accountDeletion.ts", "lib/firestore/recordOpenings.ts"];
 /** The kinds of file the marker adds. */
-const MARKER_KINDS = ["marker", "shows", "decides", "shows-route", "adds"];
+const MARKER_KINDS = ["marker", "shows", "decides", "shows-route", "adds", "offers"];
 /**
  * The marker reaches an intake's lead, and a reviewer's page asks for it, so its files sit outside the admin area: each
  * at exactly one of these paths, never a folder. A screen here is one a lead or a reviewer is drawn.
@@ -626,6 +632,7 @@ const MARKER_PLACES = [
   "lib/applications/intakes/decide/sendOne.ts",
   "lib/applications/intakes/decide/interview.ts",
   "lib/applications/intakes/byHand/add.ts",
+  "lib/courses/facilitating/applicationDecide.ts",
   "app/api/admissions/forms/[roundId]/programmes/[programmeId]/review/applications/[uid]/marker/route.ts",
   "app/api/admissions/forms/[roundId]/programmes/[programmeId]/decide/ready/marker/route.ts",
   "features/applications/intakeReview/reviewClient.ts",
@@ -960,6 +967,22 @@ test("MARKER: every answer that carries it is given only after the showing is re
     assert.ok(writer.includes("if (outcome === WAITS_FOR_AN_ADMIN) return refuseForAnAdmin(db, actor, uid);"), `${path} does not answer through the recorded refusal`);
     assert.doesNotMatch(writer, /adminFirstWords|adminFirstRefusal\(|needsAnAdminFirst\(|recordConductFlagMarkerShown\(/, `${path} words or records the marker itself`);
   }
+  // An offer to co-facilitate asks LAST, for somebody with no place: inside the decision's transaction, after who may,
+  // every refusal and the places question's yes, and before any write.
+  for (const [path, { does }] of FLAG_READERS) {
+    if (does !== "offers") continue;
+    const writer = code(path);
+    const start = writer.indexOf("export async function decideFacilitatorApplication(");
+    const tx = writer.indexOf("runTransaction(", start);
+    const may = writer.indexOf("if (!again || !decides(again.role) || again.runId !== gate.runId) return refuse(404, D.NOT_FOUND);", tx);
+    const question = writer.indexOf("if (offer?.question && !input.anyway) return", tx);
+    const asks = writer.indexOf("waitsForAnAdmin(db, tx, actor, intakeAccessOf(termId, intakeId, again.entry), uid)", tx);
+    const firstWrite = tx + writer.slice(tx).search(/\b(?:writeStandingIn|tx\.(?:set|update|create|delete))\(/);
+    assert.ok(start > -1 && tx > start && may > tx && question > may && asks > question && firstWrite > asks, `${path}: the marker is not asked last, inside the transaction, before any write`);
+    assert.equal(writer.split("waitsForAnAdmin(").length - 1, 1, `${path} asks the marker in more than one place`);
+    assert.ok(writer.includes("if (planned === WAITS_FOR_AN_ADMIN) return refuseForAnAdmin(db, actor, uid);"), `${path} does not answer through the recorded refusal`);
+    assert.doesNotMatch(writer, /adminFirstWords|adminFirstRefusal\(|needsAnAdminFirst\(|recordConductFlagMarkerShown\(/, `${path} words or records the marker itself`);
+  }
   // A route answers what its function answers, and nothing beside it; the view-as guard first; no GET.
   for (const [path, { does }] of FLAG_READERS) {
     if (does !== "shows-route") continue;
@@ -988,6 +1011,7 @@ test("MARKER: the combined form's review and decisions never ask it, and no othe
     "lib/applications/intakes/decide/sendOne.ts",
     "lib/applications/intakes/decide/store.ts",
     "lib/applications/intakes/decide/withdraw.ts",
+    "lib/courses/facilitating/applicationDecide.ts",
     "lib/firestore/conductFlagMarker.ts",
   ]);
 });

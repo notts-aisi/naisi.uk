@@ -7,7 +7,7 @@ import { formRef } from "@/lib/applications/repo";
 import { isAddressableId } from "@/lib/addressableId";
 import type { SessionUser } from "@/lib/firebase/session";
 import { firstWord } from "@/lib/firestore/applicationEmails";
-import { courseEnrolmentId, normalizeCourseEnrolment } from "@/lib/firestore/courseEnrolments";
+import { courseEnrolmentId, normalizeCourseEnrolment, placementIsTold } from "@/lib/firestore/courseEnrolments";
 import { normalizeCourseGroup } from "@/lib/firestore/courseGroups";
 import { accountNamesOf, nameForViewer } from "@/lib/names/staffName";
 import { decides, decisionClosedWhy, gateOfTerm, readFacilitatorGate } from "./applicationRead";
@@ -40,7 +40,8 @@ import { greetedFirstNameOf, noAddress } from "./words";
  * sender's note as their own words when there is one; so before anything is
  * written the press is refused when it cannot go: no address on the account,
  * or no test of the email for THIS intake as it is worded now. "[group]" is
- * the name of the group their seat is in; with no group yet, the course.
+ * the name of the group their seat is in once they have been told it; with no
+ * group yet, or one Publish has not told them, the course.
  *
  * Refused, writing nothing: a standing that is a facilitator's, or none ("…
  * isn’t a co-facilitator on this course."); one put back already ("… was put
@@ -99,9 +100,11 @@ export async function putBackCoFacilitator(
     if (!to) return refuse(409, noAddress(shown));
     const settings = settingsSnap.exists ? normaliseIntakeSettings(settingsSnap.id, settingsSnap.data()) : null;
     if (!settings || !facilitatorDecisionTestIsCurrent(settings, "put-back")) return refuse(409, D.testFirstOf("put-back"));
-    // Their group, as the email names it: the group their seat is in, read before the one write.
+    // Their group, as the email names it: the group their seat is in, once they have been told it (a placement Publish
+    // has not told is never named to them); else the course. Read before the one write.
     const seat = seatSnap.exists ? normalizeCourseEnrolment(seatSnap.id, seatSnap.data() ?? {}) : null;
-    const groupSnap = seat?.groupId && isAddressableId(seat.groupId) ? await tx.get(db.collection("courseGroups").doc(seat.groupId)) : null;
+    const told = seat !== null && seat.status === "active" && placementIsTold(seat);
+    const groupSnap = told && seat?.groupId && isAddressableId(seat.groupId) ? await tx.get(db.collection("courseGroups").doc(seat.groupId)) : null;
     const group = groupSnap?.exists ? normalizeCourseGroup(groupSnap.id, groupSnap.data() ?? {}) : null;
     endStandingIn(tx, db, gate.runId, uid, actor.uid, now);
     return { ok: true, to, firstName: greetedFirstNameOf(account), first: shown || D.THIS_PERSON, group: group && group.runId === gate.runId ? group.name.trim() : "" };

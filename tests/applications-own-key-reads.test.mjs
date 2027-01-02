@@ -463,6 +463,12 @@ const HELD = new Map([
     },
   ],
   [
+    "src/lib/courses/facilitating/coFacilitatorAnswer.ts",
+    {
+      why: "the answer to an offer to co-facilitate, asked of the term it read before and inside its transaction: the intake's entry by the intake's id, read through `own` as every reader of a term's programmes does",
+    },
+  ],
+  [
     "src/lib/courses/facilitating/invitationAnswer.ts",
     {
       why: "the yes to an invitation to facilitate, asked of the term its transaction read: the intake's entry by the intake's id the invitation was made with, read through `own` as every reader of a term's programmes does",

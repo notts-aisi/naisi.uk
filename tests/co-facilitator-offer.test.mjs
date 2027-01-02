@@ -456,7 +456,8 @@ describe("3. put back to a participant", () => {
     for (const who of ["tess", "zach"]) {
       fresh();
       await offeredAndAnswered("rowan");
-      world.db.seed(seatPath("rowan"), { runId: SPRING, uid: "rowan", role: "learner", status: "active", groupId: GROUP });
+      // A seat Publish has told about its group: the email names the group.
+      world.db.seed(seatPath("rowan"), { runId: SPRING, uid: "rowan", role: "learner", status: "active", groupId: GROUP, allocatedEmailAt: new Date("2027-01-22T10:00:00Z"), toldGroupId: GROUP });
       world.db.seed(`courseGroups/${GROUP}`, { runId: SPRING, name: "Kestrel group", facilitatorUids: ["claudia"], memberCount: 1, archived: false });
       const seat = JSON.stringify(read(seatPath("rowan")));
       const group = JSON.stringify(read(`courseGroups/${GROUP}`));
@@ -479,11 +480,19 @@ describe("3. put back to a participant", () => {
     }
   });
 
-  test("with no group yet the email names the course; the note is optional", async () => {
+  test("with no group yet, or a group Publish has not told them, the email names the course; the note is optional", async () => {
+    const line = `Hi Rowan, from now on you're taking part in ${COURSE} as a participant and are no longer co-facilitating. Your place, your register and your work are unchanged.`;
     fresh();
     await offeredAndAnswered("rowan");
     assert.equal((await putBack("tess", "rowan")).status, 200);
-    assert.ok((await emailText(world.mail[0])).includes(`Hi Rowan, from now on you're taking part in ${COURSE} as a participant and are no longer co-facilitating. Your place, your register and your work are unchanged.`));
+    assert.ok((await emailText(world.mail[0])).includes(line), "no group yet");
+    fresh();
+    await offeredAndAnswered("rowan");
+    world.db.seed(seatPath("rowan"), { runId: SPRING, uid: "rowan", role: "learner", status: "active", groupId: GROUP });
+    world.db.seed(`courseGroups/${GROUP}`, { runId: SPRING, name: "Kestrel group", facilitatorUids: ["claudia"], memberCount: 1, archived: false });
+    assert.equal((await putBack("tess", "rowan")).status, 200);
+    const text = await emailText(world.mail[0]);
+    assert.ok(text.includes(line) && !text.includes("Kestrel"), "a placement Publish has not told is never named");
   });
 
   test("a reviewer, a facilitator, a member and the other intake's lead are Not found; a facilitator's standing is refused; twice is told it is done; its test comes first", async () => {

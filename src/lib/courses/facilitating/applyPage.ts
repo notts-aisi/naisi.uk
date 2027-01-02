@@ -26,7 +26,8 @@ import { isNamedWithStanding } from "@/lib/firebase/eligibility";
 import { isCollaboratorSession, readFacilitatorApplication, mayApplyToFacilitate } from "./applicationStore";
 import * as C from "./coFacilitatorWords";
 import type { SentOffer } from "./coFacilitatorWords";
-import { dayLabel } from "./invitation";
+import { isValidDateKey } from "@/lib/courses/weekPlan";
+import { formatRunStartShort } from "@/lib/courses/window";
 import { facilitatorFormIsOpen } from "./form";
 import { readFacilitatorForm } from "./formStore";
 import { standingHolds } from "./standing";
@@ -86,6 +87,9 @@ export type FacilitatePage =
     } & Course);
 
 const MISSING: FacilitatePage = { state: "missing" };
+
+/** The offer's day to answer by as the site says a day ("Sat 30 Jan"), or "" for none. */
+const offerDay = (key: string | null) => (key && isValidDateKey(key) ? (formatRunStartShort(key) ?? key) : "");
 
 function questionProps(question: FormQuestion): QuestionProps {
   return {
@@ -154,7 +158,7 @@ export async function loadFacilitatePage(db: Firestore, user: SessionUser, termI
       application.decision !== "co-facilitator"
         ? null
         : application.answer === null
-          ? { state: "open", title, paragraphs: C.offerMiddle(dayLabel(application.answerBy)) }
+          ? { state: "open", title, paragraphs: C.offerMiddle(offerDay(application.answerBy)) }
           : { state: "answered", title, line: C.ANSWER_LINE[application.answer](course.courseName) };
     return {
       state: "sent",

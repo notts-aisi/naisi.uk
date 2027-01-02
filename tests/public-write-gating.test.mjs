@@ -695,6 +695,16 @@ const PUBLIC_HANDLERS = new Map([
     },
   ],
   [
+    "src/app/api/admissions/forms/[roundId]/intakes/[intakeId]/facilitate/answer/route.ts#POST",
+    {
+      anonymous: false,
+      gatedBy: "requireIntakeApplicant(",
+      refusedIn: "src/lib/admissions/applicantSession.ts",
+      why:
+        "Records the signed-in person's own answer to an offer to co-facilitate. The intake applicant's gate refuses a view-as session first, then a missing session (401) and a rejected account (403), inside a helper that returns the refusal rather than throwing; the writer reads the offer by the session's own uid.",
+    },
+  ],
+  [
     "src/app/api/admissions/forms/[roundId]/intakes/[intakeId]/facilitate/send/route.ts#POST",
     {
       anonymous: false,
