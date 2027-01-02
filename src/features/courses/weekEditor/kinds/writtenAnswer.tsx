@@ -20,6 +20,7 @@ export const FIELDS: KindFields<WrittenAnswerBlock> = {
   words: { place: "panel", why: "Fewest words and Most words in the panel, either left empty, with one box only" },
   due: { place: "panel", why: "its own choice of three in the panel; inside a section with a Due of its own it takes the section's, shown as words" },
   minutes: { place: "panel", why: "a whole number in the panel, or none (no key)" },
+  countsForCertificate: { place: "not settable yet", why: "whether it counts towards the course’s certificate: no switch sets it yet, so it is never stored and nothing reads as counting" },
 };
 
 /** Who reads a written answer, for a participant whose group's facilitators are not named yet. */

@@ -468,6 +468,8 @@ export type WrittenAnswerBlock = {
    * reads the section's.
    */
   due: When;
+  /** Counts towards the course's certificate (`CountsForCertificate`). */
+  countsForCertificate?: true;
 } & BlockMinutes;
 
 export type Case = {
@@ -642,6 +644,8 @@ export type TaskBlock = {
   driveOnly: boolean;
   /** How long it takes, in whole minutes, or null when nobody has said. */
   minutes: number | null;
+  /** Counts towards the course's certificate (`CountsForCertificate`). */
+  countsForCertificate?: true;
 };
 
 /**
@@ -660,7 +664,21 @@ export type LinkBoxBlock = {
   driveOnly: boolean;
   /** How long it takes, in whole minutes, or null when nobody has said. */
   minutes: number | null;
+  /** Counts towards the course's certificate (`CountsForCertificate`). */
+  countsForCertificate?: true;
 };
+
+/**
+ * WHETHER A PIECE COUNTS TOWARDS THE COURSE'S CERTIFICATE: a yes or no on a
+ * task, a link box and a written answer, set by whoever designs the course
+ * ("Counts towards the certificate"), off to begin with. Stored as
+ * `countsForCertificate: true` when on and NO KEY when off, as a task's
+ * fewest is, so every week stored before the switch reads exactly as it did.
+ * Read only as a strict `true` (`countsKey`); anything else is off. The rule
+ * of the course's certificate lists the pieces switched on when it is saved
+ * (`countingPiecesOf` in `./reader.ts`, `src/lib/courses/certificateRule/`).
+ */
+export type CountsForCertificate = { countsForCertificate?: true };
 
 export type PartChild =
   | TextBlock
@@ -1062,6 +1080,11 @@ function readTaskFewest(value: unknown, most: number | null): number | null {
   return most !== null && value > most ? null : value;
 }
 
+/** Whether a piece counts towards the certificate, as stored: the key only for a strict `true`, no key for anything else. */
+function countsKey(raw: Raw): CountsForCertificate {
+  return raw.countsForCertificate === true ? { countsForCertificate: true } : {};
+}
+
 /**
  * What is wrong with a word range, or null: at least one end, each a whole
  * number from 1 to `cap`, the fewest no more than the most. One check for the
@@ -1097,6 +1120,7 @@ function readWrittenAnswer(raw: Raw, id: string, seen: Seen): WrittenAnswerBlock
     words: readWords(raw.words),
     due: asWhen(raw.due, "dayBefore"),
     ...minutesKey(raw.minutes),
+    ...countsKey(raw),
   };
 }
 
@@ -1263,6 +1287,7 @@ function readTask(raw: Raw, id: string): TaskBlock | null {
     ...(fewest !== null ? { answerFewest: fewest } : {}),
     driveOnly: raw.driveOnly === true,
     minutes: readMinutes(raw.minutes),
+    ...countsKey(raw),
   };
 }
 
@@ -1276,6 +1301,7 @@ function readLinkBox(raw: Raw, id: string): LinkBoxBlock | null {
     hint: oneLine(raw.hint, L.linkBoxHint),
     driveOnly: raw.driveOnly === true,
     minutes: readMinutes(raw.minutes),
+    ...countsKey(raw),
   };
 }
 
